@@ -1,0 +1,841 @@
+'use client';
+
+import { useEffect, useState, useCallback } from 'react';
+import { Plus, Calculator, Loader2, TrendingUp, TrendingDown, DollarSign, Pencil, Trash2, Save, Calendar } from 'lucide-react';
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { supabase } from '@/lib/supabase';
+import { useFarm } from '@/lib/farm-context';
+import { validateExpense, validateSale, logAudit, ValidationIssue } from '@/lib/validation';
+import { ValidationConfirmDialog } from '@/components/validation-confirm-dialog';
+
+type Expense = { id: string; date: string; category: string; description: string; amount: number };
+type Sale = { id: string; date: string; customer: string; litres: number; price_per_litre: number; total: number; payment_status: string };
+
+const expenseCategories = ['Feed', 'Labour', 'Veterinary', 'Medicine', 'Fuel', 'Electricity', 'Water', 'Repairs', 'Equipment', 'Transport', 'Rent', 'Loans', 'Other'];
+const paymentStatuses = ['Pending', 'Paid', 'Partial', 'Overdue'];
+
+export default function FinancePage() {
+  const { farm, canAccessFinance } = useFarm();
+  const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [sales, setSales] = useState<Sale[]>([]);
+  const [feedInventory, setFeedInventory] = useState<{ name: string; current_stock: number; unit_cost: number; unit: string }[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState<'overview' | 'expenses' | 'sales'>('overview');
+  const [addExpenseOpen, setAddExpenseOpen] = useState(false);
+  const [addSaleOpen, setAddSaleOpen] = useState(false);
+  const [editExpense, setEditExpense] = useState<Expense | null>(null);
+  const [editSale, setEditSale] = useState<Sale | null>(null);
+  const [deleteExpense, setDeleteExpense] = useState<Expense | null>(null);
+  const [deleteSale, setDeleteSale] = useState<Sale | null>(null);
+
+  const fetchAll = useCallback(async () => {
+    if (!farm) return;
+    setLoading(true);
+    const sixMonthsAgo = new Date();
+    sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 5);
+    sixMonthsAgo.setDate(1);
+    const startDate = sixMonthsAgo.toISOString().slice(0, 10);
+    const [expRes, saleRes, feedRes] = await Promise.all([
+      supabase.from('expenses').select('*').eq('farm_id', farm.id).gte('date', startDate).order('date', { ascending: false }),
+      supabase.from('milk_sales').select('*').eq('farm_id', farm.id).gte('date', startDate).order('date', { ascending: false }),
+      supabase.from('feed_inventory').select('name, current_stock, unit_cost, unit').eq('farm_id', farm.id),
+    ]);
+    setExpenses(expRes.data || []);
+    setSales(saleRes.data || []);
+    setFeedInventory(feedRes.data || []);
+    setLoading(false);
+  }, [farm]);
+
+  useEffect(() => { fetchAll(); }, [fetchAll]);
+
+  if (!farm) {
+    return (
+      <div className="flex flex-col items-center justify-center py-20 text-center">
+        <Calculator className="h-12 w-12 text-muted-foreground mb-4" />
+        <p className="text-muted-foreground">Create a farm to track finances.</p>
+      </div>
+    );
+  }
+
+  if (!canAccessFinance) {
+    return (
+      <div className="flex flex-col items-center justify-center py-20 text-center">
+        <Calculator className="h-12 w-12 text-muted-foreground mb-4" />
+        <h2 className="font-display text-xl font-semibold mb-2">Access Restricted</h2>
+        <p className="text-muted-foreground">You need Owner, Admin, or Accountant access to view financial data.</p>
+      </div>
+    );
+  }
+
+  const now = new Date();
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
+  const mtdExpenses = expenses.filter((e) => e.date >= monthStart.slice(0, 10)).reduce((s, e) => s + (Number(e.amount) || 0), 0);
+  const mtdIncome = sales.filter((s) => s.date >= monthStart.slice(0, 10)).reduce((s, sale) => s + (Number(sale.total) || 0), 0);
+  const totalLitresSold = sales.filter((s) => s.date >= monthStart.slice(0, 10)).reduce((s, sale) => s + (Number(sale.litres) || 0), 0);
+  const profit = mtdIncome - mtdExpenses;
+  const costPerLitre = totalLitresSold > 0 ? mtdExpenses / totalLitresSold : 0;
+  const marginPerLitre = totalLitresSold > 0 ? profit / totalLitresSold : 0;
+  const cur = farm.currency;
+
+  const expenseByCategory = expenseCategories.map((cat) => ({
+    category: cat,
+    amount: expenses.filter((e) => e.category === cat).reduce((s, e) => s + (Number(e.amount) || 0), 0),
+  })).filter((e) => e.amount > 0).sort((a, b) => b.amount - a.amount);
+
+  // 6-month revenue vs expenses trend
+  const monthlyTrend: { month: string; revenue: number; expenses: number; profit: number }[] = [];
+  for (let i = 5; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const mStart = d.toISOString().slice(0, 10);
+    const mEnd = new Date(d.getFullYear(), d.getMonth() + 1, 0).toISOString().slice(0, 10);
+    const mExp = expenses.filter((e) => e.date >= mStart && e.date <= mEnd).reduce((s, e) => s + (Number(e.amount) || 0), 0);
+    const mRev = sales.filter((s) => s.date >= mStart && s.date <= mEnd).reduce((s, sale) => s + (Number(sale.total) || 0), 0);
+    monthlyTrend.push({
+      month: d.toLocaleDateString('en', { month: 'short' }),
+      revenue: Math.round(mRev),
+      expenses: Math.round(mExp),
+      profit: Math.round(mRev - mExp),
+    });
+  }
+
+  // Annual summary (current year)
+  const yearStart = new Date(now.getFullYear(), 0, 1).toISOString().slice(0, 10);
+  const ytdExpenses = expenses.filter((e) => e.date >= yearStart).reduce((s, e) => s + (Number(e.amount) || 0), 0);
+  const ytdRevenue = sales.filter((s) => s.date >= yearStart).reduce((s, sale) => s + (Number(sale.total) || 0), 0);
+  const ytdProfit = ytdRevenue - ytdExpenses;
+  const ytdLitres = sales.filter((s) => s.date >= yearStart).reduce((s, sale) => s + (Number(sale.litres) || 0), 0);
+
+  // Feed inventory valuation
+  const feedInventoryValue = feedInventory.reduce((s, f) => s + (Number(f.current_stock) * (Number(f.unit_cost) || 0), 0), 0);
+
+  return (
+    <div className="space-y-4 max-w-7xl mx-auto">
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-bold">Farm Finance</h1>
+          <p className="text-sm text-muted-foreground mt-0.5">Track expenses, sales, and profitability</p>
+        </div>
+        <div className="flex gap-2">
+          <Dialog open={addExpenseOpen} onOpenChange={setAddExpenseOpen}>
+            <DialogTrigger asChild>
+              <Button variant="outline"><Plus className="h-4 w-4 mr-1.5" />Expense</Button>
+            </DialogTrigger>
+            <AddExpenseDialog farmId={farm.id} onAdded={() => { setAddExpenseOpen(false); fetchAll(); }} />
+          </Dialog>
+          <Dialog open={addSaleOpen} onOpenChange={setAddSaleOpen}>
+            <DialogTrigger asChild>
+              <Button><Plus className="h-4 w-4 mr-1.5" />Milk Sale</Button>
+            </DialogTrigger>
+            <AddSaleDialog farmId={farm.id} onAdded={() => { setAddSaleOpen(false); fetchAll(); }} />
+          </Dialog>
+        </div>
+      </div>
+
+      <div className="flex gap-1 border-b border-border">
+        {(['overview', 'expenses', 'sales'] as const).map((t) => (
+          <button
+            key={t}
+            onClick={() => setTab(t)}
+            className={`px-4 py-2 text-sm font-medium capitalize transition-colors border-b-2 ${
+              tab === t ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            {t}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'overview' && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <Card className="p-4">
+              <p className="text-xs font-medium text-muted-foreground">Income (MTD)</p>
+              <p className="mt-1 font-display text-2xl font-bold text-success">{cur} {mtdIncome.toLocaleString()}</p>
+            </Card>
+            <Card className="p-4">
+              <p className="text-xs font-medium text-muted-foreground">Expenses (MTD)</p>
+              <p className="mt-1 font-display text-2xl font-bold text-destructive">{cur} {mtdExpenses.toLocaleString()}</p>
+            </Card>
+            <Card className="p-4">
+              <p className="text-xs font-medium text-muted-foreground">Est. Profit</p>
+              <p className={`mt-1 font-display text-2xl font-bold ${profit >= 0 ? 'text-success' : 'text-destructive'}`}>{cur} {profit.toLocaleString()}</p>
+            </Card>
+            <Card className="p-4">
+              <p className="text-xs font-medium text-muted-foreground">Cost / Litre</p>
+              <p className="mt-1 font-display text-2xl font-bold">{cur} {costPerLitre.toFixed(1)}</p>
+            </Card>
+          </div>
+
+          {/* 6-Month Revenue vs Expenses Chart */}
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-sm font-medium text-muted-foreground">REVENUE VS EXPENSES — LAST 6 MONTHS</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <ResponsiveContainer width="100%" height={280}>
+                <LineChart data={monthlyTrend} margin={{ top: 5, right: 10, left: 0, bottom: 5 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" opacity={0.4} />
+                  <XAxis dataKey="month" tick={{ fontSize: 12 }} stroke="hsl(var(--muted-foreground))" />
+                  <YAxis tick={{ fontSize: 12 }} stroke="hsl(var(--muted-foreground))" tickFormatter={(v) => `${cur} ${v >= 1000 ? (v / 1000).toFixed(0) + 'k' : v}`} />
+                  <Tooltip
+                    contentStyle={{ backgroundColor: 'hsl(var(--card))', border: '1px solid hsl(var(--border))', borderRadius: '8px', fontSize: '12px' }}
+                    formatter={(value: number) => [`${cur} ${Number(value).toLocaleString()}`, '']}
+                  />
+                  <Legend wrapperStyle={{ fontSize: '12px' }} />
+                  <Line type="monotone" dataKey="revenue" name="Revenue" stroke="hsl(var(--success))" strokeWidth={2.5} dot={{ r: 4 }} activeDot={{ r: 6 }} />
+                  <Line type="monotone" dataKey="expenses" name="Expenses" stroke="hsl(var(--destructive))" strokeWidth={2.5} dot={{ r: 4 }} activeDot={{ r: 6 }} />
+                  <Line type="monotone" dataKey="profit" name="Profit" stroke="hsl(var(--primary))" strokeWidth={2} strokeDasharray="5 5" dot={{ r: 3 }} />
+                </LineChart>
+              </ResponsiveContainer>
+            </CardContent>
+          </Card>
+
+          {/* Annual Summary */}
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
+                <Calendar className="h-4 w-4" />
+                ANNUAL SUMMARY — {now.getFullYear()}
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div>
+                  <p className="text-xs text-muted-foreground">YTD Revenue</p>
+                  <p className="mt-1 font-display text-xl font-bold text-success">{cur} {ytdRevenue.toLocaleString()}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">YTD Expenses</p>
+                  <p className="mt-1 font-display text-xl font-bold text-destructive">{cur} {ytdExpenses.toLocaleString()}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">YTD Profit</p>
+                  <p className={`mt-1 font-display text-xl font-bold ${ytdProfit >= 0 ? 'text-success' : 'text-destructive'}`}>{cur} {ytdProfit.toLocaleString()}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">YTD Litres Sold</p>
+                  <p className="mt-1 font-display text-xl font-bold">{ytdLitres.toLocaleString()} L</p>
+                </div>
+              </div>
+              <div className="mt-4 pt-4 border-t border-border flex items-center justify-between">
+                <div>
+                  <p className="text-xs text-muted-foreground">Feed Inventory Asset Value</p>
+                  <p className="mt-1 font-display text-lg font-bold">{cur} {feedInventoryValue.toLocaleString()}</p>
+                </div>
+                <p className="text-xs text-muted-foreground max-w-xs text-right">
+                  Current stock value of all feed types. This is an asset on your balance sheet, not an expense until consumed.
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+
+          {expenseByCategory.length > 0 && (
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-sm font-medium text-muted-foreground">EXPENSE BREAKDOWN</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-2.5">
+                  {expenseByCategory.map((e) => {
+                    const total = expenseByCategory.reduce((s, x) => s + x.amount, 0);
+                    const pct = (e.amount / total) * 100;
+                    return (
+                      <div key={e.category}>
+                        <div className="flex items-center justify-between text-xs mb-1">
+                          <span className="font-medium">{e.category}</span>
+                          <span className="text-muted-foreground">{cur} {e.amount.toLocaleString()}</span>
+                        </div>
+                        <div className="h-2 rounded-full bg-muted overflow-hidden">
+                          <div className="h-full rounded-full bg-primary" style={{ width: `${pct}%` }} />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      )}
+
+      {tab === 'expenses' && (
+        <Card className="overflow-hidden">
+          <CardContent className="p-0">
+            {loading ? (
+              <div className="space-y-2 p-4">
+                {[...Array(4)].map((_, i) => <div key={i} className="h-14 rounded-lg bg-muted animate-pulse" />)}
+              </div>
+            ) : expenses.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-16 text-center">
+                <Calculator className="h-12 w-12 text-muted-foreground mb-4" />
+                <p className="text-muted-foreground mb-4">No expenses recorded yet.</p>
+                <Button variant="outline" onClick={() => setAddExpenseOpen(true)}><Plus className="h-4 w-4 mr-1.5" />Add Expense</Button>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-border bg-muted/50">
+                      <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">Date</th>
+                      <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">Category</th>
+                      <th className="text-left px-4 py-2.5 font-medium text-muted-foreground hidden sm:table-cell">Description</th>
+                      <th className="text-right px-4 py-2.5 font-medium text-muted-foreground">Amount</th>
+                      <th className="px-4 py-2.5"></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {expenses.map((e) => (
+                      <tr key={e.id} className="border-b border-border/50 hover:bg-muted/30">
+                        <td className="px-4 py-2.5 text-muted-foreground">{e.date}</td>
+                        <td className="px-4 py-2.5"><Badge variant="secondary" className="text-xs">{e.category}</Badge></td>
+                        <td className="px-4 py-2.5 text-muted-foreground hidden sm:table-cell">{e.description || '—'}</td>
+                        <td className="px-4 py-2.5 text-right font-semibold">{cur} {Number(e.amount).toLocaleString()}</td>
+                        <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                          <button onClick={() => setEditExpense(e)} className="text-muted-foreground hover:text-primary transition-colors p-1">
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                          <button onClick={() => setDeleteExpense(e)} className="text-muted-foreground hover:text-destructive transition-colors p-1">
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {tab === 'sales' && (
+        <Card className="overflow-hidden">
+          <CardContent className="p-0">
+            {loading ? (
+              <div className="space-y-2 p-4">
+                {[...Array(4)].map((_, i) => <div key={i} className="h-14 rounded-lg bg-muted animate-pulse" />)}
+              </div>
+            ) : sales.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-16 text-center">
+                <DollarSign className="h-12 w-12 text-muted-foreground mb-4" />
+                <p className="text-muted-foreground mb-4">No milk sales recorded yet.</p>
+                <Button onClick={() => setAddSaleOpen(true)}><Plus className="h-4 w-4 mr-1.5" />Add Sale</Button>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-border bg-muted/50">
+                      <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">Date</th>
+                      <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">Customer</th>
+                      <th className="text-right px-4 py-2.5 font-medium text-muted-foreground hidden sm:table-cell">Litres</th>
+                      <th className="text-right px-4 py-2.5 font-medium text-muted-foreground hidden sm:table-cell">Price/L</th>
+                      <th className="text-right px-4 py-2.5 font-medium text-muted-foreground">Total</th>
+                      <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">Status</th>
+                      <th className="px-4 py-2.5"></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sales.map((s) => (
+                      <tr key={s.id} className="border-b border-border/50 hover:bg-muted/30">
+                        <td className="px-4 py-2.5 text-muted-foreground">{s.date}</td>
+                        <td className="px-4 py-2.5 font-medium">{s.customer || '—'}</td>
+                        <td className="px-4 py-2.5 text-right hidden sm:table-cell">{Number(s.litres).toFixed(0)}L</td>
+                        <td className="px-4 py-2.5 text-right hidden sm:table-cell">{cur} {Number(s.price_per_litre).toFixed(0)}</td>
+                        <td className="px-4 py-2.5 text-right font-semibold">{cur} {Number(s.total).toLocaleString()}</td>
+                        <td className="px-4 py-2.5">
+                          <Badge variant={s.payment_status === 'Paid' ? 'default' : s.payment_status === 'Overdue' ? 'destructive' : 'secondary'} className="text-xs">
+                            {s.payment_status}
+                          </Badge>
+                        </td>
+                        <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                          <button onClick={() => setEditSale(s)} className="text-muted-foreground hover:text-primary transition-colors p-1">
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                          <button onClick={() => setDeleteSale(s)} className="text-muted-foreground hover:text-destructive transition-colors p-1">
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Edit Expense Dialog */}
+      <Dialog open={!!editExpense} onOpenChange={(open) => !open && setEditExpense(null)}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Edit Expense</DialogTitle></DialogHeader>
+          {editExpense && <EditExpenseDialog expense={editExpense} farmId={farm.id} onSaved={() => { setEditExpense(null); fetchAll(); }} />}
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Sale Dialog */}
+      <Dialog open={!!editSale} onOpenChange={(open) => !open && setEditSale(null)}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Edit Milk Sale</DialogTitle></DialogHeader>
+          {editSale && <EditSaleDialog sale={editSale} farmId={farm.id} onSaved={() => { setEditSale(null); fetchAll(); }} />}
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Expense Confirmation */}
+      <Dialog open={!!deleteExpense} onOpenChange={(open) => !open && setDeleteExpense(null)}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Delete Expense</DialogTitle></DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            Delete the {deleteExpense?.category} expense of {cur} {Number(deleteExpense?.amount || 0).toLocaleString()} from {deleteExpense?.date}? This cannot be undone.
+          </p>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="outline" onClick={() => setDeleteExpense(null)}>Cancel</Button>
+            <Button variant="destructive" onClick={async () => {
+              if (!deleteExpense) return;
+              await supabase.from('expenses').delete().eq('id', deleteExpense.id);
+              await logAudit({ farmId: farm.id, tableName: 'expenses', recordId: deleteExpense.id, action: 'DELETE', previousValue: { ...deleteExpense } });
+              setDeleteExpense(null);
+              fetchAll();
+            }}>
+              <Trash2 className="h-4 w-4 mr-1.5" /> Delete
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Sale Confirmation */}
+      <Dialog open={!!deleteSale} onOpenChange={(open) => !open && setDeleteSale(null)}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Delete Milk Sale</DialogTitle></DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            Delete the sale of {Number(deleteSale?.litres || 0).toFixed(0)}L to {deleteSale?.customer || '—'} from {deleteSale?.date}? This cannot be undone.
+          </p>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="outline" onClick={() => setDeleteSale(null)}>Cancel</Button>
+            <Button variant="destructive" onClick={async () => {
+              if (!deleteSale) return;
+              await supabase.from('milk_sales').delete().eq('id', deleteSale.id);
+              await logAudit({ farmId: farm.id, tableName: 'milk_sales', recordId: deleteSale.id, action: 'DELETE', previousValue: { ...deleteSale } });
+              setDeleteSale(null);
+              fetchAll();
+            }}>
+              <Trash2 className="h-4 w-4 mr-1.5" /> Delete
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+function AddExpenseDialog({ farmId, onAdded }: { farmId: string; onAdded: () => void }) {
+  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [category, setCategory] = useState('Feed');
+  const [description, setDescription] = useState('');
+  const [amount, setAmount] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [pendingIssues, setPendingIssues] = useState<ValidationIssue[]>([]);
+
+  const doInsert = async (reason: string) => {
+    const { data: inserted, error: insertError } = await supabase.from('expenses').insert({
+      farm_id: farmId,
+      date,
+      category,
+      description: description.trim(),
+      amount: parseFloat(amount),
+    }).select('id').single();
+    if (insertError) {
+      setError(insertError.message);
+      setLoading(false);
+      return;
+    }
+    await logAudit({ farmId, tableName: 'expenses', recordId: inserted?.id, action: 'INSERT', newValue: { date, category, amount } });
+    setLoading(false);
+    onAdded();
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!amount || parseFloat(amount) <= 0) {
+      setError('Enter a valid amount');
+      return;
+    }
+    setLoading(true);
+    setError('');
+    const result = await validateExpense({ farmId, date, category, amount });
+    if (!result.canProceed) {
+      setError(result.issues.filter((i) => i.level === 'BLOCK').map((i) => i.message).join(' '));
+      setLoading(false);
+      return;
+    }
+    if (result.requiresConfirmation) {
+      setPendingIssues(result.issues);
+      setLoading(false);
+      return;
+    }
+    await doInsert('');
+  };
+
+  const handleConfirm = async (reason: string) => {
+    setPendingIssues([]);
+    setLoading(true);
+    await doInsert(reason);
+  };
+
+  return (
+    <DialogContent>
+      <DialogHeader>
+        <DialogTitle>Add Expense</DialogTitle>
+      </DialogHeader>
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-2">
+            <Label htmlFor="date">Date</Label>
+            <Input id="date" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="category">Category</Label>
+            <Select value={category} onValueChange={setCategory}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {expenseCategories.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="description">Description</Label>
+          <Input id="description" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Dairy meal 50kg x 10 bags" />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="amount">Amount *</Label>
+          <Input id="amount" type="number" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="32000" required />
+        </div>
+        {error && <p className="text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2">{error}</p>}
+        <Button type="submit" className="w-full" disabled={loading}>
+          {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save Expense'}
+        </Button>
+      </form>
+      <ValidationConfirmDialog
+        open={pendingIssues.length > 0}
+        issues={pendingIssues}
+        onConfirm={handleConfirm}
+        onCancel={() => setPendingIssues([])}
+        loading={loading}
+        title="Review Expense"
+      />
+    </DialogContent>
+  );
+}
+
+function AddSaleDialog({ farmId, onAdded }: { farmId: string; onAdded: () => void }) {
+  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [customer, setCustomer] = useState('');
+  const [litres, setLitres] = useState('');
+  const [pricePerLitre, setPricePerLitre] = useState('');
+  const [paymentStatus, setPaymentStatus] = useState('Paid');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [pendingIssues, setPendingIssues] = useState<ValidationIssue[]>([]);
+
+  const total = litres && pricePerLitre ? (parseFloat(litres) * parseFloat(pricePerLitre)).toLocaleString() : '0';
+
+  const doInsert = async (reason: string) => {
+    const { data: inserted, error: insertError } = await supabase.from('milk_sales').insert({
+      farm_id: farmId,
+      date,
+      customer: customer.trim(),
+      litres: parseFloat(litres),
+      price_per_litre: parseFloat(pricePerLitre),
+      payment_status: paymentStatus,
+    }).select('id').single();
+    if (insertError) {
+      setError(insertError.message);
+      setLoading(false);
+      return;
+    }
+    await logAudit({ farmId, tableName: 'milk_sales', recordId: inserted?.id, action: 'INSERT', newValue: { date, customer, litres, pricePerLitre, paymentStatus } });
+    setLoading(false);
+    onAdded();
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!litres || parseFloat(litres) <= 0 || !pricePerLitre || parseFloat(pricePerLitre) <= 0) {
+      setError('Enter valid litres and price');
+      return;
+    }
+    setLoading(true);
+    setError('');
+    const result = await validateSale({ farmId, date, litres, pricePerLitre });
+    if (!result.canProceed) {
+      setError(result.issues.filter((i) => i.level === 'BLOCK').map((i) => i.message).join(' '));
+      setLoading(false);
+      return;
+    }
+    if (result.requiresConfirmation) {
+      setPendingIssues(result.issues);
+      setLoading(false);
+      return;
+    }
+    await doInsert('');
+  };
+
+  const handleConfirm = async (reason: string) => {
+    setPendingIssues([]);
+    setLoading(true);
+    await doInsert(reason);
+  };
+
+  return (
+    <DialogContent>
+      <DialogHeader>
+        <DialogTitle>Record Milk Sale</DialogTitle>
+      </DialogHeader>
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-2">
+            <Label htmlFor="date">Date</Label>
+            <Input id="date" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="customer">Customer</Label>
+            <Input id="customer" value={customer} onChange={(e) => setCustomer(e.target.value)} placeholder="Brookside Dairy" />
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-2">
+            <Label htmlFor="litres">Litres *</Label>
+            <Input id="litres" type="number" value={litres} onChange={(e) => setLitres(e.target.value)} placeholder="2012" required />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="price">Price / Litre *</Label>
+            <Input id="price" type="number" value={pricePerLitre} onChange={(e) => setPricePerLitre(e.target.value)} placeholder="50" required />
+          </div>
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="status">Payment Status</Label>
+          <Select value={paymentStatus} onValueChange={setPaymentStatus}>
+            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {paymentStatuses.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="rounded-lg bg-muted/50 p-3 flex items-center justify-between">
+          <span className="text-sm text-muted-foreground">Total</span>
+          <span className="font-display text-lg font-bold">{total}</span>
+        </div>
+        {error && <p className="text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2">{error}</p>}
+        <Button type="submit" className="w-full" disabled={loading}>
+          {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save Sale'}
+        </Button>
+      </form>
+      <ValidationConfirmDialog
+        open={pendingIssues.length > 0}
+        issues={pendingIssues}
+        onConfirm={handleConfirm}
+        onCancel={() => setPendingIssues([])}
+        loading={loading}
+        title="Review Milk Sale"
+      />
+    </DialogContent>
+  );
+}
+
+function EditExpenseDialog({ expense, farmId, onSaved }: { expense: Expense; farmId: string; onSaved: () => void }) {
+  const [date, setDate] = useState(expense.date);
+  const [category, setCategory] = useState(expense.category);
+  const [description, setDescription] = useState(expense.description || '');
+  const [amount, setAmount] = useState(String(expense.amount));
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!amount || parseFloat(amount) <= 0) { setError('Enter a valid amount'); return; }
+    setLoading(true);
+    setError('');
+    const prev = { ...expense };
+    const { error: updateError } = await supabase.from('expenses').update({
+      date,
+      category,
+      description: description.trim(),
+      amount: parseFloat(amount),
+    }).eq('id', expense.id);
+    if (updateError) {
+      setError(updateError.message);
+      setLoading(false);
+      return;
+    }
+    await logAudit({ farmId, tableName: 'expenses', recordId: expense.id, action: 'UPDATE', previousValue: prev, newValue: { date, category, amount: parseFloat(amount) } });
+    setLoading(false);
+    onSaved();
+  };
+
+  return (
+    <form onSubmit={handleSave} className="space-y-4">
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-2">
+          <Label htmlFor="edit-date">Date</Label>
+          <Input id="edit-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="edit-category">Category</Label>
+          <Select value={category} onValueChange={setCategory}>
+            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {expenseCategories.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="edit-desc">Description</Label>
+        <Input id="edit-desc" value={description} onChange={(e) => setDescription(e.target.value)} />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="edit-amount">Amount</Label>
+        <Input id="edit-amount" type="number" value={amount} onChange={(e) => setAmount(e.target.value)} required />
+      </div>
+      {error && <p className="text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2">{error}</p>}
+      <Button type="submit" className="w-full" disabled={loading}>
+        {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4 mr-1.5" />}
+        Save Changes
+      </Button>
+    </form>
+  );
+}
+
+function EditSaleDialog({ sale, farmId, onSaved }: { sale: Sale; farmId: string; onSaved: () => void }) {
+  const [date, setDate] = useState(sale.date);
+  const [customer, setCustomer] = useState(sale.customer);
+  const [litres, setLitres] = useState(String(sale.litres));
+  const [pricePerLitre, setPricePerLitre] = useState(String(sale.price_per_litre));
+  const [paymentStatus, setPaymentStatus] = useState(sale.payment_status);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [pendingIssues, setPendingIssues] = useState<ValidationIssue[]>([]);
+
+  const total = litres && pricePerLitre ? (parseFloat(litres) * parseFloat(pricePerLitre)).toLocaleString() : '0';
+
+  const doUpdate = async (reason: string) => {
+    const prev = { ...sale };
+    const { error: updateError } = await supabase.from('milk_sales').update({
+      date,
+      customer: customer.trim(),
+      litres: parseFloat(litres),
+      price_per_litre: parseFloat(pricePerLitre),
+      total: parseFloat(litres) * parseFloat(pricePerLitre),
+      payment_status: paymentStatus,
+    }).eq('id', sale.id);
+    if (updateError) {
+      setError(updateError.message);
+      setLoading(false);
+      return;
+    }
+    await logAudit({ farmId, tableName: 'milk_sales', recordId: sale.id, action: 'UPDATE', previousValue: prev, newValue: { date, customer, litres, pricePerLitre, paymentStatus }, reason });
+    setLoading(false);
+    onSaved();
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!litres || parseFloat(litres) <= 0 || !pricePerLitre || parseFloat(pricePerLitre) <= 0) {
+      setError('Enter valid litres and price');
+      return;
+    }
+    setLoading(true);
+    setError('');
+    const result = await validateSale({ farmId, date, litres, pricePerLitre, excludeSaleId: sale.id });
+    if (!result.canProceed) {
+      setError(result.issues.filter((i) => i.level === 'BLOCK').map((i) => i.message).join(' '));
+      setLoading(false);
+      return;
+    }
+    if (result.requiresConfirmation) {
+      setPendingIssues(result.issues);
+      setLoading(false);
+      return;
+    }
+    await doUpdate('');
+  };
+
+  const handleConfirm = async (reason: string) => {
+    setPendingIssues([]);
+    setLoading(true);
+    await doUpdate(reason);
+  };
+
+  return (
+    <form onSubmit={handleSave} className="space-y-4">
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-2">
+          <Label htmlFor="edit-sale-date">Date</Label>
+          <Input id="edit-sale-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="edit-customer">Customer</Label>
+          <Input id="edit-customer" value={customer} onChange={(e) => setCustomer(e.target.value)} />
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-2">
+          <Label htmlFor="edit-litres">Litres</Label>
+          <Input id="edit-litres" type="number" value={litres} onChange={(e) => setLitres(e.target.value)} required />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="edit-price">Price / Litre</Label>
+          <Input id="edit-price" type="number" value={pricePerLitre} onChange={(e) => setPricePerLitre(e.target.value)} required />
+        </div>
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="edit-status">Payment Status</Label>
+        <Select value={paymentStatus} onValueChange={setPaymentStatus}>
+          <SelectTrigger><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {paymentStatuses.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="rounded-lg bg-muted/50 p-3 flex items-center justify-between">
+        <span className="text-sm text-muted-foreground">Total</span>
+        <span className="font-display text-lg font-bold">{total}</span>
+      </div>
+      {error && <p className="text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2">{error}</p>}
+      <Button type="submit" className="w-full" disabled={loading}>
+        {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4 mr-1.5" />}
+        Save Changes
+      </Button>
+      <ValidationConfirmDialog
+        open={pendingIssues.length > 0}
+        issues={pendingIssues}
+        onConfirm={handleConfirm}
+        onCancel={() => setPendingIssues([])}
+        loading={loading}
+        title="Review Milk Sale"
+      />
+    </form>
+  );
+}

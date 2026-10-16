@@ -1,0 +1,309 @@
+'use client';
+
+import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import { supabase } from '@/lib/supabase';
+import { useAuth } from '@/lib/auth-context';
+
+export type Farm = {
+  id: string;
+  name: string;
+  location: string;
+  country: string;
+  currency: string;
+  org_id?: string;
+};
+
+export type FarmRole = 'FARM_OWNER' | 'FARM_ADMIN' | 'FARM_MANAGER' | 'STAFF' | 'VETERINARIAN' | 'ACCOUNTANT';
+
+export type PlatformRole = 'SUPER_ADMIN' | 'PLATFORM_SUPPORT' | 'PLATFORM_BILLING' | 'PLATFORM_OPERATIONS' | 'PLATFORM_ANALYST' | null;
+
+export type Organisation = {
+  id: string;
+  name: string;
+  status: string;
+};
+
+export type SubscriptionStatus = {
+  status: string;
+  plan_name: string;
+  billing_cycle: string;
+  trial_ends_at: string | null;
+  renews_at: string | null;
+} | null;
+
+export type SupportSession = {
+  id: string;
+  org_id: string;
+  reason: string;
+  expires_at: string;
+} | null;
+
+type FarmContextType = {
+  farm: Farm | null;
+  farms: Farm[];
+  supportFarms: Farm[];
+  loading: boolean;
+  setFarm: (farm: Farm) => Promise<void>;
+  refreshFarms: () => Promise<void>;
+  role: FarmRole | null;
+  isAdmin: boolean;
+  isOwner: boolean;
+  canAccessFinance: boolean;
+  canManageUsers: boolean;
+  platformRole: PlatformRole;
+  isPlatformAdmin: boolean;
+  organisation: Organisation | null;
+  isOrgOwner: boolean;
+  subscription: SubscriptionStatus;
+  activeSupportSession: SupportSession;
+  endSupportSession: () => Promise<void>;
+};
+
+const FarmContext = createContext<FarmContextType>({
+  farm: null,
+  farms: [],
+  supportFarms: [],
+  loading: true,
+  setFarm: async () => {},
+  refreshFarms: async () => {},
+  role: null,
+  isAdmin: false,
+  isOwner: false,
+  canAccessFinance: false,
+  canManageUsers: false,
+  platformRole: null,
+  isPlatformAdmin: false,
+  organisation: null,
+  isOrgOwner: false,
+  subscription: null,
+  activeSupportSession: null,
+  endSupportSession: async () => {},
+});
+
+export function FarmProvider({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
+  const [farms, setFarms] = useState<Farm[]>([]);
+  const [farm, setFarmState] = useState<Farm | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [role, setRole] = useState<FarmRole | null>(null);
+  const [platformRole, setPlatformRole] = useState<PlatformRole>(null);
+  const [organisation, setOrganisation] = useState<Organisation | null>(null);
+  const [isOrgOwner, setIsOrgOwner] = useState(false);
+  const [activeSupportSession, setActiveSupportSession] = useState<SupportSession>(null);
+  const [supportFarms, setSupportFarms] = useState<Farm[]>([]);
+  const [subscription, setSubscription] = useState<SubscriptionStatus>(null);
+
+  const loadFarms = async () => {
+    if (!user) {
+      setFarms([]);
+      setSupportFarms([]);
+      setFarmState(null);
+      setRole(null);
+      setPlatformRole(null);
+      setOrganisation(null);
+      setIsOrgOwner(false);
+      setActiveSupportSession(null);
+      setLoading(false);
+      return;
+    }
+
+    // Check platform role
+    const { data: platformUser } = await supabase
+      .from('platform_users')
+      .select('platform_role')
+      .eq('user_id', user.id)
+      .maybeSingle();
+    setPlatformRole((platformUser?.platform_role as PlatformRole) || null);
+
+    // Get farms via memberships
+    const { data: memberships } = await supabase
+      .from('farm_memberships')
+      .select('farm_id, role, status')
+      .eq('user_id', user.id)
+      .eq('status', 'ACTIVE');
+
+    let farmList: Farm[] = [];
+
+    if (memberships && memberships.length > 0) {
+      const farmIds = memberships.map((m) => m.farm_id);
+      const { data: farmData } = await supabase
+        .from('farms')
+        .select('id, name, location, country, currency, org_id')
+        .in('id', farmIds)
+        .order('created_at', { ascending: true });
+      farmList = farmData || [];
+    } else {
+      // Fallback: try farms owned by user (backward compat)
+      const { data: ownedFarms } = await supabase
+        .from('farms')
+        .select('id, name, location, country, currency, org_id')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: true });
+      farmList = ownedFarms || [];
+    }
+
+    // For platform admins with an active support session, load those farms SEPARATELY
+    // They must NOT appear in the farm dropdown — only the admin's own farms appear there
+    let supportFarmList: Farm[] = [];
+    if (platformUser) {
+      const { data: activeSessions } = await supabase
+        .from('support_sessions')
+        .select('org_id')
+        .eq('platform_user_id', user.id)
+        .eq('status', 'ACTIVE')
+        .gt('expires_at', new Date().toISOString());
+
+      if (activeSessions && activeSessions.length > 0) {
+        const supportOrgIds = activeSessions.map((s) => s.org_id);
+        const { data: supportFarmsData } = await supabase
+          .from('farms')
+          .select('id, name, location, country, currency, org_id')
+          .in('org_id', supportOrgIds)
+          .order('created_at', { ascending: true });
+
+        if (supportFarmsData) {
+          supportFarmList = supportFarmsData;
+        }
+      }
+    }
+    setSupportFarms(supportFarmList);
+
+    // farms array contains ONLY the user's own farms (not support session farms)
+    setFarms(farmList);
+
+    // Active farm: check stored ID across both own farms and support farms
+    const stored = typeof window !== 'undefined' ? localStorage.getItem('activeFarmId') : null;
+    let activeFarm: Farm | null = farmList.find((f) => f.id === stored) || null;
+    if (!activeFarm && supportFarmList.length > 0) {
+      activeFarm = supportFarmList.find((f) => f.id === stored) || null;
+    }
+    // Fall back to first own farm, then first support farm
+    if (!activeFarm) activeFarm = farmList[0] || null;
+    if (!activeFarm && supportFarmList.length > 0) activeFarm = supportFarmList[0] || null;
+    setFarmState(activeFarm);
+
+    if (activeFarm) {
+      const active = activeFarm;
+      const membership = memberships?.find((m) => m.farm_id === active.id);
+
+      // Check for active support session — check ANY active session, not just for this farm's org
+      let sessionForThisFarm: SupportSession = null;
+      if (platformUser) {
+        const { data: supportSession } = await supabase
+          .from('support_sessions')
+          .select('id, org_id, reason, expires_at')
+          .eq('platform_user_id', user.id)
+          .eq('status', 'ACTIVE')
+          .gt('expires_at', new Date().toISOString())
+          .maybeSingle();
+        sessionForThisFarm = supportSession as SupportSession;
+        setActiveSupportSession(sessionForThisFarm);
+      } else {
+        setActiveSupportSession(null);
+      }
+
+      const hasSupportAccess = sessionForThisFarm !== null;
+      setRole((membership?.role as FarmRole) || (hasSupportAccess ? 'FARM_ADMIN' : null));
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('activeFarmId', activeFarm.id);
+      }
+
+      // Load organisation
+      if (activeFarm.org_id) {
+        const { data: org } = await supabase
+          .from('organisations')
+          .select('id, name, status')
+          .eq('id', activeFarm.org_id)
+          .maybeSingle();
+        setOrganisation(org || null);
+
+        // Check org membership
+        const { data: orgMembership } = await supabase
+          .from('org_memberships')
+          .select('role')
+          .eq('org_id', activeFarm.org_id)
+          .eq('user_id', user.id)
+          .eq('status', 'ACTIVE')
+          .maybeSingle();
+        setIsOrgOwner(orgMembership?.role === 'ORG_OWNER');
+
+        // Fetch subscription status
+        const { data: sub } = await supabase
+          .from('org_subscriptions')
+          .select('status, billing_cycle, trial_ends_at, renews_at, subscription_plans!org_subscriptions_plan_id_fkey(name)')
+          .eq('org_id', activeFarm.org_id)
+          .maybeSingle();
+        if (sub) {
+          setSubscription({
+            status: sub.status,
+            plan_name: (sub.subscription_plans as any)?.name || '—',
+            billing_cycle: sub.billing_cycle,
+            trial_ends_at: sub.trial_ends_at,
+            renews_at: sub.renews_at,
+          });
+        } else {
+          setSubscription(null);
+        }
+      }
+    } else {
+      setRole(null);
+      setOrganisation(null);
+      setIsOrgOwner(false);
+      setSubscription(null);
+      setActiveSupportSession(null);
+      setSupportFarms([]);
+    }
+
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    loadFarms();
+  }, [user]);
+
+  const setFarm = async (f: Farm) => {
+    setFarmState(f);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('activeFarmId', f.id);
+    }
+    await loadFarms();
+  };
+
+  const refreshFarms = async () => {
+    await loadFarms();
+  };
+
+  const isAdmin = role === 'FARM_OWNER' || role === 'FARM_ADMIN';
+  const isOwner = role === 'FARM_OWNER';
+  const canAccessFinance = isAdmin || role === 'ACCOUNTANT';
+  const canManageUsers = isAdmin;
+  const isPlatformAdmin = platformRole !== null;
+
+  const endSupportSession = async () => {
+    if (!activeSupportSession || !user) return;
+    await supabase.from('support_sessions')
+      .update({ status: 'ENDED', ended_at: new Date().toISOString() })
+      .eq('id', activeSupportSession.id);
+    setActiveSupportSession(null);
+    // Clear the stored farm ID so the admin returns to their own farm, not the support farm
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem('activeFarmId');
+    }
+    await loadFarms();
+  };
+
+  return (
+    <FarmContext.Provider value={{
+      farm, farms, supportFarms, loading, setFarm, refreshFarms,
+      role, isAdmin, isOwner, canAccessFinance, canManageUsers,
+      platformRole, isPlatformAdmin, organisation, isOrgOwner,
+      subscription, activeSupportSession, endSupportSession,
+    }}>
+      {children}
+    </FarmContext.Provider>
+  );
+}
+
+export function useFarm() {
+  return useContext(FarmContext);
+}

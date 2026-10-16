@@ -1,0 +1,32 @@
+[functions.send-invitation]
+verify_jwt = true
+
+[functions.process-payment]
+verify_jwt = true
+
+[functions.mpesa-callback]
+verify_jwt = false
+
+[functions.send-alert-email]
+verify_jwt = true
+
+[functions.send-sms]
+verify_jwt = true
+
+[functions.send-password-reset]
+verify_jwt = false
+
+[functions.auth-2fa]
+verify_jwt = false
+
+[functions.stripe-checkout]
+verify_jwt = true
+
+[functions.stripe-customer]
+verify_jwt = true
+
+[functions.stripe-webhook]
+verify_jwt = false
+
+[functions.sync]
+verify_jwt = true

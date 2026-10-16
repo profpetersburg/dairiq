@@ -1,0 +1,336 @@
+'use client';
+
+import { useState, useEffect, useRef } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import Link from 'next/link';
+import { Loader2, ArrowLeft, ShieldCheck, KeyRound, RefreshCw, AlertTriangle } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { supabase } from '@/lib/supabase';
+import { useAuth } from '@/lib/auth-context';
+
+export default function Verify2FAPage() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const { refreshTwoFactorStatus } = useAuth();
+  const userId = searchParams.get('uid') || '';
+  const method = searchParams.get('method') || 'email';
+
+  const [otp, setOtp] = useState('');
+  const [challengeId, setChallengeId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const [resendSeconds, setResendSeconds] = useState(60);
+  const [showRecovery, setShowRecovery] = useState(false);
+  const [recoveryCode, setRecoveryCode] = useState('');
+  const [recoveryLoading, setRecoveryLoading] = useState(false);
+  const [recoveryError, setRecoveryError] = useState('');
+  const [currentMethod, setCurrentMethod] = useState(method);
+  const [sending, setSending] = useState(false);
+  const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const otpSentRef = useRef(false);
+
+  // Extract session ID from JWT
+  const getSessionId = async () => {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) return 'unknown';
+    try {
+      const payload = JSON.parse(atob(session.access_token.split('.')[1]));
+      return payload.jti || payload.session_id || payload.sub || 'unknown';
+    } catch {
+      return 'unknown';
+    }
+  };
+
+  // Send OTP on mount — guarded against double-firing (React StrictMode / multiple auth events)
+  useEffect(() => {
+    if (userId && !otpSentRef.current) {
+      otpSentRef.current = true;
+      sendOtp('login');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId]);
+
+  // Resend countdown
+  useEffect(() => {
+    if (resendSeconds <= 0) return;
+    timerRef.current = setInterval(() => {
+      setResendSeconds((s) => Math.max(0, s - 1));
+    }, 1000);
+    return () => { if (timerRef.current) clearInterval(timerRef.current); };
+  }, [resendSeconds]);
+
+  const sendOtp = async (purpose: string, channel?: string) => {
+    setSending(true);
+    setError('');
+    setMessage('');
+
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const response = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL || ''}/functions/v1/auth-2fa`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${session?.access_token || ''}`,
+          'apikey': process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '',
+        },
+        body: JSON.stringify({
+          action: 'request_otp',
+          userId,
+          channel: channel || currentMethod,
+          purpose,
+        }),
+      });
+      const result = await response.json();
+      if (result.error) {
+        setError(result.error);
+      } else {
+        setChallengeId(result.challengeId);
+        setCurrentMethod(result.channel || channel || currentMethod);
+        setMessage(result.message || `Verification code sent via ${result.channel || channel}.`);
+        setResendSeconds(60);
+      }
+    } catch (e: any) {
+      setError(e.message || 'Failed to send verification code');
+    }
+    setSending(false);
+  };
+
+  const handleVerify = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!otp || !challengeId) return;
+    setLoading(true);
+    setError('');
+
+    try {
+      const sessionId = await getSessionId();
+      const { data: { session } } = await supabase.auth.getSession();
+      const response = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL || ''}/functions/v1/auth-2fa`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${session?.access_token || ''}`,
+          'apikey': process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '',
+        },
+        body: JSON.stringify({
+          action: 'verify_otp',
+          challengeId,
+          otp,
+          sessionId,
+        }),
+      });
+      const result = await response.json();
+      if (result.error) {
+        setError(result.error);
+      } else if (result.success) {
+        await refreshTwoFactorStatus();
+        router.push('/app/dashboard');
+      } else {
+        setError('Verification failed. Please try again.');
+      }
+    } catch (e: any) {
+      setError(e.message || 'Verification failed');
+    }
+    setLoading(false);
+  };
+
+  const handleRecovery = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!recoveryCode) return;
+    setRecoveryLoading(true);
+    setRecoveryError('');
+
+    try {
+      const sessionId = await getSessionId();
+      const { data: { session } } = await supabase.auth.getSession();
+      const response = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL || ''}/functions/v1/auth-2fa`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${session?.access_token || ''}`,
+          'apikey': process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '',
+        },
+        body: JSON.stringify({
+          action: 'use_recovery_code',
+          userId,
+          recoveryCode: recoveryCode.trim(),
+          sessionId,
+        }),
+      });
+      const result = await response.json();
+      if (result.error) {
+        setRecoveryError(result.error);
+      } else if (result.success) {
+        await refreshTwoFactorStatus();
+        router.push('/app/dashboard');
+      } else {
+        setRecoveryError('Recovery code verification failed.');
+      }
+    } catch (e: any) {
+      setRecoveryError(e.message || 'Recovery code verification failed');
+    }
+    setRecoveryLoading(false);
+  };
+
+  const handleResend = () => {
+    if (resendSeconds > 0) return;
+    sendOtp('login');
+  };
+
+  const handleSwitchMethod = () => {
+    const newMethod = currentMethod === 'sms' ? 'email' : 'sms';
+    sendOtp('login', newMethod);
+  };
+
+  return (
+    <div className="min-h-screen flex items-center justify-center px-4 bg-gradient-to-br from-primary/5 via-background to-accent/5">
+      <div className="w-full max-w-md">
+        <Link href="/" className="flex items-center gap-2 mb-8 justify-center group">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-primary-foreground font-bold text-lg shadow-md transition-transform group-hover:scale-105">
+            <span className="font-display">Q</span>
+          </div>
+          <span className="font-display text-2xl font-bold tracking-tight">
+            Dairi<span className="text-primary">Q</span>
+          </span>
+        </Link>
+
+        <Card className="shadow-xl">
+          <CardHeader className="text-center">
+            <div className="flex justify-center mb-2">
+              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10">
+                <ShieldCheck className="h-6 w-6 text-primary" />
+              </div>
+            </div>
+            <CardTitle className="font-display text-2xl">Two-factor authentication</CardTitle>
+            <CardDescription>
+              Enter the 6-digit code sent to your {currentMethod === 'sms' ? 'phone' : 'email'}.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {!showRecovery ? (
+              <form onSubmit={handleVerify} className="space-y-4">
+                <div className="space-y-2">
+                  <Label htmlFor="otp">Verification code</Label>
+                  <Input
+                    id="otp"
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]{6}"
+                    maxLength={6}
+                    placeholder="______"
+                    value={otp}
+                    onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
+                    required
+                    disabled={loading}
+                    className="text-center text-2xl tracking-[0.5em] font-bold"
+                    autoComplete="one-time-code"
+                  />
+                </div>
+
+                {error && (
+                  <div className="flex items-center gap-2 rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2">
+                    <AlertTriangle className="h-4 w-4 text-destructive shrink-0" />
+                    <p className="text-sm text-destructive">{error}</p>
+                  </div>
+                )}
+                {message && !error && (
+                  <p className="text-sm text-success bg-success/10 rounded-lg px-3 py-2">{message}</p>
+                )}
+
+                <Button type="submit" className="w-full" disabled={loading || otp.length !== 6}>
+                  {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Verify'}
+                </Button>
+
+                <div className="flex items-center justify-between text-sm">
+                  <button
+                    type="button"
+                    onClick={handleResend}
+                    disabled={resendSeconds > 0 || sending}
+                    className="text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50"
+                  >
+                    {sending ? (
+                      <span className="flex items-center gap-1.5"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Sending...</span>
+                    ) : resendSeconds > 0 ? (
+                      `Resend in ${resendSeconds}s`
+                    ) : (
+                      <span className="flex items-center gap-1.5"><RefreshCw className="h-3.5 w-3.5" /> Resend code</span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSwitchMethod}
+                    className="text-muted-foreground hover:text-foreground transition-colors"
+                  >
+                    Use {currentMethod === 'sms' ? 'email' : 'SMS'} instead
+                  </button>
+                </div>
+
+                <div className="pt-2 border-t border-border">
+                  <button
+                    type="button"
+                    onClick={() => setShowRecovery(true)}
+                    className="w-full text-sm text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-1.5"
+                  >
+                    <KeyRound className="h-3.5 w-3.5" />
+                    Use a recovery code
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <form onSubmit={handleRecovery} className="space-y-4">
+                <div className="space-y-2">
+                  <Label htmlFor="recovery">Recovery code</Label>
+                  <Input
+                    id="recovery"
+                    type="text"
+                    placeholder="XXXX-XXXX"
+                    value={recoveryCode}
+                    onChange={(e) => setRecoveryCode(e.target.value)}
+                    required
+                    disabled={recoveryLoading}
+                    className="text-center text-lg tracking-wider font-mono"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Enter one of your 10 recovery codes. Each code can only be used once.
+                  </p>
+                </div>
+
+                {recoveryError && (
+                  <div className="flex items-center gap-2 rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2">
+                    <AlertTriangle className="h-4 w-4 text-destructive shrink-0" />
+                    <p className="text-sm text-destructive">{recoveryError}</p>
+                  </div>
+                )}
+
+                <Button type="submit" className="w-full" disabled={recoveryLoading || !recoveryCode.trim()}>
+                  {recoveryLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Verify recovery code'}
+                </Button>
+
+                <button
+                  type="button"
+                  onClick={() => { setShowRecovery(false); setRecoveryError(''); }}
+                  className="w-full text-sm text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  Back to verification code
+                </button>
+              </form>
+            )}
+          </CardContent>
+        </Card>
+
+        <div className="mt-6 text-center">
+          <button
+            onClick={async () => { await supabase.auth.signOut(); router.push('/signin'); }}
+            className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Back to sign in
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

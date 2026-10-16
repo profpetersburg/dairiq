@@ -1,0 +1,192 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 40 30% 98%;
+    --foreground: 150 20% 12%;
+    --card: 0 0% 100%;
+    --card-foreground: 150 20% 12%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 150 20% 12%;
+    --primary: 152 56% 22%;
+    --primary-foreground: 40 30% 98%;
+    --secondary: 152 20% 92%;
+    --secondary-foreground: 152 56% 22%;
+    --muted: 40 20% 94%;
+    --muted-foreground: 150 10% 42%;
+    --accent: 38 80% 52%;
+    --accent-foreground: 150 20% 12%;
+    --destructive: 0 72% 50%;
+    --destructive-foreground: 40 30% 98%;
+    --success: 142 60% 38%;
+    --success-foreground: 40 30% 98%;
+    --warning: 38 80% 52%;
+    --warning-foreground: 150 20% 12%;
+    --border: 150 15% 88%;
+    --input: 150 15% 88%;
+    --ring: 152 56% 22%;
+    --chart-1: 152 56% 30%;
+    --chart-2: 38 80% 52%;
+    --chart-3: 200 70% 50%;
+    --chart-4: 142 60% 45%;
+    --chart-5: 0 70% 55%;
+    --radius: 0.625rem;
+  }
+  .dark {
+    --background: 150 25% 8%;
+    --foreground: 40 30% 95%;
+    --card: 150 20% 11%;
+    --card-foreground: 40 30% 95%;
+    --popover: 150 20% 11%;
+    --popover-foreground: 40 30% 95%;
+    --primary: 152 50% 45%;
+    --primary-foreground: 150 25% 8%;
+    --secondary: 150 15% 18%;
+    --secondary-foreground: 40 30% 95%;
+    --muted: 150 15% 16%;
+    --muted-foreground: 150 10% 60%;
+    --accent: 38 75% 55%;
+    --accent-foreground: 150 25% 8%;
+    --destructive: 0 62% 45%;
+    --destructive-foreground: 40 30% 95%;
+    --success: 142 55% 45%;
+    --success-foreground: 150 25% 8%;
+    --warning: 38 75% 55%;
+    --warning-foreground: 150 25% 8%;
+    --border: 150 15% 20%;
+    --input: 150 15% 20%;
+    --ring: 152 50% 45%;
+    --chart-1: 152 50% 45%;
+    --chart-2: 38 75% 55%;
+    --chart-3: 200 65% 55%;
+    --chart-4: 142 55% 50%;
+    --chart-5: 0 60% 55%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+  .text-pretty {
+    text-wrap: pretty;
+  }
+  .bg-grid {
+    background-image:
+      linear-gradient(to right, hsl(var(--border) / 0.4) 1px, transparent 1px),
+      linear-gradient(to bottom, hsl(var(--border) / 0.4) 1px, transparent 1px);
+    background-size: 40px 40px;
+  }
+  .bg-dot {
+    background-image: radial-gradient(hsl(var(--border)) 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
+  .animate-fade-up {
+    animation: fade-up 0.6s ease-out both;
+  }
+  .animate-fade-in {
+    animation: fade-in 0.8s ease-out both;
+  }
+  .animate-float {
+    animation: float 6s ease-in-out infinite;
+  }
+  .animate-pulse-ring {
+    animation: pulse-ring 2s ease-out infinite;
+  }
+  .animate-slide-in-right {
+    animation: slide-in-right 0.4s ease-out both;
+  }
+  .animate-scale-in {
+    animation: scale-in 0.3s ease-out both;
+  }
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-12px); }
+}
+
+@keyframes pulse-ring {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.7;
+  }
+  70% {
+    transform: scale(1.3);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(0.95);
+    opacity: 0;
+  }
+}
+
+@keyframes slide-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(30px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: hsl(var(--muted-foreground) / 0.3);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: hsl(var(--muted-foreground) / 0.5);
+}

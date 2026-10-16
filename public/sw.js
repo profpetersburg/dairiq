@@ -1,0 +1,145 @@
+// DairiQ Service Worker — offline-first PWA
+// Bump SW_VERSION on each deployment to force cache invalidation
+const SW_VERSION = 'dairiq-sw-1790949021760';
+const APP_SHELL_CACHE = `${SW_VERSION}-shell`;
+const STATIC_CACHE = `${SW_VERSION}-static`;
+
+// App shell routes — cached on install for offline launch
+const APP_SHELL_ROUTES = ['/', '/signin', '/offline.html'];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(APP_SHELL_CACHE).then((cache) => {
+      return Promise.allSettled(
+        APP_SHELL_ROUTES.map((route) =>
+          fetch(route, { credentials: 'same-origin' })
+            .then((resp) => {
+              if (resp.ok) return cache.put(route, resp);
+            })
+            .catch(() => {})
+        )
+      );
+    })
+  );
+  self.skipWaiting();
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) => {
+      return Promise.all(
+        keys
+          .filter((key) => !key.startsWith(SW_VERSION))
+          .map((key) => caches.delete(key))
+      );
+    })
+  );
+  // Notify all open clients that a new version activated
+  self.clients.matchAll({ includeUncontrolled: true }).then((clients) => {
+    clients.forEach((client) => client.postMessage('SW_UPDATED'));
+  });
+  self.clients.claim();
+});
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
+  const url = new URL(request.url);
+
+  // Never intercept auth/token endpoints or Supabase auth
+  if (
+    url.pathname.includes('/auth/v1/') ||
+    url.pathname.includes('/functions/v1/auth') ||
+    url.pathname.includes('/functions/v1/send-password-reset') ||
+    url.pathname.includes('/functions/v1/auth-2fa')
+  ) {
+    return;
+  }
+
+  // Never cache Supabase data API or edge functions — always go to network
+  if (
+    url.hostname.includes('.supabase.co') &&
+    (url.pathname.startsWith('/rest/v1/') || url.pathname.startsWith('/functions/v1/'))
+  ) {
+    return;
+  }
+
+  // Only handle GET requests
+  if (request.method !== 'GET') return;
+
+  // Skip cross-origin requests (except same-origin static assets)
+  if (url.origin !== self.location.origin) return;
+
+  // Navigation requests (HTML pages) — network-first with offline fallback
+  if (request.mode === 'navigate' || (request.headers.get('accept') || '').includes('text/html')) {
+    event.respondWith(
+      (async () => {
+        try {
+          const networkResp = await fetch(request);
+          const cache = await caches.open(APP_SHELL_CACHE);
+          cache.put(request, networkResp.clone());
+          return networkResp;
+        } catch {
+          const cached = await caches.match(request);
+          if (cached) return cached;
+          const rootCached = await caches.match('/');
+          if (rootCached) return rootCached;
+          const offline = await caches.match('/offline.html');
+          if (offline) return offline;
+          return new Response('You are offline. Please reconnect to continue.', {
+            status: 503,
+            headers: { 'Content-Type': 'text/html' },
+          });
+        }
+      })()
+    );
+    return;
+  }
+
+  // Static assets — cache-first (JS chunks, CSS, fonts, images)
+  if (
+    url.pathname.startsWith('/_next/static/') ||
+    url.pathname.match(/\.(js|css|woff2?|ttf|eot|png|jpg|jpeg|gif|svg|webp|ico)$/)
+  ) {
+    event.respondWith(
+      (async () => {
+        const cached = await caches.match(request);
+        if (cached) return cached;
+        try {
+          const networkResp = await fetch(request);
+          if (networkResp.ok) {
+            const cache = await caches.open(STATIC_CACHE);
+            cache.put(request, networkResp.clone());
+          }
+          return networkResp;
+        } catch {
+          return cached || new Response('', { status: 408 });
+        }
+      })()
+    );
+    return;
+  }
+
+  // Everything else — stale-while-revalidate
+  event.respondWith(
+    (async () => {
+      const cached = await caches.match(request);
+      const fetchPromise = fetch(request)
+        .then((networkResp) => {
+          if (networkResp.ok && networkResp.type === 'basic') {
+            const respClone = networkResp.clone();
+            caches.open(STATIC_CACHE).then((cache) => cache.put(request, respClone));
+          }
+          return networkResp;
+        })
+        .catch(() => cached);
+      return cached || fetchPromise;
+    })()
+  );
+});
+
+// Listen for messages from the app
+self.addEventListener('message', (event) => {
+  if (event.data === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+});

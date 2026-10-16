@@ -1,0 +1,80 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import { X, Sparkles, ExternalLink } from 'lucide-react';
+import { supabase } from '@/lib/supabase';
+
+const STORAGE_KEY = 'dairiq-promo-dismissed';
+
+type PromoSettings = {
+  promo_enabled: boolean;
+  promo_text: string;
+  promo_link_url: string;
+  promo_link_label: string;
+  promo_start_at: string | null;
+  promo_end_at: string | null;
+};
+
+export function PromoBanner() {
+  const [visible, setVisible] = useState(false);
+  const [settings, setSettings] = useState<PromoSettings | null>(null);
+
+  useEffect(() => {
+    (async () => {
+      const { data } = await supabase
+        .from('site_settings')
+        .select('promo_enabled, promo_text, promo_link_url, promo_link_label, promo_start_at, promo_end_at')
+        .eq('id', 1)
+        .maybeSingle();
+
+      if (data && data.promo_enabled && data.promo_text) {
+        const now = new Date();
+        const start = data.promo_start_at ? new Date(data.promo_start_at) : null;
+        const end = data.promo_end_at ? new Date(data.promo_end_at) : null;
+
+        const beforeStart = start && now < start;
+        const afterEnd = end && now > end;
+
+        if (!beforeStart && !afterEnd) {
+          setSettings(data);
+          const dismissed = sessionStorage.getItem(STORAGE_KEY);
+          if (!dismissed) setVisible(true);
+        }
+      }
+    })();
+  }, []);
+
+  const dismiss = () => {
+    sessionStorage.setItem(STORAGE_KEY, '1');
+    setVisible(false);
+  };
+
+  if (!visible || !settings) return null;
+
+  return (
+    <div className="relative z-50 bg-gradient-to-r from-primary to-primary/80 text-primary-foreground">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="flex items-center justify-center gap-3 py-2.5 text-center">
+          <Sparkles className="h-4 w-4 shrink-0 animate-pulse" />
+          <p className="text-sm font-medium">{settings.promo_text}</p>
+          {settings.promo_link_url && settings.promo_link_label && (
+            <a
+              href={settings.promo_link_url}
+              className="inline-flex items-center gap-1 rounded-full bg-white/20 px-3 py-0.5 text-xs font-medium hover:bg-white/30 transition-colors"
+            >
+              {settings.promo_link_label}
+              <ExternalLink className="h-3 w-3" />
+            </a>
+          )}
+          <button
+            onClick={dismiss}
+            className="absolute right-4 top-1/2 -translate-y-1/2 rounded-full p-1 hover:bg-white/20 transition-colors"
+            aria-label="Dismiss banner"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

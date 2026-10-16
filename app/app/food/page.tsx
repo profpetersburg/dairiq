@@ -1,0 +1,1171 @@
+'use client';
+
+import { useEffect, useState, useCallback } from 'react';
+import {
+  Plus, Wheat, Loader2, TrendingDown, Package, AlertTriangle,
+  Pencil, Trash2, Save, ArrowDownCircle, ArrowUpCircle,
+  ClipboardList, Calculator, Beaker,
+} from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle,
+} from '@/components/ui/dialog';
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from '@/components/ui/select';
+import { supabase } from '@/lib/supabase';
+import { useFarm } from '@/lib/farm-context';
+import { logAudit } from '@/lib/validation';
+import { sendFarmAlert } from '@/lib/alerts';
+import { toast } from 'sonner';
+import { cn } from '@/lib/utils';
+import { Switch } from '@/components/ui/switch';
+
+type FeedItem = {
+  id: string;
+  name: string;
+  category: string;
+  unit: string;
+  current_stock: number;
+  reorder_level: number;
+  cost_per_unit: number;
+  notes: string;
+  updated_at: string;
+};
+
+type FeedTransaction = {
+  id: string;
+  feed_inventory_id: string;
+  type: string;
+  quantity: number;
+  date: string;
+  notes: string;
+  created_at: string;
+};
+
+type RationPlan = {
+  id: string;
+  name: string;
+  description: string;
+  target_group: string;
+  daily_feed_cost: number;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+type RationComponent = {
+  id: string;
+  ration_plan_id: string;
+  feed_inventory_id: string;
+  quantity_per_day: number;
+  unit: string;
+  feed_name?: string;
+  feed_category?: string;
+  cost_per_unit?: number;
+};
+
+const feedCategories = ['Concentrate', 'Forage', 'Mineral', 'Supplement', 'Other'];
+const feedUnits = ['kg', 'bags', 'bales', 'litres', 'tons'];
+const targetGroups = ['Lactating', 'Dry', 'Heifer', 'Calf', 'All'];
+
+export default function FoodPage() {
+  const { farm } = useFarm();
+  const [feedItems, setFeedItems] = useState<FeedItem[]>([]);
+  const [transactions, setTransactions] = useState<FeedTransaction[]>([]);
+  const [rationPlans, setRationPlans] = useState<RationPlan[]>([]);
+  const [rationComponents, setRationComponents] = useState<RationComponent[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState<'inventory' | 'transactions' | 'rations'>('inventory');
+  const [addFeedOpen, setAddFeedOpen] = useState(false);
+  const [editFeed, setEditFeed] = useState<FeedItem | null>(null);
+  const [deleteFeed, setDeleteFeed] = useState<FeedItem | null>(null);
+  const [restockFeed, setRestockFeed] = useState<FeedItem | null>(null);
+  const [consumeFeed, setConsumeFeed] = useState<FeedItem | null>(null);
+  const [editTxn, setEditTxn] = useState<FeedTransaction | null>(null);
+  const [deleteTxn, setDeleteTxn] = useState<FeedTransaction | null>(null);
+  const [addPlanOpen, setAddPlanOpen] = useState(false);
+  const [editPlan, setEditPlan] = useState<RationPlan | null>(null);
+  const [deletePlan, setDeletePlan] = useState<RationPlan | null>(null);
+  const [managePlan, setManagePlan] = useState<RationPlan | null>(null);
+
+  const fetchAll = useCallback(async () => {
+    if (!farm) return;
+    setLoading(true);
+    const [feedRes, txnRes, planRes, compRes] = await Promise.all([
+      supabase.from('feed_inventory').select('*').eq('farm_id', farm.id).order('name'),
+      supabase.from('feed_transactions').select('*').eq('farm_id', farm.id).order('date', { ascending: false }).limit(50),
+      supabase.from('ration_plans').select('*').eq('farm_id', farm.id).order('created_at', { ascending: false }),
+      supabase.from('ration_components').select('*').eq('farm_id', farm.id).order('created_at', { ascending: true }),
+    ]);
+    if (feedRes.error) console.error('Feed inventory error:', feedRes.error.message);
+    if (txnRes.error) console.error('Feed transactions error:', txnRes.error.message);
+    if (planRes.error) console.error('Ration plans error:', planRes.error.message);
+    if (compRes.error) console.error('Ration components error:', compRes.error.message);
+    setFeedItems(feedRes.data || []);
+    setTransactions(txnRes.data || []);
+    setRationPlans(planRes.data || []);
+    setRationComponents(compRes.data || []);
+    setLoading(false);
+  }, [farm]);
+
+  useEffect(() => { fetchAll(); }, [fetchAll]);
+
+  if (!farm) {
+    return (
+      <div className="flex flex-col items-center justify-center py-20 text-center">
+        <Wheat className="h-12 w-12 text-muted-foreground mb-4" />
+        <p className="text-muted-foreground">Create a farm to manage feed.</p>
+      </div>
+    );
+  }
+
+  const lowStockItems = feedItems.filter((f) => f.reorder_level > 0 && f.current_stock <= f.reorder_level);
+  const totalFeedValue = feedItems.reduce((s, f) => s + (Number(f.current_stock) * Number(f.cost_per_unit)), 0);
+  const cur = farm.currency;
+
+  const componentsByPlan = (planId: string) =>
+    rationComponents
+      .filter((c) => c.ration_plan_id === planId)
+      .map((c) => {
+        const feed = feedItems.find((f) => f.id === c.feed_inventory_id);
+        return {
+          ...c,
+          feed_name: feed?.name || 'Unknown',
+          feed_category: feed?.category || '',
+          cost_per_unit: feed?.cost_per_unit || 0,
+        };
+      });
+
+  return (
+    <div className="space-y-4 max-w-7xl mx-auto">
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-bold">Feed & Rations</h1>
+          <p className="text-sm text-muted-foreground mt-0.5">Track feed inventory, create ration plans, and calculate costs</p>
+        </div>
+        {tab === 'inventory' && (
+          <Button onClick={() => setAddFeedOpen(true)}>
+            <Plus className="h-4 w-4 mr-1.5" />Add Feed
+          </Button>
+        )}
+        {tab === 'rations' && (
+          <Button onClick={() => setAddPlanOpen(true)}>
+            <Plus className="h-4 w-4 mr-1.5" />New Ration Plan
+          </Button>
+        )}
+      </div>
+
+      {/* Low stock alerts */}
+      {lowStockItems.length > 0 && (
+        <div className="rounded-lg border border-warning/30 bg-warning/5 p-4 space-y-2">
+          <div className="flex items-center gap-2 text-warning font-medium text-sm">
+            <AlertTriangle className="h-4 w-4" />
+            {lowStockItems.length} feed{lowStockItems.length > 1 ? 's' : ''} running low
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {lowStockItems.map((f) => (
+              <Badge key={f.id} variant="outline" className="text-warning border-warning/30">
+                {f.name}: {Number(f.current_stock).toFixed(1)} {f.unit} left (reorder at {f.reorder_level})
+              </Badge>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Stats */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <Card className="p-4">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium text-muted-foreground">Feed Types</p>
+            <Package className="h-3.5 w-3.5 text-muted-foreground" />
+          </div>
+          <p className="mt-1 font-display text-2xl font-bold">{feedItems.length}</p>
+        </Card>
+        <Card className="p-4">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium text-muted-foreground">Low Stock</p>
+            <TrendingDown className="h-3.5 w-3.5 text-destructive" />
+          </div>
+          <p className="mt-1 font-display text-2xl font-bold text-destructive">{lowStockItems.length}</p>
+        </Card>
+        <Card className="p-4">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium text-muted-foreground">Inventory Value</p>
+            <Wheat className="h-3.5 w-3.5 text-muted-foreground" />
+          </div>
+          <p className="mt-1 font-display text-2xl font-bold">{cur} {totalFeedValue.toLocaleString()}</p>
+        </Card>
+        <Card className="p-4">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium text-muted-foreground">Ration Plans</p>
+            <ClipboardList className="h-3.5 w-3.5 text-muted-foreground" />
+          </div>
+          <p className="mt-1 font-display text-2xl font-bold">{rationPlans.length}</p>
+        </Card>
+      </div>
+
+      {/* Tabs */}
+      <div className="flex gap-1 border-b border-border">
+        {(['inventory', 'transactions', 'rations'] as const).map((t) => (
+          <button
+            key={t}
+            onClick={() => setTab(t)}
+            className={cn(
+              'px-4 py-2 text-sm font-medium capitalize transition-colors border-b-2',
+              tab === t ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'
+            )}
+          >
+            {t}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'inventory' && (
+        <div className="space-y-3">
+          {loading ? (
+            <div className="space-y-2">
+              {[...Array(3)].map((_, i) => <div key={i} className="h-20 rounded-lg bg-muted animate-pulse" />)}
+            </div>
+          ) : feedItems.length === 0 ? (
+            <Card><CardContent className="py-12 text-center text-muted-foreground">
+              <Wheat className="h-10 w-10 mx-auto mb-3 text-muted-foreground" />
+              No feed items yet. Click "Add Feed" to start tracking.
+            </CardContent></Card>
+          ) : (
+            feedItems.map((f) => {
+              const isLow = f.reorder_level > 0 && f.current_stock <= f.reorder_level;
+              const stockPct = f.reorder_level > 0
+                ? Math.min(100, (Number(f.current_stock) / (Number(f.reorder_level) * 2)) * 100)
+                : 100;
+              return (
+                <Card key={f.id} className="p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <p className="font-medium">{f.name}</p>
+                        <Badge variant="secondary" className="text-xs">{f.category}</Badge>
+                        {isLow && (
+                          <Badge variant="outline" className="text-xs text-warning border-warning/30">
+                            <AlertTriangle className="h-3 w-3 mr-0.5" />Low Stock
+                          </Badge>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-4 mt-2">
+                        <span className="text-sm">
+                          <span className="font-semibold">{Number(f.current_stock).toFixed(1)}</span> {f.unit}
+                        </span>
+                        {f.reorder_level > 0 && (
+                          <span className="text-xs text-muted-foreground">Reorder at {f.reorder_level} {f.unit}</span>
+                        )}
+                        {f.cost_per_unit > 0 && (
+                          <span className="text-xs text-muted-foreground">{cur} {Number(f.cost_per_unit).toFixed(0)}/{f.unit}</span>
+                        )}
+                      </div>
+                      {f.reorder_level > 0 && (
+                        <div className="mt-2 h-1.5 rounded-full bg-muted overflow-hidden">
+                          <div
+                            className={cn('h-full rounded-full transition-all', isLow ? 'bg-warning' : 'bg-primary')}
+                            style={{ width: `${stockPct}%` }}
+                          />
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <Button variant="outline" size="sm" onClick={() => setRestockFeed(f)}>
+                        <ArrowUpCircle className="h-3.5 w-3.5 mr-1" />Restock
+                      </Button>
+                      <Button variant="outline" size="sm" onClick={() => setConsumeFeed(f)}>
+                        <ArrowDownCircle className="h-3.5 w-3.5 mr-1" />Feed
+                      </Button>
+                      <button onClick={() => setEditFeed(f)} className="text-muted-foreground hover:text-primary transition-colors p-1.5">
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button onClick={() => setDeleteFeed(f)} className="text-muted-foreground hover:text-destructive transition-colors p-1.5">
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </Card>
+              );
+            })
+          )}
+        </div>
+      )}
+
+      {tab === 'transactions' && (
+        <Card className="overflow-hidden">
+          <CardContent className="p-0">
+            {loading ? (
+              <div className="space-y-2 p-4">
+                {[...Array(4)].map((_, i) => <div key={i} className="h-14 rounded-lg bg-muted animate-pulse" />)}
+              </div>
+            ) : transactions.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-16 text-center">
+                <Wheat className="h-12 w-12 text-muted-foreground mb-4" />
+                <p className="text-muted-foreground">No feed transactions yet.</p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-border bg-muted/50">
+                      <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">Date</th>
+                      <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">Feed</th>
+                      <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">Type</th>
+                      <th className="text-right px-4 py-2.5 font-medium text-muted-foreground">Quantity</th>
+                      <th className="text-left px-4 py-2.5 font-medium text-muted-foreground hidden sm:table-cell">Notes</th>
+                      <th className="px-4 py-2.5"></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {transactions.map((t) => {
+                      const feedName = feedItems.find((f) => f.id === t.feed_inventory_id)?.name || 'Unknown';
+                      return (
+                        <tr key={t.id} className="border-b border-border/50 hover:bg-muted/30">
+                          <td className="px-4 py-2.5 text-muted-foreground">{t.date}</td>
+                          <td className="px-4 py-2.5 font-medium">{feedName}</td>
+                          <td className="px-4 py-2.5">
+                            <Badge variant={t.type === 'RESTOCK' ? 'default' : 'secondary'} className="text-xs">
+                              {t.type === 'RESTOCK' ? 'Restock' : 'Consumed'}
+                            </Badge>
+                          </td>
+                          <td className="px-4 py-2.5 text-right font-semibold">
+                            {t.type === 'RESTOCK' ? '+' : '-'}{Number(t.quantity).toFixed(1)}
+                          </td>
+                          <td className="px-4 py-2.5 text-muted-foreground hidden sm:table-cell">{t.notes || '—'}</td>
+                          <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                            <button onClick={() => setEditTxn(t)} className="text-muted-foreground hover:text-primary transition-colors p-1">
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            <button onClick={() => setDeleteTxn(t)} className="text-muted-foreground hover:text-destructive transition-colors p-1">
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {tab === 'rations' && (
+        <div className="space-y-3">
+          {loading ? (
+            <div className="space-y-2">
+              {[...Array(2)].map((_, i) => <div key={i} className="h-28 rounded-lg bg-muted animate-pulse" />)}
+            </div>
+          ) : rationPlans.length === 0 ? (
+            <Card><CardContent className="py-12 text-center text-muted-foreground">
+              <ClipboardList className="h-10 w-10 mx-auto mb-3 text-muted-foreground" />
+              No ration plans yet. Create a plan to calculate cost per cow and cost per litre.
+            </CardContent></Card>
+          ) : (
+            rationPlans.map((plan) => {
+              const components = componentsByPlan(plan.id);
+              const dailyCost = Number(plan.daily_feed_cost) || 0;
+              return (
+                <Card key={plan.id} className="p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <p className="font-medium">{plan.name}</p>
+                        <Badge variant="secondary" className="text-xs">{plan.target_group}</Badge>
+                        {!plan.is_active && (
+                          <Badge variant="outline" className="text-xs text-muted-foreground">Inactive</Badge>
+                        )}
+                      </div>
+                      {plan.description && (
+                        <p className="text-sm text-muted-foreground mt-1">{plan.description}</p>
+                      )}
+                      <div className="flex items-center gap-4 mt-2">
+                        <span className="text-sm">
+                          <span className="text-muted-foreground">Cost/cow/day: </span>
+                          <span className="font-semibold">{cur} {dailyCost.toFixed(2)}</span>
+                        </span>
+                        <span className="text-sm">
+                          <span className="text-muted-foreground">Components: </span>
+                          <span className="font-semibold">{components.length}</span>
+                        </span>
+                      </div>
+                      {components.length > 0 && (
+                        <div className="mt-3 space-y-1">
+                          {components.map((c) => (
+                            <div key={c.id} className="flex items-center justify-between text-xs text-muted-foreground bg-muted/40 rounded-md px-3 py-1.5">
+                              <span>{c.feed_name}</span>
+                              <span>{Number(c.quantity_per_day).toFixed(1)} {c.unit} × {cur} {Number(c.cost_per_unit || 0).toFixed(0)} = {cur} {(Number(c.quantity_per_day) * Number(c.cost_per_unit || 0)).toFixed(2)}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <Button variant="outline" size="sm" onClick={() => setManagePlan(plan)}>
+                        <Beaker className="h-3.5 w-3.5 mr-1" />Components
+                      </Button>
+                      <button onClick={() => setEditPlan(plan)} className="text-muted-foreground hover:text-primary transition-colors p-1.5">
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button onClick={() => setDeletePlan(plan)} className="text-muted-foreground hover:text-destructive transition-colors p-1.5">
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </Card>
+              );
+            })
+          )}
+        </div>
+      )}
+
+      {/* Add Feed Dialog */}
+      <Dialog open={addFeedOpen} onOpenChange={setAddFeedOpen}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Add Feed Item</DialogTitle></DialogHeader>
+          <AddFeedDialog farmId={farm.id} onAdded={() => { setAddFeedOpen(false); fetchAll(); }} />
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Feed Dialog */}
+      <Dialog open={!!editFeed} onOpenChange={(open) => !open && setEditFeed(null)}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Edit Feed Item</DialogTitle></DialogHeader>
+          {editFeed && <EditFeedDialog feed={editFeed} farmId={farm.id} onSaved={() => { setEditFeed(null); fetchAll(); }} />}
+        </DialogContent>
+      </Dialog>
+
+      {/* Restock Dialog */}
+      <Dialog open={!!restockFeed} onOpenChange={(open) => !open && setRestockFeed(null)}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Restock {restockFeed?.name}</DialogTitle></DialogHeader>
+          {restockFeed && (
+            <TransactionDialog
+              feed={restockFeed} farmId={farm.id} type="RESTOCK"
+              onSaved={() => { setRestockFeed(null); fetchAll(); }}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Consume Dialog */}
+      <Dialog open={!!consumeFeed} onOpenChange={(open) => !open && setConsumeFeed(null)}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Record Feed Usage — {consumeFeed?.name}</DialogTitle></DialogHeader>
+          {consumeFeed && (
+            <TransactionDialog
+              feed={consumeFeed} farmId={farm.id} type="CONSUME"
+              onSaved={() => { setConsumeFeed(null); fetchAll(); }}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Feed Confirmation */}
+      <Dialog open={!!deleteFeed} onOpenChange={(open) => !open && setDeleteFeed(null)}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Delete Feed Item</DialogTitle></DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            Delete "{deleteFeed?.name}" and all its transactions? This cannot be undone.
+          </p>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="outline" onClick={() => setDeleteFeed(null)}>Cancel</Button>
+            <Button variant="destructive" onClick={async () => {
+              if (!deleteFeed) return;
+              const { error } = await supabase.from('feed_inventory').delete().eq('id', deleteFeed.id);
+              if (error) { toast.error('Failed to delete: ' + error.message); return; }
+              await logAudit({ farmId: farm.id, tableName: 'feed_inventory', recordId: deleteFeed.id, action: 'DELETE', previousValue: { ...deleteFeed } });
+              setDeleteFeed(null);
+              fetchAll();
+            }}>
+              <Trash2 className="h-4 w-4 mr-1.5" /> Delete
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Transaction Dialog */}
+      <Dialog open={!!editTxn} onOpenChange={(open) => !open && setEditTxn(null)}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Edit Transaction</DialogTitle></DialogHeader>
+          {editTxn && (
+            <EditTxnDialog
+              txn={editTxn} feedItems={feedItems} farmId={farm.id}
+              onSaved={() => { setEditTxn(null); fetchAll(); }}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Transaction Confirmation */}
+      <Dialog open={!!deleteTxn} onOpenChange={(open) => !open && setDeleteTxn(null)}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Delete Transaction</DialogTitle></DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            Delete this {deleteTxn?.type === 'RESTOCK' ? 'restock' : 'consumption'} record? Stock levels will be adjusted back. This cannot be undone.
+          </p>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="outline" onClick={() => setDeleteTxn(null)}>Cancel</Button>
+            <Button variant="destructive" onClick={async () => {
+              if (!deleteTxn) return;
+              const { error } = await supabase.from('feed_transactions').delete().eq('id', deleteTxn.id);
+              if (error) { toast.error('Failed to delete: ' + error.message); return; }
+              await logAudit({ farmId: farm.id, tableName: 'feed_transactions', recordId: deleteTxn.id, action: 'DELETE', previousValue: { ...deleteTxn } });
+              setDeleteTxn(null);
+              fetchAll();
+            }}>
+              <Trash2 className="h-4 w-4 mr-1.5" /> Delete
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Add Ration Plan Dialog */}
+      <Dialog open={addPlanOpen} onOpenChange={setAddPlanOpen}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>New Ration Plan</DialogTitle></DialogHeader>
+          <AddPlanDialog farmId={farm.id} onAdded={() => { setAddPlanOpen(false); fetchAll(); }} />
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Ration Plan Dialog */}
+      <Dialog open={!!editPlan} onOpenChange={(open) => !open && setEditPlan(null)}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Edit Ration Plan</DialogTitle></DialogHeader>
+          {editPlan && <EditPlanDialog plan={editPlan} farmId={farm.id} onSaved={() => { setEditPlan(null); fetchAll(); }} />}
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Ration Plan Confirmation */}
+      <Dialog open={!!deletePlan} onOpenChange={(open) => !open && setDeletePlan(null)}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Delete Ration Plan</DialogTitle></DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            Delete "{deletePlan?.name}" and all its components? This cannot be undone.
+          </p>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="outline" onClick={() => setDeletePlan(null)}>Cancel</Button>
+            <Button variant="destructive" onClick={async () => {
+              if (!deletePlan) return;
+              const { error } = await supabase.from('ration_plans').delete().eq('id', deletePlan.id);
+              if (error) { toast.error('Failed to delete: ' + error.message); return; }
+              await logAudit({ farmId: farm.id, tableName: 'ration_plans', recordId: deletePlan.id, action: 'DELETE', previousValue: { ...deletePlan } });
+              setDeletePlan(null);
+              fetchAll();
+            }}>
+              <Trash2 className="h-4 w-4 mr-1.5" /> Delete
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Manage Components Dialog */}
+      <Dialog open={!!managePlan} onOpenChange={(open) => !open && setManagePlan(null)}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader><DialogTitle>Components — {managePlan?.name}</DialogTitle></DialogHeader>
+          {managePlan && (
+            <ManageComponentsDialog
+              plan={managePlan}
+              feedItems={feedItems}
+              existingComponents={rationComponents.filter((c) => c.ration_plan_id === managePlan.id)}
+              farmId={farm.id}
+              currency={cur}
+              onSaved={() => { fetchAll(); }}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+function AddFeedDialog({ farmId, onAdded }: { farmId: string; onAdded: () => void }) {
+  const [name, setName] = useState('');
+  const [category, setCategory] = useState('Concentrate');
+  const [unit, setUnit] = useState('kg');
+  const [currentStock, setCurrentStock] = useState('');
+  const [reorderLevel, setReorderLevel] = useState('');
+  const [costPerUnit, setCostPerUnit] = useState('');
+  const [notes, setNotes] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) { setError('Feed name is required'); return; }
+    setLoading(true);
+    setError('');
+    const { data: inserted, error: insertError } = await supabase.from('feed_inventory').insert({
+      farm_id: farmId,
+      name: name.trim(),
+      category,
+      unit,
+      current_stock: 0,
+      reorder_level: parseFloat(reorderLevel) || 0,
+      cost_per_unit: parseFloat(costPerUnit) || 0,
+      notes: notes.trim(),
+    }).select('id').single();
+    if (insertError) {
+      setError(insertError.message);
+      setLoading(false);
+      return;
+    }
+    const stock = parseFloat(currentStock) || 0;
+    if (stock > 0) {
+      await supabase.from('feed_transactions').insert({
+        feed_inventory_id: inserted?.id,
+        farm_id: farmId,
+        type: 'RESTOCK',
+        quantity: stock,
+        date: new Date().toISOString().slice(0, 10),
+        notes: 'Initial stock',
+      });
+    }
+    await logAudit({ farmId, tableName: 'feed_inventory', recordId: inserted?.id, action: 'INSERT', newValue: { name, category, unit } });
+    setLoading(false);
+    onAdded();
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-2">
+          <Label htmlFor="feed-name">Feed Name *</Label>
+          <Input id="feed-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Dairy Meal" required />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="feed-category">Category</Label>
+          <Select value={category} onValueChange={setCategory}>
+            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {feedCategories.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-2">
+          <Label htmlFor="feed-unit">Unit</Label>
+          <Select value={unit} onValueChange={setUnit}>
+            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {feedUnits.map((u) => <SelectItem key={u} value={u}>{u}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="feed-stock">Current Stock</Label>
+          <Input id="feed-stock" type="number" step="0.1" value={currentStock} onChange={(e) => setCurrentStock(e.target.value)} placeholder="0" />
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-2">
+          <Label htmlFor="feed-reorder">Reorder Level</Label>
+          <Input id="feed-reorder" type="number" step="0.1" value={reorderLevel} onChange={(e) => setReorderLevel(e.target.value)} placeholder="0" />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="feed-cost">Cost per Unit</Label>
+          <Input id="feed-cost" type="number" step="0.01" value={costPerUnit} onChange={(e) => setCostPerUnit(e.target.value)} placeholder="0" />
+        </div>
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="feed-notes">Notes</Label>
+        <Input id="feed-notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional" />
+      </div>
+      {error && <p className="text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2">{error}</p>}
+      <Button type="submit" className="w-full" disabled={loading}>
+        {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Add Feed'}
+      </Button>
+    </form>
+  );
+}
+
+function EditFeedDialog({ feed, farmId, onSaved }: { feed: FeedItem; farmId: string; onSaved: () => void }) {
+  const [name, setName] = useState(feed.name);
+  const [category, setCategory] = useState(feed.category);
+  const [unit, setUnit] = useState(feed.unit);
+  const [reorderLevel, setReorderLevel] = useState(String(feed.reorder_level));
+  const [costPerUnit, setCostPerUnit] = useState(String(feed.cost_per_unit));
+  const [notes, setNotes] = useState(feed.notes || '');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) { setError('Feed name is required'); return; }
+    setLoading(true);
+    setError('');
+    const prev = { ...feed };
+    const { error: updateError } = await supabase.from('feed_inventory').update({
+      name: name.trim(),
+      category,
+      unit,
+      reorder_level: parseFloat(reorderLevel) || 0,
+      cost_per_unit: parseFloat(costPerUnit) || 0,
+      notes: notes.trim(),
+    }).eq('id', feed.id);
+    if (updateError) {
+      setError(updateError.message);
+      setLoading(false);
+      return;
+    }
+    await logAudit({ farmId, tableName: 'feed_inventory', recordId: feed.id, action: 'UPDATE', previousValue: prev, newValue: { name, category, unit } });
+    setLoading(false);
+    onSaved();
+  };
+
+  return (
+    <form onSubmit={handleSave} className="space-y-4">
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-2">
+          <Label>Feed Name</Label>
+          <Input value={name} onChange={(e) => setName(e.target.value)} required />
+        </div>
+        <div className="space-y-2">
+          <Label>Category</Label>
+          <Select value={category} onValueChange={setCategory}>
+            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {feedCategories.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-2">
+          <Label>Unit</Label>
+          <Select value={unit} onValueChange={setUnit}>
+            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {feedUnits.map((u) => <SelectItem key={u} value={u}>{u}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-2">
+          <Label>Reorder Level</Label>
+          <Input type="number" step="0.1" value={reorderLevel} onChange={(e) => setReorderLevel(e.target.value)} />
+        </div>
+      </div>
+      <div className="space-y-2">
+        <Label>Cost per Unit</Label>
+        <Input type="number" step="0.01" value={costPerUnit} onChange={(e) => setCostPerUnit(e.target.value)} />
+      </div>
+      <div className="space-y-2">
+        <Label>Notes</Label>
+        <Input value={notes} onChange={(e) => setNotes(e.target.value)} />
+      </div>
+      {error && <p className="text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2">{error}</p>}
+      <Button type="submit" className="w-full" disabled={loading}>
+        {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4 mr-1.5" />}
+        Save Changes
+      </Button>
+    </form>
+  );
+}
+
+function TransactionDialog({ feed, farmId, type, onSaved }: {
+  feed: FeedItem; farmId: string; type: string; onSaved: () => void;
+}) {
+  const [quantity, setQuantity] = useState('');
+  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [notes, setNotes] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const qty = parseFloat(quantity);
+    if (isNaN(qty) || qty <= 0) { setError('Enter a valid quantity'); return; }
+    if (type === 'CONSUME' && qty > Number(feed.current_stock)) {
+      setError(`Cannot consume more than current stock (${Number(feed.current_stock)} ${feed.unit})`);
+      return;
+    }
+    setLoading(true);
+    setError('');
+    const { data: inserted, error: insertError } = await supabase.from('feed_transactions').insert({
+      feed_inventory_id: feed.id,
+      farm_id: farmId,
+      type,
+      quantity: qty,
+      date,
+      notes: notes.trim(),
+    }).select('id').single();
+    if (insertError) {
+      setError(insertError.message);
+      setLoading(false);
+      return;
+    }
+    await logAudit({ farmId, tableName: 'feed_transactions', recordId: inserted?.id, action: 'INSERT', newValue: { feed: feed.name, type, quantity: qty } });
+    if (type === 'CONSUME') {
+      const newStock = Number(feed.current_stock) - qty;
+      if (feed.reorder_level > 0 && newStock <= feed.reorder_level) {
+        sendFarmAlert(farmId, 'low_feed', 'Low Feed Stock', `${feed.name} is running low. Current stock: ${newStock.toFixed(1)} ${feed.unit}. Reorder level: ${feed.reorder_level} ${feed.unit}.`);
+      }
+    }
+    setLoading(false);
+    onSaved();
+  };
+
+  return (
+    <form onSubmit={handleSave} className="space-y-4">
+      <div className="rounded-lg bg-muted/50 p-3 flex items-center justify-between">
+        <span className="text-sm text-muted-foreground">Current Stock</span>
+        <span className="font-display text-lg font-bold">{Number(feed.current_stock).toFixed(1)} {feed.unit}</span>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-2">
+          <Label>Quantity ({feed.unit}) *</Label>
+          <Input type="number" step="0.1" value={quantity} onChange={(e) => setQuantity(e.target.value)} placeholder="0" required />
+        </div>
+        <div className="space-y-2">
+          <Label>Date</Label>
+          <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+        </div>
+      </div>
+      <div className="space-y-2">
+        <Label>Notes</Label>
+        <Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional" />
+      </div>
+      {error && <p className="text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2">{error}</p>}
+      <Button type="submit" className="w-full" disabled={loading}>
+        {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : type === 'RESTOCK' ? 'Record Restock' : 'Record Consumption'}
+      </Button>
+    </form>
+  );
+}
+
+function EditTxnDialog({ txn, feedItems, farmId, onSaved }: {
+  txn: FeedTransaction; feedItems: FeedItem[]; farmId: string; onSaved: () => void;
+}) {
+  const [quantity, setQuantity] = useState(String(txn.quantity));
+  const [date, setDate] = useState(txn.date);
+  const [notes, setNotes] = useState(txn.notes || '');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const feedName = feedItems.find((f) => f.id === txn.feed_inventory_id)?.name || 'Unknown';
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const qty = parseFloat(quantity);
+    if (isNaN(qty) || qty <= 0) { setError('Enter a valid quantity'); return; }
+    setLoading(true);
+    setError('');
+    const prev = { ...txn };
+    const { error: updateError } = await supabase.from('feed_transactions').update({
+      quantity: qty,
+      date,
+      notes: notes.trim(),
+    }).eq('id', txn.id);
+    if (updateError) {
+      setError(updateError.message);
+      setLoading(false);
+      return;
+    }
+    await logAudit({ farmId, tableName: 'feed_transactions', recordId: txn.id, action: 'UPDATE', previousValue: prev, newValue: { quantity: qty, date } });
+    setLoading(false);
+    onSaved();
+  };
+
+  return (
+    <form onSubmit={handleSave} className="space-y-4">
+      <div className="rounded-lg bg-muted/50 p-3">
+        <div className="flex items-center justify-between">
+          <span className="text-sm text-muted-foreground">{feedName}</span>
+          <Badge variant={txn.type === 'RESTOCK' ? 'default' : 'secondary'} className="text-xs">
+            {txn.type === 'RESTOCK' ? 'Restock' : 'Consumed'}
+          </Badge>
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-2">
+          <Label>Quantity</Label>
+          <Input type="number" step="0.1" value={quantity} onChange={(e) => setQuantity(e.target.value)} required />
+        </div>
+        <div className="space-y-2">
+          <Label>Date</Label>
+          <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+        </div>
+      </div>
+      <div className="space-y-2">
+        <Label>Notes</Label>
+        <Input value={notes} onChange={(e) => setNotes(e.target.value)} />
+      </div>
+      {error && <p className="text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2">{error}</p>}
+      <Button type="submit" className="w-full" disabled={loading}>
+        {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4 mr-1.5" />}
+        Save Changes
+      </Button>
+    </form>
+  );
+}
+
+function AddPlanDialog({ farmId, onAdded }: { farmId: string; onAdded: () => void }) {
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [targetGroup, setTargetGroup] = useState('Lactating');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) { setError('Plan name is required'); return; }
+    setLoading(true);
+    setError('');
+    const { data: inserted, error: insertError } = await supabase.from('ration_plans').insert({
+      farm_id: farmId,
+      name: name.trim(),
+      description: description.trim(),
+      target_group: targetGroup,
+    }).select('id').single();
+    if (insertError) {
+      setError(insertError.message);
+      setLoading(false);
+      return;
+    }
+    await logAudit({ farmId, tableName: 'ration_plans', recordId: inserted?.id, action: 'INSERT', newValue: { name, target_group: targetGroup } });
+    setLoading(false);
+    onAdded();
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <div className="space-y-2">
+        <Label>Plan Name *</Label>
+        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Lactating Cow Diet" required />
+      </div>
+      <div className="space-y-2">
+        <Label>Target Group</Label>
+        <Select value={targetGroup} onValueChange={setTargetGroup}>
+          <SelectTrigger><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {targetGroups.map((g) => <SelectItem key={g} value={g}>{g}</SelectItem>)}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="space-y-2">
+        <Label>Description</Label>
+        <Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Optional notes about this ration" />
+      </div>
+      {error && <p className="text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2">{error}</p>}
+      <Button type="submit" className="w-full" disabled={loading}>
+        {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Create Plan'}
+      </Button>
+    </form>
+  );
+}
+
+function EditPlanDialog({ plan, farmId, onSaved }: { plan: RationPlan; farmId: string; onSaved: () => void }) {
+  const [name, setName] = useState(plan.name);
+  const [description, setDescription] = useState(plan.description || '');
+  const [targetGroup, setTargetGroup] = useState(plan.target_group);
+  const [isActive, setIsActive] = useState(plan.is_active);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) { setError('Plan name is required'); return; }
+    setLoading(true);
+    setError('');
+    const prev = { ...plan };
+    const { error: updateError } = await supabase.from('ration_plans').update({
+      name: name.trim(),
+      description: description.trim(),
+      target_group: targetGroup,
+      is_active: isActive,
+      updated_at: new Date().toISOString(),
+    }).eq('id', plan.id);
+    if (updateError) {
+      setError(updateError.message);
+      setLoading(false);
+      return;
+    }
+    await logAudit({ farmId, tableName: 'ration_plans', recordId: plan.id, action: 'UPDATE', previousValue: prev, newValue: { name, target_group: targetGroup, is_active: isActive } });
+    setLoading(false);
+    onSaved();
+  };
+
+  return (
+    <form onSubmit={handleSave} className="space-y-4">
+      <div className="space-y-2">
+        <Label>Plan Name</Label>
+        <Input value={name} onChange={(e) => setName(e.target.value)} required />
+      </div>
+      <div className="space-y-2">
+        <Label>Target Group</Label>
+        <Select value={targetGroup} onValueChange={setTargetGroup}>
+          <SelectTrigger><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {targetGroups.map((g) => <SelectItem key={g} value={g}>{g}</SelectItem>)}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="space-y-2">
+        <Label>Description</Label>
+        <Input value={description} onChange={(e) => setDescription(e.target.value)} />
+      </div>
+      <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2.5">
+        <span className="text-sm font-medium">Active</span>
+        <Switch checked={isActive} onCheckedChange={setIsActive} />
+      </div>
+      {error && <p className="text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2">{error}</p>}
+      <Button type="submit" className="w-full" disabled={loading}>
+        {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4 mr-1.5" />}
+        Save Changes
+      </Button>
+    </form>
+  );
+}
+
+function ManageComponentsDialog({ plan, feedItems, existingComponents, farmId, currency, onSaved }: {
+  plan: RationPlan;
+  feedItems: FeedItem[];
+  existingComponents: RationComponent[];
+  farmId: string;
+  currency: string;
+  onSaved: () => void;
+}) {
+  const [components, setComponents] = useState<RationComponent[]>(existingComponents);
+  const [selectedFeed, setSelectedFeed] = useState('');
+  const [qtyPerDay, setQtyPerDay] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  const handleAdd = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const feed = feedItems.find((f) => f.id === selectedFeed);
+    if (!feed) { setError('Select a feed item'); return; }
+    const qty = parseFloat(qtyPerDay);
+    if (isNaN(qty) || qty <= 0) { setError('Enter a valid quantity'); return; }
+    setLoading(true);
+    setError('');
+    const { data: inserted, error: insertError } = await supabase.from('ration_components').insert({
+      ration_plan_id: plan.id,
+      farm_id: farmId,
+      feed_inventory_id: feed.id,
+      quantity_per_day: qty,
+      unit: feed.unit,
+    }).select('id').single();
+    if (insertError) {
+      setError(insertError.message);
+      setLoading(false);
+      return;
+    }
+    setComponents([...components, {
+      id: inserted?.id || '',
+      ration_plan_id: plan.id,
+      feed_inventory_id: feed.id,
+      quantity_per_day: qty,
+      unit: feed.unit,
+      feed_name: feed.name,
+      feed_category: feed.category,
+      cost_per_unit: feed.cost_per_unit,
+    }]);
+    setQtyPerDay('');
+    setSelectedFeed('');
+    setLoading(false);
+    onSaved();
+  };
+
+  const handleDelete = async (comp: RationComponent) => {
+    const { error } = await supabase.from('ration_components').delete().eq('id', comp.id);
+    if (error) { toast.error('Failed to remove: ' + error.message); return; }
+    setComponents(components.filter((c) => c.id !== comp.id));
+    onSaved();
+  };
+
+  const handleUpdateQty = async (comp: RationComponent, newQty: string) => {
+    const qty = parseFloat(newQty);
+    if (isNaN(qty) || qty <= 0) return;
+    const { error } = await supabase.from('ration_components').update({ quantity_per_day: qty }).eq('id', comp.id);
+    if (error) { toast.error('Failed to update: ' + error.message); return; }
+    setComponents(components.map((c) => c.id === comp.id ? { ...c, quantity_per_day: qty } : c));
+    onSaved();
+  };
+
+  const totalDailyCost = components.reduce((s, c) => {
+    const feed = feedItems.find((f) => f.id === c.feed_inventory_id);
+    return s + (Number(c.quantity_per_day) * Number(feed?.cost_per_unit || 0));
+  }, 0);
+
+  return (
+    <div className="space-y-4">
+      {/* Add component form */}
+      {feedItems.length === 0 ? (
+        <p className="text-sm text-muted-foreground text-center py-4">Add feed items first, then add them to this ration plan.</p>
+      ) : (
+        <form onSubmit={handleAdd} className="space-y-3 rounded-lg border border-border p-3">
+          <p className="text-sm font-medium">Add Feed Component</p>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-2">
+              <Label>Feed Item</Label>
+              <Select value={selectedFeed} onValueChange={setSelectedFeed}>
+                <SelectTrigger><SelectValue placeholder="Select feed" /></SelectTrigger>
+                <SelectContent>
+                  {feedItems.map((f) => <SelectItem key={f.id} value={f.id}>{f.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>Qty / cow / day</Label>
+              <Input type="number" step="0.1" value={qtyPerDay} onChange={(e) => setQtyPerDay(e.target.value)} placeholder="0" required />
+            </div>
+          </div>
+          {error && <p className="text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2">{error}</p>}
+          <Button type="submit" size="sm" disabled={loading}>
+            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4 mr-1" />}
+            Add Component
+          </Button>
+        </form>
+      )}
+
+      {/* Component list */}
+      {components.length > 0 && (
+        <div className="space-y-2">
+          {components.map((c) => {
+            const feed = feedItems.find((f) => f.id === c.feed_inventory_id);
+            const lineCost = Number(c.quantity_per_day) * Number(feed?.cost_per_unit || 0);
+            return (
+              <div key={c.id} className="flex items-center justify-between rounded-lg border border-border p-3">
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <p className="text-sm font-medium">{feed?.name || c.feed_name || 'Unknown'}</p>
+                    {feed?.category && <Badge variant="secondary" className="text-xs">{feed.category}</Badge>}
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    {Number(c.quantity_per_day).toFixed(1)} {c.unit}/cow/day × {currency} {feed?.cost_per_unit?.toFixed(0) || 0} = {currency} {lineCost.toFixed(2)}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <Input
+                    type="number"
+                    step="0.1"
+                    defaultValue={c.quantity_per_day}
+                    onBlur={(e) => { if (e.target.value !== String(c.quantity_per_day)) handleUpdateQty(c, e.target.value); }}
+                    className="w-20 h-8 text-sm"
+                  />
+                  <button onClick={() => handleDelete(c)} className="text-muted-foreground hover:text-destructive transition-colors p-1">
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+          <div className="flex items-center justify-between rounded-lg bg-primary/5 border border-primary/20 px-3 py-2.5">
+            <span className="text-sm font-medium">Total Cost / Cow / Day</span>
+            <span className="font-display text-lg font-bold text-primary">{currency} {totalDailyCost.toFixed(2)}</span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+
