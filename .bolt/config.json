@@ -1,3 +1,11 @@
 {
-  "template": "nextjs-shadcn"
+  "template": "nextjs-shadcn",
+  "skills": {},
+  "systemSkills": {
+    "browser-testing": true,
+    "seo-geo": false,
+    "skill-creator": true,
+    "web-design-guidelines": true,
+    "writing-guidelines": false
+  }
 }
