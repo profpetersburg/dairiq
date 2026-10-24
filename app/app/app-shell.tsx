@@ -5,7 +5,7 @@ import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
 import {
   Menu, X, LogOut, ChevronDown, Plus, ShieldCheck,
-  AlertTriangle, XCircle, Loader2, KeyRound, User, Search,
+  AlertTriangle, XCircle, Loader2, KeyRound, User, Search, Sparkles,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -19,28 +19,32 @@ import {
 import { Logo, LogoMark } from '@/components/brand/logo';
 import { CommandPalette, CommandPaletteTrigger } from '@/components/app/command-palette';
 import { Breadcrumbs } from '@/components/app/breadcrumbs';
+import { LanguageSwitcher } from '@/components/app/language-switcher';
+import { GuidedTour } from '@/components/app/guided-tour';
+import { Toaster } from '@/components/ui/sonner';
 import { useAuth } from '@/lib/auth-context';
 import { useFarm, type FarmRole } from '@/lib/farm-context';
 import { useOffline } from '@/lib/offline/offline-context';
+import { usePreferences } from '@/lib/preferences-context';
 import { SyncStatusBar } from '@/components/offline/sync-status-bar';
 import { InstallButton } from '@/components/offline/install-prompt';
 import { navGroups, isNavItemVisible } from '@/lib/app-nav';
 import { cn } from '@/lib/utils';
 
-const roleBadgeConfig: Record<FarmRole, { label: string; color: string }> = {
-  FARM_OWNER: { label: 'Owner', color: 'bg-warning/10 text-warning border-warning/20' },
-  FARM_ADMIN: { label: 'Admin', color: 'bg-primary/10 text-primary border-primary/20' },
-  FARM_MANAGER: { label: 'Manager', color: 'bg-chart-3/10 text-chart-3 border-chart-3/20' },
-  STAFF: { label: 'Staff', color: 'bg-muted text-muted-foreground border-border' },
-  VETERINARIAN: { label: 'Vet', color: 'bg-chart-4/10 text-chart-4 border-chart-4/20' },
-  ACCOUNTANT: { label: 'Accountant', color: 'bg-chart-2/10 text-chart-2 border-chart-2/20' },
+const roleBadgeConfig: Record<FarmRole, { labelKey: string; color: string }> = {
+  FARM_OWNER: { labelKey: 'role.owner', color: 'bg-warning/10 text-warning border-warning/20' },
+  FARM_ADMIN: { labelKey: 'role.admin', color: 'bg-primary/10 text-primary border-primary/20' },
+  FARM_MANAGER: { labelKey: 'role.manager', color: 'bg-chart-3/10 text-chart-3 border-chart-3/20' },
+  STAFF: { labelKey: 'role.staff', color: 'bg-muted text-muted-foreground border-border' },
+  VETERINARIAN: { labelKey: 'role.vet', color: 'bg-chart-4/10 text-chart-4 border-chart-4/20' },
+  ACCOUNTANT: { labelKey: 'role.accountant', color: 'bg-chart-2/10 text-chart-2 border-chart-2/20' },
 };
 
-const subscriptionLabel = (status: string, planName: string) => {
+const subscriptionLabel = (status: string, planName: string, t: (key: string) => string) => {
   if (status === 'ACTIVE') return planName;
-  if (status === 'TRIAL') return 'Trial';
-  if (status === 'EXPIRED') return 'Expired';
-  if (status === 'CANCELLED') return 'Cancelled';
+  if (status === 'TRIAL') return t('sub.trial');
+  if (status === 'EXPIRED') return t('sub.expired');
+  if (status === 'CANCELLED') return t('sub.cancelled');
   return status;
 };
 
@@ -59,6 +63,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     isPlatformAdmin, isOrgOwner, activeSupportSession, endSupportSession, subscription,
   } = useFarm();
   const { isOnline } = useOffline();
+  const { t, startTour } = usePreferences();
   const router = useRouter();
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -125,7 +130,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="flex min-h-screen items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-3">
           <LogoMark className="h-12 w-12 rounded-xl text-xl animate-pulse" />
-          <p className="text-sm text-muted-foreground">Loading your farm...</p>
+          <p className="text-sm text-muted-foreground">{t('shell.loading')}</p>
         </div>
       </div>
     );
@@ -140,7 +145,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10">
             <ShieldCheck className="h-6 w-6 text-primary" />
           </div>
-          <p className="text-sm text-muted-foreground">Two-factor authentication required. Redirecting...</p>
+          <p className="text-sm text-muted-foreground">{t('shell.twoFactorRequired')}</p>
           <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
         </div>
       </div>
@@ -167,7 +172,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-60">
-        <DropdownMenuLabel>Your farms</DropdownMenuLabel>
+        <DropdownMenuLabel>{t('shell.yourFarms')}</DropdownMenuLabel>
         {farms.map((f) => (
           <DropdownMenuItem
             key={f.id}
@@ -183,7 +188,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={() => router.push('/app/settings')}>
           <Plus className="mr-2 h-4 w-4" />
-          Add farm
+          {t('shell.addFarm')}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -192,9 +197,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const renderNav = (onNavClick?: () => void) => (
     <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
       {visibleGroups.map((group) => (
-        <div key={group.label}>
+        <div key={group.labelKey}>
           <p className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70">
-            {group.label}
+            {t(group.labelKey)}
           </p>
           <div className="space-y-0.5">
             {group.items.map((item) => {
@@ -204,6 +209,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   key={item.href}
                   href={item.href}
                   onClick={onNavClick}
+                  id={`tour-nav-${item.href.split('/').pop()}`}
                   aria-current={active ? 'page' : undefined}
                   className={cn(
                     'group relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors',
@@ -213,7 +219,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   )}
                 >
                   <item.icon className="h-4 w-4 shrink-0" />
-                  {item.label}
+                  {t(item.labelKey)}
                 </Link>
               );
             })}
@@ -228,17 +234,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="rounded-xl border border-warning/30 bg-warning/5 px-3 py-2.5">
         <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-warning">
           <AlertTriangle className="h-3.5 w-3.5" />
-          Support Mode
+          {t('shell.supportMode')}
         </div>
         <p className="mb-2 text-xs text-muted-foreground">
-          Expires {new Date(activeSupportSession!.expires_at).toLocaleTimeString()}
+          {t('shell.expires')} {new Date(activeSupportSession!.expires_at).toLocaleTimeString()}
         </p>
         <button
           onClick={onEnd}
           className="flex w-full items-center justify-center gap-1 rounded-md bg-warning px-2 py-1.5 text-xs font-semibold text-warning-foreground transition-colors hover:bg-warning/90"
         >
           <XCircle className="h-3 w-3" />
-          End Session
+          {t('shell.endSession')}
         </button>
       </div>
     </div>
@@ -255,7 +261,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
       >
         <LogOut className="h-4 w-4 shrink-0" />
-        Sign out
+        {t('shell.signOut')}
       </button>
     </div>
   );
@@ -271,7 +277,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               roleBadge.color
             )}
           >
-            {roleBadge.label}
+            {t(roleBadge.labelKey)}
           </span>
         )}
         {subscription && (
@@ -283,7 +289,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               subscriptionColor(subscription.status)
             )}
           >
-            {subscriptionLabel(subscription.status, subscription.plan_name)}
+            {subscriptionLabel(subscription.status, subscription.plan_name, t)}
           </Link>
         )}
       </div>
@@ -293,6 +299,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-screen bg-background">
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
+      <Toaster richColors position="top-center" />
+      <GuidedTour />
 
       <aside className="hidden w-64 flex-col border-r border-border bg-card lg:flex">
         <div className="flex h-16 items-center border-b border-border px-5">
@@ -317,7 +325,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <button
                 onClick={() => setSidebarOpen(false)}
                 className="flex h-9 w-9 items-center justify-center rounded-lg transition-colors hover:bg-muted"
-                aria-label="Close menu"
+                aria-label={t('shell.closeMenu')}
               >
                 <X className="h-5 w-5" />
               </button>
@@ -340,7 +348,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <button
               className="-ml-2 flex h-10 w-10 items-center justify-center rounded-lg transition-colors hover:bg-muted lg:hidden"
               onClick={() => setSidebarOpen(true)}
-              aria-label="Open menu"
+              aria-label={t('shell.openMenu')}
             >
               <Menu className="h-5 w-5" />
             </button>
@@ -360,7 +368,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   roleBadge.color
                 )}
               >
-                {roleBadge.label}
+                {t(roleBadge.labelKey)}
               </span>
             )}
           </div>
@@ -381,12 +389,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 className="hidden items-center gap-1.5 rounded-full bg-warning px-3 py-1.5 text-xs font-semibold text-warning-foreground shadow-sm transition-colors hover:bg-warning/90 sm:flex"
               >
                 <AlertTriangle className="h-3.5 w-3.5" />
-                <span>End Support</span>
+                <span>{t('shell.endSupport')}</span>
                 <XCircle className="h-3.5 w-3.5" />
               </button>
             )}
 
             <span
+              id="tour-offline"
               className={cn(
                 'hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium sm:inline-flex',
                 isOnline
@@ -395,14 +404,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               )}
             >
               <span className={cn('h-1.5 w-1.5 rounded-full', isOnline ? 'bg-success' : 'bg-warning')} />
-              {isOnline ? 'Online' : 'Offline'}
+              {isOnline ? t('shell.online') : t('shell.offline')}
             </span>
+
+            <LanguageSwitcher />
 
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button
                   className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90"
-                  aria-label="Account menu"
+                  aria-label={t('shell.accountMenu')}
                 >
                   {user.email?.[0]?.toUpperCase()}
                 </button>
@@ -416,16 +427,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => router.push('/app/settings')}>
                   <User className="mr-2 h-4 w-4" />
-                  Profile & Settings
+                  {t('shell.profileSettings')}
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => router.push('/app/settings#account')}>
                   <KeyRound className="mr-2 h-4 w-4" />
-                  Change Password
+                  {t('shell.changePassword')}
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={startTour}>
+                  <Sparkles className="mr-2 h-4 w-4" />
+                  {t('tour.take')}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => signOut().then(() => router.push('/'))}>
                   <LogOut className="mr-2 h-4 w-4" />
-                  Sign out
+                  {t('shell.signOut')}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -437,13 +452,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <div className="mb-4 flex items-center gap-3 rounded-xl border border-warning/30 bg-warning/5 px-4 py-3">
               <AlertTriangle className="h-4 w-4 shrink-0 text-warning" />
               <div className="min-w-0 flex-1">
-                <span className="text-sm font-medium">Support Mode Active</span>
+                <span className="text-sm font-medium">{t('shell.supportActive')}</span>
                 <span className="hidden text-sm text-muted-foreground sm:inline">
                   {' '}
                   — {activeSupportSession.reason}
                 </span>
                 <span className="block text-xs text-muted-foreground sm:ml-2 sm:inline">
-                  Expires {new Date(activeSupportSession.expires_at).toLocaleTimeString()}
+                  {t('shell.expires')} {new Date(activeSupportSession.expires_at).toLocaleTimeString()}
                 </span>
               </div>
             </div>

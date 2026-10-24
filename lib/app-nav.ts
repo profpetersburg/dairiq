@@ -6,9 +6,9 @@ import {
 
 export type NavItem = {
   href: string;
-  label: string;
+  labelKey: string;
   icon: LucideIcon;
-  description: string;
+  descriptionKey: string;
   adminOnly?: boolean;
   financeOnly?: boolean;
   ownerOrPlatform?: boolean;
@@ -16,77 +16,89 @@ export type NavItem = {
 };
 
 export type NavGroup = {
-  label: string;
+  labelKey: string;
   items: NavItem[];
 };
 
 export const navGroups: NavGroup[] = [
   {
-    label: 'Overview',
+    labelKey: 'nav.group.overview',
     items: [
       {
         href: '/app/dashboard',
-        label: 'Dashboard',
+        labelKey: 'nav.dashboard',
         icon: LayoutDashboard,
-        description: 'Today at a glance',
+        descriptionKey: 'desc.dashboard',
       },
       {
         href: '/app/ai',
-        label: 'AI Assistant',
+        labelKey: 'nav.ai',
         icon: Bot,
-        description: 'Ask about your farm',
+        descriptionKey: 'desc.ai',
       },
     ],
   },
   {
-    label: 'Herd operations',
+    labelKey: 'nav.group.herd',
     items: [
-      { href: '/app/herd', label: 'Herd', icon: Beef, description: 'Animals and lineage' },
-      { href: '/app/milk', label: 'Milk', icon: Droplets, description: 'Sessions and yields' },
-      { href: '/app/breeding', label: 'Breeding', icon: Heart, description: 'Heat, AI and calving' },
-      { href: '/app/health', label: 'Health', icon: Stethoscope, description: 'Treatments and withdrawals' },
-      { href: '/app/food', label: 'Feed', icon: Wheat, description: 'Rations and inventory' },
+      { href: '/app/herd', labelKey: 'nav.herd', icon: Beef, descriptionKey: 'desc.herd' },
+      { href: '/app/milk', labelKey: 'nav.milk', icon: Droplets, descriptionKey: 'desc.milk' },
+      { href: '/app/breeding', labelKey: 'nav.breeding', icon: Heart, descriptionKey: 'desc.breeding' },
+      { href: '/app/health', labelKey: 'nav.health', icon: Stethoscope, descriptionKey: 'desc.health' },
+      { href: '/app/food', labelKey: 'nav.feed', icon: Wheat, descriptionKey: 'desc.feed' },
     ],
   },
   {
-    label: 'Business',
+    labelKey: 'nav.group.business',
     items: [
       {
         href: '/app/finance',
-        label: 'Finance',
+        labelKey: 'nav.finance',
         icon: Calculator,
-        description: 'Revenue, costs and margin',
+        descriptionKey: 'desc.finance',
         financeOnly: true,
       },
       {
         href: '/app/data-quality',
-        label: 'Data Quality',
+        labelKey: 'nav.dataQuality',
         icon: ShieldCheck,
-        description: 'Completeness checks',
+        descriptionKey: 'desc.dataQuality',
         adminOnly: true,
       },
       {
         href: '/app/alerts',
-        label: 'Alerts',
+        labelKey: 'nav.alerts',
         icon: Bell,
-        description: 'Thresholds and notifications',
+        descriptionKey: 'desc.alerts',
         adminOnly: true,
       },
     ],
   },
   {
-    label: 'Administration',
+    labelKey: 'nav.group.admin',
     items: [
-      { href: '/app/admin', label: 'Farm Admin', icon: Shield, description: 'Team and permissions', adminOnly: true },
+      {
+        href: '/app/admin',
+        labelKey: 'nav.admin',
+        icon: Shield,
+        descriptionKey: 'desc.admin',
+        adminOnly: true,
+      },
       {
         href: '/app/organisation',
-        label: 'Organisation',
+        labelKey: 'nav.organisation',
         icon: Building2,
-        description: 'Farms and billing',
+        descriptionKey: 'desc.organisation',
         ownerOrPlatform: true,
       },
-      { href: '/app/platform', label: 'Platform', icon: Globe, description: 'Platform control', platformOnly: true },
-      { href: '/app/settings', label: 'Settings', icon: Settings, description: 'Profile and account' },
+      {
+        href: '/app/platform',
+        labelKey: 'nav.platform',
+        icon: Globe,
+        descriptionKey: 'desc.platform',
+        platformOnly: true,
+      },
+      { href: '/app/settings', labelKey: 'nav.settings', icon: Settings, descriptionKey: 'desc.settings' },
     ],
   },
 ];

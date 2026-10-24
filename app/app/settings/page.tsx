@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Plus, Loader2, Settings, LogOut, MapPin, Shield, Users, Building2, Globe, Crown, AlertTriangle, CreditCard, Smartphone, CheckCircle2, Clock, Zap, XCircle, RefreshCw, History, ShieldCheck, KeyRound, Mail, MessageSquare, Trash2, Star, Ban } from 'lucide-react';
+import { Plus, Loader2, Settings, LogOut, MapPin, Shield, Users, Building2, Globe, Crown, AlertTriangle, CreditCard, Smartphone, CheckCircle2, Clock, Zap, XCircle, RefreshCw, History, ShieldCheck, KeyRound, Mail, MessageSquare, Trash2, Star, Ban, Sparkles } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -22,11 +22,14 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import { validatePassword, passwordRules, passwordStrength } from '@/lib/password-rules';
+import { LanguageSwitcher } from '@/components/app/language-switcher';
+import { usePreferences } from '@/lib/preferences-context';
 
 const currencies = ['KES', 'USD', 'UGX', 'TZS', 'RWF', 'ZAR', 'GBP', 'EUR'];
 
 export default function SettingsPage() {
   const { user, signOut, twoFactorRequired } = useAuth();
+  const { t, startTour } = usePreferences();
   const { farms, farm, setFarm, refreshFarms, isAdmin, isOrgOwner, isPlatformAdmin, platformRole, role, organisation } = useFarm();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -422,6 +425,15 @@ export default function SettingsPage() {
     fetchSubscription();
   }, [farms, farm, organisation, fetchPaymentHistory]);
 
+  // Preselect the plan chosen on the pricing page
+  useEffect(() => {
+    const planParam = searchParams.get('plan');
+    if (!planParam || plans.length === 0 || selectedPlan) return;
+    if (!plans.some((p) => p.id === planParam)) return;
+    setSelectedPlan(planParam);
+    setBillingCycle(searchParams.get('cycle') === 'annual' ? 'annual' : 'monthly');
+  }, [searchParams, plans, selectedPlan]);
+
   // Poll for payment status
   useEffect(() => {
     if (!activePaymentId || payStatus !== 'pending') return;
@@ -700,6 +712,30 @@ export default function SettingsPage() {
         <p className="text-sm text-muted-foreground mt-0.5">Manage your farms and account</p>
       </div>
 
+      {/* Preferences */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Settings className="h-5 w-5 text-primary" />
+            {t('prefs.title')}
+          </CardTitle>
+          <CardDescription>{t('prefs.subtitle')}</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <LanguageSwitcher variant="full" />
+          <div className="flex items-center justify-between gap-4 border-t border-border pt-4">
+            <div className="min-w-0">
+              <p className="text-sm font-medium">{t('prefs.tour')}</p>
+              <p className="text-sm text-muted-foreground">{t('prefs.tourHint')}</p>
+            </div>
+            <Button variant="outline" onClick={startTour} className="shrink-0">
+              <Sparkles className="h-4 w-4 mr-1.5" />
+              {t('prefs.restartTour')}
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
       {/* Farms */}
       <Card>
         <CardHeader>
@@ -857,7 +893,7 @@ export default function SettingsPage() {
       </Card>
 
       {/* Subscription */}
-      <Card>
+      <Card id="subscription">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <CreditCard className="h-5 w-5 text-primary" />

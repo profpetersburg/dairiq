@@ -22,16 +22,23 @@ export default function SignUpPage() {
   const searchParams = useSearchParams();
   const { user } = useAuth();
   const inviteToken = searchParams.get('invite');
+  const planId = searchParams.get('plan');
+  const cycleParam = searchParams.get('cycle');
+
+  const afterSignupPath =
+    planId && !inviteToken
+      ? `/app/settings?plan=${encodeURIComponent(planId)}${cycleParam ? `&cycle=${cycleParam}` : ''}`
+      : '/app/dashboard';
 
   useEffect(() => {
     if (user) {
       if (inviteToken) {
         acceptInvitation(inviteToken);
       } else {
-        router.push('/app/dashboard');
+        router.push(afterSignupPath);
       }
     }
-  }, [user, router, inviteToken]);
+  }, [user, router, inviteToken, afterSignupPath]);
 
   const acceptInvitation = async (token: string) => {
     setInviteStatus('Accepting your invitation...');
@@ -102,7 +109,7 @@ export default function SignUpPage() {
       }
     }
 
-    router.push('/app/dashboard');
+    router.push(afterSignupPath);
   };
 
   return (
