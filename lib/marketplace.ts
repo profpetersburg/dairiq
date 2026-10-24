@@ -839,6 +839,46 @@ export async function fetchSupplierDrivers(): Promise<SupplierDriver[]> {
   return (data ?? []) as SupplierDriver[];
 }
 
+/** A driver as the platform review screen sees them, from `marketplace_driver_review_queue()`. */
+export type DriverReviewRow = {
+  driver_id: string;
+  full_name: string;
+  phone: string;
+  email: string | null;
+  id_number: string | null;
+  licence_number: string | null;
+  vehicle_type: DriverVehicleType;
+  vehicle_registration: string | null;
+  vehicle_capacity_kg: number | null;
+  base_town: string | null;
+  base_county: string | null;
+  onboarding_route: DriverOnboardingRoute;
+  verification_status: DriverVerificationStatus;
+  verification_notes: string | null;
+  verification_expires_at: string | null;
+  verified_at: string | null;
+  availability: DriverAvailability;
+  is_active: boolean;
+  completed_deliveries: number;
+  rating_avg: number | null;
+  rating_count: number;
+  accepts_location_tracking: boolean;
+  linked_suppliers: number;
+  has_open_assignment: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export async function fetchDriverReviewQueue(
+  status?: DriverVerificationStatus
+): Promise<DriverReviewRow[]> {
+  const { data, error } = await supabase.rpc('marketplace_driver_review_queue', {
+    p_status: status ?? null,
+  });
+  if (error) throw error;
+  return (data ?? []) as DriverReviewRow[];
+}
+
 export async function fetchAssignments(orderIds: string[]): Promise<DeliveryAssignment[]> {
   if (orderIds.length === 0) return [];
   const { data, error } = await supabase
