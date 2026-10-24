@@ -5,6 +5,18 @@
       "hasChanged": false,
       "hash": "75b169761b9b7430ba1b0139c138e11d9aa64cc5f1a373ac6d582863a6d5b568"
     },
+    "marketplace-mpesa-callback": {
+      "hasChanged": false,
+      "hash": "b6fc04066fd0b79b4d7a11e579bb4385b60ddb7fe33d964eb533c762cbc4b031"
+    },
+    "marketplace-notifications": {
+      "hasChanged": false,
+      "hash": "6d5ded7cbbe18c6237f4063b32372b07db684031e68268db6dc496de18f8022b"
+    },
+    "marketplace-payment": {
+      "hasChanged": false,
+      "hash": "d0977637d18af8f2231950666b978f0e75756b33b60be95d5aef754831e1f881"
+    },
     "mpesa-callback": {
       "hasChanged": false,
       "hash": "2c715151c0ede076c6c4df448c0bbd09a9474939176468822a6a6808de7dcd6c"
@@ -44,14 +56,6 @@
     "sync": {
       "hasChanged": false,
       "hash": "29a2e30eed86eb28bbc1b733660542badd852fbf6b9a40caa2ca1c41807c5182"
-    },
-    "marketplace-mpesa-callback": {
-      "hasChanged": false,
-      "hash": "b6fc04066fd0b79b4d7a11e579bb4385b60ddb7fe33d964eb533c762cbc4b031"
-    },
-    "marketplace-payment": {
-      "hasChanged": false,
-      "hash": "d0977637d18af8f2231950666b978f0e75756b33b60be95d5aef754831e1f881"
     }
   }
 }

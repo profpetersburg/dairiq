@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Loader2, AlertTriangle, Percent, Users, History, ShieldCheck, FileText,
-  CreditCard, Check, X, Ban, RotateCcw,
+  CreditCard, Check, X, Ban, RotateCcw, BarChart3,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -23,8 +23,10 @@ import {
   type PayoutAccount,
 } from '@/lib/marketplace';
 import { cn } from '@/lib/utils';
+import MarketplaceFinanceTab from './finance-tab';
+import MarketplaceReportsTab from './reports-tab';
 
-type Tab = 'commission' | 'suppliers';
+type Tab = 'commission' | 'suppliers' | 'finance' | 'reports';
 
 type ConfigForm = {
   commission_pct: string;
@@ -273,7 +275,7 @@ export default function MarketplaceAdminPage() {
       </div>
 
       <div className="flex gap-1 rounded-lg border border-border p-1">
-        {(['commission', 'suppliers'] as Tab[]).map((key) => (
+        {(['commission', 'suppliers', 'finance', 'reports'] as Tab[]).map((key) => (
           <button
             key={key}
             type="button"
@@ -287,10 +289,22 @@ export default function MarketplaceAdminPage() {
           >
             {key === 'commission' ? (
               <Percent className="h-3.5 w-3.5" />
-            ) : (
+            ) : key === 'suppliers' ? (
               <Users className="h-3.5 w-3.5" />
+            ) : key === 'finance' ? (
+              <RotateCcw className="h-3.5 w-3.5" />
+            ) : (
+              <BarChart3 className="h-3.5 w-3.5" />
             )}
-            {t(key === 'commission' ? 'mp.admin.tabCommission' : 'mp.admin.tabSuppliers')}
+            {t(
+              key === 'commission'
+                ? 'mp.admin.tabCommission'
+                : key === 'suppliers'
+                  ? 'mp.admin.tabSuppliers'
+                  : key === 'finance'
+                    ? 'mp.fin.tabFinance'
+                    : 'mp.rep.tabReports'
+            )}
           </button>
         ))}
       </div>
@@ -518,6 +532,10 @@ export default function MarketplaceAdminPage() {
           </Card>
         </>
       )}
+
+      {tab === 'finance' && <MarketplaceFinanceTab />}
+
+      {tab === 'reports' && <MarketplaceReportsTab />}
 
       {tab === 'suppliers' && (
         <Card>

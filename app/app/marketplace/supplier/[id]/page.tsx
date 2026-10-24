@@ -5,7 +5,7 @@ import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import {
   ArrowLeft, Store, MapPin, Check, PackageOpen, Loader2, AlertTriangle,
-  ShoppingBasket,
+  ShoppingBasket, Star, CornerDownRight,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -16,9 +16,27 @@ import { usePreferences } from '@/lib/preferences-context';
 import { useBasket } from '@/lib/marketplace-basket';
 import {
   browseProducts, formatMoney, formatQuantity, formatDate, productImageUrl,
-  stockState, type CatalogueProduct,
+  stockState, fetchPublicRatings, formatRating, starStates,
+  type CatalogueProduct, type PublicRating,
 } from '@/lib/marketplace';
 import { cn } from '@/lib/utils';
+
+/** Read-only star row, built from the shared starStates helper. */
+function Stars({ value, className }: { value: number; className?: string }) {
+  return (
+    <span className={cn('flex items-center gap-0.5', className)} aria-label={String(value)}>
+      {starStates(value).map((state, i) => (
+        <Star
+          key={i}
+          className={cn(
+            'h-3.5 w-3.5',
+            state === 'full' ? 'fill-warning text-warning' : 'text-muted-foreground/40'
+          )}
+        />
+      ))}
+    </span>
+  );
+}
 
 type PublicSupplier = {
   id: string;
@@ -39,6 +57,7 @@ export default function SupplierProfilePage() {
 
   const [supplier, setSupplier] = useState<PublicSupplier | null>(null);
   const [products, setProducts] = useState<CatalogueProduct[]>([]);
+  const [ratings, setRatings] = useState<PublicRating[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [conflict, setConflict] = useState<CatalogueProduct | null>(null);
@@ -48,18 +67,21 @@ export default function SupplierProfilePage() {
     setLoading(true);
     setFailed(false);
     try {
-      const [{ data: sup, error: supErr }, rows] = await Promise.all([
+      const [{ data: sup, error: supErr }, rows, reviews] = await Promise.all([
         supabase.rpc('marketplace_public_supplier', { p_supplier_id: supplierId }),
         browseProducts({ supplierId, limit: 60 }),
+        fetchPublicRatings(supplierId, 20),
       ]);
       if (supErr) throw supErr;
       const record = (sup as PublicSupplier[] | null)?.[0] ?? null;
       setSupplier(record);
       setProducts(rows);
+      setRatings(reviews);
     } catch {
       setFailed(true);
       setSupplier(null);
       setProducts([]);
+      setRatings([]);
     }
     setLoading(false);
   }, [supplierId]);
@@ -91,6 +113,12 @@ export default function SupplierProfilePage() {
   };
 
   const displayName = supplier?.trading_name || supplier?.legal_name || '';
+
+  // The public average is derived from the reviews the buyer can actually see, so the
+  // number shown always matches the list underneath it.
+  const ratingAvg = ratings.length
+    ? ratings.reduce((sum, r) => sum + Number(r.rating), 0) / ratings.length
+    : null;
 
   return (
     <div className="mx-auto max-w-6xl space-y-5">
@@ -147,6 +175,23 @@ export default function SupplierProfilePage() {
                     {supplier.supplier_type === 'BUSINESS' ? t('mp.onb.business') : t('mp.onb.individual')}
                   </span>
                 </p>
+                <div className="mt-2 flex items-center gap-2">
+                  {ratingAvg != null ? (
+                    <>
+                      <Stars value={ratingAvg} />
+                      <span className="text-sm font-semibold tabular-nums">
+                        {formatRating(ratingAvg, ratings.length)}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        {ratings.length === 1
+                          ? t('mp.review.countOne', { count: ratings.length })
+                          : t('mp.review.countMany', { count: ratings.length })}
+                      </span>
+                    </>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">{t('mp.notRated')}</span>
+                  )}
+                </div>
               </div>
             </CardContent>
           </Card>
@@ -230,6 +275,56 @@ export default function SupplierProfilePage() {
                   </Card>
                 );
               })}
+            </div>
+          )}
+
+          <h2 className="font-display text-lg font-semibold">{t('mp.review.reviewsTitle')}</h2>
+
+          {ratings.length === 0 ? (
+            <Card>
+              <CardContent className="flex flex-col items-center gap-2 py-12 text-center">
+                <Star className="h-9 w-9 text-muted-foreground" />
+                <p className="font-medium">{t('mp.review.none')}</p>
+                <p className="max-w-md text-sm text-muted-foreground">{t('mp.review.noneHint')}</p>
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2">
+              {ratings.map((r) => (
+                <Card key={r.id}>
+                  <CardContent className="space-y-2.5 p-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Stars value={r.rating} />
+                      {r.title && <p className="text-sm font-semibold">{r.title}</p>}
+                      <Badge variant="outline" className="gap-1 border-success/30 text-xs text-success">
+                        <Check className="h-3 w-3" />
+                        {t('mp.review.verified')}
+                      </Badge>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {r.reviewer_label} · {formatDate(r.created_at)}
+                    </p>
+                    {r.comment && <p className="text-sm text-muted-foreground">{r.comment}</p>}
+                    {r.delivery_rating != null && (
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs text-muted-foreground">
+                          {t('mp.review.deliveryAverage')}
+                        </span>
+                        <Stars value={r.delivery_rating} />
+                      </div>
+                    )}
+                    {r.supplier_reply && (
+                      <div className="rounded-lg border border-primary/20 bg-primary/5 px-3 py-2">
+                        <p className="flex items-center gap-1.5 text-xs font-medium text-primary">
+                          <CornerDownRight className="h-3 w-3" />
+                          {t('mp.review.supplierReply')}
+                        </p>
+                        <p className="mt-1 text-sm">{r.supplier_reply}</p>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              ))}
             </div>
           )}
 

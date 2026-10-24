@@ -5,20 +5,22 @@ import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import {
   ArrowLeft, Loader2, AlertTriangle, PackageOpen, Truck, MapPin,
-  CheckCircle2, XCircle, Store, CreditCard,
+  CheckCircle2, XCircle, Store, CreditCard, Star,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
+import { Input } from '@/components/ui/input';
 import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
 import { usePreferences } from '@/lib/preferences-context';
 import {
-  fetchOrderItems, fetchOrderPayments, formatMoney, formatQuantity, formatDate,
+  fetchOrderItems, fetchOrderPayments, fetchOrderRating, submitOrderRating,
+  formatMoney, formatQuantity, formatDate,
   orderStatusTone, BUYER_CANCELLABLE, BUYER_DISPUTABLE,
-  type MarketplaceOrder, type OrderItem, type PaymentRecord,
+  type MarketplaceOrder, type OrderItem, type PaymentRecord, type OrderRating,
 } from '@/lib/marketplace';
 import { cn } from '@/lib/utils';
 
@@ -26,6 +28,57 @@ const TIMELINE: MarketplaceOrder['status'][] = [
   'PENDING_PAYMENT', 'PAID', 'ACCEPTED', 'PREPARING', 'DISPATCHED',
   'OUT_FOR_DELIVERY', 'DELIVERED',
 ];
+
+/** Read-only star display. */
+function Stars({ value, className }: { value: number; className?: string }) {
+  return (
+    <span className={cn('flex items-center gap-0.5', className)} aria-label={String(value)}>
+      {[1, 2, 3, 4, 5].map((n) => (
+        <Star
+          key={n}
+          className={cn(
+            'h-3.5 w-3.5',
+            n <= Math.round(value) ? 'fill-warning text-warning' : 'text-muted-foreground/40'
+          )}
+        />
+      ))}
+    </span>
+  );
+}
+
+/** Star input. Keyboard reachable, with a title per star for screen readers. */
+function StarPicker({
+  value,
+  onChange,
+  label,
+}: {
+  value: number;
+  onChange: (value: number) => void;
+  label: (n: number) => string;
+}) {
+  return (
+    <div className="flex items-center gap-1">
+      {[1, 2, 3, 4, 5].map((n) => (
+        <button
+          key={n}
+          type="button"
+          title={label(n)}
+          aria-label={label(n)}
+          aria-pressed={value === n}
+          onClick={() => onChange(n)}
+          className="rounded p-0.5 transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <Star
+            className={cn(
+              'h-6 w-6 transition-colors',
+              n <= value ? 'fill-warning text-warning' : 'text-muted-foreground/40'
+            )}
+          />
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export default function OrderDetailPage() {
   const params = useParams<{ id: string }>();
@@ -41,6 +94,15 @@ export default function OrderDetailPage() {
   const [acting, setActing] = useState(false);
   const [showCancel, setShowCancel] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
+
+  const [existingRating, setExistingRating] = useState<OrderRating | null>(null);
+  const [showReview, setShowReview] = useState(false);
+  const [reviewRating, setReviewRating] = useState(0);
+  const [reviewDeliveryRating, setReviewDeliveryRating] = useState(0);
+  const [reviewTitle, setReviewTitle] = useState('');
+  const [reviewComment, setReviewComment] = useState('');
+  const [ratingError, setRatingError] = useState('');
+  const [ratingSaving, setRatingSaving] = useState(false);
 
   const load = useCallback(async () => {
     if (!orderId) return;
@@ -70,6 +132,14 @@ export default function OrderDetailPage() {
       setPayments(pays);
       const supplierRow = (sup.data as { trading_name: string | null; legal_name: string }[] | null)?.[0];
       setSupplierName(supplierRow?.trading_name || supplierRow?.legal_name || '');
+
+      // Reviews only exist once the order has arrived, so there is nothing to fetch before then.
+      if (record.status === 'DELIVERED') {
+        const mine = await fetchOrderRating(record.id);
+        setExistingRating(mine);
+      } else {
+        setExistingRating(null);
+      }
     } catch {
       setFailed(true);
     }
@@ -97,6 +167,39 @@ export default function OrderDetailPage() {
       await load();
     }
     setActing(false);
+  };
+
+  const openReview = () => {
+    setReviewRating(existingRating?.rating ?? 0);
+    setReviewDeliveryRating(existingRating?.delivery_rating ?? 0);
+    setReviewTitle(existingRating?.title ?? '');
+    setReviewComment(existingRating?.comment ?? '');
+    setRatingError('');
+    setShowReview(true);
+  };
+
+  const saveReview = async () => {
+    if (!order) return;
+    if (reviewRating < 1) {
+      setRatingError(t('mp.review.errorRating'));
+      return;
+    }
+    setRatingSaving(true);
+    try {
+      await submitOrderRating({
+        orderId: order.id,
+        rating: reviewRating,
+        title: reviewTitle,
+        comment: reviewComment,
+        deliveryRating: reviewDeliveryRating > 0 ? reviewDeliveryRating : null,
+      });
+      toast.success(t('mp.review.saved'));
+      setShowReview(false);
+      await load();
+    } catch {
+      setRatingError(t('mp.review.errorSave'));
+    }
+    setRatingSaving(false);
   };
 
   if (loading) {
@@ -358,11 +461,105 @@ export default function OrderDetailPage() {
                     {t('mp.status.DISPUTED')}
                   </Button>
                 )}
+                {order.status === 'DELIVERED' && (
+                  <Button
+                    variant={existingRating ? 'outline' : 'default'}
+                    className="w-full"
+                    disabled={acting}
+                    onClick={openReview}
+                  >
+                    <Star className="mr-1.5 h-4 w-4" />
+                    {existingRating ? t('mp.review.editReview') : t('mp.review.leaveReview')}
+                  </Button>
+                )}
               </div>
+
+              {existingRating && (
+                <div className="space-y-1.5 rounded-lg border border-border px-3 py-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs text-muted-foreground">{t('mp.review.yourRating')}</span>
+                    <Stars value={existingRating.rating} />
+                  </div>
+                  {existingRating.comment && (
+                    <p className="text-xs text-muted-foreground">{existingRating.comment}</p>
+                  )}
+                </div>
+              )}
             </CardContent>
           </Card>
         </div>
       </div>
+
+      {showReview && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setShowReview(false)} />
+          <Card className="relative w-full max-w-md">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base">{t('mp.review.title')}</CardTitle>
+              <p className="text-sm text-muted-foreground">{t('mp.review.subtitle')}</p>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-1.5">
+                <Label>{t('mp.review.productRating')}</Label>
+                <StarPicker
+                  value={reviewRating}
+                  onChange={setReviewRating}
+                  label={(n) => t(`mp.review.star.${n}`)}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label>{t('mp.review.deliveryRating')}</Label>
+                <StarPicker
+                  value={reviewDeliveryRating}
+                  onChange={setReviewDeliveryRating}
+                  label={(n) => t(`mp.review.star.${n}`)}
+                />
+                <p className="text-xs text-muted-foreground">{t('mp.review.deliveryHint')}</p>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="rev-title">{t('mp.review.reviewTitle')}</Label>
+                <Input
+                  id="rev-title"
+                  value={reviewTitle}
+                  maxLength={120}
+                  onChange={(e) => setReviewTitle(e.target.value)}
+                  placeholder={t('mp.review.titlePlaceholder')}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="rev-comment">{t('mp.review.comment')}</Label>
+                <Textarea
+                  id="rev-comment"
+                  rows={4}
+                  value={reviewComment}
+                  maxLength={2000}
+                  onChange={(e) => setReviewComment(e.target.value)}
+                  placeholder={t('mp.review.commentPlaceholder')}
+                />
+              </div>
+
+              {ratingError && (
+                <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2">
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-destructive" />
+                  <p className="text-xs text-destructive">{ratingError}</p>
+                </div>
+              )}
+            </CardContent>
+            <div className="flex justify-end gap-2 border-t border-border p-4">
+              <Button variant="ghost" onClick={() => setShowReview(false)}>
+                {t('common.cancel')}
+              </Button>
+              <Button onClick={saveReview} disabled={ratingSaving}>
+                {ratingSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {t('mp.review.submit')}
+              </Button>
+            </div>
+          </Card>
+        </div>
+      )}
 
       {showCancel && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">

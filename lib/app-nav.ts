@@ -2,7 +2,7 @@ import {
   LayoutDashboard, Beef, Droplets, Heart, Stethoscope, Calculator, Bot,
   Settings, ShieldCheck, Shield, Globe, Building2, Wheat, Bell,
   Store, ShoppingBasket, PackageSearch, Truck, Wallet,
-  BadgeCheck, SlidersHorizontal,
+  BadgeCheck, SlidersHorizontal, MapPin, Bike, Tag, Star,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -94,10 +94,38 @@ export const navGroups: NavGroup[] = [
         supplierOnly: true,
       },
       {
+        href: '/app/supplier/promotions',
+        labelKey: 'nav.supplierPromotions',
+        icon: Tag,
+        descriptionKey: 'desc.supplierPromotions',
+        supplierOnly: true,
+      },
+      {
+        href: '/app/supplier/reviews',
+        labelKey: 'nav.supplierReviews',
+        icon: Star,
+        descriptionKey: 'desc.supplierReviews',
+        supplierOnly: true,
+      },
+      {
         href: '/app/supplier/payouts',
         labelKey: 'nav.supplierPayouts',
         icon: Wallet,
         descriptionKey: 'desc.supplierPayouts',
+        supplierOnly: true,
+      },
+      {
+        href: '/app/supplier/delivery',
+        labelKey: 'nav.supplierDelivery',
+        icon: MapPin,
+        descriptionKey: 'desc.supplierDelivery',
+        supplierOnly: true,
+      },
+      {
+        href: '/app/supplier/drivers',
+        labelKey: 'nav.supplierDrivers',
+        icon: Bike,
+        descriptionKey: 'desc.supplierDrivers',
         supplierOnly: true,
       },
       {
@@ -106,6 +134,12 @@ export const navGroups: NavGroup[] = [
         icon: BadgeCheck,
         descriptionKey: 'desc.supplierKyc',
         supplierOnly: true,
+      },
+      {
+        href: '/app/driver',
+        labelKey: 'nav.driverPortal',
+        icon: Bike,
+        descriptionKey: 'desc.driverPortal',
       },
       {
         href: '/app/platform/marketplace',

@@ -1,0 +1,337 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+import { Loader2, AlertTriangle, Star, MessageSquare, EyeOff, CornerDownRight } from 'lucide-react';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Textarea } from '@/components/ui/textarea';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { toast } from 'sonner';
+import { usePreferences } from '@/lib/preferences-context';
+import { useSupplier } from '@/lib/use-supplier';
+import {
+  fetchSupplierRatings, replyToRating, formatDate,
+  type SupplierRating,
+} from '@/lib/marketplace';
+import { cn } from '@/lib/utils';
+
+/** Read-only star display, sized for a table row. */
+function Stars({ value }: { value: number }) {
+  return (
+    <span className="flex items-center gap-0.5" aria-label={String(value)}>
+      {[1, 2, 3, 4, 5].map((n) => (
+        <Star
+          key={n}
+          className={cn(
+            'h-3.5 w-3.5',
+            n <= Math.round(value) ? 'fill-warning text-warning' : 'text-muted-foreground/40'
+          )}
+        />
+      ))}
+    </span>
+  );
+}
+
+type Filter = 'all' | 'unanswered' | 'low';
+
+export default function SupplierReviewsPage() {
+  const { t } = usePreferences();
+  const { supplier, loading: supplierLoading } = useSupplier();
+
+  const [ratings, setRatings] = useState<SupplierRating[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [filter, setFilter] = useState<Filter>('all');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [replyingTo, setReplyingTo] = useState<string | null>(null);
+  const [replyText, setReplyText] = useState('');
+
+  const load = async () => {
+    if (!supplier) return;
+    setLoading(true);
+    setFailed(false);
+    try {
+      setRatings(await fetchSupplierRatings());
+    } catch {
+      setFailed(true);
+      setRatings([]);
+    }
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    if (supplier) load();
+    else setLoading(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [supplier]);
+
+  const stats = useMemo(() => {
+    const visible = ratings.filter((r) => !r.is_hidden);
+    const avg = visible.length
+      ? visible.reduce((sum, r) => sum + Number(r.rating), 0) / visible.length
+      : null;
+    const withDelivery = visible.filter((r) => r.delivery_rating != null);
+    const deliveryAvg = withDelivery.length
+      ? withDelivery.reduce((sum, r) => sum + Number(r.delivery_rating), 0) / withDelivery.length
+      : null;
+    const distribution = [5, 4, 3, 2, 1].map((star) => ({
+      star,
+      count: visible.filter((r) => r.rating === star).length,
+    }));
+    return {
+      avg,
+      deliveryAvg,
+      distribution,
+      total: visible.length,
+      unanswered: visible.filter((r) => !r.supplier_reply).length,
+      low: visible.filter((r) => r.rating <= 3).length,
+    };
+  }, [ratings]);
+
+  const shown = useMemo(() => {
+    if (filter === 'unanswered') return ratings.filter((r) => !r.supplier_reply && !r.is_hidden);
+    if (filter === 'low') return ratings.filter((r) => r.rating <= 3 && !r.is_hidden);
+    return ratings;
+  }, [ratings, filter]);
+
+  const sendReply = async (rating: SupplierRating) => {
+    if (!replyText.trim()) {
+      toast.error(t('mp.review.replyPlaceholder'));
+      return;
+    }
+    setBusy(rating.id);
+    try {
+      await replyToRating(rating.id, replyText);
+      toast.success(t('mp.review.replySaved'));
+      setReplyingTo(null);
+      setReplyText('');
+      await load();
+    } catch {
+      toast.error(t('mp.review.replyFailed'));
+    }
+    setBusy(null);
+  };
+
+  if (supplierLoading || loading) {
+    return (
+      <div className="flex items-center justify-center py-20">
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  if (!supplier) {
+    return (
+      <Card className="mx-auto max-w-2xl">
+        <CardContent className="py-12 text-center text-sm text-muted-foreground">
+          {t('mp.sup.getStartedBody')}
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-5">
+      <div>
+        <h1 className="flex items-center gap-2 font-display text-2xl font-bold">
+          <Star className="h-6 w-6 text-primary" />
+          {t('mp.review.reviewsTitle')}
+        </h1>
+        <p className="mt-0.5 text-sm text-muted-foreground">{t('mp.review.verifiedHint')}</p>
+      </div>
+
+      {failed && (
+        <Card className="border-destructive/30 bg-destructive/5">
+          <CardContent className="flex items-center gap-3 p-4">
+            <AlertTriangle className="h-5 w-5 shrink-0 text-destructive" />
+            <p className="flex-1 text-sm text-destructive">{t('mp.loadFailed')}</p>
+            <Button size="sm" variant="outline" onClick={load}>{t('mp.retry')}</Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {stats.total > 0 && (
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Card>
+            <CardContent className="p-4">
+              <p className="text-xs text-muted-foreground">{t('mp.review.average')}</p>
+              <div className="mt-1 flex items-center gap-2">
+                <span className="font-display text-2xl font-bold tabular-nums">
+                  {stats.avg != null ? stats.avg.toFixed(1) : '—'}
+                </span>
+                {stats.avg != null && <Stars value={stats.avg} />}
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {stats.total === 1
+                  ? t('mp.review.countOne', { count: stats.total })
+                  : t('mp.review.countMany', { count: stats.total })}
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="p-4">
+              <p className="text-xs text-muted-foreground">{t('mp.review.deliveryAverage')}</p>
+              <div className="mt-1 flex items-center gap-2">
+                <span className="font-display text-2xl font-bold tabular-nums">
+                  {stats.deliveryAvg != null ? stats.deliveryAvg.toFixed(1) : '—'}
+                </span>
+                {stats.deliveryAvg != null && <Stars value={stats.deliveryAvg} />}
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="space-y-1.5 p-4">
+              {stats.distribution.map((band) => (
+                <div key={band.star} className="flex items-center gap-2">
+                  <span className="w-3 text-xs text-muted-foreground tabular-nums">{band.star}</span>
+                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+                    <div
+                      className="h-full rounded-full bg-warning transition-all"
+                      style={{ width: `${stats.total ? (band.count / stats.total) * 100 : 0}%` }}
+                    />
+                  </div>
+                  <span className="w-5 text-right text-xs text-muted-foreground tabular-nums">
+                    {band.count}
+                  </span>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      <Tabs value={filter} onValueChange={(v) => setFilter(v as Filter)}>
+        <TabsList>
+          <TabsTrigger value="all">
+            {t('mp.review.filterAll')} ({ratings.length})
+          </TabsTrigger>
+          <TabsTrigger value="unanswered">
+            {t('mp.review.filterUnanswered')} ({stats.unanswered})
+          </TabsTrigger>
+          <TabsTrigger value="low">
+            {t('mp.review.filterLow')} ({stats.low})
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
+
+      {shown.length === 0 ? (
+        <Card>
+          <CardContent className="flex flex-col items-center gap-3 py-14 text-center">
+            <MessageSquare className="h-10 w-10 text-muted-foreground" />
+            <p className="font-medium">
+              {ratings.length === 0 ? t('mp.review.none') : t('mp.review.emptyFiltered')}
+            </p>
+            {ratings.length === 0 && (
+              <p className="max-w-md text-sm text-muted-foreground">{t('mp.review.noneHint')}</p>
+            )}
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="space-y-3">
+          {shown.map((rating) => (
+            <Card key={rating.id} className={cn(rating.is_hidden && 'opacity-70')}>
+              <CardContent className="space-y-3 p-4">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Stars value={rating.rating} />
+                      {rating.title && <p className="text-sm font-semibold">{rating.title}</p>}
+                      {rating.is_hidden && (
+                        <Badge variant="outline" className="gap-1 border-border text-xs text-muted-foreground">
+                          <EyeOff className="h-3 w-3" />
+                          {t('mp.review.hidden')}
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {t('mp.review.orderRef', { number: rating.order_number })}
+                      {rating.product_name ? ` · ${rating.product_name}` : ''}
+                      {' · '}
+                      {t('mp.review.received', { date: formatDate(rating.created_at) })}
+                    </p>
+                  </div>
+                  {rating.delivery_rating != null && (
+                    <div className="text-right">
+                      <p className="text-xs text-muted-foreground">{t('mp.review.deliveryAverage')}</p>
+                      <Stars value={rating.delivery_rating} />
+                    </div>
+                  )}
+                </div>
+
+                {rating.comment && <p className="text-sm text-muted-foreground">{rating.comment}</p>}
+
+                {rating.is_hidden && rating.hidden_reason && (
+                  <p className="rounded-md border border-border bg-muted/40 px-2.5 py-1.5 text-xs text-muted-foreground">
+                    {t('mp.review.hiddenReason', { reason: rating.hidden_reason })}
+                  </p>
+                )}
+
+                {rating.supplier_reply ? (
+                  <div className="rounded-lg border border-primary/20 bg-primary/5 px-3 py-2.5">
+                    <p className="flex items-center gap-1.5 text-xs font-medium text-primary">
+                      <CornerDownRight className="h-3 w-3" />
+                      {t('mp.review.yourReply')}
+                    </p>
+                    <p className="mt-1 text-sm">{rating.supplier_reply}</p>
+                    {rating.replied_at && (
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        {formatDate(rating.replied_at)}
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  replyingTo === rating.id ? (
+                    <div className="space-y-2">
+                      <Textarea
+                        rows={3}
+                        value={replyText}
+                        maxLength={2000}
+                        placeholder={t('mp.review.replyPlaceholder')}
+                        onChange={(e) => setReplyText(e.target.value)}
+                      />
+                      <div className="flex justify-end gap-2">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            setReplyingTo(null);
+                            setReplyText('');
+                          }}
+                        >
+                          {t('common.cancel')}
+                        </Button>
+                        <Button
+                          size="sm"
+                          disabled={busy === rating.id}
+                          onClick={() => sendReply(rating)}
+                        >
+                          {busy === rating.id && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />}
+                          {t('mp.review.reply')}
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setReplyingTo(rating.id);
+                        setReplyText('');
+                      }}
+                    >
+                      <CornerDownRight className="mr-1.5 h-3.5 w-3.5" />
+                      {t('mp.review.reply')}
+                    </Button>
+                  )
+                )}
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

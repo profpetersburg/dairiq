@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   Search, SlidersHorizontal, Loader2, PackageOpen, ShoppingBasket,
-  Store, MapPin, Check, AlertTriangle, Scale, X,
+  Store, MapPin, Check, AlertTriangle, Scale, X, Star,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -18,7 +18,7 @@ import { usePreferences } from '@/lib/preferences-context';
 import { useBasket } from '@/lib/marketplace-basket';
 import {
   browseProducts, formatMoney, formatQuantity, productImageUrl, stockState,
-  PRODUCT_CATEGORIES, type CatalogueProduct,
+  formatRating, PRODUCT_CATEGORIES, type CatalogueProduct,
 } from '@/lib/marketplace';
 import { cn } from '@/lib/utils';
 
@@ -318,6 +318,20 @@ export default function MarketplacePage() {
 
                 <p className="truncate text-xs text-muted-foreground">{p.supplier_name}</p>
 
+                {p.supplier_rating_count > 0 && (
+                  <p className="flex items-center gap-1 text-xs text-muted-foreground">
+                    <Star className="h-3 w-3 fill-warning text-warning" />
+                    <span className="font-medium tabular-nums">
+                      {formatRating(p.supplier_rating_avg, p.supplier_rating_count)}
+                    </span>
+                    <span>
+                      {p.supplier_rating_count === 1
+                        ? t('mp.review.countOne', { count: p.supplier_rating_count })
+                        : t('mp.review.countMany', { count: p.supplier_rating_count })}
+                    </span>
+                  </p>
+                )}
+
                 <div className="flex gap-2 pt-0.5">
                   <Button
                     size="sm"
@@ -452,7 +466,7 @@ export default function MarketplacePage() {
                       { label: t('mp.availability'), value: (p: CatalogueProduct) => formatQuantity(p.stock_available) },
                       { label: t('mp.supplierLocation'), value: (p: CatalogueProduct) => p.supplier_county ?? p.supplier_town ?? '—' },
                       { label: t('mp.minOrder'), value: (p: CatalogueProduct) => (p.min_order_qty ? formatQuantity(p.min_order_qty) : '—') },
-                      { label: t('mp.rating'), value: () => t('mp.notRated') },
+                      { label: t('mp.rating'), value: (p: CatalogueProduct) => p.supplier_rating_count > 0 ? `${formatRating(p.supplier_rating_avg, p.supplier_rating_count)} (${p.supplier_rating_count})` : t('mp.notRated') },
                     ].map((row) => (
                       <tr key={row.label}>
                         <td className="py-2 text-xs text-muted-foreground">{row.label}</td>

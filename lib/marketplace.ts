@@ -78,6 +78,8 @@ export type CatalogueProduct = {
   supplier_county: string | null;
   supplier_town: string | null;
   supplier_since: string | null;
+  supplier_rating_avg: number | null;
+  supplier_rating_count: number;
 };
 
 export type SupplierProduct = {
@@ -131,6 +133,10 @@ export type MarketplaceOrder = {
   delivered_at: string | null;
   cancelled_at: string | null;
   cancellation_reason: string | null;
+  updated_at: string;
+  refund_amount: number | null;
+  refunded_at: string | null;
+  refund_reason: string | null;
 };
 
 export type OrderItem = {
@@ -160,6 +166,9 @@ export type DeliveryZone = {
   estimated_days_min: number | null;
   estimated_days_max: number | null;
   is_active: boolean;
+  order_value_rules?: { min_value?: number; fee?: number }[] | null;
+  weight_bands?: { max_kg?: number; fee?: number }[] | null;
+  distance_bands?: { max_km?: number; fee?: number }[] | null;
 };
 
 export type PaymentRecord = {
@@ -467,12 +476,31 @@ export async function fetchOrderItems(orderIds: string[]): Promise<OrderItem[]> 
 export async function fetchDeliveryZones(supplierId: string): Promise<DeliveryZone[]> {
   const { data, error } = await supabase
     .from('supplier_delivery_zones')
-    .select('id, supplier_id, name, pricing_mode, flat_fee, free_delivery_threshold, min_order_value, estimated_days_min, estimated_days_max, is_active')
+    .select('*')
     .eq('supplier_id', supplierId)
     .eq('is_active', true)
     .order('name');
   if (error) throw error;
   return (data ?? []) as DeliveryZone[];
+}
+
+/**
+ * Server-computed delivery fee for a zone. Uses the same function the order uses,
+ * so the quote the buyer sees is the amount they are charged.
+ */
+export async function quoteDeliveryFee(
+  zoneId: string,
+  subtotal: number,
+  weightKg: number | null
+): Promise<number> {
+  const { data, error } = await supabase.rpc('resolve_delivery_fee', {
+    p_zone_id: zoneId,
+    p_subtotal: subtotal,
+    p_distance_km: null,
+    p_weight_kg: weightKg,
+  });
+  if (error) throw error;
+  return Number(data ?? 0);
 }
 
 export async function fetchOrderPayments(orderIds: string[]): Promise<PaymentRecord[]> {
@@ -555,4 +583,896 @@ export function effectiveCommissionPct(
     .filter((c) => !c.effective_to || new Date(c.effective_to).getTime() > now)
     .sort((a, b) => new Date(b.effective_from).getTime() - new Date(a.effective_from).getTime());
   return active[0] ? Number(active[0].commission_pct) : null;
+}
+
+// ---------------------------------------------------------------------------
+// Delivery and drivers
+// ---------------------------------------------------------------------------
+
+export type DriverVehicleType = 'MOTORBIKE' | 'BICYCLE' | 'PICKUP' | 'VAN' | 'LORRY' | 'OTHER';
+export type DriverVerificationStatus =
+  | 'PENDING_VERIFICATION'
+  | 'VERIFIED'
+  | 'REJECTED'
+  | 'SUSPENDED'
+  | 'EXPIRED';
+export type DriverAvailability = 'AVAILABLE' | 'BUSY' | 'OFF_DUTY';
+export type DriverOnboardingRoute = 'SELF_REGISTERED' | 'SUPPLIER_INVITED';
+
+export type DeliveryDriver = {
+  id: string;
+  user_id: string | null;
+  full_name: string;
+  phone: string;
+  email: string | null;
+  id_number: string | null;
+  licence_number: string | null;
+  vehicle_type: DriverVehicleType;
+  vehicle_registration: string | null;
+  vehicle_capacity_kg: number | null;
+  base_town: string | null;
+  base_county: string | null;
+  onboarding_route: DriverOnboardingRoute;
+  verification_status: DriverVerificationStatus;
+  verification_notes: string | null;
+  verified_at: string | null;
+  verification_expires_at: string | null;
+  availability: DriverAvailability;
+  rating_avg: number | null;
+  rating_count: number;
+  completed_deliveries: number;
+  accepts_location_tracking: boolean;
+  tracking_consent_at: string | null;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type DriverRelationshipStatus = 'INVITED' | 'ACTIVE' | 'DECLINED' | 'SUSPENDED' | 'ENDED';
+
+/** A driver as the supplier sees them, from `supplier_drivers()`. */
+export type SupplierDriver = {
+  driver_id: string;
+  relationship_id: string;
+  full_name: string;
+  phone: string;
+  email: string | null;
+  vehicle_type: DriverVehicleType;
+  vehicle_registration: string | null;
+  verification_status: DriverVerificationStatus;
+  availability: DriverAvailability;
+  relationship_status: DriverRelationshipStatus;
+  completed_deliveries: number;
+  live_assignments: number;
+  accepts_location_tracking: boolean;
+};
+
+export type AssignmentStatus =
+  | 'ASSIGNED'
+  | 'ACCEPTED'
+  | 'DECLINED'
+  | 'IN_TRANSIT'
+  | 'ARRIVED'
+  | 'COMPLETED'
+  | 'FAILED'
+  | 'CANCELLED';
+
+export type DeliveryAssignment = {
+  id: string;
+  order_id: string;
+  supplier_id: string;
+  driver_id: string;
+  status: AssignmentStatus;
+  assignment_notes: string | null;
+  decline_reason: string | null;
+  failure_reason: string | null;
+  accepted_at: string | null;
+  started_at: string | null;
+  arrived_at: string | null;
+  completed_at: string | null;
+  failed_at: string | null;
+  estimated_arrival_at: string | null;
+  distance_km: number | null;
+  fee_to_driver: number | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type DeliveryProofType = 'SIGNATURE' | 'PHOTO' | 'OTP' | 'RECIPIENT_NAME' | 'GATE_NOTE';
+
+export type DeliveryProof = {
+  id: string;
+  assignment_id: string;
+  order_id: string;
+  driver_id: string;
+  proof_type: DeliveryProofType;
+  recipient_name: string | null;
+  recipient_relationship: string | null;
+  recipient_phone: string | null;
+  signature_path: string | null;
+  photo_path: string | null;
+  notes: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  captured_at: string;
+};
+
+/** A job in the driver's queue, from `driver_delivery_queue()`. */
+export type DriverQueueItem = {
+  assignment_id: string;
+  order_id: string;
+  order_number: string;
+  order_status: OrderStatus;
+  supplier_id: string;
+  supplier_name: string;
+  delivery_address: string | null;
+  delivery_lat: number | null;
+  delivery_lng: number | null;
+  delivery_instructions: string | null;
+  recipient_phone: string | null;
+  total_amount: number;
+  currency: string;
+  assignment_status: AssignmentStatus;
+  estimated_arrival_at: string | null;
+  fee_to_driver: number | null;
+  has_proof: boolean;
+  assigned_at: string;
+};
+
+export type DeliverySettings = {
+  location_retention_days: number;
+  proof_retention_days: number;
+  require_proof_on_delivery: boolean;
+  allow_self_registered_drivers: boolean;
+};
+
+export type DriverLocationPoint = {
+  id: string;
+  assignment_id: string;
+  latitude: number;
+  longitude: number;
+  accuracy_m: number | null;
+  speed_kmh: number | null;
+  recorded_at: string;
+};
+
+export const DRIVER_VEHICLE_TYPES: DriverVehicleType[] = [
+  'MOTORBIKE',
+  'BICYCLE',
+  'PICKUP',
+  'VAN',
+  'LORRY',
+  'OTHER',
+];
+
+export const DELIVERY_PROOF_TYPES: DeliveryProofType[] = [
+  'RECIPIENT_NAME',
+  'SIGNATURE',
+  'PHOTO',
+  'OTP',
+  'GATE_NOTE',
+];
+
+/** What a driver may do next, and the action name the server expects. */
+export const DRIVER_NEXT_ACTION: Partial<
+  Record<AssignmentStatus, { action: 'ACCEPT' | 'START' | 'ARRIVE' | 'COMPLETE'; labelKey: string }>
+> = {
+  ASSIGNED: { action: 'ACCEPT', labelKey: 'mp.drv.acceptJob' },
+  ACCEPTED: { action: 'START', labelKey: 'mp.drv.startTrip' },
+  IN_TRANSIT: { action: 'ARRIVE', labelKey: 'mp.drv.markArrived' },
+  ARRIVED: { action: 'COMPLETE', labelKey: 'mp.drv.completeJob' },
+};
+
+export function driverVerificationTone(status: DriverVerificationStatus): string {
+  switch (status) {
+    case 'VERIFIED':
+      return 'border-success/20 bg-success/10 text-success';
+    case 'REJECTED':
+    case 'SUSPENDED':
+      return 'border-destructive/20 bg-destructive/10 text-destructive';
+    case 'PENDING_VERIFICATION':
+    case 'EXPIRED':
+      return 'border-warning/20 bg-warning/10 text-warning';
+    default:
+      return 'border-border bg-muted text-muted-foreground';
+  }
+}
+
+export function assignmentStatusTone(status: AssignmentStatus): string {
+  switch (status) {
+    case 'COMPLETED':
+      return 'border-success/20 bg-success/10 text-success';
+    case 'DECLINED':
+    case 'FAILED':
+    case 'CANCELLED':
+      return 'border-destructive/20 bg-destructive/10 text-destructive';
+    case 'ASSIGNED':
+      return 'border-warning/20 bg-warning/10 text-warning';
+    default:
+      return 'border-primary/20 bg-primary/10 text-primary';
+  }
+}
+
+export function relationshipStatusTone(status: DriverRelationshipStatus): string {
+  switch (status) {
+    case 'ACTIVE':
+      return 'border-success/20 bg-success/10 text-success';
+    case 'DECLINED':
+    case 'ENDED':
+      return 'border-destructive/20 bg-destructive/10 text-destructive';
+    case 'INVITED':
+      return 'border-warning/20 bg-warning/10 text-warning';
+    default:
+      return 'border-border bg-muted text-muted-foreground';
+  }
+}
+
+export function vehicleLabelKey(vehicle: DriverVehicleType): string {
+  return `mp.drv.vehicle.${vehicle}`;
+}
+
+/** Signed URL for a private proof-of-delivery attachment. */
+export async function deliveryProofUrl(storagePath: string | null): Promise<string | null> {
+  if (!storagePath) return null;
+  const { data, error } = await supabase.storage
+    .from('delivery-proof')
+    .createSignedUrl(storagePath, 120);
+  if (error) return null;
+  return data?.signedUrl ?? null;
+}
+
+export async function fetchMyDriverProfile(): Promise<DeliveryDriver | null> {
+  const { data, error } = await supabase.from('delivery_drivers').select('*').maybeSingle();
+  if (error) throw error;
+  return (data as DeliveryDriver) ?? null;
+}
+
+export async function fetchDriverQueue(): Promise<DriverQueueItem[]> {
+  const { data, error } = await supabase.rpc('driver_delivery_queue');
+  if (error) throw error;
+  return (data ?? []) as DriverQueueItem[];
+}
+
+export async function fetchSupplierDrivers(): Promise<SupplierDriver[]> {
+  const { data, error } = await supabase.rpc('supplier_drivers');
+  if (error) throw error;
+  return (data ?? []) as SupplierDriver[];
+}
+
+export async function fetchAssignments(orderIds: string[]): Promise<DeliveryAssignment[]> {
+  if (orderIds.length === 0) return [];
+  const { data, error } = await supabase
+    .from('delivery_assignments')
+    .select('*')
+    .in('order_id', orderIds)
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return (data ?? []) as DeliveryAssignment[];
+}
+
+export async function fetchDeliveryProof(assignmentIds: string[]): Promise<DeliveryProof[]> {
+  if (assignmentIds.length === 0) return [];
+  const { data, error } = await supabase
+    .from('delivery_proof')
+    .select('*')
+    .in('assignment_id', assignmentIds);
+  if (error) throw error;
+  return (data ?? []) as DeliveryProof[];
+}
+
+export async function fetchDeliveryLocations(
+  assignmentId: string,
+  limit = 200
+): Promise<DriverLocationPoint[]> {
+  const { data, error } = await supabase
+    .from('delivery_location_updates')
+    .select('id, assignment_id, latitude, longitude, accuracy_m, speed_kmh, recorded_at')
+    .eq('assignment_id', assignmentId)
+    .order('recorded_at', { ascending: false })
+    .limit(limit);
+  if (error) throw error;
+  return (data ?? []) as DriverLocationPoint[];
+}
+
+export async function fetchDeliverySettings(): Promise<DeliverySettings | null> {
+  const { data, error } = await supabase
+    .from('marketplace_delivery_settings')
+    .select('location_retention_days, proof_retention_days, require_proof_on_delivery, allow_self_registered_drivers')
+    .maybeSingle();
+  if (error) throw error;
+  return (data as DeliverySettings) ?? null;
+}
+
+export type DriverRegistrationInput = {
+  fullName: string;
+  phone: string;
+  email?: string | null;
+  vehicleType: DriverVehicleType;
+  vehicleRegistration?: string | null;
+  vehicleCapacityKg?: number | null;
+  baseTown?: string | null;
+  baseCounty?: string | null;
+  idNumber?: string | null;
+  licenceNumber?: string | null;
+  acceptsTracking: boolean;
+};
+
+export async function registerAsDriver(input: DriverRegistrationInput): Promise<DeliveryDriver> {
+  const { data, error } = await supabase.rpc('register_as_driver', {
+    p_full_name: input.fullName,
+    p_phone: input.phone,
+    p_email: input.email ?? null,
+    p_vehicle_type: input.vehicleType,
+    p_vehicle_registration: input.vehicleRegistration ?? null,
+    p_vehicle_capacity_kg: input.vehicleCapacityKg ?? null,
+    p_base_town: input.baseTown ?? null,
+    p_base_county: input.baseCounty ?? null,
+    p_id_number: input.idNumber ?? null,
+    p_licence_number: input.licenceNumber ?? null,
+    p_accepts_tracking: input.acceptsTracking,
+  });
+  if (error) throw error;
+  return data as DeliveryDriver;
+}
+
+export async function updateDriverProfile(params: {
+  availability?: DriverAvailability;
+  acceptsTracking?: boolean;
+  vehicleRegistration?: string;
+  baseTown?: string;
+}): Promise<DeliveryDriver> {
+  const { data, error } = await supabase.rpc('update_driver_profile', {
+    p_availability: params.availability ?? null,
+    p_accepts_tracking: params.acceptsTracking ?? null,
+    p_vehicle_registration: params.vehicleRegistration ?? null,
+    p_base_town: params.baseTown ?? null,
+  });
+  if (error) throw error;
+  return data as DeliveryDriver;
+}
+
+export async function inviteDriver(params: {
+  email: string;
+  phone?: string;
+  fullName?: string;
+  notes?: string;
+}): Promise<void> {
+  const { error } = await supabase.rpc('invite_driver', {
+    p_email: params.email,
+    p_phone: params.phone ?? null,
+    p_full_name: params.fullName ?? null,
+    p_notes: params.notes ?? null,
+  });
+  if (error) throw error;
+}
+
+export async function respondToDriverInvite(
+  relationshipId: string,
+  accept: boolean,
+  reason?: string
+): Promise<void> {
+  const { error } = await supabase.rpc('respond_to_driver_invite', {
+    p_relationship_id: relationshipId,
+    p_accept: accept,
+    p_reason: reason ?? null,
+  });
+  if (error) throw error;
+}
+
+export async function setDriverRelationshipStatus(
+  relationshipId: string,
+  status: 'ACTIVE' | 'SUSPENDED' | 'ENDED',
+  reason?: string
+): Promise<void> {
+  const { error } = await supabase.rpc('set_driver_relationship_status', {
+    p_relationship_id: relationshipId,
+    p_status: status,
+    p_reason: reason ?? null,
+  });
+  if (error) throw error;
+}
+
+export async function reviewDriverVerification(params: {
+  driverId: string;
+  status: DriverVerificationStatus;
+  notes?: string;
+  expiresAt?: string | null;
+}): Promise<void> {
+  const { error } = await supabase.rpc('review_driver_verification', {
+    p_driver_id: params.driverId,
+    p_status: params.status,
+    p_notes: params.notes ?? null,
+    p_expires_at: params.expiresAt ?? null,
+  });
+  if (error) throw error;
+}
+
+export async function assignOrderToDriver(params: {
+  orderId: string;
+  driverId: string;
+  notes?: string;
+  estimatedArrivalAt?: string | null;
+  feeToDriver?: number | null;
+}): Promise<DeliveryAssignment> {
+  const { data, error } = await supabase.rpc('assign_order_to_driver', {
+    p_order_id: params.orderId,
+    p_driver_id: params.driverId,
+    p_notes: params.notes ?? null,
+    p_estimated_arrival_at: params.estimatedArrivalAt ?? null,
+    p_fee_to_driver: params.feeToDriver ?? null,
+  });
+  if (error) throw error;
+  return data as DeliveryAssignment;
+}
+
+export async function driverRespondToAssignment(
+  assignmentId: string,
+  action: 'ACCEPT' | 'DECLINE' | 'START' | 'ARRIVE' | 'COMPLETE' | 'FAIL',
+  reason?: string
+): Promise<DeliveryAssignment> {
+  const { data, error } = await supabase.rpc('driver_respond_to_assignment', {
+    p_assignment_id: assignmentId,
+    p_action: action,
+    p_reason: reason ?? null,
+  });
+  if (error) throw error;
+  return data as DeliveryAssignment;
+}
+
+export async function recordDeliveryLocation(params: {
+  assignmentId: string;
+  latitude: number;
+  longitude: number;
+  accuracyM?: number | null;
+  speedKmh?: number | null;
+  headingDeg?: number | null;
+}): Promise<void> {
+  const { error } = await supabase.rpc('record_delivery_location', {
+    p_assignment_id: params.assignmentId,
+    p_latitude: params.latitude,
+    p_longitude: params.longitude,
+    p_accuracy_m: params.accuracyM ?? null,
+    p_speed_kmh: params.speedKmh ?? null,
+    p_heading_deg: params.headingDeg ?? null,
+  });
+  if (error) throw error;
+}
+
+export async function submitDeliveryProof(params: {
+  assignmentId: string;
+  proofType: DeliveryProofType;
+  recipientName?: string;
+  recipientRelationship?: string;
+  recipientPhone?: string;
+  signaturePath?: string;
+  photoPath?: string;
+  notes?: string;
+  latitude?: number | null;
+  longitude?: number | null;
+}): Promise<DeliveryProof> {
+  const { data, error } = await supabase.rpc('submit_delivery_proof', {
+    p_assignment_id: params.assignmentId,
+    p_proof_type: params.proofType,
+    p_recipient_name: params.recipientName ?? null,
+    p_recipient_relationship: params.recipientRelationship ?? null,
+    p_recipient_phone: params.recipientPhone ?? null,
+    p_signature_path: params.signaturePath ?? null,
+    p_photo_path: params.photoPath ?? null,
+    p_notes: params.notes ?? null,
+    p_latitude: params.latitude ?? null,
+    p_longitude: params.longitude ?? null,
+  });
+  if (error) throw error;
+  return data as DeliveryProof;
+}
+
+// ---------------------------------------------------------------------------
+// Promotions and volume pricing
+// ---------------------------------------------------------------------------
+
+export type PromotionType = 'PERCENT_OFF' | 'AMOUNT_OFF' | 'VOLUME_TIER';
+
+/** One rung of a VOLUME_TIER promotion. Stored as JSON on the promotion row. */
+export type VolumeTier = {
+  min_qty: number;
+  discount_pct: number;
+};
+
+export type Promotion = {
+  id: string;
+  supplier_id: string;
+  product_id: string | null;
+  name: string;
+  promotion_type: PromotionType;
+  discount_pct: number | null;
+  discount_amount: number | null;
+  min_quantity: number;
+  tier_thresholds: VolumeTier[] | null;
+  starts_at: string;
+  ends_at: string | null;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export const PROMOTION_TYPES: PromotionType[] = ['PERCENT_OFF', 'AMOUNT_OFF', 'VOLUME_TIER'];
+
+/**
+ * Whether a promotion is running right now. A promotion that is switched on but
+ * outside its window is not live, and the catalogue will not apply it.
+ */
+export function promotionIsLive(promotion: Promotion): boolean {
+  if (!promotion.is_active) return false;
+  const now = Date.now();
+  if (new Date(promotion.starts_at).getTime() > now) return false;
+  if (promotion.ends_at && new Date(promotion.ends_at).getTime() <= now) return false;
+  return true;
+}
+
+export function promotionTone(promotion: Promotion): string {
+  if (!promotion.is_active) return 'border-border bg-muted text-muted-foreground';
+  if (new Date(promotion.starts_at).getTime() > Date.now()) {
+    return 'border-warning/20 bg-warning/10 text-warning';
+  }
+  if (promotion.ends_at && new Date(promotion.ends_at).getTime() <= Date.now()) {
+    return 'border-border bg-muted text-muted-foreground';
+  }
+  return 'border-success/20 bg-success/10 text-success';
+}
+
+/** A short human summary of what the promotion does, for a table cell. */
+export function promotionSummary(promotion: Promotion): string {
+  if (promotion.promotion_type === 'PERCENT_OFF') return `${promotion.discount_pct ?? 0}%`;
+  if (promotion.promotion_type === 'AMOUNT_OFF') return `${promotion.discount_amount ?? 0}`;
+  const tiers = promotion.tier_thresholds ?? [];
+  if (tiers.length === 0) return '—';
+  return tiers
+    .map((tier) => `${formatQuantity(tier.min_qty)}+ → ${tier.discount_pct}%`)
+    .join(', ');
+}
+
+export async function fetchSupplierPromotions(supplierId: string): Promise<Promotion[]> {
+  const { data, error } = await supabase
+    .from('supplier_promotions')
+    .select('*')
+    .eq('supplier_id', supplierId)
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return (data ?? []) as Promotion[];
+}
+
+export type PromotionInput = {
+  name: string;
+  promotionType: PromotionType;
+  productId: string | null;
+  discountPct: number | null;
+  discountAmount: number | null;
+  minQuantity: number;
+  tiers: VolumeTier[];
+  startsAt: string;
+  endsAt: string | null;
+  isActive: boolean;
+};
+
+/**
+ * The database enforces that each promotion type carries the value it needs and that
+ * the window is ordered, so these mirror those constraints and give the supplier a
+ * readable message instead of a constraint violation.
+ */
+export function validatePromotion(input: PromotionInput): string | null {
+  if (!input.name.trim()) return 'name';
+  if (input.promotionType === 'PERCENT_OFF') {
+    if (input.discountPct === null || input.discountPct <= 0 || input.discountPct > 100) {
+      return 'percent';
+    }
+  }
+  if (input.promotionType === 'AMOUNT_OFF') {
+    if (input.discountAmount === null || input.discountAmount <= 0) return 'amount';
+  }
+  if (input.promotionType === 'VOLUME_TIER') {
+    if (input.tiers.length === 0) return 'tiers';
+    if (input.tiers.some((t) => t.min_qty <= 0)) return 'tiers';
+    if (input.tiers.some((t) => t.discount_pct <= 0 || t.discount_pct > 100)) return 'tiers';
+  }
+  if (input.minQuantity <= 0) return 'minQuantity';
+  if (input.endsAt && new Date(input.endsAt).getTime() <= new Date(input.startsAt).getTime()) {
+    return 'window';
+  }
+  return null;
+}
+
+function promotionRow(supplierId: string, input: PromotionInput) {
+  return {
+    supplier_id: supplierId,
+    product_id: input.productId,
+    name: input.name.trim(),
+    promotion_type: input.promotionType,
+    discount_pct: input.promotionType === 'PERCENT_OFF' ? input.discountPct : null,
+    discount_amount: input.promotionType === 'AMOUNT_OFF' ? input.discountAmount : null,
+    min_quantity: input.minQuantity,
+    tier_thresholds: input.promotionType === 'VOLUME_TIER' ? input.tiers : null,
+    starts_at: input.startsAt,
+    ends_at: input.endsAt,
+    is_active: input.isActive,
+    updated_at: new Date().toISOString(),
+  };
+}
+
+export async function createPromotion(supplierId: string, input: PromotionInput): Promise<void> {
+  const { error } = await supabase.from('supplier_promotions').insert(promotionRow(supplierId, input));
+  if (error) throw error;
+}
+
+export async function updatePromotion(
+  promotionId: string,
+  supplierId: string,
+  input: PromotionInput
+): Promise<void> {
+  const { error } = await supabase
+    .from('supplier_promotions')
+    .update(promotionRow(supplierId, input))
+    .eq('id', promotionId);
+  if (error) throw error;
+}
+
+export async function setPromotionActive(promotionId: string, isActive: boolean): Promise<void> {
+  const { error } = await supabase
+    .from('supplier_promotions')
+    .update({ is_active: isActive, updated_at: new Date().toISOString() })
+    .eq('id', promotionId);
+  if (error) throw error;
+}
+
+export async function deletePromotion(promotionId: string): Promise<void> {
+  const { error } = await supabase.from('supplier_promotions').delete().eq('id', promotionId);
+  if (error) throw error;
+}
+
+// ---------------------------------------------------------------------------
+// Ratings and reviews
+// ---------------------------------------------------------------------------
+
+export type OrderRating = {
+  id: string;
+  order_id: string;
+  supplier_id: string;
+  product_id: string | null;
+  buyer_user_id: string;
+  rating: number;
+  title: string | null;
+  comment: string | null;
+  delivery_rating: number | null;
+  is_hidden: boolean;
+  hidden_reason: string | null;
+  supplier_reply: string | null;
+  replied_at: string | null;
+  created_at: string;
+};
+
+export type SupplierRating = {
+  id: string;
+  order_id: string;
+  order_number: string;
+  product_id: string | null;
+  product_name: string | null;
+  rating: number;
+  title: string | null;
+  comment: string | null;
+  delivery_rating: number | null;
+  is_hidden: boolean;
+  hidden_reason: string | null;
+  supplier_reply: string | null;
+  replied_at: string | null;
+  created_at: string;
+};
+
+export type PublicRating = {
+  id: string;
+  rating: number;
+  title: string | null;
+  comment: string | null;
+  delivery_rating: number | null;
+  supplier_reply: string | null;
+  replied_at: string | null;
+  created_at: string;
+  reviewer_label: string;
+};
+
+/** Renders 1 to 5 as filled and empty stars. */
+export function starStates(rating: number): ('full' | 'empty')[] {
+  const rounded = Math.round(Number(rating) || 0);
+  return [1, 2, 3, 4, 5].map((n) => (n <= rounded ? 'full' : 'empty'));
+}
+
+/** One decimal place, or a dash when nothing has been rated yet. */
+export function formatRating(average: number | null | undefined, count: number): string {
+  if (!count || average == null) return '—';
+  return Number(average).toFixed(1);
+}
+
+/** The rating the signed-in buyer already left for this order, if any. */
+export async function fetchOrderRating(orderId: string): Promise<OrderRating | null> {
+  const { data, error } = await supabase
+    .from('order_ratings')
+    .select('*')
+    .eq('order_id', orderId)
+    .maybeSingle();
+  if (error) throw error;
+  return (data as OrderRating | null) ?? null;
+}
+
+export async function submitOrderRating(params: {
+  orderId: string;
+  rating: number;
+  title?: string;
+  comment?: string;
+  deliveryRating?: number | null;
+}): Promise<string> {
+  const { data, error } = await supabase.rpc('submit_order_rating', {
+    p_order_id: params.orderId,
+    p_rating: params.rating,
+    p_title: params.title?.trim() || null,
+    p_comment: params.comment?.trim() || null,
+    p_delivery_rating: params.deliveryRating ?? null,
+  });
+  if (error) throw error;
+  return data as string;
+}
+
+export async function fetchSupplierRatings(): Promise<SupplierRating[]> {
+  const { data, error } = await supabase.rpc('supplier_ratings');
+  if (error) throw error;
+  return (data ?? []) as SupplierRating[];
+}
+
+export async function fetchPublicRatings(supplierId: string, limit = 20): Promise<PublicRating[]> {
+  const { data, error } = await supabase.rpc('supplier_public_ratings', {
+    p_supplier_id: supplierId,
+    p_limit: limit,
+  });
+  if (error) throw error;
+  return (data ?? []) as PublicRating[];
+}
+
+export async function replyToRating(ratingId: string, reply: string): Promise<void> {
+  const { error } = await supabase.rpc('reply_to_rating', {
+    p_rating_id: ratingId,
+    p_reply: reply,
+  });
+  if (error) throw error;
+}
+
+export async function moderateRating(
+  ratingId: string,
+  hide: boolean,
+  reason?: string
+): Promise<void> {
+  const { error } = await supabase.rpc('moderate_rating', {
+    p_rating_id: ratingId,
+    p_hide: hide,
+    p_reason: reason ?? null,
+  });
+  if (error) throw error;
+}
+
+// ---------------------------------------------------------------- reporting
+
+export type MarketplaceReport = {
+  period: { from: string; to: string };
+  funnel: {
+    placed: number; paid: number; accepted: number; dispatched: number;
+    delivered: number; cancelled: number; refunded: number; disputed: number;
+  };
+  money: {
+    gmv: number; product_revenue: number; discounts_given: number;
+    delivery_fees: number; commission: number; supplier_payable: number;
+    refunded: number; average_order_value: number; currency: string;
+  };
+  delivery: {
+    delivered_count: number; average_hours_to_deliver: number;
+    average_hours_supplier_accept: number; on_time_hint: number;
+  };
+  suppliers: {
+    total: number; approved: number; pending_verification: number;
+    suspended: number; expired: number; awaiting_payout_account: number;
+  };
+  catalogue: { published: number; out_of_stock: number; low_stock: number };
+  health: {
+    notification_backlog: number; notification_failed: number;
+    notification_oldest_pending: string | null;
+    orders_stuck_paid: number; orders_stuck_dispatched: number;
+    refunds_awaiting_decision: number; payout_accounts_pending: number;
+    unanswered_low_ratings: number;
+  };
+  top_suppliers: {
+    supplier_id: string; supplier_name: string;
+    orders: number; gmv: number; commission: number;
+  }[];
+};
+
+export async function fetchMarketplaceReport(
+  from?: string,
+  to?: string
+): Promise<MarketplaceReport> {
+  const { data, error } = await supabase.rpc('marketplace_report', {
+    p_from: from ?? null,
+    p_to: to ?? null,
+  });
+  if (error) throw error;
+  return data as MarketplaceReport;
+}
+
+// ---------------------------------------------------------------- refunds and reconciliation
+
+export type ReconciliationRow = {
+  supplier_id: string;
+  supplier_name: string;
+  orders_count: number;
+  collected: number;
+  commission_earned: number;
+  refunded: number;
+  commission_reversed: number;
+  net_payable: number;
+  settled: number;
+  paid_out: number;
+  outstanding: number;
+  currency: string;
+};
+
+/** Orders sitting in REFUND_PENDING, waiting on a platform decision. */
+export async function fetchOrdersAwaitingRefund(): Promise<MarketplaceOrder[]> {
+  const { data, error } = await supabase
+    .from('marketplace_orders')
+    .select('*')
+    .eq('status', 'REFUND_PENDING')
+    .order('updated_at', { ascending: false });
+  if (error) throw error;
+  return (data ?? []) as MarketplaceOrder[];
+}
+
+/**
+ * Issues a refund. Passing no amount refunds the order in full. The server decides the
+ * commission reversal from the policy in force when the order was placed.
+ */
+export async function issueRefund(
+  orderId: string,
+  amount: number | null,
+  reason?: string
+): Promise<void> {
+  const { error } = await supabase.rpc('issue_marketplace_refund', {
+    p_order_id: orderId,
+    p_amount: amount,
+    p_reason: reason?.trim() || null,
+  });
+  if (error) throw error;
+}
+
+export async function fetchReconciliation(
+  from?: string,
+  to?: string
+): Promise<ReconciliationRow[]> {
+  const { data, error } = await supabase.rpc('marketplace_reconciliation', {
+    p_from: from ?? null,
+    p_to: to ?? null,
+  });
+  if (error) throw error;
+  return (data ?? []) as ReconciliationRow[];
+}
+
+/** Upload a proof attachment into the driver's own folder in the private bucket. */
+export async function uploadDeliveryProofFile(
+  driverId: string,
+  assignmentId: string,
+  file: File,
+  kind: 'signature' | 'photo'
+): Promise<string> {
+  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-80);
+  const path = `${driverId}/${assignmentId}/${kind}-${Date.now()}-${safeName}`;
+  const { error } = await supabase.storage.from('delivery-proof').upload(path, file, {
+    cacheControl: '3600',
+    upsert: false,
+    contentType: file.type || undefined,
+  });
+  if (error) throw error;
+  return path;
 }

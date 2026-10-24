@@ -1,0 +1,920 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Bike, Loader2, AlertTriangle, MapPin, Package, Phone, Truck,
+  Navigation, ShieldCheck, Camera, FileSignature, CheckCircle2, Clock,
+  ChevronDown, ChevronUp, Upload, LocateFixed,
+} from 'lucide-react';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Switch } from '@/components/ui/switch';
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from '@/components/ui/select';
+import { toast } from 'sonner';
+import { supabase } from '@/lib/supabase';
+import { usePreferences } from '@/lib/preferences-context';
+import {
+  fetchMyDriverProfile, fetchDriverQueue, fetchDeliverySettings,
+  fetchDeliveryProof, registerAsDriver, updateDriverProfile,
+  driverRespondToAssignment, recordDeliveryLocation,
+  submitDeliveryProof, uploadDeliveryProofFile, deliveryProofUrl,
+  assignmentStatusTone, driverVerificationTone, vehicleLabelKey,
+  DRIVER_VEHICLE_TYPES, DRIVER_NEXT_ACTION,
+  type DeliveryDriver, type DriverQueueItem, type DeliverySettings,
+  type DeliveryProof, type DriverVehicleType, type DeliveryProofType,
+  formatMoney, formatDate,
+} from '@/lib/marketplace';
+import { cn } from '@/lib/utils';
+
+type InviteRow = {
+  id: string;
+  supplier_id: string;
+  status: string;
+  invited_at: string;
+  supplier_name: string | null;
+};
+
+const EMPTY_REGISTRATION = {
+  fullName: '',
+  phone: '',
+  email: '',
+  vehicleType: 'MOTORBIKE' as DriverVehicleType,
+  vehicleRegistration: '',
+  vehicleCapacity: '',
+  baseTown: '',
+  baseCounty: '',
+  idNumber: '',
+  licenceNumber: '',
+  acceptsTracking: false,
+};
+
+const PROOF_ICONS: Record<DeliveryProofType, typeof Camera> = {
+  RECIPIENT_NAME: Package,
+  SIGNATURE: FileSignature,
+  PHOTO: Camera,
+  OTP: ShieldCheck,
+  GATE_NOTE: FileSignature,
+};
+
+export default function DriverPortalPage() {
+  const { t } = usePreferences();
+
+  const [driver, setDriver] = useState<DeliveryDriver | null>(null);
+  const [queue, setQueue] = useState<DriverQueueItem[]>([]);
+  const [invites, setInvites] = useState<InviteRow[]>([]);
+  const [proofs, setProofs] = useState<Map<string, DeliveryProof>>(new Map());
+  const [settings, setSettings] = useState<DeliverySettings | null>(null);
+
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const [form, setForm] = useState(EMPTY_REGISTRATION);
+  const [formError, setFormError] = useState('');
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [proofDraft, setProofDraft] = useState<Record<string, ProofDraft>>({});
+  const watchRef = useRef<number | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setFailed(false);
+    try {
+      const profile = await fetchMyDriverProfile();
+      setDriver(profile);
+      setSettings(await fetchDeliverySettings());
+
+      if (profile) {
+        const rows = await fetchDriverQueue();
+        setQueue(rows);
+        const proofRows = await fetchDeliveryProof(rows.map((r) => r.assignment_id));
+        setProofs(new Map(proofRows.map((p) => [p.assignment_id, p])));
+
+        const { data: inviteData } = await supabase
+          .from('supplier_driver_relationships')
+          .select('id, supplier_id, status, invited_at, suppliers(trading_name, legal_name)')
+          .eq('driver_id', profile.id)
+          .eq('status', 'INVITED');
+
+        setInvites(
+          (inviteData ?? []).map((row: Record<string, unknown>) => {
+            const supplier = row.suppliers as { trading_name: string | null; legal_name: string } | null;
+            return {
+              id: String(row.id),
+              supplier_id: String(row.supplier_id),
+              status: String(row.status),
+              invited_at: String(row.invited_at),
+              supplier_name: supplier ? supplier.trading_name || supplier.legal_name : null,
+            };
+          })
+        );
+      } else {
+        setQueue([]);
+        setInvites([]);
+      }
+    } catch {
+      setFailed(true);
+    }
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  // Location capture runs only while the driver has a delivery underway and has
+  // switched sharing on. The watcher is torn down on every state change.
+  useEffect(() => {
+    const active = queue.find(
+      (item) =>
+        (item.assignment_status === 'ACCEPTED' || item.assignment_status === 'IN_TRANSIT') &&
+        driver?.accepts_location_tracking
+    );
+
+    if (watchRef.current !== null && 'geolocation' in navigator) {
+      navigator.geolocation.clearWatch(watchRef.current);
+      watchRef.current = null;
+    }
+
+    if (!active || !('geolocation' in navigator)) return;
+
+    watchRef.current = navigator.geolocation.watchPosition(
+      (position) => {
+        recordDeliveryLocation({
+          assignmentId: active.assignment_id,
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
+          accuracyM: position.coords.accuracy ?? null,
+          speedKmh: position.coords.speed != null ? position.coords.speed * 3.6 : null,
+          headingDeg: position.coords.heading ?? null,
+        }).catch(() => {
+          /* a dropped point is not worth interrupting the driver for */
+        });
+      },
+      () => {
+        /* permission refused; the driver can still complete the job */
+      },
+      { enableHighAccuracy: true, maximumAge: 30000, timeout: 20000 }
+    );
+
+    return () => {
+      if (watchRef.current !== null) {
+        navigator.geolocation.clearWatch(watchRef.current);
+        watchRef.current = null;
+      }
+    };
+  }, [queue, driver?.accepts_location_tracking]);
+
+  const register = async () => {
+    setFormError('');
+    if (form.fullName.trim().length < 2) {
+      setFormError(t('mp.drv.fullName'));
+      return;
+    }
+    if (form.phone.replace(/\D/g, '').length < 9) {
+      setFormError(t('mp.drv.phonePlaceholder'));
+      return;
+    }
+    setBusy('register');
+    try {
+      await registerAsDriver({
+        fullName: form.fullName.trim(),
+        phone: form.phone.trim(),
+        email: form.email.trim() || null,
+        vehicleType: form.vehicleType,
+        vehicleRegistration: form.vehicleRegistration.trim() || null,
+        vehicleCapacityKg: form.vehicleCapacity ? Number(form.vehicleCapacity) : null,
+        baseTown: form.baseTown.trim() || null,
+        baseCounty: form.baseCounty.trim() || null,
+        idNumber: form.idNumber.trim() || null,
+        licenceNumber: form.licenceNumber.trim() || null,
+        acceptsTracking: form.acceptsTracking,
+      });
+      toast.success(t('mp.drv.registeredToast'));
+      await load();
+    } catch {
+      setFormError(t('mp.drv.registerFailed'));
+    }
+    setBusy(null);
+  };
+
+  const answerInvite = async (invite: InviteRow, accept: boolean) => {
+    setBusy(invite.id);
+    try {
+      const { error } = await supabase.rpc('respond_to_driver_invite', {
+        p_relationship_id: invite.id,
+        p_accept: accept,
+        p_reason: null,
+      });
+      if (error) throw error;
+      toast.success(accept ? t('mp.drv.inviteAccepted') : t('mp.drv.inviteDeclined'));
+      await load();
+    } catch {
+      toast.error(t('mp.drv.inviteFailed'));
+    }
+    setBusy(null);
+  };
+
+  const act = async (
+    item: DriverQueueItem,
+    action: 'ACCEPT' | 'DECLINE' | 'START' | 'ARRIVE' | 'COMPLETE' | 'FAIL',
+    reason?: string
+  ) => {
+    setBusy(item.assignment_id);
+    try {
+      await driverRespondToAssignment(item.assignment_id, action, reason);
+      toast.success(t('mp.drv.actionDone'));
+      await load();
+    } catch {
+      toast.error(t('mp.drv.actionFailed'));
+    }
+    setBusy(null);
+  };
+
+  const toggleTracking = async (next: boolean) => {
+    setBusy('tracking');
+    try {
+      const updated = await updateDriverProfile({ acceptsTracking: next });
+      setDriver(updated);
+      toast.success(t('mp.drv.trackingUpdated'));
+    } catch {
+      toast.error(t('mp.drv.actionFailed'));
+    }
+    setBusy(null);
+  };
+
+  const draftFor = (assignmentId: string): ProofDraft =>
+    proofDraft[assignmentId] ?? {
+      proofType: 'RECIPIENT_NAME',
+      recipientName: '',
+      recipientRelationship: '',
+      recipientPhone: '',
+      notes: '',
+      file: null,
+    };
+
+  const setDraft = (assignmentId: string, patch: Partial<ProofDraft>) =>
+    setProofDraft((prev) => ({
+      ...prev,
+      [assignmentId]: { ...draftFor(assignmentId), ...patch },
+    }));
+
+  const saveProof = async (item: DriverQueueItem) => {
+    if (!driver) return;
+    const draft = draftFor(item.assignment_id);
+    setBusy(`proof-${item.assignment_id}`);
+    try {
+      let signaturePath: string | undefined;
+      let photoPath: string | undefined;
+
+      if (draft.file && (draft.proofType === 'SIGNATURE' || draft.proofType === 'PHOTO')) {
+        const path = await uploadDeliveryProofFile(
+          driver.id,
+          item.assignment_id,
+          draft.file,
+          draft.proofType === 'SIGNATURE' ? 'signature' : 'photo'
+        );
+        if (draft.proofType === 'SIGNATURE') signaturePath = path;
+        else photoPath = path;
+      }
+
+      await submitDeliveryProof({
+        assignmentId: item.assignment_id,
+        proofType: draft.proofType,
+        recipientName: draft.recipientName || undefined,
+        recipientRelationship: draft.recipientRelationship || undefined,
+        recipientPhone: draft.recipientPhone || undefined,
+        signaturePath,
+        photoPath,
+        notes: draft.notes || undefined,
+      });
+
+      toast.success(t('mp.drv.proofSaved'));
+      await load();
+    } catch {
+      toast.error(t('mp.drv.proofFailed'));
+    }
+    setBusy(null);
+  };
+
+  const viewProof = async (proof: DeliveryProof) => {
+    const path = proof.photo_path ?? proof.signature_path;
+    if (!path) return;
+    const url = await deliveryProofUrl(path);
+    if (url) window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
+  const totals = useMemo(
+    () => ({
+      open: queue.filter((q) =>
+        ['ASSIGNED', 'ACCEPTED', 'IN_TRANSIT', 'ARRIVED'].includes(q.assignment_status)
+      ).length,
+      delivered: driver?.completed_deliveries ?? 0,
+    }),
+    [queue, driver]
+  );
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-20">
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  if (!driver) {
+    return (
+      <div className="mx-auto max-w-2xl space-y-5">
+        <div>
+          <h1 className="flex items-center gap-2 font-display text-2xl font-bold">
+            <Bike className="h-6 w-6 text-primary" />
+            {t('mp.drv.registerTitle')}
+          </h1>
+          <p className="mt-0.5 text-sm text-muted-foreground">{t('mp.drv.registerBody')}</p>
+        </div>
+
+        {formError && (
+          <Card className="border-destructive/30 bg-destructive/5">
+            <CardContent className="flex items-center gap-3 p-4">
+              <AlertTriangle className="h-5 w-5 shrink-0 text-destructive" />
+              <p className="flex-1 text-sm text-destructive">{formError}</p>
+            </CardContent>
+          </Card>
+        )}
+
+        <Card>
+          <CardContent className="space-y-4 p-5">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="drv-name">{t('mp.drv.fullName')}</Label>
+                <Input
+                  id="drv-name"
+                  value={form.fullName}
+                  onChange={(e) => setForm({ ...form, fullName: e.target.value })}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="drv-phone">{t('mp.drv.phone')}</Label>
+                <Input
+                  id="drv-phone"
+                  inputMode="tel"
+                  placeholder={t('mp.drv.phonePlaceholder')}
+                  value={form.phone}
+                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                />
+              </div>
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label htmlFor="drv-email">{t('mp.drv.email')}</Label>
+                <Input
+                  id="drv-email"
+                  type="email"
+                  value={form.email}
+                  onChange={(e) => setForm({ ...form, email: e.target.value })}
+                />
+                <p className="text-xs text-muted-foreground">{t('mp.drv.emailHint')}</p>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="drv-vehicle">{t('mp.drv.vehicleType')}</Label>
+                <Select
+                  value={form.vehicleType}
+                  onValueChange={(v) => setForm({ ...form, vehicleType: v as DriverVehicleType })}
+                >
+                  <SelectTrigger id="drv-vehicle">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {DRIVER_VEHICLE_TYPES.map((v) => (
+                      <SelectItem key={v} value={v}>{t(vehicleLabelKey(v))}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="drv-reg">{t('mp.drv.vehicleRegistration')}</Label>
+                <Input
+                  id="drv-reg"
+                  value={form.vehicleRegistration}
+                  onChange={(e) => setForm({ ...form, vehicleRegistration: e.target.value })}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="drv-cap">{t('mp.drv.vehicleCapacity')}</Label>
+                <Input
+                  id="drv-cap"
+                  inputMode="numeric"
+                  value={form.vehicleCapacity}
+                  onChange={(e) => setForm({ ...form, vehicleCapacity: e.target.value })}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="drv-town">{t('mp.drv.baseTown')}</Label>
+                <Input
+                  id="drv-town"
+                  value={form.baseTown}
+                  onChange={(e) => setForm({ ...form, baseTown: e.target.value })}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="drv-county">{t('mp.drv.baseCounty')}</Label>
+                <Input
+                  id="drv-county"
+                  value={form.baseCounty}
+                  onChange={(e) => setForm({ ...form, baseCounty: e.target.value })}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="drv-id">{t('mp.drv.idNumber')}</Label>
+                <Input
+                  id="drv-id"
+                  value={form.idNumber}
+                  onChange={(e) => setForm({ ...form, idNumber: e.target.value })}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="drv-licence">{t('mp.drv.licenceNumber')}</Label>
+                <Input
+                  id="drv-licence"
+                  value={form.licenceNumber}
+                  onChange={(e) => setForm({ ...form, licenceNumber: e.target.value })}
+                />
+              </div>
+            </div>
+
+            <div className="flex items-start gap-3 rounded-lg border border-border bg-muted/40 p-3">
+              <Switch
+                checked={form.acceptsTracking}
+                onCheckedChange={(v) => setForm({ ...form, acceptsTracking: v })}
+                aria-label={t('mp.drv.shareLocation')}
+              />
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium">{t('mp.drv.shareLocation')}</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {t('mp.drv.shareLocationHint')}
+                </p>
+              </div>
+            </div>
+
+            <Button onClick={register} disabled={busy === 'register'}>
+              {busy === 'register' && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
+              {t('mp.drv.register')}
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-4xl space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="flex items-center gap-2 font-display text-2xl font-bold">
+            <Bike className="h-6 w-6 text-primary" />
+            {t('mp.drv.title')}
+          </h1>
+          <p className="mt-0.5 text-sm text-muted-foreground">{t('mp.drv.subtitle')}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="outline" className={cn('text-xs', driverVerificationTone(driver.verification_status))}>
+            {t(`mp.drv.verification.${driver.verification_status}`)}
+          </Badge>
+          <Badge variant="outline" className="text-xs">
+            {t(`mp.drv.avail.${driver.availability}`)}
+          </Badge>
+        </div>
+      </div>
+
+      {failed && (
+        <Card className="border-destructive/30 bg-destructive/5">
+          <CardContent className="flex items-center gap-3 p-4">
+            <AlertTriangle className="h-5 w-5 shrink-0 text-destructive" />
+            <p className="flex-1 text-sm text-destructive">{t('mp.loadFailed')}</p>
+            <Button size="sm" variant="outline" onClick={load}>{t('mp.retry')}</Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {driver.verification_status !== 'VERIFIED' && (
+        <Card className="border-warning/30 bg-warning/5">
+          <CardContent className="flex items-start gap-3 p-4">
+            <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-warning" />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold">
+                {t(`mp.drv.verification.${driver.verification_status}`)}
+              </p>
+              {driver.verification_notes && (
+                <p className="mt-0.5 text-sm text-muted-foreground">{driver.verification_notes}</p>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {invites.length > 0 && (
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base">{t('mp.drv.invitesTitle')}</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {invites.map((invite) => (
+              <div
+                key={invite.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-medium">{invite.supplier_name ?? '—'}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {t('mp.orders.placedOn', { date: formatDate(invite.invited_at) })}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busy === invite.id}
+                    onClick={() => answerInvite(invite, false)}
+                  >
+                    {t('mp.drv.declineInvite')}
+                  </Button>
+                  <Button size="sm" disabled={busy === invite.id} onClick={() => answerInvite(invite, true)}>
+                    {busy === invite.id && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
+                    {t('mp.drv.acceptInvite')}
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Card>
+          <CardContent className="flex items-center gap-3 p-4">
+            <Truck className="h-5 w-5 shrink-0 text-primary" />
+            <div>
+              <p className="text-xs text-muted-foreground">{t('mp.sd.liveJobs')}</p>
+              <p className="font-display text-xl font-bold tabular-nums">{totals.open}</p>
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="flex items-center gap-3 p-4">
+            <CheckCircle2 className="h-5 w-5 shrink-0 text-success" />
+            <div>
+              <p className="text-xs text-muted-foreground">{t('mp.sd.completedJobs')}</p>
+              <p className="font-display text-xl font-bold tabular-nums">{totals.delivered}</p>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card>
+        <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
+          <div className="flex min-w-0 items-start gap-3">
+            <LocateFixed className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" />
+            <div className="min-w-0">
+              <p className="text-sm font-medium">
+                {driver.accepts_location_tracking ? t('mp.drv.trackingOn') : t('mp.drv.trackingOff')}
+              </p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                {t('mp.drv.trackingRetention', { days: settings?.location_retention_days ?? 30 })}
+              </p>
+            </div>
+          </div>
+          <Switch
+            checked={driver.accepts_location_tracking}
+            disabled={busy === 'tracking'}
+            onCheckedChange={toggleTracking}
+            aria-label={t('mp.drv.shareLocation')}
+          />
+        </CardContent>
+      </Card>
+
+      <div>
+        <h2 className="mb-3 font-display text-lg font-semibold">{t('mp.drv.queueTitle')}</h2>
+
+        {queue.length === 0 ? (
+          <Card>
+            <CardContent className="flex flex-col items-center gap-3 py-14 text-center">
+              <Package className="h-10 w-10 text-muted-foreground" />
+              <p className="font-medium">{t('mp.drv.queueEmpty')}</p>
+              <p className="max-w-md text-sm text-muted-foreground">{t('mp.drv.queueEmptyHint')}</p>
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="space-y-3">
+            {queue.map((item) => {
+              const proof = proofs.get(item.assignment_id);
+              const next = DRIVER_NEXT_ACTION[item.assignment_status];
+              const isOpen = expanded === item.assignment_id;
+              const draft = draftFor(item.assignment_id);
+              const canReport = ['ACCEPTED', 'IN_TRANSIT', 'ARRIVED'].includes(item.assignment_status);
+              const canProve = ['IN_TRANSIT', 'ARRIVED'].includes(item.assignment_status);
+
+              return (
+                <Card key={item.assignment_id}>
+                  <CardContent className="space-y-3 p-4">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-mono text-sm font-semibold">{item.order_number}</p>
+                        <p className="text-xs text-muted-foreground">{item.supplier_name}</p>
+                      </div>
+                      <Badge
+                        variant="outline"
+                        className={cn('text-xs', assignmentStatusTone(item.assignment_status))}
+                      >
+                        {t(`mp.drv.status.${item.assignment_status}`)}
+                      </Badge>
+                    </div>
+
+                    <div className="space-y-1.5 text-sm">
+                      <p className="flex items-start gap-1.5 text-muted-foreground">
+                        <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                        <span className="min-w-0">{item.delivery_address ?? '—'}</span>
+                      </p>
+                      {item.recipient_phone && (
+                        <p className="flex items-center gap-1.5 text-muted-foreground">
+                          <Phone className="h-3.5 w-3.5 shrink-0" />
+                          <a className="hover:text-foreground" href={`tel:${item.recipient_phone}`}>
+                            {item.recipient_phone}
+                          </a>
+                        </p>
+                      )}
+                      {item.estimated_arrival_at && (
+                        <p className="flex items-center gap-1.5 text-muted-foreground">
+                          <Clock className="h-3.5 w-3.5 shrink-0" />
+                          {t('mp.drv.eta')}: {formatDate(item.estimated_arrival_at)}
+                        </p>
+                      )}
+                    </div>
+
+                    {item.delivery_instructions && (
+                      <p className="rounded-md border border-border bg-muted/40 px-2.5 py-1.5 text-xs text-muted-foreground">
+                        {item.delivery_instructions}
+                      </p>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3 text-sm">
+                      <div className="flex flex-wrap items-center gap-4">
+                        <span>
+                          <span className="text-muted-foreground">{t('mp.drv.orderValue')}: </span>
+                          <span className="font-medium tabular-nums">
+                            {formatMoney(item.total_amount, item.currency)}
+                          </span>
+                        </span>
+                        {item.fee_to_driver != null && (
+                          <span>
+                            <span className="text-muted-foreground">{t('mp.drv.paidToDriver')}: </span>
+                            <span className="font-medium tabular-nums">
+                              {formatMoney(item.fee_to_driver, item.currency)}
+                            </span>
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        {item.delivery_lat != null && item.delivery_lng != null && (
+                          <a
+                            href={`https://www.google.com/maps/search/?api=1&query=${item.delivery_lat},${item.delivery_lng}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            <Button size="sm" variant="outline">
+                              <Navigation className="mr-1.5 h-3.5 w-3.5" />
+                              {t('mp.drv.openMaps')}
+                            </Button>
+                          </a>
+                        )}
+                        {item.assignment_status === 'ASSIGNED' && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={busy === item.assignment_id}
+                            onClick={() => act(item, 'DECLINE', 'Declined by driver')}
+                          >
+                            {t('mp.drv.declineJob')}
+                          </Button>
+                        )}
+                        {next && (
+                          <Button
+                            size="sm"
+                            disabled={busy === item.assignment_id}
+                            onClick={() => act(item, next.action)}
+                          >
+                            {busy === item.assignment_id && (
+                              <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                            )}
+                            {t(next.labelKey)}
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+
+                    {(canProve || canReport) && (
+                      <button
+                        type="button"
+                        className="flex w-full items-center justify-between rounded-md border border-border px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                        onClick={() => setExpanded(isOpen ? null : item.assignment_id)}
+                      >
+                        <span className="flex items-center gap-1.5">
+                          {proof ? (
+                            <>
+                              <CheckCircle2 className="h-3.5 w-3.5 text-success" />
+                              {t('mp.drv.proofRecorded')}
+                            </>
+                          ) : (
+                            <>
+                              <Camera className="h-3.5 w-3.5" />
+                              {t('mp.drv.proofMissing')}
+                            </>
+                          )}
+                        </span>
+                        {isOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                      </button>
+                    )}
+
+                    {isOpen && (
+                      <div className="space-y-3 rounded-lg border border-border bg-muted/30 p-3">
+                        <div>
+                          <p className="text-sm font-semibold">{t('mp.drv.proofTitle')}</p>
+                          <p className="mt-0.5 text-xs text-muted-foreground">{t('mp.drv.proofBody')}</p>
+                        </div>
+
+                        {proof && (
+                          <div className="rounded-md border border-success/20 bg-success/5 p-2.5 text-xs">
+                            <p className="font-medium text-success">{t('mp.drv.proofRecorded')}</p>
+                            {proof.recipient_name && (
+                              <p className="mt-0.5 text-muted-foreground">
+                                {t('mp.sd.proofRecipient')}: {proof.recipient_name}
+                              </p>
+                            )}
+                            {(proof.photo_path || proof.signature_path) && (
+                              <button
+                                type="button"
+                                className="mt-1 font-medium text-primary hover:underline"
+                                onClick={() => viewProof(proof)}
+                              >
+                                {t('mp.sd.viewProof')}
+                              </button>
+                            )}
+                          </div>
+                        )}
+
+                        <div className="space-y-1.5">
+                          <Label htmlFor={`proof-type-${item.assignment_id}`}>
+                            {t('mp.drv.proofType')}
+                          </Label>
+                          <Select
+                            value={draft.proofType}
+                            onValueChange={(v) =>
+                              setDraft(item.assignment_id, { proofType: v as DeliveryProofType, file: null })
+                            }
+                          >
+                            <SelectTrigger id={`proof-type-${item.assignment_id}`}>
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {(Object.keys(PROOF_ICONS) as DeliveryProofType[]).map((type) => {
+                                const Icon = PROOF_ICONS[type];
+                                return (
+                                  <SelectItem key={type} value={type}>
+                                    <span className="flex items-center gap-2">
+                                      <Icon className="h-3.5 w-3.5" />
+                                      {t(`mp.drv.proof.${type}`)}
+                                    </span>
+                                  </SelectItem>
+                                );
+                              })}
+                            </SelectContent>
+                          </Select>
+                        </div>
+
+                        {draft.proofType !== 'GATE_NOTE' && (
+                          <div className="space-y-1.5">
+                            <Label htmlFor={`proof-name-${item.assignment_id}`}>
+                              {t('mp.drv.recipientName')}
+                            </Label>
+                            <Input
+                              id={`proof-name-${item.assignment_id}`}
+                              value={draft.recipientName}
+                              onChange={(e) =>
+                                setDraft(item.assignment_id, { recipientName: e.target.value })
+                              }
+                            />
+                          </div>
+                        )}
+
+                        {draft.proofType === 'RECIPIENT_NAME' && (
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            <div className="space-y-1.5">
+                              <Label htmlFor={`proof-rel-${item.assignment_id}`}>
+                                {t('mp.drv.recipientRelationship')}
+                              </Label>
+                              <Input
+                                id={`proof-rel-${item.assignment_id}`}
+                                placeholder={t('mp.drv.recipientRelationshipPlaceholder')}
+                                value={draft.recipientRelationship}
+                                onChange={(e) =>
+                                  setDraft(item.assignment_id, { recipientRelationship: e.target.value })
+                                }
+                              />
+                            </div>
+                            <div className="space-y-1.5">
+                              <Label htmlFor={`proof-phone-${item.assignment_id}`}>
+                                {t('mp.drv.recipientPhone')}
+                              </Label>
+                              <Input
+                                id={`proof-phone-${item.assignment_id}`}
+                                inputMode="tel"
+                                value={draft.recipientPhone}
+                                onChange={(e) =>
+                                  setDraft(item.assignment_id, { recipientPhone: e.target.value })
+                                }
+                              />
+                            </div>
+                          </div>
+                        )}
+
+                        {(draft.proofType === 'SIGNATURE' || draft.proofType === 'PHOTO') && (
+                          <div className="space-y-1.5">
+                            <Label htmlFor={`proof-file-${item.assignment_id}`}>
+                              {t('mp.drv.attachFile')}
+                            </Label>
+                            <Input
+                              id={`proof-file-${item.assignment_id}`}
+                              type="file"
+                              accept="image/jpeg,image/png,image/webp,image/heic,application/pdf"
+                              onChange={(e) =>
+                                setDraft(item.assignment_id, { file: e.target.files?.[0] ?? null })
+                              }
+                            />
+                            <p className="text-xs text-muted-foreground">{t('mp.drv.attachHint')}</p>
+                          </div>
+                        )}
+
+                        <div className="space-y-1.5">
+                          <Label htmlFor={`proof-notes-${item.assignment_id}`}>
+                            {t('mp.drv.proofNotes')}
+                          </Label>
+                          <Textarea
+                            id={`proof-notes-${item.assignment_id}`}
+                            rows={2}
+                            placeholder={t('mp.drv.proofNotesPlaceholder')}
+                            value={draft.notes}
+                            onChange={(e) => setDraft(item.assignment_id, { notes: e.target.value })}
+                          />
+                        </div>
+
+                        <div className="flex flex-wrap justify-end gap-2">
+                          {canReport && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={busy === item.assignment_id}
+                              onClick={() => {
+                                const reason = window.prompt(t('mp.drv.failPrompt'));
+                                if (reason && reason.trim()) act(item, 'FAIL', reason.trim());
+                              }}
+                            >
+                              {t('mp.drv.failJob')}
+                            </Button>
+                          )}
+                          <Button
+                            size="sm"
+                            disabled={busy === `proof-${item.assignment_id}`}
+                            onClick={() => saveProof(item)}
+                          >
+                            {busy === `proof-${item.assignment_id}` ? (
+                              <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Upload className="mr-1.5 h-3.5 w-3.5" />
+                            )}
+                            {t('mp.drv.proofTitle')}
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+type ProofDraft = {
+  proofType: DeliveryProofType;
+  recipientName: string;
+  recipientRelationship: string;
+  recipientPhone: string;
+  notes: string;
+  file: File | null;
+};

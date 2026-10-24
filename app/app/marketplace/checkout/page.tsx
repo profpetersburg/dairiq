@@ -23,7 +23,7 @@ import { usePreferences } from '@/lib/preferences-context';
 import { useBasket } from '@/lib/marketplace-basket';
 import {
   formatMoney, formatQuantity, productImageUrl,
-  fetchDeliveryZones, type DeliveryZone, type MarketplaceOrder,
+  fetchDeliveryZones, quoteDeliveryFee, type DeliveryZone, type MarketplaceOrder,
 } from '@/lib/marketplace';
 import { cn } from '@/lib/utils';
 
@@ -38,6 +38,7 @@ export default function CheckoutPage() {
   const [zones, setZones] = useState<DeliveryZone[]>([]);
   const [zonesLoaded, setZonesLoaded] = useState(false);
   const [zoneId, setZoneId] = useState('');
+  const [quotedFee, setQuotedFee] = useState<number | null>(null);
   const [address, setAddress] = useState('');
   const [instructions, setInstructions] = useState('');
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
@@ -77,14 +78,37 @@ export default function CheckoutPage() {
     [zones, zoneId]
   );
 
-  const deliveryFee = useMemo(() => {
-    if (!selectedZone) return null;
-    const fee = Number(selectedZone.flat_fee ?? 0);
-    if (selectedZone.free_delivery_threshold != null && subtotal >= Number(selectedZone.free_delivery_threshold)) {
-      return 0;
+  const weightKg = useMemo(
+    () =>
+      (basket?.lines ?? []).reduce(
+        (sum, line) => sum + (line.packSize ?? 0) * line.quantity,
+        0
+      ),
+    [basket]
+  );
+
+  // Ask the server what this delivery costs rather than recomputing the rules here,
+  // so the amount shown is exactly what create_marketplace_order will charge.
+  useEffect(() => {
+    if (!zoneId) {
+      setQuotedFee(null);
+      return;
     }
-    return fee;
-  }, [selectedZone, subtotal]);
+    let cancelled = false;
+    (async () => {
+      try {
+        const fee = await quoteDeliveryFee(zoneId, subtotal, weightKg > 0 ? weightKg : null);
+        if (!cancelled) setQuotedFee(fee);
+      } catch {
+        if (!cancelled) setQuotedFee(null);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [zoneId, subtotal, weightKg]);
+
+  const deliveryFee = selectedZone ? quotedFee : null;
 
   const total = subtotal + (deliveryFee ?? 0);
 
