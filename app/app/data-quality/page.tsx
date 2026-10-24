@@ -2,14 +2,11 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import {
-  ShieldCheck, AlertTriangle, AlertCircle, Info,
-  ClipboardList, CheckCircle2,
+  ShieldCheck, AlertTriangle, AlertCircle, Info, Loader2,
+  TrendingUp, TrendingDown, ClipboardList, CheckCircle2,
 } from 'lucide-react';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { PageHeader } from '@/components/ui/page-header';
-import { StatTile } from '@/components/ui/stat-tile';
-import { EmptyState } from '@/components/ui/empty-state';
 import { supabase } from '@/lib/supabase';
 import { useFarm } from '@/lib/farm-context';
 import { usePreferences } from '@/lib/preferences-context';
@@ -159,16 +156,17 @@ export default function DataQualityPage() {
 
   if (!farm) {
     return (
-      <EmptyState icon={ShieldCheck} title={t('dataQuality.noFarm')} bordered={false} className="py-20" />
+      <div className="flex flex-col items-center justify-center py-20 text-center">
+        <ShieldCheck className="h-12 w-12 text-muted-foreground mb-4" />
+        <p className="text-muted-foreground">{t('dataQuality.noFarm')}</p>
+      </div>
     );
   }
 
   if (!isAdmin) {
     return (
       <div className="flex flex-col items-center justify-center py-20 text-center">
-        <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-brand-50">
-          <ShieldCheck className="h-6 w-6 text-brand-700" aria-hidden />
-        </span>
+        <ShieldCheck className="h-12 w-12 text-muted-foreground mb-4" />
         <h2 className="font-display text-xl font-semibold mb-2">{t('dataQuality.accessRestricted')}</h2>
         <p className="text-muted-foreground">{t('dataQuality.accessBody')}</p>
       </div>
@@ -176,11 +174,19 @@ export default function DataQualityPage() {
   }
 
   const score = stats.total > 0 ? Math.round((stats.valid / stats.total) * 1000) / 10 : 100;
-  const scoreColor = score >= 90 ? 'text-leaf-700' : score >= 70 ? 'text-gold-700' : 'text-danger-600';
+  const scoreColor = score >= 90 ? 'text-success' : score >= 70 ? 'text-warning' : 'text-destructive';
 
   return (
-    <div className="space-y-4 max-w-shell mx-auto">
-      <PageHeader title={t('dataQuality.title')} description={t('dataQuality.subtitle')} />
+    <div className="space-y-4 max-w-7xl mx-auto">
+      <div>
+        <h1 className="font-display text-2xl font-bold flex items-center gap-2">
+          <ShieldCheck className="h-6 w-6 text-primary" />
+          {t('dataQuality.title')}
+        </h1>
+        <p className="text-sm text-muted-foreground mt-0.5">
+          {t('dataQuality.subtitle')}
+        </p>
+      </div>
 
       {/* Score Card */}
       <Card>
@@ -192,20 +198,20 @@ export default function DataQualityPage() {
             </div>
             <div className="flex-1 w-full space-y-3">
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="rounded-tile bg-danger-50 border border-danger-500/25 p-3 text-center">
-                  <p className="font-display text-2xl font-bold text-danger-600" data-numeric>{stats.critical}</p>
+                <div className="rounded-lg bg-destructive/5 border border-destructive/20 p-3 text-center">
+                  <p className="font-display text-2xl font-bold text-destructive">{stats.critical}</p>
                   <p className="text-xs text-muted-foreground mt-0.5">{t('dataQuality.critical')}</p>
                 </div>
-                <div className="rounded-tile bg-gold-50 border border-gold-500/30 p-3 text-center">
-                  <p className="font-display text-2xl font-bold text-gold-700" data-numeric>{stats.warning}</p>
+                <div className="rounded-lg bg-warning/5 border border-warning/20 p-3 text-center">
+                  <p className="font-display text-2xl font-bold text-warning">{stats.warning}</p>
                   <p className="text-xs text-muted-foreground mt-0.5">{t('dataQuality.warnings')}</p>
                 </div>
-                <div className="rounded-tile bg-muted/50 border border-border p-3 text-center">
-                  <p className="font-display text-2xl font-bold text-muted-foreground" data-numeric>{stats.incomplete}</p>
+                <div className="rounded-lg bg-muted/50 border border-border p-3 text-center">
+                  <p className="font-display text-2xl font-bold text-muted-foreground">{stats.incomplete}</p>
                   <p className="text-xs text-muted-foreground mt-0.5">{t('dataQuality.incomplete')}</p>
                 </div>
-                <div className="rounded-tile bg-leaf-50 border border-leaf-200 p-3 text-center">
-                  <p className="font-display text-2xl font-bold text-leaf-700" data-numeric>{stats.valid}</p>
+                <div className="rounded-lg bg-success/5 border border-success/20 p-3 text-center">
+                  <p className="font-display text-2xl font-bold text-success">{stats.valid}</p>
                   <p className="text-xs text-muted-foreground mt-0.5">{t('dataQuality.validRecords')}</p>
                 </div>
               </div>
@@ -219,37 +225,55 @@ export default function DataQualityPage() {
 
       {/* Audit Stats */}
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-        <StatTile label={t('dataQuality.auditEntries')} value={auditCount} icon={ClipboardList} tone="primary" />
-        <StatTile label={t('dataQuality.validationOverrides')} value={overrides} icon={AlertCircle} tone="warning" />
-        <StatTile label={t('dataQuality.totalRecords')} value={stats.total} icon={CheckCircle2} tone="info" />
+        <Card className="p-4">
+          <div className="flex items-center gap-2">
+            <ClipboardList className="h-4 w-4 text-muted-foreground" />
+            <p className="text-xs font-medium text-muted-foreground">{t('dataQuality.auditEntries')}</p>
+          </div>
+          <p className="mt-1 font-display text-2xl font-bold">{auditCount}</p>
+        </Card>
+        <Card className="p-4">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 text-muted-foreground" />
+            <p className="text-xs font-medium text-muted-foreground">{t('dataQuality.validationOverrides')}</p>
+          </div>
+          <p className="mt-1 font-display text-2xl font-bold">{overrides}</p>
+        </Card>
+        <Card className="p-4">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 text-muted-foreground" />
+            <p className="text-xs font-medium text-muted-foreground">{t('dataQuality.totalRecords')}</p>
+          </div>
+          <p className="mt-1 font-display text-2xl font-bold">{stats.total}</p>
+        </Card>
       </div>
 
       {/* Issues List */}
       {loading ? (
-        <div className="space-y-2" aria-busy="true">
-          {[...Array(4)].map((_, i) => <div key={i} className="h-16 rounded-tile bg-muted animate-pulse" />)}
+        <div className="space-y-2">
+          {[...Array(4)].map((_, i) => <div key={i} className="h-16 rounded-lg bg-muted animate-pulse" />)}
         </div>
       ) : issues.length === 0 ? (
-        <EmptyState
-          icon={CheckCircle2}
-          title={t('dataQuality.noIssues')}
-          description={t('dataQuality.noIssuesBody')}
-          bordered={false}
-          className="py-16"
-        />
+        <Card>
+          <CardContent className="flex flex-col items-center justify-center py-16 text-center">
+            <CheckCircle2 className="h-12 w-12 text-success mb-4" />
+            <p className="font-medium">{t('dataQuality.noIssues')}</p>
+            <p className="text-sm text-muted-foreground mt-1">{t('dataQuality.noIssuesBody')}</p>
+          </CardContent>
+        </Card>
       ) : (
         <div className="space-y-2">
           <h2 className="font-display text-lg font-semibold pt-2">{t('dataQuality.issuesFound', { count: issues.length })}</h2>
           {issues.map((issue) => (
             <Card key={issue.id} className="p-3">
               <div className="flex items-start gap-3">
-                {issue.severity === 'critical' && <AlertTriangle className="h-5 w-5 text-danger-600 shrink-0 mt-0.5" aria-hidden />}
-                {issue.severity === 'warning' && <AlertCircle className="h-5 w-5 text-gold-700 shrink-0 mt-0.5" aria-hidden />}
-                {issue.severity === 'info' && <Info className="h-5 w-5 text-muted-foreground shrink-0 mt-0.5" aria-hidden />}
+                {issue.severity === 'critical' && <AlertTriangle className="h-5 w-5 text-destructive shrink-0 mt-0.5" />}
+                {issue.severity === 'warning' && <AlertCircle className="h-5 w-5 text-warning shrink-0 mt-0.5" />}
+                {issue.severity === 'info' && <Info className="h-5 w-5 text-muted-foreground shrink-0 mt-0.5" />}
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <Badge
-                      variant={issue.severity === 'critical' ? 'danger' : issue.severity === 'warning' ? 'warning' : 'neutral'}
+                      variant={issue.severity === 'critical' ? 'destructive' : issue.severity === 'warning' ? 'secondary' : 'outline'}
                       className="text-xs"
                     >
                       {issue.category}

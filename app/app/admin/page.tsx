@@ -8,9 +8,6 @@ import {
   Save,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { PageHeader } from '@/components/ui/page-header';
-import { StatTile } from '@/components/ui/stat-tile';
-import { EmptyState } from '@/components/ui/empty-state';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -61,12 +58,12 @@ type Invitation = {
 };
 
 const roleConfig: Record<string, { label: string; icon: typeof Crown; color: string }> = {
-  FARM_OWNER: { label: 'Farm Owner', icon: Crown, color: 'text-gold-700' },
-  FARM_ADMIN: { label: 'Farm Admin', icon: UserCog, color: 'text-brand-700' },
-  FARM_MANAGER: { label: 'Manager', icon: UserCheck, color: 'text-info-600' },
+  FARM_OWNER: { label: 'Farm Owner', icon: Crown, color: 'text-warning' },
+  FARM_ADMIN: { label: 'Farm Admin', icon: UserCog, color: 'text-primary' },
+  FARM_MANAGER: { label: 'Manager', icon: UserCheck, color: 'text-chart-3' },
   STAFF: { label: 'Staff', icon: Users, color: 'text-muted-foreground' },
-  VETERINARIAN: { label: 'Veterinarian', icon: Stethoscope, color: 'text-leaf-600' },
-  ACCOUNTANT: { label: 'Accountant', icon: Calculator, color: 'text-gold-600' },
+  VETERINARIAN: { label: 'Veterinarian', icon: Stethoscope, color: 'text-chart-4' },
+  ACCOUNTANT: { label: 'Accountant', icon: Calculator, color: 'text-chart-2' },
 };
 
 const roleOptions = ['FARM_ADMIN', 'FARM_MANAGER', 'STAFF', 'VETERINARIAN', 'ACCOUNTANT'];
@@ -141,21 +138,17 @@ export default function AdminPage() {
 
   if (!farm) {
     return (
-      <EmptyState
-        icon={Shield}
-        title={t('admin.noFarm')}
-        bordered={false}
-        className="py-20"
-      />
+      <div className="flex flex-col items-center justify-center py-20 text-center">
+        <Shield className="h-12 w-12 text-muted-foreground mb-4" />
+        <p className="text-muted-foreground">{t('admin.noFarm')}</p>
+      </div>
     );
   }
 
   if (!isAdmin) {
     return (
       <div className="flex flex-col items-center justify-center py-20 text-center">
-        <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-tile bg-danger-50">
-          <Ban className="h-6 w-6 text-danger-600" aria-hidden />
-        </div>
+        <Ban className="h-12 w-12 text-destructive mb-4" />
         <h2 className="font-display text-xl font-semibold mb-2">{t('admin.accessRestricted')}</h2>
         <p className="text-muted-foreground">{t('admin.adminOnly')}</p>
       </div>
@@ -245,24 +238,53 @@ export default function AdminPage() {
   };
 
   return (
-    <div className="mx-auto max-w-shell space-y-6">
-      <PageHeader
-        title={t('admin.title')}
-        description={t('admin.subtitle', { farm: farm.name })}
-        actions={
-          <Button onClick={() => setInviteOpen(true)}>
-            <Mail className="h-4 w-4 mr-1.5" aria-hidden />
-            {t('admin.inviteUser')}
-          </Button>
-        }
-      />
+    <div className="space-y-6 max-w-5xl mx-auto">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="font-display text-2xl font-bold flex items-center gap-2">
+            <Shield className="h-6 w-6 text-primary" />
+            {t('admin.title')}
+          </h1>
+          <p className="text-sm text-muted-foreground mt-0.5">
+            {t('admin.subtitle', { farm: farm.name })}
+          </p>
+        </div>
+        <Button onClick={() => setInviteOpen(true)}>
+          <Mail className="h-4 w-4 mr-1.5" />
+          {t('admin.inviteUser')}
+        </Button>
+      </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <StatTile label={t('admin.stat.activeUsers')} value={stats.activeUsers} icon={Users} tone="primary" />
-        <StatTile label={t('admin.stat.pendingInvites')} value={stats.pendingInvites} icon={Mail} tone="accent" />
-        <StatTile label={t('admin.stat.auditEntries')} value={stats.auditEntries} icon={ClipboardList} tone="info" />
-        <StatTile label={t('admin.stat.totalAnimals')} value={stats.totalAnimals} icon={Shield} tone="success" />
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <Card className="p-4">
+          <div className="flex items-center gap-2">
+            <Users className="h-4 w-4 text-muted-foreground" />
+            <p className="text-xs font-medium text-muted-foreground">{t('admin.stat.activeUsers')}</p>
+          </div>
+          <p className="mt-1 font-display text-2xl font-bold">{stats.activeUsers}</p>
+        </Card>
+        <Card className="p-4">
+          <div className="flex items-center gap-2">
+            <Mail className="h-4 w-4 text-muted-foreground" />
+            <p className="text-xs font-medium text-muted-foreground">{t('admin.stat.pendingInvites')}</p>
+          </div>
+          <p className="mt-1 font-display text-2xl font-bold">{stats.pendingInvites}</p>
+        </Card>
+        <Card className="p-4">
+          <div className="flex items-center gap-2">
+            <ClipboardList className="h-4 w-4 text-muted-foreground" />
+            <p className="text-xs font-medium text-muted-foreground">{t('admin.stat.auditEntries')}</p>
+          </div>
+          <p className="mt-1 font-display text-2xl font-bold">{stats.auditEntries}</p>
+        </Card>
+        <Card className="p-4">
+          <div className="flex items-center gap-2">
+            <Shield className="h-4 w-4 text-muted-foreground" />
+            <p className="text-xs font-medium text-muted-foreground">{t('admin.stat.totalAnimals')}</p>
+          </div>
+          <p className="mt-1 font-display text-2xl font-bold">{stats.totalAnimals}</p>
+        </Card>
       </div>
 
       <Tabs defaultValue="users">
@@ -277,8 +299,8 @@ export default function AdminPage() {
         {/* Users Tab */}
         <TabsContent value="users" className="space-y-3">
           {loading ? (
-            <div className="space-y-2" aria-busy="true">
-              {[...Array(3)].map((_, i) => <div key={i} className="h-16 rounded-tile bg-muted animate-pulse" />)}
+            <div className="space-y-2">
+              {[...Array(3)].map((_, i) => <div key={i} className="h-16 rounded-lg bg-muted animate-pulse" />)}
             </div>
           ) : (
             members.map((m) => {
@@ -290,7 +312,7 @@ export default function AdminPage() {
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="flex h-10 w-10 items-center justify-center rounded-full bg-muted shrink-0">
-                        <RoleIcon className={cn('h-5 w-5', config.color)} aria-hidden />
+                        <RoleIcon className={cn('h-5 w-5', config.color)} />
                       </div>
                       <div className="min-w-0">
                         <p className="font-medium truncate">
@@ -300,7 +322,7 @@ export default function AdminPage() {
                         <div className="flex items-center gap-2 mt-0.5">
                           <Badge variant="outline" className="text-xs">{t('admin.role.' + m.role, config.label)}</Badge>
                           <Badge
-                            variant={m.status === 'ACTIVE' ? 'success' : m.status === 'SUSPENDED' ? 'danger' : 'neutral'}
+                            variant={m.status === 'ACTIVE' ? 'default' : m.status === 'SUSPENDED' ? 'destructive' : 'secondary'}
                             className="text-xs"
                           >
                             {m.status}
@@ -311,8 +333,8 @@ export default function AdminPage() {
                     {!isCurrentUser && isAdmin && (
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="icon" className="shrink-0" aria-label={t('admin.changeRole')}>
-                            <MoreVertical className="h-4 w-4" aria-hidden />
+                          <Button variant="ghost" size="icon" className="shrink-0">
+                            <MoreVertical className="h-4 w-4" />
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
@@ -325,9 +347,9 @@ export default function AdminPage() {
                           <DropdownMenuSeparator />
                           <DropdownMenuItem onClick={() => handleSuspend(m.id, m.status)}>
                             {m.status === 'ACTIVE' ? (
-                              <><Ban className="h-4 w-4 mr-2" aria-hidden /> {t('admin.suspend')}</>
+                              <><Ban className="h-4 w-4 mr-2" /> {t('admin.suspend')}</>
                             ) : (
-                              <><CheckCircle2 className="h-4 w-4 mr-2" aria-hidden /> {t('admin.reactivate')}</>
+                              <><CheckCircle2 className="h-4 w-4 mr-2" /> {t('admin.reactivate')}</>
                             )}
                           </DropdownMenuItem>
                         </DropdownMenuContent>
@@ -348,13 +370,13 @@ export default function AdminPage() {
         {/* Invitations Tab */}
         <TabsContent value="invitations" className="space-y-3">
           {invitations.length === 0 ? (
-            <EmptyState
-              icon={Mail}
-              title={t('admin.noInvitations')}
-              description={t('admin.invitationsHint')}
-              bordered={false}
-              className="py-12"
-            />
+            <Card>
+              <CardContent className="flex flex-col items-center justify-center py-12 text-center">
+                <Mail className="h-10 w-10 text-muted-foreground mb-3" />
+                <p className="font-medium">{t('admin.noInvitations')}</p>
+                <p className="text-sm text-muted-foreground mt-1">{t('admin.invitationsHint')}</p>
+              </CardContent>
+            </Card>
           ) : (
             invitations.map((inv) => (
               <Card key={inv.id} className="p-4">
@@ -366,7 +388,7 @@ export default function AdminPage() {
                         {t('admin.role.' + inv.role, roleConfig[inv.role]?.label || inv.role)}
                       </Badge>
                       <Badge
-                        variant={inv.status === 'PENDING' ? 'warning' : inv.status === 'ACCEPTED' ? 'success' : 'neutral'}
+                        variant={inv.status === 'PENDING' ? 'secondary' : inv.status === 'ACCEPTED' ? 'default' : 'destructive'}
                         className="text-xs"
                       >
                         {inv.status}
@@ -387,11 +409,11 @@ export default function AdminPage() {
                             navigator.clipboard.writeText(link);
                           }}
                         >
-                          <Copy className="h-3.5 w-3.5 mr-1" aria-hidden />
+                          <Copy className="h-3.5 w-3.5 mr-1" />
                           {t('admin.copyLink')}
                         </Button>
                         <Button variant="ghost" size="sm" onClick={() => handleCancelInvite(inv.id)}>
-                          <XCircle className="h-4 w-4 mr-1" aria-hidden />
+                          <XCircle className="h-4 w-4 mr-1" />
                           {t('common.cancel')}
                         </Button>
                       </>
@@ -406,19 +428,19 @@ export default function AdminPage() {
         {/* Audit Log Tab */}
         <TabsContent value="audit" className="space-y-3">
           {auditLog.length === 0 ? (
-            <EmptyState
-              icon={ClipboardList}
-              title={t('admin.noAudit')}
-              description={t('admin.auditHint')}
-              bordered={false}
-              className="py-12"
-            />
+            <Card>
+              <CardContent className="flex flex-col items-center justify-center py-12 text-center">
+                <ClipboardList className="h-10 w-10 text-muted-foreground mb-3" />
+                <p className="font-medium">{t('admin.noAudit')}</p>
+                <p className="text-sm text-muted-foreground mt-1">{t('admin.auditHint')}</p>
+              </CardContent>
+            </Card>
           ) : (
             auditLog.map((entry) => (
               <Card key={entry.id} className="p-4">
                 <div className="flex items-start gap-3">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-tile bg-muted shrink-0">
-                    <ClipboardList className="h-4 w-4 text-muted-foreground" aria-hidden />
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-muted shrink-0">
+                    <ClipboardList className="h-4 w-4 text-muted-foreground" />
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 flex-wrap">
@@ -446,13 +468,13 @@ export default function AdminPage() {
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
-                  <AlertTriangle className="h-5 w-5 text-gold-700" aria-hidden />
+                  <AlertTriangle className="h-5 w-5 text-warning" />
                   {t('admin.dangerZone')}
                 </CardTitle>
                 <CardDescription>{t('admin.irreversible')}</CardDescription>
               </CardHeader>
               <CardContent>
-                <div className="rounded-tile border border-danger-500/25 bg-danger-50 p-4">
+                <div className="rounded-lg border border-destructive/20 bg-destructive/5 p-4">
                   <p className="text-sm font-medium">{t('admin.transferOwnership')}</p>
                   <p className="text-xs text-muted-foreground mt-1">
                     {t('admin.transferBody')}
@@ -473,7 +495,7 @@ export default function AdminPage() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <CheckCircle2 className="h-5 w-5 text-leaf-600" aria-hidden />
+              <CheckCircle2 className="h-5 w-5 text-success" />
               {t('admin.invitationSent')}
             </DialogTitle>
             <DialogDescription>
@@ -485,17 +507,17 @@ export default function AdminPage() {
           {inviteResult && !inviteResult.emailSent && (
             <div className="space-y-3">
               {inviteResult.emailError && (
-                <div className="flex items-start gap-2 rounded-tile border border-danger-500/25 bg-danger-50 px-3 py-2">
-                  <AlertTriangle className="h-4 w-4 text-danger-600 shrink-0 mt-0.5" aria-hidden />
+                <div className="flex items-start gap-2 rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2">
+                  <AlertTriangle className="h-4 w-4 text-destructive shrink-0 mt-0.5" />
                   <div>
-                    <p className="text-sm font-medium text-danger-700">{t('admin.emailFailed')}</p>
+                    <p className="text-sm font-medium text-destructive">{t('admin.emailFailed')}</p>
                     <p className="text-xs text-muted-foreground mt-1">{inviteResult.emailError}</p>
                     <p className="text-xs text-muted-foreground mt-1">{t('admin.emailFailedHint')}</p>
                   </div>
                 </div>
               )}
-              <div className="flex items-center gap-2 rounded-tile border border-border bg-muted/50 p-3">
-                <Link className="h-4 w-4 text-muted-foreground shrink-0" aria-hidden />
+              <div className="flex items-center gap-2 rounded-lg border border-border bg-muted/50 p-3">
+                <Link className="h-4 w-4 text-muted-foreground shrink-0" />
                 <input
                   readOnly
                   value={inviteResult.link || `${window.location.origin}/signin`}
@@ -508,7 +530,7 @@ export default function AdminPage() {
                     navigator.clipboard.writeText(inviteResult.link || `${window.location.origin}/signin`);
                   }}
                 >
-                  <Copy className="h-3.5 w-3.5 mr-1" aria-hidden />
+                  <Copy className="h-3.5 w-3.5 mr-1" />
                   {t('admin.copy')}
                 </Button>
               </div>
@@ -564,11 +586,11 @@ export default function AdminPage() {
                 {inviteRole === 'ACCOUNTANT' && t('admin.roleDesc.ACCOUNTANT')}
               </p>
             </div>
-            {inviteError && <p className="text-sm text-danger-700 bg-danger-50 border border-danger-500/25 rounded-tile px-3 py-2" role="alert">{inviteError}</p>}
+            {inviteError && <p className="text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2">{inviteError}</p>}
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setInviteOpen(false)}>{t('common.cancel')}</Button>
               <Button type="submit" disabled={inviteLoading}>
-                {inviteLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : t('admin.sendInvitation')}
+                {inviteLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : t('admin.sendInvitation')}
               </Button>
             </DialogFooter>
           </form>
@@ -604,7 +626,7 @@ function PermissionsMatrix() {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <Shield className="h-5 w-5 text-brand-700" aria-hidden />
+          <Shield className="h-5 w-5 text-primary" />
           {t('admin.perm.title')}
         </CardTitle>
         <CardDescription>{t('admin.perm.subtitle')}</CardDescription>
@@ -621,7 +643,7 @@ function PermissionsMatrix() {
                   return (
                     <th key={r} className="px-3 py-2.5 text-center min-w-[80px]">
                       <div className="flex flex-col items-center gap-1">
-                        <Icon className={cn('h-4 w-4', config.color)} aria-hidden />
+                        <Icon className={cn('h-4 w-4', config.color)} />
                         <span className="text-xs font-medium">{t('admin.role.' + r, config.label)}</span>
                       </div>
                     </th>
@@ -636,9 +658,9 @@ function PermissionsMatrix() {
                   {roles.map((r) => (
                     <td key={r} className="px-3 py-2.5 text-center">
                       {perm.roles[r as keyof typeof perm.roles] ? (
-                        <CheckCircle2 className="h-4 w-4 text-leaf-600 mx-auto" aria-hidden />
+                        <CheckCircle2 className="h-4 w-4 text-success mx-auto" />
                       ) : (
-                        <XCircle className="h-4 w-4 text-muted-foreground/40 mx-auto" aria-hidden />
+                        <XCircle className="h-4 w-4 text-muted-foreground/40 mx-auto" />
                       )}
                     </td>
                   ))}
@@ -692,7 +714,7 @@ function FarmSettingsCard({ farm, onSaved }: { farm: { id: string; name: string;
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <Settings className="h-5 w-5 text-brand-700" aria-hidden />
+          <Settings className="h-5 w-5 text-primary" />
           {t('admin.farmDetails')}
         </CardTitle>
         <CardDescription>{t('admin.farmDetailsHint')}</CardDescription>
@@ -749,21 +771,21 @@ function FarmSettingsCard({ farm, onSaved }: { farm: { id: string; name: string;
           </div>
 
           {error && (
-            <div className="flex items-center gap-2 rounded-tile border border-danger-500/25 bg-danger-50 px-3 py-2" role="alert">
-              <AlertTriangle className="h-4 w-4 text-danger-600 shrink-0" aria-hidden />
-              <p className="text-sm text-danger-700">{error}</p>
+            <div className="flex items-center gap-2 rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2">
+              <AlertTriangle className="h-4 w-4 text-destructive shrink-0" />
+              <p className="text-sm text-destructive">{error}</p>
             </div>
           )}
 
           {saved && (
-            <div className="flex items-center gap-2 rounded-tile border border-leaf-200 bg-leaf-50 px-3 py-2" role="status">
-              <CheckCircle2 className="h-4 w-4 text-leaf-600 shrink-0" aria-hidden />
-              <p className="text-sm text-leaf-700">{t('admin.savedSuccess')}</p>
+            <div className="flex items-center gap-2 rounded-lg border border-success/20 bg-success/5 px-3 py-2">
+              <CheckCircle2 className="h-4 w-4 text-success shrink-0" />
+              <p className="text-sm text-success">{t('admin.savedSuccess')}</p>
             </div>
           )}
 
           <Button type="submit" disabled={saving}>
-            {saving ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" aria-hidden /> : <Save className="h-4 w-4 mr-1.5" aria-hidden />}
+            {saving ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : <Save className="h-4 w-4 mr-1.5" />}
             {t('admin.saveChanges')}
           </Button>
         </form>

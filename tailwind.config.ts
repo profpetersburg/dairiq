@@ -1,15 +1,5 @@
 import type { Config } from 'tailwindcss';
 
-/*
-  Colour ramps are declared as CSS variables in app/globals.css and referenced here
-  with the `<alpha-value>` placeholder so opacity modifiers (`bg-brand-600/20`)
-  keep working.
-*/
-const ramp = (name: string, shades: number[]) =>
-  Object.fromEntries(
-    shades.map((shade) => [shade, `hsl(var(--${name}-${shade}) / <alpha-value>)`])
-  );
-
 const config: Config = {
   darkMode: ['class'],
   content: [
@@ -33,26 +23,10 @@ const config: Config = {
         lg: 'var(--radius)',
         md: 'calc(var(--radius) - 2px)',
         sm: 'calc(var(--radius) - 4px)',
-        tile: 'var(--radius-tile)',
-        panel: 'var(--radius-panel)',
-        /* Legacy radii folded onto the design-system scale so older screens
-           inherit the same corner language without being rewritten. */
-        '2xl': 'var(--radius-tile)',
-        '3xl': 'var(--radius-panel)',
-      },
-      boxShadow: {
-        /* Legacy depth folded onto the three-step elevation scale. */
-        sm: 'var(--elevation-1)',
-        DEFAULT: 'var(--elevation-1)',
-        md: 'var(--elevation-2)',
-        lg: 'var(--elevation-2)',
-        xl: 'var(--elevation-3)',
-        '2xl': 'var(--elevation-3)',
       },
       colors: {
         background: 'hsl(var(--background))',
         foreground: 'hsl(var(--foreground))',
-        surface: 'hsl(var(--surface))',
         card: {
           DEFAULT: 'hsl(var(--card))',
           foreground: 'hsl(var(--card-foreground))',
@@ -89,10 +63,6 @@ const config: Config = {
           DEFAULT: 'hsl(var(--warning))',
           foreground: 'hsl(var(--warning-foreground))',
         },
-        info: {
-          DEFAULT: 'hsl(var(--info))',
-          foreground: 'hsl(var(--info-foreground))',
-        },
         border: 'hsl(var(--border))',
         input: 'hsl(var(--input))',
         ring: 'hsl(var(--ring))',
@@ -103,30 +73,6 @@ const config: Config = {
           '4': 'hsl(var(--chart-4))',
           '5': 'hsl(var(--chart-5))',
         },
-        brand: ramp('brand', [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950]),
-        leaf: ramp('leaf', [50, 100, 200, 300, 400, 500, 600, 700, 800, 900]),
-        gold: ramp('gold', [50, 100, 200, 300, 400, 500, 600, 700, 800, 900]),
-        neutral: ramp('neutral', [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950]),
-        infoRamp: ramp('info', [50, 400, 500, 600, 700]),
-        danger: ramp('danger', [50, 400, 500, 600, 700]),
-      },
-      /* 8px spacing rhythm — Tailwind's default scale already matches, these are
-         the named steps the design system documents. */
-      spacing: {
-        gutter: '1.25rem',
-        'section-sm': '3rem',
-        'section': '5rem',
-        'section-lg': '7rem',
-      },
-      maxWidth: {
-        prose: '68ch',
-        shell: '90rem',
-      },
-      minHeight: {
-        touch: '2.75rem',
-      },
-      minWidth: {
-        touch: '2.75rem',
       },
       keyframes: {
         'accordion-down': {
@@ -153,7 +99,7 @@ const config: Config = {
       animation: {
         'accordion-down': 'accordion-down 0.2s ease-out',
         'accordion-up': 'accordion-up 0.2s ease-out',
-        'fade-up': 'fade-up 0.6s cubic-bezier(0.22, 1, 0.36, 1) both',
+        'fade-up': 'fade-up 0.6s ease-out both',
         shimmer: 'shimmer 2.4s linear infinite',
         marquee: 'marquee 38s linear infinite',
       },

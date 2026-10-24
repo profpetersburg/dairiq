@@ -2,12 +2,9 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { Loader2, AlertTriangle, Star, MessageSquare, EyeOff, CornerDownRight } from 'lucide-react';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { PageHeader } from '@/components/ui/page-header';
-import { StatTile } from '@/components/ui/stat-tile';
-import { EmptyState } from '@/components/ui/empty-state';
 import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from 'sonner';
@@ -28,7 +25,7 @@ function Stars({ value }: { value: number }) {
           key={n}
           className={cn(
             'h-3.5 w-3.5',
-            n <= Math.round(value) ? 'fill-gold-400 text-gold-400' : 'text-muted-foreground/40'
+            n <= Math.round(value) ? 'fill-warning text-warning' : 'text-muted-foreground/40'
           )}
         />
       ))}
@@ -126,25 +123,29 @@ export default function SupplierReviewsPage() {
 
   if (!supplier) {
     return (
-      <EmptyState
-        icon={Star}
-        title={t('mp.review.reviewsTitle')}
-        description={t('mp.sup.getStartedBody')}
-        bordered={false}
-        className="mx-auto max-w-2xl py-12"
-      />
+      <Card className="mx-auto max-w-2xl">
+        <CardContent className="py-12 text-center text-sm text-muted-foreground">
+          {t('mp.sup.getStartedBody')}
+        </CardContent>
+      </Card>
     );
   }
 
   return (
     <div className="mx-auto max-w-5xl space-y-5">
-      <PageHeader title={t('mp.review.reviewsTitle')} description={t('mp.review.verifiedHint')} />
+      <div>
+        <h1 className="flex items-center gap-2 font-display text-2xl font-bold">
+          <Star className="h-6 w-6 text-primary" />
+          {t('mp.review.reviewsTitle')}
+        </h1>
+        <p className="mt-0.5 text-sm text-muted-foreground">{t('mp.review.verifiedHint')}</p>
+      </div>
 
       {failed && (
-        <Card className="border-danger-500/25 bg-danger-50" role="alert">
+        <Card className="border-destructive/30 bg-destructive/5">
           <CardContent className="flex items-center gap-3 p-4">
-            <AlertTriangle className="h-5 w-5 shrink-0 text-danger-600" aria-hidden />
-            <p className="flex-1 text-sm text-danger-700">{t('mp.loadFailed')}</p>
+            <AlertTriangle className="h-5 w-5 shrink-0 text-destructive" />
+            <p className="flex-1 text-sm text-destructive">{t('mp.loadFailed')}</p>
             <Button size="sm" variant="outline" onClick={load}>{t('mp.retry')}</Button>
           </CardContent>
         </Card>
@@ -156,7 +157,7 @@ export default function SupplierReviewsPage() {
             <CardContent className="p-4">
               <p className="text-xs text-muted-foreground">{t('mp.review.average')}</p>
               <div className="mt-1 flex items-center gap-2">
-                <span className="font-display text-2xl font-bold tabular-nums" data-numeric>
+                <span className="font-display text-2xl font-bold tabular-nums">
                   {stats.avg != null ? stats.avg.toFixed(1) : '—'}
                 </span>
                 {stats.avg != null && <Stars value={stats.avg} />}
@@ -173,7 +174,7 @@ export default function SupplierReviewsPage() {
             <CardContent className="p-4">
               <p className="text-xs text-muted-foreground">{t('mp.review.deliveryAverage')}</p>
               <div className="mt-1 flex items-center gap-2">
-                <span className="font-display text-2xl font-bold tabular-nums" data-numeric>
+                <span className="font-display text-2xl font-bold tabular-nums">
                   {stats.deliveryAvg != null ? stats.deliveryAvg.toFixed(1) : '—'}
                 </span>
                 {stats.deliveryAvg != null && <Stars value={stats.deliveryAvg} />}
@@ -185,14 +186,14 @@ export default function SupplierReviewsPage() {
             <CardContent className="space-y-1.5 p-4">
               {stats.distribution.map((band) => (
                 <div key={band.star} className="flex items-center gap-2">
-                  <span className="w-3 text-xs text-muted-foreground tabular-nums" data-numeric>{band.star}</span>
+                  <span className="w-3 text-xs text-muted-foreground tabular-nums">{band.star}</span>
                   <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
                     <div
-                      className="h-full rounded-full bg-gold-400 transition-all"
+                      className="h-full rounded-full bg-warning transition-all"
                       style={{ width: `${stats.total ? (band.count / stats.total) * 100 : 0}%` }}
                     />
                   </div>
-                  <span className="w-5 text-right text-xs text-muted-foreground tabular-nums" data-numeric>
+                  <span className="w-5 text-right text-xs text-muted-foreground tabular-nums">
                     {band.count}
                   </span>
                 </div>
@@ -217,13 +218,17 @@ export default function SupplierReviewsPage() {
       </Tabs>
 
       {shown.length === 0 ? (
-        <EmptyState
-          icon={MessageSquare}
-          title={ratings.length === 0 ? t('mp.review.none') : t('mp.review.emptyFiltered')}
-          description={ratings.length === 0 ? t('mp.review.noneHint') : undefined}
-          bordered={false}
-          className="py-14"
-        />
+        <Card>
+          <CardContent className="flex flex-col items-center gap-3 py-14 text-center">
+            <MessageSquare className="h-10 w-10 text-muted-foreground" />
+            <p className="font-medium">
+              {ratings.length === 0 ? t('mp.review.none') : t('mp.review.emptyFiltered')}
+            </p>
+            {ratings.length === 0 && (
+              <p className="max-w-md text-sm text-muted-foreground">{t('mp.review.noneHint')}</p>
+            )}
+          </CardContent>
+        </Card>
       ) : (
         <div className="space-y-3">
           {shown.map((rating) => (
@@ -235,8 +240,8 @@ export default function SupplierReviewsPage() {
                       <Stars value={rating.rating} />
                       {rating.title && <p className="text-sm font-semibold">{rating.title}</p>}
                       {rating.is_hidden && (
-                        <Badge variant="neutral" className="gap-1 text-xs">
-                          <EyeOff className="h-3 w-3" aria-hidden />
+                        <Badge variant="outline" className="gap-1 border-border text-xs text-muted-foreground">
+                          <EyeOff className="h-3 w-3" />
                           {t('mp.review.hidden')}
                         </Badge>
                       )}
@@ -265,9 +270,9 @@ export default function SupplierReviewsPage() {
                 )}
 
                 {rating.supplier_reply ? (
-                  <div className="rounded-tile border border-brand-200 bg-brand-50 px-3 py-2.5">
-                    <p className="flex items-center gap-1.5 text-xs font-medium text-brand-700">
-                      <CornerDownRight className="h-3 w-3" aria-hidden />
+                  <div className="rounded-lg border border-primary/20 bg-primary/5 px-3 py-2.5">
+                    <p className="flex items-center gap-1.5 text-xs font-medium text-primary">
+                      <CornerDownRight className="h-3 w-3" />
                       {t('mp.review.yourReply')}
                     </p>
                     <p className="mt-1 text-sm">{rating.supplier_reply}</p>
@@ -303,7 +308,7 @@ export default function SupplierReviewsPage() {
                           disabled={busy === rating.id}
                           onClick={() => sendReply(rating)}
                         >
-                          {busy === rating.id && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" aria-hidden />}
+                          {busy === rating.id && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />}
                           {t('mp.review.reply')}
                         </Button>
                       </div>
@@ -317,7 +322,7 @@ export default function SupplierReviewsPage() {
                         setReplyText('');
                       }}
                     >
-                      <CornerDownRight className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+                      <CornerDownRight className="mr-1.5 h-3.5 w-3.5" />
                       {t('mp.review.reply')}
                     </Button>
                   )

@@ -34,17 +34,14 @@ export function Hero({ lang }: { lang: Language }) {
 
   return (
     <section className="relative overflow-hidden pt-36 pb-16 lg:pt-44 lg:pb-24">
-      <div className="absolute inset-0 bg-aurora" aria-hidden="true" />
-      <div className="absolute inset-0 bg-dot-fade opacity-60" aria-hidden="true" />
-      <div
-        className="pointer-events-none absolute -top-24 left-1/2 h-[28rem] w-[28rem] -translate-x-1/2 rounded-full bg-brand-200/40 blur-3xl animate-glow"
-        aria-hidden="true"
-      />
+      <div className="absolute inset-0 bg-aurora" />
+      <div className="absolute inset-0 bg-dot-fade opacity-60" />
+      <div className="pointer-events-none absolute -top-24 left-1/2 h-[28rem] w-[28rem] -translate-x-1/2 rounded-full bg-primary/10 blur-3xl animate-glow" />
 
       <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="mx-auto max-w-3xl text-center">
-          <div className="animate-fade-up inline-flex items-center gap-2 rounded-full border border-primary/20 bg-background/70 px-4 py-1.5 text-sm font-medium shadow-hairline backdrop-blur">
-            <Sparkles className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+          <div className="animate-fade-up inline-flex items-center gap-2 rounded-full border border-primary/20 bg-background/70 px-4 py-1.5 text-sm font-medium shadow-sm backdrop-blur">
+            <Sparkles className="h-3.5 w-3.5 text-accent" />
             <span>{t('hero.badge')}</span>
           </div>
 
@@ -54,8 +51,7 @@ export function Hero({ lang }: { lang: Language }) {
           >
             {t('hero.titleLead')}{' '}
             <span className="text-gradient-primary">{t('hero.titleHighlight')}</span>
-            {t('hero.titleTail')}
-          </h1>
+            {t('hero.titleTail')}          </h1>
 
           <p
             className="animate-fade-up mx-auto mt-6 max-w-2xl text-lg text-muted-foreground text-pretty sm:text-xl"
@@ -68,20 +64,20 @@ export function Hero({ lang }: { lang: Language }) {
             className="animate-fade-up mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row"
             style={{ animationDelay: '0.24s' }}
           >
-            <Button size="lg" className="group w-full sm:w-auto" asChild>
+            <Button size="lg" className="group h-12 w-full rounded-full px-8 text-base shadow-lg sm:w-auto" asChild>
               <Link href="/signup">
                 {t('hero.ctaPrimary')}
-                <ArrowRight className="ml-2 h-4 w-4 transition-transform group-hover:translate-x-1" aria-hidden="true" />
+                <ArrowRight className="ml-2 h-4 w-4 transition-transform group-hover:translate-x-1" />
               </Link>
             </Button>
             <Button
               size="lg"
               variant="outline"
-              className="group w-full border-border bg-background/70 backdrop-blur hover:border-primary/40 sm:w-auto"
+              className="group h-12 w-full rounded-full border-border bg-background/60 px-8 text-base backdrop-blur sm:w-auto"
               asChild
             >
               <Link href="#demo">
-                <Play className="mr-2 h-4 w-4 fill-current" aria-hidden="true" />
+                <Play className="mr-2 h-4 w-4 fill-current" />
                 {t('hero.ctaSecondary')}
               </Link>
             </Button>
@@ -92,30 +88,27 @@ export function Hero({ lang }: { lang: Language }) {
             style={{ animationDelay: '0.32s' }}
           >
             <span className="flex items-center gap-1.5">
-              <WifiOff className="h-4 w-4 text-primary" aria-hidden="true" />
+              <WifiOff className="h-4 w-4 text-primary" />
               {t('hero.worksOffline')}
             </span>
             <span className="flex items-center gap-1.5">
-              <TrendingUp className="h-4 w-4 text-primary" aria-hidden="true" />
+              <TrendingUp className="h-4 w-4 text-primary" />
               {t('hero.freeFor10')}
             </span>
             <span className="flex items-center gap-1.5">
-              <CheckCircle2 className="h-4 w-4 text-primary" aria-hidden="true" />
+              <CheckCircle2 className="h-4 w-4 text-primary" />
               {t('hero.setUpFast')}
             </span>
           </div>
         </div>
 
         <div className="animate-fade-up relative mt-16 lg:mt-20" style={{ animationDelay: '0.4s' }}>
-          <div
-            className="pointer-events-none absolute -inset-x-8 -top-8 bottom-0 rounded-[2rem] bg-gradient-to-b from-brand-200/50 to-transparent blur-2xl"
-            aria-hidden="true"
-          />
-          <div className="relative mx-auto max-w-5xl overflow-hidden rounded-panel border border-border bg-card shadow-float">
+          <div className="pointer-events-none absolute -inset-x-8 -top-8 bottom-0 rounded-[2rem] bg-gradient-to-b from-primary/10 to-transparent blur-2xl" />
+          <div className="relative mx-auto max-w-5xl overflow-hidden rounded-2xl border border-border bg-card shadow-float">
             <div className="flex items-center gap-2 border-b border-border bg-muted/40 px-4 py-3">
-              <span className="h-2.5 w-2.5 rounded-full bg-danger-400/60" aria-hidden="true" />
-              <span className="h-2.5 w-2.5 rounded-full bg-gold-400/70" aria-hidden="true" />
-              <span className="h-2.5 w-2.5 rounded-full bg-leaf-400/60" aria-hidden="true" />
+              <span className="h-2.5 w-2.5 rounded-full bg-destructive/60" />
+              <span className="h-2.5 w-2.5 rounded-full bg-accent/70" />
+              <span className="h-2.5 w-2.5 rounded-full bg-success/60" />
               <div className="ml-3 hidden flex-1 rounded-md bg-background/80 px-3 py-1 text-xs text-muted-foreground sm:block">
                 dairiq.app/dashboard
               </div>
@@ -125,30 +118,26 @@ export function Hero({ lang }: { lang: Language }) {
               <div className="space-y-4">
                 <div className="grid grid-cols-3 gap-3">
                   {kpis.map((kpi) => (
-                    <div key={kpi.label} className="rounded-tile border border-border bg-surface/70 p-3">
+                    <div key={kpi.label} className="rounded-xl border border-border bg-background/60 p-3">
                       <div className="flex items-center gap-1.5 text-muted-foreground">
-                        <kpi.icon className="h-3.5 w-3.5" aria-hidden="true" />
+                        <kpi.icon className="h-3.5 w-3.5" />
                         <span className="text-[11px] font-medium uppercase tracking-wide">{kpi.label}</span>
                       </div>
-                      <p data-numeric className="mt-1.5 font-display text-lg font-bold tabular-nums sm:text-xl">{kpi.value}</p>
+                      <p className="mt-1.5 font-display text-lg font-bold tabular-nums sm:text-xl">{kpi.value}</p>
                       <p
                         className={cn(
                           'mt-0.5 flex items-center gap-1 text-[11px] font-medium',
-                          kpi.up ? 'text-leaf-600' : 'text-danger-600'
+                          kpi.up ? 'text-success' : 'text-destructive'
                         )}
                       >
-                        {kpi.up ? (
-                          <TrendingUp className="h-3 w-3" aria-hidden="true" />
-                        ) : (
-                          <TrendingDown className="h-3 w-3" aria-hidden="true" />
-                        )}
+                        {kpi.up ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
                         {kpi.delta}
                       </p>
                     </div>
                   ))}
                 </div>
 
-                <div className="rounded-tile border border-border bg-surface/70 p-4">
+                <div className="rounded-xl border border-border bg-background/60 p-4">
                   <div className="flex items-baseline justify-between">
                     <p className="text-sm font-semibold">{t('hero.milkProduction')}</p>
                     <p className="text-xs text-muted-foreground">{t('hero.last7Days')}</p>
@@ -159,7 +148,7 @@ export function Hero({ lang }: { lang: Language }) {
                         <div
                           className={cn(
                             'w-full rounded-md bg-gradient-to-t transition-all duration-500',
-                            i === bars.length - 1 ? 'from-primary to-brand-400' : 'from-primary/40 to-brand-200'
+                            i === bars.length - 1 ? 'from-primary to-primary/60' : 'from-primary/45 to-primary/15'
                           )}
                           style={{ height: `${h}%` }}
                         />
@@ -171,40 +160,40 @@ export function Hero({ lang }: { lang: Language }) {
               </div>
 
               <div className="space-y-3">
-                <div className="rounded-tile border border-gold-200 bg-gold-50 p-3.5">
+                <div className="rounded-xl border border-accent/30 bg-accent/5 p-3.5">
                   <div className="flex items-center gap-2">
-                    <Sparkles className="h-4 w-4 text-gold-600" aria-hidden="true" />
-                    <p className="text-xs font-semibold text-gold-800">{t('hero.aiBriefing')}</p>
+                    <Sparkles className="h-4 w-4 text-accent" />
+                    <p className="text-xs font-semibold">{t('hero.aiBriefing')}</p>
                   </div>
-                  <p className="mt-2 text-xs leading-relaxed text-gold-900/80">
+                  <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
                     {briefingBefore}
-                    {strongIndex >= 0 && <strong className="font-semibold">{briefingStrong}</strong>}
+                    {strongIndex >= 0 && <strong className="text-foreground">{briefingStrong}</strong>}
                     {briefingAfter}
                   </p>
                 </div>
 
-                <div className="rounded-tile border border-danger-500/25 bg-danger-50 p-3.5">
+                <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-3.5">
                   <div className="flex items-center gap-2">
-                    <ShieldAlert className="h-4 w-4 text-danger-600" aria-hidden="true" />
-                    <p className="text-xs font-semibold text-danger-700">{t('hero.withdrawalActive')}</p>
+                    <ShieldAlert className="h-4 w-4 text-destructive" />
+                    <p className="text-xs font-semibold">{t('hero.withdrawalActive')}</p>
                   </div>
-                  <p className="mt-2 text-xs leading-relaxed text-danger-700/80">
+                  <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
                     {t('hero.withdrawalBody')}
                   </p>
                 </div>
 
-                <div className="hidden rounded-tile border border-border bg-surface/70 p-3.5 lg:block">
+                <div className="hidden rounded-xl border border-border bg-background/60 p-3.5 lg:block">
                   <p className="text-xs font-semibold">{t('hero.topProducers')}</p>
                   <ul className="mt-2.5 space-y-2">
                     {cows.map((cow) => (
                       <li key={cow.tag} className="flex items-center justify-between text-xs">
                         <span className="flex items-center gap-2">
-                          <span className="flex h-6 w-6 items-center justify-center rounded-md bg-secondary text-[10px] font-semibold text-secondary-foreground">
+                          <span className="flex h-6 w-6 items-center justify-center rounded-md bg-primary/10 text-[10px] font-semibold text-primary">
                             {cow.tag}
                           </span>
                           <span className="text-muted-foreground">{cow.name}</span>
                         </span>
-                        <span data-numeric className="font-medium tabular-nums">{cow.litres}</span>
+                        <span className="font-medium tabular-nums">{cow.litres}</span>
                       </li>
                     ))}
                   </ul>

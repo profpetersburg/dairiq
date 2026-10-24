@@ -91,20 +91,20 @@ export function CowSlideshow({ lang }: { lang: Language }) {
   const visible = new Set([current, previousRef.current].filter((i): i is number => i !== null));
 
   return (
-    <section className="bg-gradient-to-b from-muted/40 to-background py-20 lg:py-28">
-      <div className="mx-auto max-w-shell px-4 sm:px-6 lg:px-8">
+    <section className="bg-gradient-to-b from-muted/30 to-background py-20 lg:py-28">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="mx-auto mb-12 max-w-2xl text-center">
-          <p className="text-sm font-semibold uppercase tracking-wide text-brand-600">{t('cows.eyebrow')}</p>
-          <h2 className="mt-3 font-display text-3xl font-bold leading-tight tracking-tight text-balance sm:text-4xl">
+          <p className="text-sm font-semibold uppercase tracking-wide text-primary">{t('cows.eyebrow')}</p>
+          <h2 className="mt-3 font-display text-3xl font-bold tracking-tight text-balance sm:text-4xl">
             {t('cows.title')}
           </h2>
-          <p className="mt-4 text-lg leading-relaxed text-muted-foreground text-pretty">
+          <p className="mt-4 text-lg text-muted-foreground text-pretty">
             {t('cows.subtitle')}
           </p>
         </div>
 
         <div
-          className="group relative mx-auto max-w-5xl overflow-hidden rounded-panel shadow-float"
+          className="group relative mx-auto max-w-5xl overflow-hidden rounded-3xl shadow-2xl"
           onMouseEnter={() => setIsPaused(true)}
           onMouseLeave={() => setIsPaused(false)}
         >
@@ -144,38 +144,33 @@ export function CowSlideshow({ lang }: { lang: Language }) {
 
           <button
             onClick={prev}
-            className="absolute left-3 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-black/35 text-white opacity-0 backdrop-blur-sm transition-[opacity,background-color] duration-200 ease-smooth hover:bg-black/55 focus-visible:opacity-100 group-hover:opacity-100 sm:left-5 sm:h-12 sm:w-12"
+            className="absolute left-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/30 text-white opacity-0 backdrop-blur-sm transition-all hover:bg-black/50 focus:opacity-100 group-hover:opacity-100 sm:left-5 sm:h-12 sm:w-12"
             aria-label={t('cows.prev')}
           >
-            <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+            <ChevronLeft className="h-5 w-5" />
           </button>
           <button
             onClick={next}
-            className="absolute right-3 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-black/35 text-white opacity-0 backdrop-blur-sm transition-[opacity,background-color] duration-200 ease-smooth hover:bg-black/55 focus-visible:opacity-100 group-hover:opacity-100 sm:right-5 sm:h-12 sm:w-12"
+            className="absolute right-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/30 text-white opacity-0 backdrop-blur-sm transition-all hover:bg-black/50 focus:opacity-100 group-hover:opacity-100 sm:right-5 sm:h-12 sm:w-12"
             aria-label={t('cows.next')}
           >
-            <ChevronRight className="h-5 w-5" aria-hidden="true" />
+            <ChevronRight className="h-5 w-5" />
           </button>
 
-          <div className="absolute right-3 top-2 flex items-center gap-0.5">
+          <div className="absolute right-4 top-4 flex gap-1.5">
             {slides.map((_, i) => (
               <button
                 key={i}
                 onClick={() => goTo(i)}
-                className="flex h-11 w-6 items-center justify-center rounded-full"
+                className={`h-1.5 rounded-full transition-all duration-300 ${
+                  i === current ? 'w-6 bg-white' : 'w-1.5 bg-white/40 hover:bg-white/60'
+                }`}
                 aria-label={t('cows.goTo', { n: i + 1 })}
-                aria-current={i === current}
-              >
-                <span
-                  className={`h-1.5 rounded-full transition-all duration-300 ease-smooth ${
-                    i === current ? 'w-6 bg-white' : 'w-1.5 bg-white/50'
-                  }`}
-                />
-              </button>
+              />
             ))}
           </div>
 
-          <div className="absolute left-4 top-4 rounded-full bg-black/35 px-3 py-1 text-xs font-medium text-white backdrop-blur-sm" data-numeric>
+          <div className="absolute left-4 top-4 rounded-full bg-black/30 px-3 py-1 text-xs font-medium text-white backdrop-blur-sm">
             {current + 1} / {slides.length}
           </div>
         </div>

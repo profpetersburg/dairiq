@@ -51,36 +51,36 @@ export function Footer({ lang }: { lang: Language }) {
   const t = (key: string) => landingT(lang, key);
 
   return (
-    <footer className="border-t border-border bg-surface">
-      <div className="mx-auto max-w-shell px-4 py-16 sm:px-6 lg:px-8">
+    <footer className="border-t border-border bg-muted/30">
+      <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
         <div className="grid gap-10 lg:grid-cols-12">
-          <div className="lg:col-span-4">
-            <Link href="/" className="group inline-flex" aria-label="DairiQ home">
+          <div className="lg:col-span-5">
+            <Link href="/" className="group inline-flex">
               <Logo />
             </Link>
-            <p className="mt-4 max-w-sm text-sm leading-relaxed text-muted-foreground text-pretty">
+            <p className="mt-4 max-w-sm text-sm text-muted-foreground text-pretty">
               {t('footer.tagline')}
             </p>
 
             <div className="mt-6 flex flex-wrap gap-3">
-              <Button size="sm" className="group" asChild>
+              <Button size="sm" className="group rounded-full" asChild>
                 <Link href="/signup">
                   {t('footer.startFree')}
-                  <ArrowRight className="ml-1.5 h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                  <ArrowRight className="ml-1.5 h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
                 </Link>
               </Button>
-              <Button size="sm" variant="outline" asChild>
+              <Button size="sm" variant="outline" className="rounded-full" asChild>
                 <Link href="#demo">{t('footer.liveDemo')}</Link>
               </Button>
             </div>
 
             <div className="mt-6 space-y-2 text-sm text-muted-foreground">
               <p className="flex items-center gap-2">
-                <Mail className="h-4 w-4 text-brand-600" aria-hidden="true" />
+                <Mail className="h-4 w-4 text-primary" />
                 hello@dairiq.com
               </p>
               <p className="flex items-center gap-2">
-                <MapPin className="h-4 w-4 text-brand-600" aria-hidden="true" />
+                <MapPin className="h-4 w-4 text-primary" />
                 Nairobi, Kenya
               </p>
             </div>
@@ -88,15 +88,13 @@ export function Footer({ lang }: { lang: Language }) {
 
           {footerSections.map((section) => (
             <div key={section.titleKey} className="lg:col-span-2">
-              <h4 className="mb-4 font-display text-sm font-semibold tracking-tight">
-                {t(section.titleKey)}
-              </h4>
+              <h4 className="mb-4 text-sm font-semibold">{t(section.titleKey)}</h4>
               <ul className="space-y-2.5">
                 {section.links.map((link) => (
                   <li key={link.key}>
                     <Link
                       href={link.href}
-                      className="text-sm text-muted-foreground transition-colors hover:text-brand-700"
+                      className="text-sm text-muted-foreground transition-colors hover:text-foreground"
                     >
                       {t(link.key)}
                     </Link>
@@ -113,11 +111,11 @@ export function Footer({ lang }: { lang: Language }) {
           </p>
           <div className="flex flex-wrap items-center justify-center gap-4 text-xs text-muted-foreground">
             <span className="flex items-center gap-1.5">
-              <WifiOff className="h-3.5 w-3.5 text-leaf-600" aria-hidden="true" />
+              <WifiOff className="h-3.5 w-3.5 text-primary" />
               {t('footer.offlineReady')}
             </span>
             <span className="flex items-center gap-1.5">
-              <ShieldCheck className="h-3.5 w-3.5 text-leaf-600" aria-hidden="true" />
+              <ShieldCheck className="h-3.5 w-3.5 text-primary" />
               {t('footer.private')}
             </span>
             <span>{t('footer.mpesa')}</span>

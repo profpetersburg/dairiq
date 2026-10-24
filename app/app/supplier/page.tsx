@@ -9,9 +9,6 @@ import {
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { PageHeader } from '@/components/ui/page-header';
-import { StatTile } from '@/components/ui/stat-tile';
-import { EmptyState } from '@/components/ui/empty-state';
 import { supabase } from '@/lib/supabase';
 import { usePreferences } from '@/lib/preferences-context';
 import { useSupplier } from '@/lib/use-supplier';
@@ -85,18 +82,18 @@ export default function SupplierPortalPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-20" aria-busy="true">
-        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" aria-hidden />
+      <div className="flex items-center justify-center py-20">
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
       </div>
     );
   }
 
   if (failed) {
     return (
-      <Card className="mx-auto max-w-2xl border-danger-500/25 bg-danger-50" role="alert">
+      <Card className="mx-auto max-w-2xl border-destructive/30 bg-destructive/5">
         <CardContent className="flex items-center gap-3 p-4">
-          <AlertTriangle className="h-5 w-5 shrink-0 text-danger-600" aria-hidden />
-          <p className="flex-1 text-sm text-danger-700">{t('mp.loadFailed')}</p>
+          <AlertTriangle className="h-5 w-5 shrink-0 text-destructive" />
+          <p className="flex-1 text-sm text-destructive">{t('mp.loadFailed')}</p>
         </CardContent>
       </Card>
     );
@@ -105,11 +102,14 @@ export default function SupplierPortalPage() {
   if (!supplier) {
     return (
       <div className="mx-auto max-w-2xl space-y-5">
-        <PageHeader title={t('mp.sup.title')} />
+        <h1 className="font-display text-2xl font-bold flex items-center gap-2">
+          <Store className="h-6 w-6 text-primary" />
+          {t('mp.sup.title')}
+        </h1>
         <Card>
           <CardContent className="space-y-4 py-10 text-center">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-brand-50">
-              <Store className="h-7 w-7 text-brand-700" aria-hidden />
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-primary/10">
+              <Store className="h-7 w-7 text-primary" />
             </div>
             <div>
               <p className="font-display text-lg font-semibold">{t('mp.sup.getStartedTitle')}</p>
@@ -120,7 +120,7 @@ export default function SupplierPortalPage() {
             <Link href="/app/supplier/onboarding">
               <Button className="mt-1">
                 {t('mp.sup.startApplication')}
-                <ArrowRight className="ml-1.5 h-4 w-4" aria-hidden />
+                <ArrowRight className="ml-1.5 h-4 w-4" />
               </Button>
             </Link>
           </CardContent>
@@ -133,8 +133,8 @@ export default function SupplierPortalPage() {
     if (supplier.status === 'DRAFT') {
       return {
         icon: Clock,
-        tone: 'border-gold-500/30 bg-gold-50',
-        iconTone: 'text-gold-700',
+        tone: 'border-warning/30 bg-warning/5',
+        iconTone: 'text-warning',
         title: t('mp.sup.getStartedTitle'),
         body: t('mp.sup.getStartedBody'),
         action: { href: '/app/supplier/onboarding', label: t('mp.sup.resumeApplication') },
@@ -143,8 +143,8 @@ export default function SupplierPortalPage() {
     if (supplier.status === 'PENDING_VERIFICATION') {
       return {
         icon: Clock,
-        tone: 'border-gold-500/30 bg-gold-50',
-        iconTone: 'text-gold-700',
+        tone: 'border-warning/30 bg-warning/5',
+        iconTone: 'text-warning',
         title: t('mp.sup.pendingTitle'),
         body: t('mp.sup.pendingBody'),
         action: null,
@@ -153,8 +153,8 @@ export default function SupplierPortalPage() {
     if (supplier.status === 'REJECTED') {
       return {
         icon: Ban,
-        tone: 'border-danger-500/25 bg-danger-50',
-        iconTone: 'text-danger-600',
+        tone: 'border-destructive/30 bg-destructive/5',
+        iconTone: 'text-destructive',
         title: t('mp.sup.rejectedTitle'),
         body: t('mp.sup.rejectedBody'),
         action: { href: '/app/supplier/onboarding', label: t('mp.sup.resumeApplication') },
@@ -163,8 +163,8 @@ export default function SupplierPortalPage() {
     if (supplier.status === 'SUSPENDED') {
       return {
         icon: Ban,
-        tone: 'border-danger-500/25 bg-danger-50',
-        iconTone: 'text-danger-600',
+        tone: 'border-destructive/30 bg-destructive/5',
+        iconTone: 'text-destructive',
         title: t('mp.sup.suspendedTitle'),
         body: t('mp.sup.suspendedBody'),
         action: null,
@@ -173,8 +173,8 @@ export default function SupplierPortalPage() {
     if (supplier.status === 'EXPIRED') {
       return {
         icon: CalendarX,
-        tone: 'border-gold-500/30 bg-gold-50',
-        iconTone: 'text-gold-700',
+        tone: 'border-warning/30 bg-warning/5',
+        iconTone: 'text-warning',
         title: t('mp.sup.expiredTitle'),
         body: t('mp.sup.expiredBody'),
         action: { href: '/app/supplier/onboarding', label: t('mp.sup.resumeApplication') },
@@ -188,20 +188,25 @@ export default function SupplierPortalPage() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-5">
-      <PageHeader
-        title={t('mp.sup.title')}
-        description={supplier.trading_name || supplier.legal_name}
-        actions={
-          <Badge variant="outline" className={supplierStatusTone(supplier.status)}>
-            {t(`mp.supStatus.${supplier.status}`)}
-          </Badge>
-        }
-      />
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-bold flex items-center gap-2">
+            <Store className="h-6 w-6 text-primary" />
+            {t('mp.sup.title')}
+          </h1>
+          <p className="mt-0.5 text-sm text-muted-foreground">
+            {supplier.trading_name || supplier.legal_name}
+          </p>
+        </div>
+        <Badge variant="outline" className={supplierStatusTone(supplier.status)}>
+          {t(`mp.supStatus.${supplier.status}`)}
+        </Badge>
+      </div>
 
       {banner && BannerIcon && (
-        <Card className={banner.tone} role="status">
+        <Card className={banner.tone}>
           <CardContent className="flex flex-wrap items-start gap-3 p-4">
-            <BannerIcon className={`mt-0.5 h-5 w-5 shrink-0 ${banner.iconTone}`} aria-hidden />
+            <BannerIcon className={`mt-0.5 h-5 w-5 shrink-0 ${banner.iconTone}`} />
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold">{banner.title}</p>
               <p className="mt-0.5 text-sm text-muted-foreground">{banner.body}</p>
@@ -215,7 +220,7 @@ export default function SupplierPortalPage() {
               <Link href={banner.action.href}>
                 <Button size="sm" variant="outline">
                   {banner.action.label}
-                  <ArrowRight className="ml-1.5 h-3.5 w-3.5" aria-hidden />
+                  <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
                 </Button>
               </Link>
             )}
@@ -226,20 +231,34 @@ export default function SupplierPortalPage() {
       {supplier.status === 'APPROVED' && (
         <>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <StatTile label={t('mp.sup.grossSales')} value={dataLoading ? '—' : formatMoney(stats.grossSales)} icon={TrendingUp} tone="primary" />
-            <StatTile label={t('mp.sup.commissionPaid')} value={dataLoading ? '—' : formatMoney(stats.commission)} icon={Wallet} tone="accent" />
-            <StatTile label={t('mp.sup.netPayable')} value={dataLoading ? '—' : formatMoney(stats.payable)} icon={Wallet} tone="success" />
-            <StatTile label={t('mp.sup.ordersCount')} value={dataLoading ? '—' : stats.orderCount} icon={ShoppingCart} tone="info" />
+            {[
+              { label: t('mp.sup.grossSales'), value: formatMoney(stats.grossSales), icon: TrendingUp },
+              { label: t('mp.sup.commissionPaid'), value: formatMoney(stats.commission), icon: Wallet },
+              { label: t('mp.sup.netPayable'), value: formatMoney(stats.payable), icon: Wallet },
+              { label: t('mp.sup.ordersCount'), value: String(stats.orderCount), icon: ShoppingCart },
+            ].map((stat) => (
+              <Card key={stat.label}>
+                <CardContent className="p-4">
+                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <stat.icon className="h-3.5 w-3.5" />
+                    {stat.label}
+                  </div>
+                  <p className="mt-1.5 font-display text-xl font-bold tabular-nums">
+                    {dataLoading ? '—' : stat.value}
+                  </p>
+                </CardContent>
+              </Card>
+            ))}
           </div>
 
           {(stats.awaitingAction > 0 || stats.lowStock > 0) && (
             <div className="grid gap-4 sm:grid-cols-2">
               {stats.awaitingAction > 0 && (
-                <Card className="border-brand-200 bg-brand-50">
+                <Card className="border-primary/20 bg-primary/5">
                   <CardContent className="flex items-center gap-3 p-4">
-                    <ShoppingCart className="h-5 w-5 shrink-0 text-brand-700" aria-hidden />
+                    <ShoppingCart className="h-5 w-5 shrink-0 text-primary" />
                     <p className="flex-1 text-sm">
-                      <span className="font-semibold" data-numeric>{stats.awaitingAction}</span>{' '}
+                      <span className="font-semibold">{stats.awaitingAction}</span>{' '}
                       {t('mp.sup.pendingOrders')}
                     </p>
                     <Link href="/app/supplier/orders">
@@ -249,11 +268,11 @@ export default function SupplierPortalPage() {
                 </Card>
               )}
               {stats.lowStock > 0 && (
-                <Card className="border-gold-500/30 bg-gold-50">
+                <Card className="border-warning/20 bg-warning/5">
                   <CardContent className="flex items-center gap-3 p-4">
-                    <Package className="h-5 w-5 shrink-0 text-gold-700" aria-hidden />
+                    <Package className="h-5 w-5 shrink-0 text-warning" />
                     <p className="flex-1 text-sm">
-                      <span className="font-semibold" data-numeric>{stats.lowStock}</span>{' '}
+                      <span className="font-semibold">{stats.lowStock}</span>{' '}
                       {t('mp.sup.lowStockItems')}
                     </p>
                     <Link href="/app/supplier/products">
@@ -286,10 +305,10 @@ export default function SupplierPortalPage() {
                   <Link
                     key={order.id}
                     href={`/app/supplier/orders/${order.id}`}
-                    className="flex items-center justify-between gap-3 rounded-tile border border-border p-3 transition-colors hover:bg-muted/50"
+                    className="flex items-center justify-between gap-3 rounded-lg border border-border p-3 transition-colors hover:bg-muted/50"
                   >
                     <div className="min-w-0">
-                      <p className="font-mono text-xs font-medium" data-numeric>{order.order_number}</p>
+                      <p className="font-mono text-xs font-medium">{order.order_number}</p>
                       <p className="text-xs text-muted-foreground">
                         {formatDate(order.created_at)}
                       </p>
@@ -313,14 +332,14 @@ export default function SupplierPortalPage() {
           <Card>
             <CardHeader className="pb-3">
               <CardTitle className="flex items-center gap-2 text-base">
-                <BadgeCheck className="h-4 w-4 text-primary" aria-hidden />
+                <BadgeCheck className="h-4 w-4 text-primary" />
                 {t('mp.sup.commercialTerms')}
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3 text-sm">
               <div>
                 <p className="text-xs text-muted-foreground">{t('mp.sup.commissionRate')}</p>
-                <p className="font-display text-2xl font-bold" data-numeric>
+                <p className="font-display text-2xl font-bold">
                   {commissionPct == null ? '—' : `${commissionPct.toFixed(2)}%`}
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">{t('mp.sup.commissionRateHint')}</p>
@@ -350,9 +369,9 @@ export default function SupplierPortalPage() {
                 <Link
                   key={link.href}
                   href={link.href}
-                  className="flex min-h-touch items-center gap-2.5 rounded-tile px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                 >
-                  <link.icon className="h-4 w-4" aria-hidden />
+                  <link.icon className="h-4 w-4" />
                   {link.label}
                 </Link>
               ))}

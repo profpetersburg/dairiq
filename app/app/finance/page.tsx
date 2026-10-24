@@ -8,9 +8,6 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { PageHeader } from '@/components/ui/page-header';
-import { StatTile } from '@/components/ui/stat-tile';
-import { EmptyState } from '@/components/ui/empty-state';
 import {
   Dialog,
   DialogContent,
@@ -133,34 +130,34 @@ export default function FinancePage() {
   const feedInventoryValue = feedInventory.reduce((s, f) => s + (Number(f.current_stock) * (Number(f.unit_cost) || 0), 0), 0);
 
   return (
-    <div className="space-y-4 max-w-shell mx-auto">
-      <PageHeader
-        title={t('finance.title')}
-        description={t('finance.subtitle')}
-        actions={
-          <>
-            <Dialog open={addExpenseOpen} onOpenChange={setAddExpenseOpen}>
-              <DialogTrigger asChild>
-                <Button variant="outline"><Plus className="h-4 w-4 mr-1.5" aria-hidden />{t('finance.btn.expense')}</Button>
-              </DialogTrigger>
-              <AddExpenseDialog farmId={farm.id} onAdded={() => { setAddExpenseOpen(false); fetchAll(); }} />
-            </Dialog>
-            <Dialog open={addSaleOpen} onOpenChange={setAddSaleOpen}>
-              <DialogTrigger asChild>
-                <Button><Plus className="h-4 w-4 mr-1.5" aria-hidden />{t('finance.btn.milkSale')}</Button>
-              </DialogTrigger>
-              <AddSaleDialog farmId={farm.id} onAdded={() => { setAddSaleOpen(false); fetchAll(); }} />
-            </Dialog>
-          </>
-        }
-      />
+    <div className="space-y-4 max-w-7xl mx-auto">
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-bold">{t('finance.title')}</h1>
+          <p className="text-sm text-muted-foreground mt-0.5">{t('finance.subtitle')}</p>
+        </div>
+        <div className="flex gap-2">
+          <Dialog open={addExpenseOpen} onOpenChange={setAddExpenseOpen}>
+            <DialogTrigger asChild>
+              <Button variant="outline"><Plus className="h-4 w-4 mr-1.5" />{t('finance.btn.expense')}</Button>
+            </DialogTrigger>
+            <AddExpenseDialog farmId={farm.id} onAdded={() => { setAddExpenseOpen(false); fetchAll(); }} />
+          </Dialog>
+          <Dialog open={addSaleOpen} onOpenChange={setAddSaleOpen}>
+            <DialogTrigger asChild>
+              <Button><Plus className="h-4 w-4 mr-1.5" />{t('finance.btn.milkSale')}</Button>
+            </DialogTrigger>
+            <AddSaleDialog farmId={farm.id} onAdded={() => { setAddSaleOpen(false); fetchAll(); }} />
+          </Dialog>
+        </div>
+      </div>
 
       <div className="flex gap-1 border-b border-border">
         {(['overview', 'expenses', 'sales'] as const).map((tabKey) => (
           <button
             key={tabKey}
             onClick={() => setTab(tabKey)}
-            className={`px-4 min-h-touch text-sm font-medium capitalize transition-colors border-b-2 ${
+            className={`px-4 py-2 text-sm font-medium capitalize transition-colors border-b-2 ${
               tab === tabKey ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'
             }`}
           >
@@ -172,10 +169,22 @@ export default function FinancePage() {
       {tab === 'overview' && (
         <div className="space-y-4">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <StatTile label={t('finance.stat.incomeMtd')} value={`${cur} ${mtdIncome.toLocaleString()}`} icon={TrendingUp} tone="success" />
-            <StatTile label={t('finance.stat.expensesMtd')} value={`${cur} ${mtdExpenses.toLocaleString()}`} icon={TrendingDown} tone="danger" />
-            <StatTile label={t('finance.stat.estProfit')} value={`${cur} ${profit.toLocaleString()}`} icon={DollarSign} tone={profit >= 0 ? 'success' : 'danger'} />
-            <StatTile label={t('finance.stat.costPerLitre')} value={`${cur} ${costPerLitre.toFixed(1)}`} icon={Calculator} tone="primary" />
+            <Card className="p-4">
+              <p className="text-xs font-medium text-muted-foreground">{t('finance.stat.incomeMtd')}</p>
+              <p className="mt-1 font-display text-2xl font-bold text-success">{cur} {mtdIncome.toLocaleString()}</p>
+            </Card>
+            <Card className="p-4">
+              <p className="text-xs font-medium text-muted-foreground">{t('finance.stat.expensesMtd')}</p>
+              <p className="mt-1 font-display text-2xl font-bold text-destructive">{cur} {mtdExpenses.toLocaleString()}</p>
+            </Card>
+            <Card className="p-4">
+              <p className="text-xs font-medium text-muted-foreground">{t('finance.stat.estProfit')}</p>
+              <p className={`mt-1 font-display text-2xl font-bold ${profit >= 0 ? 'text-success' : 'text-destructive'}`}>{cur} {profit.toLocaleString()}</p>
+            </Card>
+            <Card className="p-4">
+              <p className="text-xs font-medium text-muted-foreground">{t('finance.stat.costPerLitre')}</p>
+              <p className="mt-1 font-display text-2xl font-bold">{cur} {costPerLitre.toFixed(1)}</p>
+            </Card>
           </div>
 
           {/* 6-Month Revenue vs Expenses Chart */}
@@ -214,15 +223,15 @@ export default function FinancePage() {
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                 <div>
                   <p className="text-xs text-muted-foreground">{t('finance.annual.revenue')}</p>
-                  <p className="mt-1 font-display text-xl font-bold text-leaf-700" data-numeric>{cur} {ytdRevenue.toLocaleString()}</p>
+                  <p className="mt-1 font-display text-xl font-bold text-success">{cur} {ytdRevenue.toLocaleString()}</p>
                 </div>
                 <div>
                   <p className="text-xs text-muted-foreground">{t('finance.annual.expenses')}</p>
-                  <p className="mt-1 font-display text-xl font-bold text-danger-600" data-numeric>{cur} {ytdExpenses.toLocaleString()}</p>
+                  <p className="mt-1 font-display text-xl font-bold text-destructive">{cur} {ytdExpenses.toLocaleString()}</p>
                 </div>
                 <div>
                   <p className="text-xs text-muted-foreground">{t('finance.annual.profit')}</p>
-                  <p className={`mt-1 font-display text-xl font-bold ${ytdProfit >= 0 ? 'text-leaf-700' : 'text-danger-600'}`} data-numeric>{cur} {ytdProfit.toLocaleString()}</p>
+                  <p className={`mt-1 font-display text-xl font-bold ${ytdProfit >= 0 ? 'text-success' : 'text-destructive'}`}>{cur} {ytdProfit.toLocaleString()}</p>
                 </div>
                 <div>
                   <p className="text-xs text-muted-foreground">{t('finance.annual.litresSold')}</p>
@@ -278,13 +287,11 @@ export default function FinancePage() {
                 {[...Array(4)].map((_, i) => <div key={i} className="h-14 rounded-lg bg-muted animate-pulse" />)}
               </div>
             ) : expenses.length === 0 ? (
-              <EmptyState
-                icon={Calculator}
-                title={t('finance.emptyExpenses')}
-                action={<Button variant="outline" onClick={() => setAddExpenseOpen(true)}><Plus className="h-4 w-4 mr-1.5" aria-hidden />{t('finance.btn.addExpense')}</Button>}
-                bordered={false}
-                className="py-16"
-              />
+              <div className="flex flex-col items-center justify-center py-16 text-center">
+                <Calculator className="h-12 w-12 text-muted-foreground mb-4" />
+                <p className="text-muted-foreground mb-4">{t('finance.emptyExpenses')}</p>
+                <Button variant="outline" onClick={() => setAddExpenseOpen(true)}><Plus className="h-4 w-4 mr-1.5" />{t('finance.btn.addExpense')}</Button>
+              </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
@@ -305,11 +312,11 @@ export default function FinancePage() {
                         <td className="px-4 py-2.5 text-muted-foreground hidden sm:table-cell">{e.description || '—'}</td>
                         <td className="px-4 py-2.5 text-right font-semibold">{cur} {Number(e.amount).toLocaleString()}</td>
                         <td className="px-4 py-2.5 text-right whitespace-nowrap">
-                          <button onClick={() => setEditExpense(e)} aria-label={t('common.edit')} className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-primary">
-                            <Pencil className="h-3.5 w-3.5" aria-hidden />
+                          <button onClick={() => setEditExpense(e)} className="text-muted-foreground hover:text-primary transition-colors p-1">
+                            <Pencil className="h-3.5 w-3.5" />
                           </button>
-                          <button onClick={() => setDeleteExpense(e)} aria-label={t('common.delete')} className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-danger-50 hover:text-danger-700">
-                            <Trash2 className="h-3.5 w-3.5" aria-hidden />
+                          <button onClick={() => setDeleteExpense(e)} className="text-muted-foreground hover:text-destructive transition-colors p-1">
+                            <Trash2 className="h-3.5 w-3.5" />
                           </button>
                         </td>
                       </tr>
@@ -330,13 +337,11 @@ export default function FinancePage() {
                 {[...Array(4)].map((_, i) => <div key={i} className="h-14 rounded-lg bg-muted animate-pulse" />)}
               </div>
             ) : sales.length === 0 ? (
-              <EmptyState
-                icon={DollarSign}
-                title={t('finance.emptySales')}
-                action={<Button onClick={() => setAddSaleOpen(true)}><Plus className="h-4 w-4 mr-1.5" aria-hidden />{t('finance.btn.addSale')}</Button>}
-                bordered={false}
-                className="py-16"
-              />
+              <div className="flex flex-col items-center justify-center py-16 text-center">
+                <DollarSign className="h-12 w-12 text-muted-foreground mb-4" />
+                <p className="text-muted-foreground mb-4">{t('finance.emptySales')}</p>
+                <Button onClick={() => setAddSaleOpen(true)}><Plus className="h-4 w-4 mr-1.5" />{t('finance.btn.addSale')}</Button>
+              </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
@@ -360,16 +365,16 @@ export default function FinancePage() {
                         <td className="px-4 py-2.5 text-right hidden sm:table-cell">{cur} {Number(s.price_per_litre).toFixed(0)}</td>
                         <td className="px-4 py-2.5 text-right font-semibold">{cur} {Number(s.total).toLocaleString()}</td>
                         <td className="px-4 py-2.5">
-                          <Badge variant={s.payment_status === 'Paid' ? 'success' : s.payment_status === 'Overdue' ? 'danger' : 'neutral'} className="text-xs">
+                          <Badge variant={s.payment_status === 'Paid' ? 'default' : s.payment_status === 'Overdue' ? 'destructive' : 'secondary'} className="text-xs">
                             {t(`finance.payment.${s.payment_status}`, s.payment_status)}
                           </Badge>
                         </td>
                         <td className="px-4 py-2.5 text-right whitespace-nowrap">
-                          <button onClick={() => setEditSale(s)} aria-label={t('common.edit')} className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-primary">
-                            <Pencil className="h-3.5 w-3.5" aria-hidden />
+                          <button onClick={() => setEditSale(s)} className="text-muted-foreground hover:text-primary transition-colors p-1">
+                            <Pencil className="h-3.5 w-3.5" />
                           </button>
-                          <button onClick={() => setDeleteSale(s)} aria-label={t('common.delete')} className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-danger-50 hover:text-danger-700">
-                            <Trash2 className="h-3.5 w-3.5" aria-hidden />
+                          <button onClick={() => setDeleteSale(s)} className="text-muted-foreground hover:text-destructive transition-colors p-1">
+                            <Trash2 className="h-3.5 w-3.5" />
                           </button>
                         </td>
                       </tr>

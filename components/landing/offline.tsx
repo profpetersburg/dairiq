@@ -8,22 +8,22 @@ type TFn = (key: string, params?: Record<string, string | string[] | number>) =>
 export function OfflineSection({ lang }: { lang: Language }) {
   const t: TFn = (key, params) => landingT(lang, key, params as any);
   return (
-    <section id="offline" className="relative overflow-hidden border-y border-border bg-muted/40 py-20 lg:py-28">
-      <div className="pointer-events-none absolute inset-0 bg-dot-fade opacity-40" aria-hidden="true" />
-      <div className="relative mx-auto max-w-shell px-4 sm:px-6 lg:px-8">
+    <section id="offline" className="relative overflow-hidden bg-muted/30 py-20 lg:py-28">
+      <div className="absolute inset-0 bg-dot-fade opacity-40" />
+      <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="grid items-center gap-12 lg:grid-cols-2">
           <div>
-            <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-leaf-200 bg-leaf-50 px-4 py-1.5 text-sm font-medium text-leaf-700">
-              <WifiOff className="h-4 w-4" aria-hidden="true" />
+            <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/10 px-4 py-1.5 text-sm font-medium text-primary">
+              <WifiOff className="h-4 w-4" />
               {t('offline.badge')}
             </div>
-            <h2 className="font-display text-3xl font-bold leading-tight tracking-tight text-balance sm:text-4xl">
+            <h2 className="font-display text-3xl font-bold tracking-tight text-balance sm:text-4xl">
               {t('offline.title')}
             </h2>
-            <p className="mt-4 text-lg leading-relaxed text-muted-foreground text-pretty">
+            <p className="mt-4 text-lg text-muted-foreground text-pretty">
               {t('offline.subtitle')}
             </p>
-            <p className="mt-4 text-lg leading-relaxed text-muted-foreground text-pretty">
+            <p className="mt-4 text-lg text-muted-foreground text-pretty">
               {t('offline.subtitle2')}
             </p>
 
@@ -36,17 +36,17 @@ export function OfflineSection({ lang }: { lang: Language }) {
           </div>
 
           <div className="relative">
-            <div className="pointer-events-none absolute -inset-4 rounded-[2rem] bg-gradient-to-br from-brand-400/15 via-transparent to-leaf-400/10 blur-2xl" aria-hidden="true" />
+            <div className="pointer-events-none absolute -inset-4 rounded-[2rem] bg-gradient-to-br from-primary/15 via-transparent to-accent/10 blur-2xl" />
             <Card className="relative p-6 shadow-float">
               <div className="mb-6 flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-                    <WifiOff className="h-4 w-4" aria-hidden="true" />
+                    <WifiOff className="h-4 w-4" />
                   </div>
-                  <span className="font-display text-sm font-semibold">{t('offline.syncStatus')}</span>
+                  <span className="font-semibold text-sm">{t('offline.syncStatus')}</span>
                 </div>
-                <span className="flex items-center gap-1.5 text-xs font-medium text-leaf-700">
-                  <span className="h-2 w-2 rounded-full bg-leaf-600 animate-pulse" aria-hidden="true" />
+                <span className="flex items-center gap-1.5 text-xs font-medium text-success">
+                  <span className="h-2 w-2 rounded-full bg-success animate-pulse" />
                   {t('offline.allSynced')}
                 </span>
               </div>
@@ -62,16 +62,9 @@ export function OfflineSection({ lang }: { lang: Language }) {
               <div className="mt-6 border-t border-border pt-4">
                 <div className="flex items-center justify-between text-xs text-muted-foreground">
                   <span>{t('offline.queued')}</span>
-                  <span data-numeric>{t('offline.syncSummary')}</span>
+                  <span>{t('offline.syncSummary')}</span>
                 </div>
-                <div
-                  className="mt-2 h-2 overflow-hidden rounded-full bg-muted"
-                  role="progressbar"
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={83}
-                  aria-label={t('offline.syncStatus')}
-                >
+                <div className="mt-2 h-2 rounded-full bg-muted overflow-hidden">
                   <div className="h-full rounded-full bg-primary" style={{ width: '83%' }} />
                 </div>
               </div>
@@ -86,12 +79,12 @@ export function OfflineSection({ lang }: { lang: Language }) {
 function OfflineFeature({ icon: Icon, title, detail }: { icon: React.ElementType; title: string; detail: string }) {
   return (
     <div className="flex items-start gap-3">
-      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-secondary text-secondary-foreground">
-        <Icon className="h-4 w-4" aria-hidden="true" />
+      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+        <Icon className="h-4 w-4" />
       </div>
       <div>
         <p className="text-sm font-semibold">{title}</p>
-        <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{detail}</p>
+        <p className="text-xs text-muted-foreground mt-0.5">{detail}</p>
       </div>
     </div>
   );
@@ -99,19 +92,18 @@ function OfflineFeature({ icon: Icon, title, detail }: { icon: React.ElementType
 
 function SyncItem({ title, status, detail, t }: { title: string; status: 'synced' | 'syncing' | 'pending'; detail: string; t: TFn }) {
   const statusConfig = {
-    synced: { chip: 'border-leaf-200 bg-leaf-50 text-leaf-700', dot: 'bg-leaf-600', label: t('offline.status.synced') },
-    syncing: { chip: 'border-info-500/25 bg-info-50 text-info-700', dot: 'bg-info-500', label: t('offline.status.syncing') },
-    pending: { chip: 'border-border bg-muted text-muted-foreground', dot: 'bg-muted-foreground', label: t('offline.status.pending') },
+    synced: { color: 'text-success', bg: 'bg-success/10', label: t('offline.status.synced') },
+    syncing: { color: 'text-primary', bg: 'bg-primary/10', label: t('offline.status.syncing') },
+    pending: { color: 'text-muted-foreground', bg: 'bg-muted', label: t('offline.status.pending') },
   };
   const cfg = statusConfig[status];
   return (
-    <div className="flex items-center justify-between gap-3 rounded-lg border border-border p-3">
-      <div className="min-w-0">
+    <div className="flex items-center justify-between rounded-lg border border-border p-3">
+      <div>
         <p className="text-sm font-medium">{title}</p>
-        <p className="mt-0.5 text-xs text-muted-foreground">{detail}</p>
+        <p className="text-xs text-muted-foreground mt-0.5">{detail}</p>
       </div>
-      <span className={`flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${cfg.chip}`}>
-        <span className={`h-1.5 w-1.5 rounded-full ${cfg.dot}`} aria-hidden="true" />
+      <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${cfg.bg} ${cfg.color}`}>
         {cfg.label}
       </span>
     </div>

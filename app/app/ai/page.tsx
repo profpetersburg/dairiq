@@ -1,11 +1,10 @@
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
-import { Bot, Send, Sparkles, Loader2, Lock } from 'lucide-react';
+import { Bot, Send, Sparkles, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card } from '@/components/ui/card';
-import { EmptyState } from '@/components/ui/empty-state';
 import { supabase } from '@/lib/supabase';
 import { useFarm } from '@/lib/farm-context';
 import { usePreferences } from '@/lib/preferences-context';
@@ -46,7 +45,10 @@ export default function AIPage() {
 
   if (!farm) {
     return (
-      <EmptyState icon={Bot} title={t('ai.noFarm')} bordered={false} className="py-20" />
+      <div className="flex flex-col items-center justify-center py-20 text-center">
+        <Bot className="h-12 w-12 text-muted-foreground mb-4" />
+        <p className="text-muted-foreground">{t('ai.noFarm')}</p>
+      </div>
     );
   }
 
@@ -178,7 +180,7 @@ export default function AIPage() {
           answer = t('ai.answer.feedIssues', {
             count: flags.length,
             plural: flags.length > 1 ? 's' : '',
-            flags: flags.map((f) => `• ${f}`).join('\n'),
+            flags: flags.map((f) => `⚠️ ${f}`).join('\n'),
             recent: recentTotal.toFixed(1),
             prev: prevTotal.toFixed(1),
             consumed: recentConsumed.toFixed(1),
@@ -199,37 +201,29 @@ export default function AIPage() {
 
   return (
     <div className="max-w-4xl mx-auto h-[calc(100vh-8rem)] flex flex-col">
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="flex items-center gap-2 font-display text-2xl font-bold tracking-tight">
-            <span className="flex h-9 w-9 items-center justify-center rounded-tile bg-gold-50">
-              <Sparkles className="h-5 w-5 text-gold-700" aria-hidden />
-            </span>
-            {t('ai.title')}
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">{t('ai.subtitle')}</p>
-        </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-leaf-200 bg-leaf-50 px-2.5 py-1 text-xs font-medium text-leaf-700">
-          <Lock className="h-3.5 w-3.5" aria-hidden />
-          {farm.name}
-        </span>
+      <div className="mb-4">
+        <h1 className="font-display text-2xl font-bold flex items-center gap-2">
+          <Sparkles className="h-6 w-6 text-accent-foreground" />
+          {t('ai.title')}
+        </h1>
+        <p className="text-sm text-muted-foreground mt-0.5">{t('ai.subtitle')}</p>
       </div>
 
-      <Card variant="elevated" className="flex-1 flex flex-col overflow-hidden">
-        <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 space-y-3" role="log" aria-live="polite">
+      <Card className="flex-1 flex flex-col overflow-hidden">
+        <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 space-y-3">
           {messages.map((msg, i) => (
             <div key={i} className={cn('flex', msg.role === 'user' ? 'justify-end' : 'justify-start')}>
               {msg.role === 'assistant' && (
-                <div className="mr-2 mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-tile bg-gold-50">
-                  <Bot className="h-4 w-4 text-gold-700" aria-hidden />
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent/20 mr-2 mt-0.5">
+                  <Bot className="h-4 w-4 text-accent-foreground" />
                 </div>
               )}
               <div
                 className={cn(
-                  'max-w-[80%] rounded-panel px-4 py-2.5 text-sm whitespace-pre-line',
+                  'max-w-[80%] rounded-2xl px-4 py-2.5 text-sm whitespace-pre-line',
                   msg.role === 'user'
-                    ? 'bg-brand-600 text-white rounded-br-md'
-                    : 'bg-muted text-foreground rounded-bl-md'
+                    ? 'bg-primary text-primary-foreground rounded-br-md'
+                    : 'bg-muted rounded-bl-md'
                 )}
               >
                 {msg.text}
@@ -238,10 +232,10 @@ export default function AIPage() {
           ))}
           {loading && (
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <div className="flex h-8 w-8 items-center justify-center rounded-tile bg-gold-50">
-                <Bot className="h-4 w-4 text-gold-700" aria-hidden />
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent/20">
+                <Bot className="h-4 w-4 text-accent-foreground" />
               </div>
-              <div className="flex gap-1" aria-label={t('ai.title')}>
+              <div className="flex gap-1">
                 <span className="h-2 w-2 rounded-full bg-muted-foreground animate-pulse" />
                 <span className="h-2 w-2 rounded-full bg-muted-foreground animate-pulse" style={{ animationDelay: '0.2s' }} />
                 <span className="h-2 w-2 rounded-full bg-muted-foreground animate-pulse" style={{ animationDelay: '0.4s' }} />
@@ -251,12 +245,12 @@ export default function AIPage() {
         </div>
 
         {messages.length <= 1 && (
-          <div className="flex flex-wrap gap-2 px-4 pb-2">
+          <div className="px-4 pb-2 flex flex-wrap gap-2">
             {quickQuestions.map((q) => (
               <button
                 key={q}
                 onClick={() => handleSend(q)}
-                className="min-h-touch rounded-full border border-border bg-card px-3.5 text-xs font-medium text-muted-foreground transition-colors hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700"
+                className="rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
               >
                 {t(quickQuestionKeys[q], q)}
               </button>
@@ -270,11 +264,10 @@ export default function AIPage() {
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && handleSend()}
             placeholder={t('ai.placeholder')}
-            aria-label={t('ai.placeholder')}
             disabled={loading}
           />
-          <Button size="icon" onClick={() => handleSend()} disabled={loading || !input.trim()} aria-label={t('ai.placeholder')}>
-            {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Send className="h-4 w-4" aria-hidden />}
+          <Button size="icon" onClick={() => handleSend()} disabled={loading || !input.trim()}>
+            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
           </Button>
         </div>
       </Card>

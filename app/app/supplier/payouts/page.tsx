@@ -8,8 +8,6 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { PageHeader } from '@/components/ui/page-header';
-import { EmptyState } from '@/components/ui/empty-state';
 import { usePreferences } from '@/lib/preferences-context';
 import { useSupplier } from '@/lib/use-supplier';
 import {
@@ -17,23 +15,24 @@ import {
   formatMoney, formatDate,
   type Settlement, type PayoutRecord, type PayoutAccount,
 } from '@/lib/marketplace';
+import { cn } from '@/lib/utils';
 
-const SETTLEMENT_TONE: Record<string, 'success' | 'info' | 'warning' | 'danger' | 'neutral'> = {
-  PAID: 'success',
-  AVAILABLE: 'info',
-  PROCESSING: 'info',
-  PENDING: 'warning',
-  HELD: 'warning',
-  FAILED: 'danger',
-  REVERSED: 'neutral',
+const SETTLEMENT_TONE: Record<string, string> = {
+  PAID: 'border-success/20 text-success',
+  AVAILABLE: 'border-primary/20 text-primary',
+  PROCESSING: 'border-primary/20 text-primary',
+  PENDING: 'border-warning/20 text-warning',
+  HELD: 'border-warning/20 text-warning',
+  FAILED: 'border-destructive/20 text-destructive',
+  REVERSED: 'border-border text-muted-foreground',
 };
 
-const PAYOUT_TONE: Record<string, 'success' | 'info' | 'warning' | 'danger' | 'neutral'> = {
-  PAID: 'success',
-  PENDING: 'warning',
-  PROCESSING: 'info',
-  FAILED: 'danger',
-  REVERSED: 'neutral',
+const PAYOUT_TONE: Record<string, string> = {
+  PAID: 'border-success/20 text-success',
+  PENDING: 'border-warning/20 text-warning',
+  PROCESSING: 'border-primary/20 text-primary',
+  FAILED: 'border-destructive/20 text-destructive',
+  REVERSED: 'border-border text-muted-foreground',
 };
 
 export default function SupplierPayoutsPage() {
@@ -75,21 +74,19 @@ export default function SupplierPayoutsPage() {
 
   if (supplierLoading || loading) {
     return (
-      <div className="flex items-center justify-center py-20" aria-busy="true">
-        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" aria-hidden />
+      <div className="flex items-center justify-center py-20">
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
       </div>
     );
   }
 
   if (!supplier) {
     return (
-      <EmptyState
-        icon={Wallet}
-        title={t('mp.pay.title')}
-        description={t('mp.sup.getStartedBody')}
-        bordered={false}
-        className="mx-auto max-w-2xl py-12"
-      />
+      <Card className="mx-auto max-w-2xl">
+        <CardContent className="py-12 text-center text-sm text-muted-foreground">
+          {t('mp.sup.getStartedBody')}
+        </CardContent>
+      </Card>
     );
   }
 
@@ -97,13 +94,19 @@ export default function SupplierPayoutsPage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
-      <PageHeader title={t('mp.pay.title')} description={t('mp.pay.subtitle')} />
+      <div>
+        <h1 className="font-display text-2xl font-bold flex items-center gap-2">
+          <Wallet className="h-6 w-6 text-primary" />
+          {t('mp.pay.title')}
+        </h1>
+        <p className="mt-0.5 text-sm text-muted-foreground">{t('mp.pay.subtitle')}</p>
+      </div>
 
       {failed && (
-        <Card className="border-danger-500/25 bg-danger-50" role="alert">
+        <Card className="border-destructive/30 bg-destructive/5">
           <CardContent className="flex items-center gap-3 p-4">
-            <AlertTriangle className="h-5 w-5 shrink-0 text-danger-600" aria-hidden />
-            <p className="flex-1 text-sm text-danger-700">{t('mp.loadFailed')}</p>
+            <AlertTriangle className="h-5 w-5 shrink-0 text-destructive" />
+            <p className="flex-1 text-sm text-destructive">{t('mp.loadFailed')}</p>
             <Button size="sm" variant="outline" onClick={load}>{t('mp.retry')}</Button>
           </CardContent>
         </Card>
@@ -126,23 +129,24 @@ export default function SupplierPayoutsPage() {
                   </p>
                 </div>
                 <Badge
-                  variant={
+                  variant="outline"
+                  className={cn(
+                    'text-xs',
                     account.status === 'VERIFIED'
-                      ? 'success'
+                      ? 'border-success/20 text-success'
                       : account.status === 'REJECTED'
-                        ? 'danger'
-                        : 'warning'
-                  }
-                  className="text-xs"
+                        ? 'border-destructive/20 text-destructive'
+                        : 'border-warning/20 text-warning'
+                  )}
                 >
                   {t(`mp.onb.payoutStatus.${account.status}`)}
                 </Badge>
               </div>
 
               {account.status !== 'VERIFIED' && (
-                <div className="flex items-start gap-2 rounded-tile border border-gold-500/30 bg-gold-50 px-3 py-2.5">
-                  <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gold-700" aria-hidden />
-                  <p className="text-xs text-gold-700">{t('mp.pay.accountPending')}</p>
+                <div className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/5 px-3 py-2.5">
+                  <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" />
+                  <p className="text-xs text-warning">{t('mp.pay.accountPending')}</p>
                 </div>
               )}
             </>
@@ -153,14 +157,14 @@ export default function SupplierPayoutsPage() {
           <div className="flex flex-wrap items-center gap-2">
             <Button asChild size="sm" variant="outline">
               <Link href="/app/supplier/onboarding">
-                <CreditCard className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+                <CreditCard className="mr-1.5 h-3.5 w-3.5" />
                 {account ? t('mp.pay.updateAccount') : t('mp.onb.savePayout')}
               </Link>
             </Button>
           </div>
 
-          <div className="flex items-start gap-2 rounded-tile border border-border bg-muted/40 px-3 py-2.5">
-            <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
+          <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2.5">
+            <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
             <p className="text-xs text-muted-foreground">{t('mp.pay.manualNote')}</p>
           </div>
         </CardContent>
@@ -172,11 +176,15 @@ export default function SupplierPayoutsPage() {
         </CardHeader>
         <CardContent>
           {settlements.length === 0 ? (
-            <EmptyState icon={Wallet} title={t('mp.pay.empty')} description={t('mp.pay.emptyHint')} bordered={false} className="py-10" />
+            <div className="flex flex-col items-center gap-2 py-10 text-center">
+              <Wallet className="h-9 w-9 text-muted-foreground" />
+              <p className="font-medium">{t('mp.pay.empty')}</p>
+              <p className="max-w-sm text-sm text-muted-foreground">{t('mp.pay.emptyHint')}</p>
+            </div>
           ) : (
             <div className="space-y-3">
               {settlements.map((s) => (
-                <div key={s.id} className="rounded-tile border border-border p-3">
+                <div key={s.id} className="rounded-lg border border-border p-3">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
                       <p className="text-sm font-medium">
@@ -185,8 +193,8 @@ export default function SupplierPayoutsPage() {
                       <p className="text-xs text-muted-foreground">{s.currency}</p>
                     </div>
                     <Badge
-                      variant={SETTLEMENT_TONE[s.status] ?? 'neutral'}
-                      className="text-xs"
+                      variant="outline"
+                      className={cn('text-xs', SETTLEMENT_TONE[s.status] ?? '')}
                     >
                       {t(`mp.pay.settlementStatus.${s.status}`)}
                     </Badge>
@@ -207,15 +215,15 @@ export default function SupplierPayoutsPage() {
                     </div>
                     <div>
                       <p className="text-xs text-muted-foreground">{t('mp.pay.netPayable')}</p>
-                      <p className="font-display font-bold tabular-nums" data-numeric>
+                      <p className="font-display font-bold tabular-nums">
                         {formatMoney(s.net_payable, s.currency)}
                       </p>
                     </div>
                   </div>
 
                   {s.hold_reason && (
-                    <p className="mt-2.5 flex items-start gap-1.5 rounded-md border border-gold-500/30 bg-gold-50 px-2.5 py-1.5 text-xs text-gold-700">
-                      <Info className="mt-0.5 h-3 w-3 shrink-0" aria-hidden />
+                    <p className="mt-2.5 flex items-start gap-1.5 rounded-md border border-warning/30 bg-warning/5 px-2.5 py-1.5 text-xs text-warning">
+                      <Info className="mt-0.5 h-3 w-3 shrink-0" />
                       {t('mp.pay.holdNote', { reason: s.hold_reason })}
                     </p>
                   )}
@@ -238,7 +246,7 @@ export default function SupplierPayoutsPage() {
               {payouts.map((p) => (
                 <div
                   key={p.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-tile border border-border p-3"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3"
                 >
                   <div className="min-w-0">
                     <p className="text-sm font-medium tabular-nums">
@@ -249,12 +257,12 @@ export default function SupplierPayoutsPage() {
                       {p.provider_ref ? ` · ${p.provider_ref}` : ''}
                     </p>
                     {p.failure_reason && (
-                      <p className="mt-1 text-xs text-danger-600">{p.failure_reason}</p>
+                      <p className="mt-1 text-xs text-destructive">{p.failure_reason}</p>
                     )}
                   </div>
                   <Badge
-                    variant={PAYOUT_TONE[p.status] ?? 'neutral'}
-                    className="text-xs"
+                    variant="outline"
+                    className={cn('text-xs', PAYOUT_TONE[p.status] ?? '')}
                   >
                     {t(`mp.pay.payoutStatus.${p.status}`)}
                   </Badge>

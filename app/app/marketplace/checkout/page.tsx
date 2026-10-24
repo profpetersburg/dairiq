@@ -13,8 +13,6 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
-import { PageHeader } from '@/components/ui/page-header';
-import { EmptyState } from '@/components/ui/empty-state';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
@@ -246,18 +244,16 @@ export default function CheckoutPage() {
   if (!basket || basket.lines.length === 0) {
     return (
       <div className="mx-auto max-w-3xl space-y-5">
-        <PageHeader title={t('mp.checkout.title')} />
-        <EmptyState
-          icon={PackageOpen}
-          title={t('mp.basket.empty')}
-          action={
+        <h1 className="font-display text-2xl font-bold">{t('mp.checkout.title')}</h1>
+        <Card>
+          <CardContent className="flex flex-col items-center gap-3 py-14 text-center">
+            <PackageOpen className="h-10 w-10 text-muted-foreground" />
+            <p className="font-medium">{t('mp.basket.empty')}</p>
             <Link href="/app/marketplace">
-              <Button>{t('mp.basket.continueShopping')}</Button>
+              <Button className="mt-1">{t('mp.basket.continueShopping')}</Button>
             </Link>
-          }
-          bordered={false}
-          className="py-14"
-        />
+          </CardContent>
+        </Card>
       </div>
     );
   }
@@ -267,22 +263,22 @@ export default function CheckoutPage() {
       <div className="mx-auto max-w-2xl space-y-5">
         <Card>
           <CardContent className="space-y-4 py-10 text-center">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-leaf-50">
-              <CheckCircle2 className="h-7 w-7 text-leaf-600" aria-hidden />
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-success/10">
+              <CheckCircle2 className="h-7 w-7 text-success" />
             </div>
             <div>
               <h1 className="font-display text-xl font-bold">{t('mp.checkout.placed')}</h1>
               <p className="mt-1 text-sm text-muted-foreground">{t('mp.checkout.placedBody')}</p>
             </div>
             {order && (
-              <p className="font-mono text-sm font-semibold" data-numeric>{order.order_number}</p>
+              <p className="font-mono text-sm font-semibold">{order.order_number}</p>
             )}
 
             {method === 'mpesa' && (
               <div className="space-y-3 pt-2">
                 {stage === 'paying' || paying ? (
-                  <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground" aria-busy="true">
-                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                  <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
+                    <Loader2 className="h-4 w-4 animate-spin" />
                     {t('mp.checkout.paying')}
                   </div>
                 ) : null}
@@ -291,7 +287,7 @@ export default function CheckoutPage() {
                 )}
                 {stage === 'placed' && !paying && (
                   <Button onClick={() => order && initiatePayment(order.id)}>
-                    <Smartphone className="mr-1.5 h-4 w-4" aria-hidden />
+                    <Smartphone className="mr-1.5 h-4 w-4" />
                     {t('mp.checkout.payNow')}
                   </Button>
                 )}
@@ -318,11 +314,14 @@ export default function CheckoutPage() {
     <div className="mx-auto max-w-4xl space-y-5">
       <div className="flex items-center gap-3">
         <Link href="/app/marketplace/basket">
-          <Button variant="ghost" size="sm" className="h-9 w-9 p-0" aria-label={t('mp.onb.back')}>
-            <ArrowLeft className="h-4 w-4" aria-hidden />
+          <Button variant="ghost" size="sm" className="h-8 w-8 p-0" aria-label={t('mp.onb.back')}>
+            <ArrowLeft className="h-4 w-4" />
           </Button>
         </Link>
-        <PageHeader title={t('mp.checkout.title')} description={t('mp.checkout.subtitle')} />
+        <div>
+          <h1 className="font-display text-2xl font-bold">{t('mp.checkout.title')}</h1>
+          <p className="mt-0.5 text-sm text-muted-foreground">{t('mp.checkout.subtitle')}</p>
+        </div>
       </div>
 
       <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
@@ -330,7 +329,7 @@ export default function CheckoutPage() {
           <Card>
             <CardHeader className="pb-3">
               <CardTitle className="flex items-center gap-2 text-base">
-                <Truck className="h-4 w-4 text-primary" aria-hidden />
+                <Truck className="h-4 w-4 text-primary" />
                 {t('mp.checkout.deliveryTitle')}
               </CardTitle>
               <CardDescription>{basket.supplierName}</CardDescription>
@@ -361,7 +360,7 @@ export default function CheckoutPage() {
               <div className="space-y-1.5">
                 <Label>{t('mp.checkout.zone')}</Label>
                 {zonesLoaded && zones.length === 0 ? (
-                  <p className="rounded-tile border border-gold-500/30 bg-gold-50 px-3 py-2 text-xs text-gold-700">
+                  <p className="rounded-lg border border-warning/20 bg-warning/5 px-3 py-2 text-xs text-warning">
                     {t('mp.checkout.noZones')}
                   </p>
                 ) : (
@@ -392,11 +391,11 @@ export default function CheckoutPage() {
                 )}
               </div>
 
-              <div className="rounded-tile border border-border p-3">
+              <div className="rounded-lg border border-border p-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="flex items-center gap-1.5 text-sm font-medium">
-                      <MapPin className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
+                      <MapPin className="h-3.5 w-3.5 text-muted-foreground" />
                       {coords ? t('mp.checkout.locationCaptured') : t('mp.checkout.useLocation')}
                     </p>
                     {coords && (
@@ -411,7 +410,7 @@ export default function CheckoutPage() {
                     </Button>
                   ) : (
                     <Button variant="outline" size="sm" onClick={captureLocation} disabled={locating}>
-                      {locating ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : t('mp.checkout.useLocation')}
+                      {locating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : t('mp.checkout.useLocation')}
                     </Button>
                   )}
                 </div>
@@ -422,7 +421,7 @@ export default function CheckoutPage() {
           <Card>
             <CardHeader className="pb-3">
               <CardTitle className="flex items-center gap-2 text-base">
-                <CreditCard className="h-4 w-4 text-primary" aria-hidden />
+                <CreditCard className="h-4 w-4 text-primary" />
                 {t('mp.checkout.paymentTitle')}
               </CardTitle>
             </CardHeader>
@@ -432,21 +431,21 @@ export default function CheckoutPage() {
                   type="button"
                   onClick={() => setMethod('mpesa')}
                   className={cn(
-                    'flex min-h-touch items-center justify-center gap-2 rounded-tile border px-3 py-2.5 text-sm font-medium transition-colors',
+                    'flex items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-medium transition-colors',
                     method === 'mpesa'
-                      ? 'border-brand-200 bg-brand-50 text-brand-700'
+                      ? 'border-primary bg-primary/10 text-primary'
                       : 'border-border hover:bg-muted'
                   )}
                 >
-                  <Smartphone className="h-4 w-4" aria-hidden />
+                  <Smartphone className="h-4 w-4" />
                   {t('mp.checkout.mpesa')}
                 </button>
                 <button
                   type="button"
                   disabled
-                  className="flex min-h-touch items-center justify-center gap-2 rounded-tile border border-border px-3 py-2.5 text-sm font-medium text-muted-foreground opacity-60"
+                  className="flex items-center justify-center gap-2 rounded-lg border border-border px-3 py-2.5 text-sm font-medium text-muted-foreground opacity-60"
                 >
-                  <CreditCard className="h-4 w-4" aria-hidden />
+                  <CreditCard className="h-4 w-4" />
                   {t('mp.checkout.card')}
                 </button>
               </div>
@@ -478,7 +477,8 @@ export default function CheckoutPage() {
                   const image = productImageUrl(line.imagePath);
                   return (
                     <div key={line.productId} className="flex items-center gap-2">
-                      <div className="h-9 w-9 shrink-0 overflow-hidden rounded-md bg-muted">                        {image ? (
+                      <div className="h-9 w-9 shrink-0 overflow-hidden rounded-md bg-muted">
+                        {image ? (
                           // eslint-disable-next-line @next/next/no-img-element
                           <img src={image} alt={line.name} className="h-full w-full object-cover" loading="lazy" />
                         ) : (
@@ -518,26 +518,26 @@ export default function CheckoutPage() {
                 </div>
                 <div className="flex items-center justify-between border-t border-border pt-2">
                   <span className="font-semibold">{t('mp.basket.total')}</span>
-                  <span className="font-display text-lg font-bold tabular-nums" data-numeric>{formatMoney(total)}</span>
+                  <span className="font-display text-lg font-bold tabular-nums">{formatMoney(total)}</span>
                 </div>
               </div>
 
               {error && (
-                <div className="flex items-start gap-2 rounded-tile border border-danger-500/25 bg-danger-50 px-3 py-2" role="alert">
-                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-danger-600" aria-hidden />
-                  <p className="text-xs text-danger-700">{error}</p>
+                <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2">
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-destructive" />
+                  <p className="text-xs text-destructive">{error}</p>
                 </div>
               )}
 
               <Button className="w-full" onClick={handlePlaceOrder} disabled={submitting}>
                 {submitting ? (
                   <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                     {t('mp.checkout.placing')}
                   </>
                 ) : (
                   <>
-                    <ShoppingBasket className="mr-1.5 h-4 w-4" aria-hidden />
+                    <ShoppingBasket className="mr-1.5 h-4 w-4" />
                     {t('mp.checkout.placeOrder')}
                   </>
                 )}

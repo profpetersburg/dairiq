@@ -10,9 +10,6 @@ import {
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { StatTile } from '@/components/ui/stat-tile';
-import { SectionHeading } from '@/components/ui/page-header';
-import { EmptyState } from '@/components/ui/empty-state';
 import { useFarm } from '@/lib/farm-context';
 import { useDashboardData } from '@/lib/use-dashboard-data';
 import { usePreferences } from '@/lib/preferences-context';
@@ -48,32 +45,29 @@ export default function DashboardPage() {
 
   if (!farm) {
     return (
-      <EmptyState
-        icon={Beef}
-        title={t('dashboard.noFarmTitle')}
-        description={t('dashboard.noFarmBody')}
-        action={
-          <Button asChild>
-            <Link href="/app/settings">{t('dashboard.createFarm')}</Link>
-          </Button>
-        }
-        className="mx-auto mt-16 max-w-lg py-16"
-      />
+      <div className="flex flex-col items-center justify-center py-20 text-center">
+        <Beef className="mb-4 h-12 w-12 text-muted-foreground" />
+        <h2 className="mb-2 font-display text-xl font-semibold">{t('dashboard.noFarmTitle')}</h2>
+        <p className="mb-6 text-muted-foreground">{t('dashboard.noFarmBody')}</p>
+        <Button className="rounded-full" asChild>
+          <Link href="/app/settings">{t('dashboard.createFarm')}</Link>
+        </Button>
+      </div>
     );
   }
 
   if (loading || !data) {
     return (
-      <div className="mx-auto max-w-7xl space-y-6">
-        <div className="h-28 animate-pulse rounded-panel bg-muted" />
+      <div className="space-y-4">
+        <div className="h-32 animate-pulse rounded-2xl bg-muted" />
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {[...Array(4)].map((_, i) => (
-            <StatTile key={i} label="" value="" loading />
+            <div key={i} className="h-28 animate-pulse rounded-2xl bg-muted" />
           ))}
         </div>
         <div className="grid gap-4 lg:grid-cols-2">
-          <div className="h-48 animate-pulse rounded-tile bg-muted" />
-          <div className="h-48 animate-pulse rounded-tile bg-muted" />
+          <div className="h-48 animate-pulse rounded-2xl bg-muted" />
+          <div className="h-48 animate-pulse rounded-2xl bg-muted" />
         </div>
       </div>
     );
@@ -134,47 +128,32 @@ export default function DashboardPage() {
         </>
       )}
 
-      <div className="relative overflow-hidden rounded-panel bg-gradient-to-br from-brand-700 via-brand-600 to-brand-700 p-5 text-primary-foreground shadow-elevate lg:p-6">
-        <div className="absolute inset-0 bg-dot opacity-10" aria-hidden="true" />
-        <div
-          className="pointer-events-none absolute -right-10 -top-16 h-56 w-56 rounded-full bg-accent/25 blur-3xl"
-          aria-hidden="true"
-        />
+      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-primary via-primary to-primary/85 p-5 text-primary-foreground shadow-float lg:p-6">
+        <div className="absolute inset-0 bg-dot opacity-10" />
+        <div className="pointer-events-none absolute -right-10 -top-16 h-56 w-56 rounded-full bg-accent/25 blur-3xl" />
 
         <div className="relative flex flex-wrap items-end justify-between gap-6">
           <div>
-            <p className="text-sm text-primary-foreground/75">{t(greetingKeyState)}</p>
-            <p className="mt-1 font-display text-2xl font-bold tracking-tight lg:text-3xl">
-              {farm.name}
-            </p>
+            <p className="text-sm text-primary-foreground/70">{t(greetingKeyState)}</p>
+            <p className="mt-1 font-display text-2xl font-bold lg:text-3xl">{farm.name}</p>
           </div>
 
           <div className="flex flex-wrap items-end gap-x-8 gap-y-3">
             <div>
-              <p className="text-xs uppercase tracking-wide text-primary-foreground/70">
-                {t('dashboard.todaysMilk')}
-              </p>
-              <p data-numeric className="font-display text-2xl font-bold tabular-nums">
-                {d.todayMilkTotal.toFixed(1)}L
-              </p>
+              <p className="text-xs uppercase tracking-wide text-primary-foreground/60">{t('dashboard.todaysMilk')}</p>
+              <p className="font-display text-2xl font-bold tabular-nums">{d.todayMilkTotal.toFixed(1)}L</p>
             </div>
-            <div className="h-10 w-px bg-primary-foreground/25" aria-hidden="true" />
+            <div className="h-10 w-px bg-primary-foreground/20" />
             <div>
-              <p className="text-xs uppercase tracking-wide text-primary-foreground/70">
-                {t('dashboard.thisWeek')}
-              </p>
-              <p data-numeric className="font-display text-2xl font-bold tabular-nums">
-                {d.weekMilkTotal.toFixed(0)}L
-              </p>
+              <p className="text-xs uppercase tracking-wide text-primary-foreground/60">{t('dashboard.thisWeek')}</p>
+              <p className="font-display text-2xl font-bold tabular-nums">{d.weekMilkTotal.toFixed(0)}L</p>
             </div>
             {canAccessFinance && (
               <>
-                <div className="h-10 w-px bg-primary-foreground/25" aria-hidden="true" />
+                <div className="h-10 w-px bg-primary-foreground/20" />
                 <div>
-                  <p className="text-xs uppercase tracking-wide text-primary-foreground/70">
-                    {t('dashboard.estProfitMtd')}
-                  </p>
-                  <p data-numeric className="font-display text-2xl font-bold tabular-nums">
+                  <p className="text-xs uppercase tracking-wide text-primary-foreground/60">{t('dashboard.estProfitMtd')}</p>
+                  <p className="font-display text-2xl font-bold tabular-nums">
                     {farm.currency} {d.estimatedProfit.toLocaleString()}
                   </p>
                 </div>
@@ -184,69 +163,83 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      <section aria-labelledby="quick-actions">
-        <SectionHeading title={t('dashboard.quickActions')} />
+      <section>
+        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+          {t('dashboard.quickActions')}
+        </h2>
         <div className="flex flex-wrap gap-2">
-          {[...quickActions, ...(canAccessFinance ? [{ href: '/app/finance', labelKey: 'dashboard.addExpense', icon: DollarSign }] : [])].map(
-            (action) => (
-              <Link
-                key={action.href}
-                href={action.href}
-                className="group flex min-h-touch items-center gap-2.5 rounded-tile border border-border bg-card px-3.5 py-2.5 text-sm font-medium transition-[transform,box-shadow,border-color] duration-300 ease-smooth hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-elevate"
-              >
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-secondary text-secondary-foreground transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
-                  <action.icon className="h-3.5 w-3.5" aria-hidden="true" />
-                </span>
-                {t(action.labelKey)}
-              </Link>
-            )
-          )}
+          {quickActions.map((action) => (
+            <Link
+              key={action.href}
+              href={action.href}
+              className="group flex items-center gap-2.5 rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm font-medium transition-all hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-elevate"
+            >
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
+                <action.icon className="h-3.5 w-3.5" />
+              </span>
+              {t(action.labelKey)}
+            </Link>
+          ))}
+          {canAccessFinance && (
+            <Link
+              href="/app/finance"
+              className="group flex items-center gap-2.5 rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm font-medium transition-all hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-elevate"
+            >
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
+                <DollarSign className="h-3.5 w-3.5" />
+              </span>
+              {t('dashboard.addExpense')}
+            </Link>          )}
         </div>
       </section>
 
-      <section aria-labelledby="milk-production">
-        <SectionHeading title={t('dashboard.milkProduction')} />
+      <section>
+        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+          {t('dashboard.milkProduction')}
+        </h2>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatTile label={t('dashboard.totalHerd')} value={String(d.animalCount)} hint={t('dashboard.lactatingCount', { count: d.lactatingCount })} icon={Beef} tone="primary" />
-          <StatTile label={t('dashboard.today')} value={`${d.todayMilkTotal.toFixed(1)}L`} hint={t('dashboard.fromTodayRecords')} icon={Droplets} tone="info" />
-          <StatTile label={t('dashboard.thisWeek')} value={`${d.weekMilkTotal.toFixed(1)}L`} hint={t('dashboard.last7Days')} icon={TrendingUp} tone="success" />
-          <StatTile label={t('dashboard.thisMonth')} value={`${d.monthMilkTotal.toFixed(1)}L`} hint={t('dashboard.monthToDate')} icon={Calendar} tone="warning" />
+          <StatCard label={t('dashboard.totalHerd')} value={String(d.animalCount)} sub={t('dashboard.lactatingCount', { count: d.lactatingCount })} icon={Beef} accent="primary" />
+          <StatCard label={t('dashboard.today')} value={`${d.todayMilkTotal.toFixed(1)}L`} sub={t('dashboard.fromTodayRecords')} icon={Droplets} accent="accent" />
+          <StatCard label={t('dashboard.thisWeek')} value={`${d.weekMilkTotal.toFixed(1)}L`} sub={t('dashboard.last7Days')} icon={TrendingUp} accent="primary" />
+          <StatCard label={t('dashboard.thisMonth')} value={`${d.monthMilkTotal.toFixed(1)}L`} sub={t('dashboard.monthToDate')} icon={Calendar} accent="warning" />
         </div>
       </section>
 
-      <section aria-labelledby="herd-finances">
-        <SectionHeading title={t('dashboard.herdAndFinances')} />
+      <section>
+        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+          {t('dashboard.herdAndFinances')}
+        </h2>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatTile label={t('dashboard.pregnant')} value={String(d.pregnantCount)} hint={t('dashboard.cows')} icon={Heart} tone="warning" />
-          <StatTile label={t('dashboard.sick')} value={String(d.sickCount)} hint={t('dashboard.needAttention')} icon={AlertCircle} tone="danger" />
+          <StatCard label={t('dashboard.pregnant')} value={String(d.pregnantCount)} sub={t('dashboard.cows')} icon={Heart} accent="warning" />
+          <StatCard label={t('dashboard.sick')} value={String(d.sickCount)} sub={t('dashboard.needAttention')} icon={AlertCircle} accent="destructive" />
           {canAccessFinance ? (
-            <StatTile
+            <StatCard
               label={t('dashboard.incomeMtd')}
               value={`${farm.currency} ${d.mtdIncome.toLocaleString()}`}
-              hint={t('dashboard.expenses', { amount: `${farm.currency} ${d.mtdExpenses.toLocaleString()}` })}
+              sub={t('dashboard.expenses', { amount: `${farm.currency} ${d.mtdExpenses.toLocaleString()}` })}
               icon={DollarSign}
-              tone="success"
+              accent="primary"
             />
           ) : (
-            <StatTile label={t('dashboard.lactating')} value={String(d.lactatingCount)} hint={t('dashboard.inMilk')} icon={Droplets} tone="info" />
+            <StatCard label={t('dashboard.lactating')} value={String(d.lactatingCount)} sub={t('dashboard.inMilk')} icon={Droplets} accent="accent" />
           )}
           {canAccessFinance && (
-            <StatTile
+            <StatCard
               label={t('dashboard.estProfit')}
               value={`${farm.currency} ${d.estimatedProfit.toLocaleString()}`}
-              hint={d.estimatedProfit >= 0 ? t('dashboard.profit') : t('dashboard.loss')}
+              sub={d.estimatedProfit >= 0 ? t('dashboard.profit') : t('dashboard.loss')}
               icon={TrendingUp}
-              tone={d.estimatedProfit >= 0 ? 'success' : 'danger'}
+              accent={d.estimatedProfit >= 0 ? 'primary' : 'destructive'}
             />
           )}
         </div>
       </section>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card variant="interactive">
+        <Card className="transition-shadow hover:shadow-elevate">
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-sm font-semibold">
-              <Droplets className="h-4 w-4 text-primary" aria-hidden="true" />
+              <Droplets className="h-4 w-4 text-primary" />
               {t('dashboard.recentMilk')}
             </CardTitle>
           </CardHeader>
@@ -264,11 +257,11 @@ export default function DashboardPage() {
                         <div
                           className={cn(
                             'relative w-full rounded-t-md bg-gradient-to-t transition-all duration-300',
-                            isLast ? 'from-primary to-brand-400' : 'from-primary/40 to-brand-200'
+                            isLast ? 'from-primary to-primary/60' : 'from-primary/45 to-primary/15'
                           )}
                           style={{ height: `${Math.max(h, 2)}%` }}
                         >
-                          <span className="absolute -top-6 left-1/2 -translate-x-1/2 whitespace-nowrap text-[10px] font-medium tabular-nums opacity-0 transition-opacity group-hover:opacity-100">
+                          <span className="absolute -top-6 left-1/2 -translate-x-1/2 whitespace-nowrap text-[10px] font-medium opacity-0 transition-opacity group-hover:opacity-100">
                             {r.litres.toFixed(1)}L
                           </span>
                         </div>
@@ -281,28 +274,15 @@ export default function DashboardPage() {
                 })}
               </div>
             ) : (
-              <EmptyState
-                bordered={false}
-                icon={Droplets}
-                title={t('dashboard.noMilkRecords')}
-                action={
-                  <Button size="sm" variant="outline" asChild>
-                    <Link href="/app/milk">
-                      {t('dashboard.recordMilkCta')}
-                      <ArrowRight className="ml-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                    </Link>
-                  </Button>
-                }
-                className="py-6"
-              />
+              <EmptyState text={t('dashboard.noMilkRecords')} href="/app/milk" cta={t('dashboard.recordMilkCta')} />
             )}
           </CardContent>
         </Card>
 
-        <Card variant="interactive">
+        <Card className="transition-shadow hover:shadow-elevate">
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-sm font-semibold">
-              <AlertCircle className="h-4 w-4 text-warning" aria-hidden="true" />
+              <AlertCircle className="h-4 w-4 text-warning" />
               {t('dashboard.alertsAttention')}
             </CardTitle>
           </CardHeader>
@@ -310,21 +290,16 @@ export default function DashboardPage() {
             {d.alerts.length > 0 ? (
               <div className="space-y-2">
                 {d.alerts.map((alert, i) => {
-                  const critical = alert.severity === 'critical';
+                  const colorClass =
+                    alert.severity === 'critical'
+                      ? 'text-destructive bg-destructive/5 border-destructive/20'
+                      : 'text-warning bg-warning/5 border-warning/20';
                   return (
-                    <div
-                      key={i}
-                      className={cn(
-                        'flex items-start gap-3 rounded-tile border p-3',
-                        critical
-                          ? 'border-danger-500/25 bg-danger-50 text-danger-700'
-                          : 'border-gold-200 bg-gold-50 text-gold-700'
-                      )}
-                    >
-                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                    <div key={i} className={cn('flex items-start gap-3 rounded-xl border p-3', colorClass)}>
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-medium">{alert.title}</p>
-                        <p className="mt-0.5 text-xs opacity-80">{alert.detail}</p>
+                        <p className="mt-0.5 text-xs text-muted-foreground">{alert.detail}</p>
                       </div>
                     </div>
                   );
@@ -332,17 +307,17 @@ export default function DashboardPage() {
               </div>
             ) : (
               <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
-                <CheckCircle className="h-4 w-4 text-success" aria-hidden="true" />
+                <CheckCircle className="h-4 w-4 text-success" />
                 {t('dashboard.allClear')}
               </div>
             )}
           </CardContent>
         </Card>
 
-        <Card variant="interactive">
+        <Card className="transition-shadow hover:shadow-elevate">
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-sm font-semibold">
-              <TrendingUp className="h-4 w-4 text-primary" aria-hidden="true" />
+              <TrendingUp className="h-4 w-4 text-primary" />
               {t('dashboard.topProducers')}
             </CardTitle>
           </CardHeader>
@@ -352,22 +327,20 @@ export default function DashboardPage() {
                 {d.topProducers.map((cow, i) => (
                   <div key={i} className="flex items-center justify-between text-sm">
                     <div className="flex items-center gap-2.5">
-                      <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-secondary font-mono text-[11px] font-semibold text-secondary-foreground">
+                      <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 font-mono text-[11px] font-semibold text-primary">
                         {cow.tag}
                       </span>
                       <span className="text-muted-foreground">{cow.name}</span>
                     </div>
                     <div className="flex items-center gap-3">
-                      <span data-numeric className="font-semibold tabular-nums">
-                        {cow.today_milk.toFixed(1)}L
-                      </span>
+                      <span className="font-semibold tabular-nums">{cow.today_milk.toFixed(1)}L</span>
                       {cow.avg_milk > 0 && cow.today_milk < cow.avg_milk && (
-                        <span className="text-xs font-medium text-danger-600">
+                        <span className="text-xs font-medium text-destructive">
                           -{((1 - cow.today_milk / cow.avg_milk) * 100).toFixed(0)}%
                         </span>
                       )}
                       {cow.avg_milk > 0 && cow.today_milk >= cow.avg_milk && (
-                        <span className="text-xs font-medium text-leaf-600">
+                        <span className="text-xs font-medium text-success">
                           +{((cow.today_milk / cow.avg_milk - 1) * 100).toFixed(0)}%
                         </span>
                       )}
@@ -376,28 +349,15 @@ export default function DashboardPage() {
                 ))}
               </div>
             ) : (
-              <EmptyState
-                bordered={false}
-                icon={Beef}
-                title={t('dashboard.noMilkData')}
-                action={
-                  <Button size="sm" variant="outline" asChild>
-                    <Link href="/app/milk">
-                      {t('dashboard.recordMilkCta')}
-                      <ArrowRight className="ml-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                    </Link>
-                  </Button>
-                }
-                className="py-6"
-              />
+              <EmptyState text={t('dashboard.noMilkData')} href="/app/milk" cta={t('dashboard.recordMilkCta')} />
             )}
           </CardContent>
         </Card>
 
-        <Card variant="interactive">
+        <Card className="transition-shadow hover:shadow-elevate">
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-sm font-semibold">
-              <Stethoscope className="h-4 w-4 text-primary" aria-hidden="true" />
+              <Stethoscope className="h-4 w-4 text-primary" />
               {t('dashboard.recentHealth')}
             </CardTitle>
           </CardHeader>
@@ -417,83 +377,54 @@ export default function DashboardPage() {
                     </div>
                     <div className="flex items-center gap-2">
                       {e.status === 'Active' ? (
-                        <Badge variant="danger" className="text-xs">
+                        <Badge variant="destructive" className="text-xs">
                           {t('dashboard.active')}
                         </Badge>
                       ) : (
-                        <Badge variant="neutral" className="text-xs">
+                        <Badge variant="secondary" className="text-xs">
                           {e.status}
                         </Badge>
                       )}
                       {e.withdrawal_end && e.status === 'Active' && (
-                        <span className="text-xs text-danger-600">
-                          {t('dashboard.until', { date: e.withdrawal_end })}
-                        </span>
+                        <span className="text-xs text-destructive">{t('dashboard.until', { date: e.withdrawal_end })}</span>
                       )}
                     </div>
                   </div>
                 ))}
               </div>
             ) : (
-              <EmptyState
-                bordered={false}
-                icon={Stethoscope}
-                title={t('dashboard.noHealthEvents')}
-                action={
-                  <Button size="sm" variant="outline" asChild>
-                    <Link href="/app/health">
-                      {t('dashboard.addEvent')}
-                      <ArrowRight className="ml-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                    </Link>
-                  </Button>
-                }
-                className="py-6"
-              />
+              <EmptyState text={t('dashboard.noHealthEvents')} href="/app/health" cta={t('dashboard.addEvent')} />
             )}
           </CardContent>
         </Card>
       </div>
 
       {d.recentTasks.length > 0 && (
-        <Card variant="interactive">
+        <Card className="transition-shadow hover:shadow-elevate">
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-sm font-semibold">
-              <Sparkles className="h-4 w-4 text-accent" aria-hidden="true" />
+              <Sparkles className="h-4 w-4 text-accent" />
               {t('dashboard.recentTasks')}
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="space-y-2.5">
-              {d.recentTasks.map((task) => (
+              {d.recentTasks.map((t) => (
                 <div
-                  key={task.id}
+                  key={t.id}
                   className="flex items-center justify-between border-b border-border/50 pb-2.5 text-sm last:border-0 last:pb-0"
                 >
                   <div className="flex items-center gap-2">
-                    <CheckCircle
-                      className={cn(
-                        'h-4 w-4',
-                        task.status === 'Done' ? 'text-success' : 'text-muted-foreground'
-                      )}
-                      aria-hidden="true"
-                    />
-                    <span className="font-medium">{task.title}</span>
+                    <CheckCircle className={cn('h-4 w-4', t.status === 'Done' ? 'text-success' : 'text-muted-foreground')} />
+                    <span className="font-medium">{t.title}</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    {task.due_date && (
-                      <span className="text-xs text-muted-foreground">{task.due_date}</span>
-                    )}
+                    {t.due_date && <span className="text-xs text-muted-foreground">{t.due_date}</span>}
                     <Badge
-                      variant={
-                        task.priority === 'High'
-                          ? 'danger'
-                          : task.priority === 'Medium'
-                            ? 'warning'
-                            : 'neutral'
-                      }
+                      variant={t.priority === 'High' ? 'destructive' : t.priority === 'Medium' ? 'secondary' : 'outline'}
                       className="text-xs"
                     >
-                      {task.priority}
+                      {t.priority}
                     </Badge>
                   </div>
                 </div>
@@ -546,20 +477,16 @@ function StatCard({
   );
 }
 
-function EmptyStateLink({ text, href, cta }: { text: string; href: string; cta: string }) {
+function EmptyState({ text, href, cta }: { text: string; href: string; cta: string }) {
   return (
-    <EmptyState
-      bordered={false}
-      title={text}
-      action={
-        <Button size="sm" variant="outline" asChild>
-          <Link href={href}>
-            {cta}
-            <ArrowRight className="ml-1.5 h-3.5 w-3.5" aria-hidden="true" />
-          </Link>
-        </Button>
-      }
-      className="py-6"
-    />
+    <div className="flex flex-col items-center justify-center py-6 text-center">
+      <p className="mb-3 text-sm text-muted-foreground">{text}</p>
+      <Button size="sm" variant="outline" className="rounded-full" asChild>
+        <Link href={href}>
+          {cta}
+          <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
+        </Link>
+      </Button>
+    </div>
   );
 }

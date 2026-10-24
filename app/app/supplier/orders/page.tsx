@@ -7,8 +7,6 @@ import {
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { PageHeader } from '@/components/ui/page-header';
-import { EmptyState } from '@/components/ui/empty-state';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
@@ -92,46 +90,50 @@ export default function SupplierOrdersPage() {
 
   if (supplierLoading || loading) {
     return (
-      <div className="flex items-center justify-center py-20" aria-busy="true">
-        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" aria-hidden />
+      <div className="flex items-center justify-center py-20">
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
       </div>
     );
   }
 
   if (!supplier) {
     return (
-      <EmptyState
-        icon={ShoppingCart}
-        title={t('mp.sord.title')}
-        description={t('mp.sup.getStartedBody')}
-        bordered={false}
-        className="mx-auto max-w-2xl py-12"
-      />
+      <Card className="mx-auto max-w-2xl">
+        <CardContent className="py-12 text-center text-sm text-muted-foreground">
+          {t('mp.sup.getStartedBody')}
+        </CardContent>
+      </Card>
     );
   }
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
-      <PageHeader title={t('mp.sord.title')} description={t('mp.sord.subtitle')} />
+      <div>
+        <h1 className="font-display text-2xl font-bold flex items-center gap-2">
+          <ShoppingCart className="h-6 w-6 text-primary" />
+          {t('mp.sord.title')}
+        </h1>
+        <p className="mt-0.5 text-sm text-muted-foreground">{t('mp.sord.subtitle')}</p>
+      </div>
 
       {failed && (
-        <Card className="border-danger-500/25 bg-danger-50" role="alert">
+        <Card className="border-destructive/30 bg-destructive/5">
           <CardContent className="flex items-center gap-3 p-4">
-            <AlertTriangle className="h-5 w-5 shrink-0 text-danger-600" aria-hidden />
-            <p className="flex-1 text-sm text-danger-700">{t('mp.loadFailed')}</p>
+            <AlertTriangle className="h-5 w-5 shrink-0 text-destructive" />
+            <p className="flex-1 text-sm text-destructive">{t('mp.loadFailed')}</p>
             <Button size="sm" variant="outline" onClick={load}>{t('mp.retry')}</Button>
           </CardContent>
         </Card>
       )}
 
       {orders.length === 0 && !failed ? (
-        <EmptyState
-          icon={PackageOpen}
-          title={t('mp.sord.empty')}
-          description={t('mp.sord.emptyHint')}
-          bordered={false}
-          className="py-14"
-        />
+        <Card>
+          <CardContent className="flex flex-col items-center gap-3 py-14 text-center">
+            <PackageOpen className="h-10 w-10 text-muted-foreground" />
+            <p className="font-medium">{t('mp.sord.empty')}</p>
+            <p className="text-sm text-muted-foreground">{t('mp.sord.emptyHint')}</p>
+          </CardContent>
+        </Card>
       ) : (
         <div className="space-y-3">
           {orders.map((order) => {
@@ -144,7 +146,7 @@ export default function SupplierOrdersPage() {
                 <CardContent className="space-y-3 p-4">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="font-mono text-sm font-semibold" data-numeric>{order.order_number}</p>
+                      <p className="font-mono text-sm font-semibold">{order.order_number}</p>
                       <p className="text-xs text-muted-foreground">
                         {t('mp.orders.placedOn', { date: formatDate(order.created_at) })}
                       </p>
@@ -167,7 +169,7 @@ export default function SupplierOrdersPage() {
 
                   {order.delivery_address && (
                     <p className="rounded-md border border-border bg-muted/40 px-2.5 py-1.5 text-xs text-muted-foreground">
-                      <Truck className="mr-1 inline h-3 w-3" aria-hidden />
+                      <Truck className="mr-1 inline h-3 w-3" />
                       {order.delivery_address}
                     </p>
                   )}
@@ -175,7 +177,7 @@ export default function SupplierOrdersPage() {
                   <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
                     <div className="text-sm">
                       <span className="text-muted-foreground">{t('mp.sord.yourEarnings')}: </span>
-                      <span className="font-display font-bold tabular-nums" data-numeric>
+                      <span className="font-display font-bold tabular-nums">
                         {formatMoney(order.supplier_payable, order.currency)}
                       </span>
                     </div>
@@ -201,9 +203,9 @@ export default function SupplierOrdersPage() {
                             onClick={() => advance(order, next)}
                           >
                             {acting === order.id ? (
-                              <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden />
+                              <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
                             ) : (
-                              <ArrowRight className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+                              <ArrowRight className="mr-1.5 h-3.5 w-3.5" />
                             )}
                             {t(`mp.sord.${SUPPLIER_ADVANCE_KEY[next]}`)}
                           </Button>
@@ -245,7 +247,7 @@ export default function SupplierOrdersPage() {
                   disabled={acting === rejecting.id}
                   onClick={() => advance(rejecting, 'CANCELLED', rejectReason || undefined)}
                 >
-                  {acting === rejecting.id && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}
+                  {acting === rejecting.id && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                   {t('mp.orders.cancel')}
                 </Button>
               </div>

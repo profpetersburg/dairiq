@@ -3,15 +3,13 @@
 import { useState, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { Loader2, ArrowLeft, Check, CheckCircle2, AlertTriangle, Store, Bike, Eye, EyeOff } from 'lucide-react';
+import { Loader2, ArrowLeft, Check, CheckCircle2, AlertTriangle, Store, Bike } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Logo } from '@/components/brand/logo';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth-context';
-import { cn } from '@/lib/utils';
 
 export default function SignUpPage() {
   const [email, setEmail] = useState('');
@@ -19,7 +17,6 @@ export default function SignUpPage() {
   const [farmName, setFarmName] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
   const [inviteStatus, setInviteStatus] = useState<string | null>(null);
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -101,9 +98,7 @@ export default function SignUpPage() {
       return;
     }
 
-    // Suppliers and drivers do not belong to a farm, so they get no organisation or
-    // farm scaffolding — their onboarding screens collect business/vehicle details.
-    if (data.user && farmName && !intent) {
+    if (data.user && farmName) {
       const { data: orgData, error: orgError } = await supabase
         .from('organisations')
         .insert({ name: farmName.trim() + ' Organisation', owner_user_id: data.user.id })
@@ -128,11 +123,15 @@ export default function SignUpPage() {
   };
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-surface px-4 py-12">
-      <div className="pointer-events-none absolute inset-0 bg-aurora opacity-70" aria-hidden="true" />
-      <div className="relative w-full max-w-md animate-rise">
-        <Link href="/" className="mb-8 flex items-center justify-center" aria-label="DairiQ home">
-          <Logo />
+    <div className="min-h-screen flex items-center justify-center px-4 py-12 bg-gradient-to-br from-primary/5 via-background to-accent/5">
+      <div className="w-full max-w-md">
+        <Link href="/" className="flex items-center gap-2 mb-8 justify-center group">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-primary-foreground font-bold text-lg shadow-md transition-transform group-hover:scale-105">
+            <span className="font-display">Q</span>
+          </div>
+          <span className="font-display text-2xl font-bold tracking-tight">
+            Dairi<span className="text-primary">Q</span>
+          </span>
         </Link>
 
         {inviteToken && (
@@ -169,9 +168,9 @@ export default function SignUpPage() {
           </Card>
         )}
 
-        <Card variant="elevated">
+        <Card className="shadow-xl">
           <CardHeader className="text-center">
-            <CardTitle className="text-2xl">
+            <CardTitle className="font-display text-2xl">
               {inviteToken
                 ? 'Create Account & Accept Invite'
                 : intent === 'supplier'
@@ -192,9 +191,11 @@ export default function SignUpPage() {
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-4">
-              {!inviteToken && !intent && (
+              {!inviteToken && (
                 <div className="space-y-2">
-                  <Label htmlFor="farmName">Farm name</Label>
+                  <Label htmlFor="farmName">
+                    {intent === 'supplier' ? 'Farm or business name' : 'Farm name'}
+                  </Label>
                   <Input
                     id="farmName"
                     type="text"
@@ -210,8 +211,7 @@ export default function SignUpPage() {
                 <Input
                   id="email"
                   type="email"
-                  autoComplete="email"
-                  placeholder={intent ? 'you@example.com' : 'you@farm.com'}
+                  placeholder="you@farm.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
@@ -220,86 +220,41 @@ export default function SignUpPage() {
               </div>
               <div className="space-y-2">
                 <Label htmlFor="password">Password</Label>
-                <div className="relative">
-                  <Input
-                    id="password"
-                    type={showPassword ? 'text' : 'password'}
-                    autoComplete="new-password"
-                    placeholder="At least 6 characters"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    required
-                    minLength={6}
-                    disabled={loading}
-                    className="pr-11"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((v) => !v)}
-                    className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                    aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    aria-pressed={showPassword}
-                  >
-                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </button>
-                </div>
+                <Input
+                  id="password"
+                  type="password"
+                  placeholder="At least 6 characters"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  minLength={6}
+                  disabled={loading}
+                />
               </div>
               {error && (
-                <p
-                  role="alert"
-                  className="rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2 text-sm text-destructive"
-                >
-                  {error}
-                </p>
+                <p className="text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2">{error}</p>
               )}
               <Button type="submit" className="w-full" disabled={loading}>
-                {loading ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                    Creating account
-                  </>
-                ) : (
-                  'Create Account'
-                )}
+                {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Create Account'}
               </Button>
             </form>
 
             {!inviteToken && (
               <>
-                {!intent && (
-                  <div className="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
-                    <Check className="h-3.5 w-3.5 text-success" aria-hidden="true" />
-                    Free for up to 10 animals
-                  </div>
-                )}
-                <div
-                  className={cn(
-                    'flex items-center gap-2 text-xs text-muted-foreground',
-                    intent ? 'mt-4' : 'mt-1'
-                  )}
-                >
-                  <Check className="h-3.5 w-3.5 text-success" aria-hidden="true" />
-                  {intent === 'supplier'
-                    ? 'Your listings go live after verification'
-                    : intent === 'driver'
-                      ? 'Your vehicle details are reviewed before your first delivery'
-                      : 'No credit card needed'}
+                <div className="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
+                  <Check className="h-3.5 w-3.5 text-success" />
+                  Free for up to 10 animals
+                </div>
+                <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
+                  <Check className="h-3.5 w-3.5 text-success" />
+                  No credit card needed
                 </div>
               </>
             )}
 
             <p className="mt-6 text-center text-sm text-muted-foreground">
               Already have an account?{' '}
-              <Link
-                href={
-                  inviteToken
-                    ? `/signin?invite=${inviteToken}`
-                    : intent
-                      ? `/signin?intent=${intent}`
-                      : '/signin'
-                }
-                className="font-medium text-primary hover:underline"
-              >
+              <Link href={inviteToken ? `/signin?invite=${inviteToken}` : '/signin'} className="font-medium text-primary hover:underline">
                 Sign in
               </Link>
             </p>
@@ -307,8 +262,8 @@ export default function SignUpPage() {
         </Card>
 
         <div className="mt-6 text-center">
-          <Link href="/" className="inline-flex min-h-touch items-center gap-1.5 rounded-lg px-3 text-sm text-muted-foreground transition-colors hover:text-foreground">
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          <Link href="/" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors">
+            <ArrowLeft className="h-3.5 w-3.5" />
             Back to home
           </Link>
         </div>

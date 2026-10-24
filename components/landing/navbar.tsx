@@ -65,10 +65,10 @@ export function Navbar({ lang }: { lang: Language }) {
     <header
       style={{ top: 'var(--promo-h, 0px)' }}
       className={cn(
-        'fixed left-0 right-0 z-50 transition-[background-color,box-shadow,border-color] duration-300 ease-smooth',
+        'fixed left-0 right-0 z-50 transition-all duration-300',
         scrolled
-          ? 'border-b border-border bg-background/85 shadow-hairline backdrop-blur-xl'
-          : 'border-b border-transparent bg-background/60 backdrop-blur-md'
+          ? 'bg-background/85 backdrop-blur-xl border-b border-border shadow-sm'
+          : 'bg-background/60 backdrop-blur-md border-b border-transparent'
       )}
     >
       <nav className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -84,27 +84,24 @@ export function Navbar({ lang }: { lang: Language }) {
               onMouseLeave={() => setProductsOpen(false)}
             >
               <button
-                className="flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-medium text-foreground/75 transition-colors hover:bg-muted/60 hover:text-foreground"
+                className="flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-medium text-foreground/75 hover:text-foreground hover:bg-muted/60 transition-colors"
                 aria-expanded={productsOpen}
               >
                 {t('nav.product')}
-                <ChevronDown
-                  className={cn('h-4 w-4 transition-transform duration-200', productsOpen && 'rotate-180')}
-                  aria-hidden="true"
-                />
+                <ChevronDown className={cn('h-4 w-4 transition-transform duration-200', productsOpen && 'rotate-180')} />
               </button>
               {productsOpen && (
                 <div className="absolute top-full left-0 pt-2">
-                  <div className="w-[34rem] rounded-panel border border-border bg-card p-2.5 shadow-float animate-scale-in">
+                  <div className="w-[34rem] rounded-2xl border border-border bg-card p-2.5 shadow-float animate-scale-in">
                     <div className="grid grid-cols-2 gap-1">
                       {productLinks.map((item) => (
                         <Link
                           key={item.key}
                           href={item.href}
-                          className="group/item flex items-start gap-3 rounded-tile p-3 transition-colors hover:bg-muted"
+                          className="group/item flex items-start gap-3 rounded-xl p-3 transition-colors hover:bg-muted"
                         >
-                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-secondary text-secondary-foreground transition-colors group-hover/item:bg-primary group-hover/item:text-primary-foreground">
-                            <item.icon className="h-4 w-4" aria-hidden="true" />
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary transition-colors group-hover/item:bg-primary group-hover/item:text-primary-foreground">
+                            <item.icon className="h-4 w-4" />
                           </div>
                           <span className="min-w-0">
                             <span className="block text-sm font-medium leading-tight">{t(item.key)}</span>
@@ -115,13 +112,13 @@ export function Navbar({ lang }: { lang: Language }) {
                     </div>
                     <Link
                       href="#demo"
-                      className="mt-1.5 flex items-center justify-between rounded-tile bg-muted/60 px-4 py-3 text-sm font-medium transition-colors hover:bg-muted"
+                      className="mt-1.5 flex items-center justify-between rounded-xl bg-muted/60 px-4 py-3 text-sm font-medium transition-colors hover:bg-muted"
                     >
                       <span className="flex items-center gap-2">
-                        <Sparkles className="h-4 w-4 text-accent" aria-hidden="true" />
+                        <Sparkles className="h-4 w-4 text-accent" />
                         {t('nav.seeDemo')}
                       </span>
-                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                      <ArrowRight className="h-4 w-4" />
                     </Link>
                   </div>
                 </div>
@@ -131,28 +128,28 @@ export function Navbar({ lang }: { lang: Language }) {
               <Link
                 key={link.key}
                 href={link.href}
-                className="rounded-lg px-3 py-2 text-sm font-medium text-foreground/75 transition-colors hover:bg-muted/60 hover:text-foreground"
+                className="rounded-lg px-3 py-2 text-sm font-medium text-foreground/75 hover:text-foreground hover:bg-muted/60 transition-colors"
               >
                 {t(link.key)}
               </Link>
             ))}
           </div>
 
-          <div className="hidden items-center gap-2 lg:flex">
+          <div className="hidden lg:flex items-center gap-2">
             <LandingLanguageSwitcher lang={lang} />
-            <Button variant="ghost" size="sm" asChild>
+            <Button variant="ghost" size="sm" className="rounded-full" asChild>
               <Link href="/signin">{t('nav.signIn')}</Link>
             </Button>
-            <Button size="sm" className="group" asChild>
+            <Button size="sm" className="group rounded-full shadow-md" asChild>
               <Link href="/signup">
                 {t('nav.startFree')}
-                <ArrowRight className="ml-1.5 h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                <ArrowRight className="ml-1.5 h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
               </Link>
             </Button>
           </div>
 
           <button
-            className="flex h-11 w-11 items-center justify-center rounded-lg transition-colors hover:bg-muted lg:hidden"
+            className="lg:hidden flex h-10 w-10 items-center justify-center rounded-xl hover:bg-muted transition-colors"
             onClick={() => setMobileOpen((v) => !v)}
             aria-label={t('nav.toggleMenu')}
             aria-expanded={mobileOpen}
@@ -164,7 +161,7 @@ export function Navbar({ lang }: { lang: Language }) {
 
       <div className="relative h-0.5 w-full overflow-hidden bg-transparent">
         <div
-          className="h-full bg-gradient-to-r from-primary via-leaf-500 to-accent transition-[width] duration-150 ease-out"
+          className="h-full bg-gradient-to-r from-primary via-primary to-accent transition-[width] duration-150 ease-out"
           style={{ width: `${progress}%` }}
         />
       </div>
@@ -173,15 +170,12 @@ export function Navbar({ lang }: { lang: Language }) {
         <div className="lg:hidden max-h-[calc(100dvh-4rem)] overflow-y-auto border-t border-border bg-background animate-fade-in">
           <div className="px-4 py-5">
             <button
-              className="flex min-h-touch w-full items-center justify-between rounded-tile border border-border px-4 py-3 text-sm font-medium"
+              className="flex w-full items-center justify-between rounded-xl border border-border px-4 py-3 text-sm font-medium"
               onClick={() => setOpenGroup(openGroup === 'product' ? null : 'product')}
               aria-expanded={openGroup === 'product'}
             >
               <span>{t('nav.product')}</span>
-              <ChevronDown
-                className={cn('h-4 w-4 transition-transform', openGroup === 'product' && 'rotate-180')}
-                aria-hidden="true"
-              />
+              <ChevronDown className={cn('h-4 w-4 transition-transform', openGroup === 'product' && 'rotate-180')} />
             </button>
             {openGroup === 'product' && (
               <div className="mt-2 grid grid-cols-2 gap-1.5 animate-fade-in">
@@ -189,10 +183,10 @@ export function Navbar({ lang }: { lang: Language }) {
                   <Link
                     key={item.key}
                     href={item.href}
-                    className="flex min-h-touch items-center gap-2.5 rounded-lg bg-muted/50 p-2.5"
+                    className="flex items-center gap-2.5 rounded-lg bg-muted/50 p-2.5"
                     onClick={() => setMobileOpen(false)}
                   >
-                    <item.icon className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                    <item.icon className="h-4 w-4 shrink-0 text-primary" />
                     <span className="text-xs font-medium leading-tight">{t(item.key)}</span>
                   </Link>
                 ))}
@@ -204,7 +198,7 @@ export function Navbar({ lang }: { lang: Language }) {
                 <Link
                   key={link.key}
                   href={link.href}
-                  className="flex min-h-touch items-center rounded-lg px-4 text-sm font-medium text-foreground/80 transition-colors hover:bg-muted"
+                  className="rounded-lg px-4 py-3 text-sm font-medium text-foreground/80 hover:bg-muted transition-colors"
                   onClick={() => setMobileOpen(false)}
                 >
                   {t(link.key)}
@@ -217,17 +211,17 @@ export function Navbar({ lang }: { lang: Language }) {
             </div>
 
             <div className="mt-4 flex flex-col gap-2 border-t border-border pt-4">
-              <Button className="w-full" asChild>
+              <Button className="w-full rounded-full" asChild>
                 <Link href="/signup" onClick={() => setMobileOpen(false)}>
                   {t('nav.startFree')}
-                  <ArrowRight className="ml-1.5 h-4 w-4" aria-hidden="true" />
+                  <ArrowRight className="ml-1.5 h-4 w-4" />
                 </Link>
               </Button>
               <div className="flex gap-2">
-                <Button variant="outline" className="flex-1" asChild>
+                <Button variant="outline" className="flex-1 rounded-full" asChild>
                   <Link href="#demo" onClick={() => setMobileOpen(false)}>{t('nav.liveDemo')}</Link>
                 </Button>
-                <Button variant="outline" className="flex-1" asChild>
+                <Button variant="outline" className="flex-1 rounded-full" asChild>
                   <Link href="/signin" onClick={() => setMobileOpen(false)}>{t('nav.signIn')}</Link>
                 </Button>
               </div>

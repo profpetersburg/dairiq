@@ -2,51 +2,41 @@ import type { PageMessages } from '../dictionary';
 
 export const testimonialsMessages: PageMessages = {
   en: {
-    'testimonials.eyebrow': 'Made for every role on the farm',
-    'testimonials.title': 'One record, shared by everyone who needs it',
+    'testimonials.rating': '4.8 average from 8,500+ users',
+    'testimonials.title': 'Trusted by dairy farmers across Africa',
     'testimonials.subtitle':
-      'Owners, managers, vets and cooperatives all work from the same set of records — each with the access their role requires.',
-    'testimonials.privacyNote':
-      'Your farm records stay yours. Every farm is isolated, and nothing is shared without your permission.',
+      'From smallholder farms to commercial operations — DairiQ helps them make better decisions every day.',
 
-    'testimonials.item.owner.role': 'Farm owner',
-    'testimonials.item.owner.quote':
-      'See production, costs and profitability side by side, so you know which animals and activities are actually earning their keep.',
-
-    'testimonials.item.manager.role': 'Farm manager',
-    'testimonials.item.manager.quote':
-      'Record milk and daily events from the parlour, shed or field. Entries save on the device and sync when there is a connection.',
-
-    'testimonials.item.vet.role': 'Veterinarian',
-    'testimonials.item.vet.quote':
-      'Treatments carry a withdrawal period, so milk is flagged until it clears. Health and breeding history travels with each animal.',
-
-    'testimonials.item.coop.role': 'Cooperative',
-    'testimonials.item.coop.quote':
-      'Bring member farms onto one system, compare performance across the group, and share reports without chasing paper records.',
+    'testimonials.item.john.role': 'Owner, Green Valley Dairy',
+    'testimonials.item.john.quote':
+      'DairiQ paid for itself in the first month. The AI caught a production drop I would have missed — turned out three cows had subclinical mastitis. Saved me 40,000 shillings.',
+    'testimonials.item.sarah.role': 'Farm Manager',
+    'testimonials.item.sarah.quote':
+      "My workers can record milk on their phones even when there's no signal. Everything syncs when we get back to the parlour. No more lost paper records.",
+    'testimonials.item.david.role': 'Veterinarian',
+    'testimonials.item.david.quote':
+      'I manage health records for 5 farms through DairiQ. The withdrawal period alerts alone have prevented contaminated milk from reaching the tank at least a dozen times.',
+    'testimonials.item.grace.role': 'Cooperative Chair',
+    'testimonials.item.grace.quote':
+      'We moved 200 member farms onto DairiQ. Average production went up 12% in six months just from better record-keeping and heat detection.',
   },
   sw: {
-    'testimonials.eyebrow': 'Imeundwa kwa kila nafasi shambani',
-    'testimonials.title': 'Rekodi moja, inayotumiwa na wote wanaohitaji',
+    'testimonials.rating': 'Wastani wa 4.8 kutoka kwa watumiaji 8,500+',
+    'testimonials.title': 'Inaaminiwa na wafugaji wa maziwa kote Afrika',
     'testimonials.subtitle':
-      'Wamiliki, mameneja, madaktari wa mifugo na vyama vya ushirika wanafanya kazi kwa rekodi moja — kila mmoja akiwa na ruhusa inayolingana na nafasi yake.',
-    'testimonials.privacyNote':
-      'Rekodi za shamba lako zinabaki zako. Kila shamba linatenganishwa, na hakuna kinachoshirikiwa bila idhini yako.',
+      'Kutoka shamba ndogo hadi shughuli za kibiashara — DairiQ inawasaidia kufanya maamuzi bora kila siku.',
 
-    'testimonials.item.owner.role': 'Mmiliki wa shamba',
-    'testimonials.item.owner.quote':
-      'Ona uzalishaji, gharama na faida pamoja, ili ujue wanyama na shughuli zipi zinaleta mapato kweli.',
-
-    'testimonials.item.manager.role': 'Meneja wa shamba',
-    'testimonials.item.manager.quote':
-      'Rekodi maziwa na matukio ya kila siku kutoka kwenye chumba cha kukamulia, banda au shamba. Kumbukumbu zinahifadhiwa kwenye kifaa na kusawazishwa ukiwa na mtandao.',
-
-    'testimonials.item.vet.role': 'Daktari wa mifugo',
-    'testimonials.item.vet.quote':
-      'Matibabu yana kipindi cha kusubiri, hivyo maziwa yanawekwa alama hadi yatakapotolewa. Historia ya afya na kuzaliana husafiri na kila mnyama.',
-
-    'testimonials.item.coop.role': 'Ushirika',
-    'testimonials.item.coop.quote':
-      'Leta shamba za wanachama kwenye mfumo mmoja, linganisha utendaji wa kundi, na shiriki ripoti bila kufukuza rekodi za karatasi.',
+    'testimonials.item.john.role': 'Mmiliki, Green Valley Dairy',
+    'testimonials.item.john.quote':
+      'DairiQ ilijilipa yenyewe katika mwezi wa kwanza. AI iligundua upungufu wa uzalishaji ambao ningeukosa — ikawa ng\u2019ombe watatu walikuwa na ugonjwa wa matiti usioonekana. Ilinipokoa shilingi 40,000.',
+    'testimonials.item.sarah.role': 'Meneja wa Shamba',
+    'testimonials.item.sarah.quote':
+      'Wafanyakazi wangu wanaweza kurekodi maziwa kwenye simu zao hata bila mtandao. Kila kitu kinasawazishwa tunaporudi kwenye chumba cha kukamulia. Hakuna rekodi za karatasi zinazopotea tena.',
+    'testimonials.item.david.role': 'Daktari wa Mifugo',
+    'testimonials.item.david.quote':
+      'Ninasimamia rekodi za afya za shamba 5 kupitia DairiQ. Tahadhari za kipindi cha kusubiri peke yake zimezuia maziwa yenye uchafu kufika kwenye tanki angalau mara kumi na mbili.',
+    'testimonials.item.grace.role': 'Mwenyekiti wa Ushirika',
+    'testimonials.item.grace.quote':
+      'Tulihamisha shamba 200 za wanachama kwenye DairiQ. Uzalishaji wa wastani uliongezeka kwa 12% katika miezi sita kutokana na utunzaji bora wa rekodi na kutambua joto.',
   },
 };

@@ -61,26 +61,26 @@ export function PromoBanner({ lang }: { lang: Language }) {
   if (!visible || !settings) return null;
 
   return (
-    <div className="fixed left-0 right-0 top-0 z-50 bg-gradient-to-r from-brand-800 via-brand-700 to-brand-600 text-primary-foreground shadow-elevate">
-      <div className="mx-auto max-w-shell px-4 sm:px-6 lg:px-8">
-        <div className="flex min-h-touch items-center justify-center gap-3 px-10 py-2 text-center">
-          <Sparkles className="h-4 w-4 shrink-0 animate-pulse" aria-hidden="true" />
+    <div className="fixed top-0 left-0 right-0 z-50 bg-gradient-to-r from-primary to-primary/85 text-primary-foreground shadow-sm">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="flex items-center justify-center gap-3 px-8 py-2.5 text-center">
+          <Sparkles className="h-4 w-4 shrink-0 animate-pulse" />
           <p className="truncate text-sm font-medium">{settings.promo_text}</p>
           {settings.promo_link_url && settings.promo_link_label && (
             <a
               href={settings.promo_link_url}
-              className="hidden shrink-0 items-center gap-1 rounded-full bg-primary-foreground/20 px-3 py-1 text-xs font-medium transition-colors hover:bg-primary-foreground/30 sm:inline-flex"
+              className="hidden shrink-0 items-center gap-1 rounded-full bg-white/20 px-3 py-0.5 text-xs font-medium transition-colors hover:bg-white/30 sm:inline-flex"
             >
               {settings.promo_link_label}
-              <ExternalLink className="h-3 w-3" aria-hidden="true" />
+              <ExternalLink className="h-3 w-3" />
             </a>
           )}
           <button
             onClick={dismiss}
-            className="absolute right-2 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full transition-colors hover:bg-primary-foreground/20"
+            className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1.5 transition-colors hover:bg-white/20"
             aria-label={landingT(lang, 'promo.dismiss')}
           >
-            <X className="h-4 w-4" aria-hidden="true" />
+            <X className="h-4 w-4" />
           </button>
         </div>
       </div>

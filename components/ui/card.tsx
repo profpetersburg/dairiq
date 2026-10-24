@@ -1,31 +1,20 @@
 import * as React from 'react';
-import { cva, type VariantProps } from 'class-variance-authority';
 
 import { cn } from '@/lib/utils';
 
-const cardVariants = cva('bg-card text-card-foreground', {
-  variants: {
-    variant: {
-      default: 'rounded-tile border border-border shadow-hairline',
-      elevated: 'rounded-tile border border-border shadow-elevate',
-      interactive:
-        'rounded-tile border border-border shadow-hairline transition-[box-shadow,border-color,transform] duration-300 ease-smooth hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-elevate',
-      plain: 'rounded-tile',
-      inset: 'rounded-tile border border-border bg-surface',
-    },
-  },
-  defaultVariants: { variant: 'default' },
-});
-
-export interface CardProps
-  extends React.HTMLAttributes<HTMLDivElement>,
-    VariantProps<typeof cardVariants> {}
-
-const Card = React.forwardRef<HTMLDivElement, CardProps>(
-  ({ className, variant, ...props }, ref) => (
-    <div ref={ref} className={cn(cardVariants({ variant }), className)} {...props} />
-  )
-);
+const Card = React.forwardRef<
+  HTMLDivElement,
+  React.HTMLAttributes<HTMLDivElement>
+>(({ className, ...props }, ref) => (
+  <div
+    ref={ref}
+    className={cn(
+      'rounded-lg border bg-card text-card-foreground shadow-sm',
+      className
+    )}
+    {...props}
+  />
+));
 Card.displayName = 'Card';
 
 const CardHeader = React.forwardRef<
@@ -47,7 +36,7 @@ const CardTitle = React.forwardRef<
   <h3
     ref={ref}
     className={cn(
-      'font-display text-lg font-semibold leading-tight tracking-tight',
+      'text-2xl font-semibold leading-none tracking-tight',
       className
     )}
     {...props}
@@ -94,5 +83,4 @@ export {
   CardTitle,
   CardDescription,
   CardContent,
-  cardVariants,
 };

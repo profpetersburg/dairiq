@@ -8,7 +8,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Logo } from '@/components/brand/logo';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth-context';
 import { usePreferences } from '@/lib/preferences-context';
@@ -191,8 +190,13 @@ export default function Verify2FAPage() {
   return (
     <div className="min-h-screen flex items-center justify-center px-4 bg-gradient-to-br from-primary/5 via-background to-accent/5">
       <div className="w-full max-w-md">
-        <Link href="/" className="mb-8 flex items-center justify-center" aria-label="DairiQ home">
-          <Logo />
+        <Link href="/" className="flex items-center gap-2 mb-8 justify-center group">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-primary-foreground font-bold text-lg shadow-md transition-transform group-hover:scale-105">
+            <span className="font-display">Q</span>
+          </div>
+          <span className="font-display text-2xl font-bold tracking-tight">
+            Dairi<span className="text-primary">Q</span>
+          </span>
         </Link>
 
         <Card className="shadow-xl">

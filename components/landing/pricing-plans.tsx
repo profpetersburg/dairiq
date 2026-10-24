@@ -46,16 +46,16 @@ export function PricingPlans({
           <div
             role="radiogroup"
             aria-label={t('pricing.billingCycle')}
-            className="inline-flex items-center gap-1 rounded-full border border-border bg-card p-1 shadow-hairline"
+            className="inline-flex items-center gap-1 rounded-full border border-border bg-card p-1 shadow-sm"
           >
             <button
               role="radio"
               aria-checked={!annual}
               onClick={() => setCycle('monthly')}
               className={cn(
-                'min-h-touch rounded-full px-5 text-sm font-medium transition-[background-color,color] duration-200 ease-smooth',
+                'rounded-full px-5 py-2 text-sm font-medium transition-all',
                 !annual
-                  ? 'bg-primary text-primary-foreground shadow-hairline'
+                  ? 'bg-primary text-primary-foreground shadow-sm'
                   : 'text-muted-foreground hover:text-foreground'
               )}
             >
@@ -66,9 +66,9 @@ export function PricingPlans({
               aria-checked={annual}
               onClick={() => setCycle('annual')}
               className={cn(
-                'flex min-h-touch items-center gap-2 rounded-full px-5 text-sm font-medium transition-[background-color,color] duration-200 ease-smooth',
+                'flex items-center gap-2 rounded-full px-5 py-2 text-sm font-medium transition-all',
                 annual
-                  ? 'bg-primary text-primary-foreground shadow-hairline'
+                  ? 'bg-primary text-primary-foreground shadow-sm'
                   : 'text-muted-foreground hover:text-foreground'
               )}
             >
@@ -76,7 +76,7 @@ export function PricingPlans({
               <span
                 className={cn(
                   'rounded-full px-2 py-0.5 text-[11px] font-semibold',
-                  annual ? 'bg-primary-foreground/20 text-primary-foreground' : 'bg-leaf-50 text-leaf-700'
+                  annual ? 'bg-primary-foreground/20 text-primary-foreground' : 'bg-success/10 text-success'
                 )}
               >
                 {t('pricing.saveUpTo', { percent: maxSavingsPercent })}
@@ -99,30 +99,29 @@ export function PricingPlans({
           return (
             <Card
               key={plan.id}
-              variant="interactive"
               className={cn(
-                'relative flex flex-col p-6',
+                'relative flex flex-col rounded-2xl p-6 transition-all duration-300 hover:-translate-y-1',
                 plan.highlighted
-                  ? 'border-primary/40 shadow-elevate ring-1 ring-primary/20 lg:scale-[1.04]'
-                  : ''
+                  ? 'border-primary/40 shadow-float ring-1 ring-primary/20 lg:scale-[1.04]'
+                  : 'hover:shadow-elevate'
               )}
             >
               {plan.highlighted && (
                 <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-                  <div className="flex items-center gap-1 rounded-full bg-primary px-3 py-1 text-xs font-medium text-primary-foreground shadow-elevate">
-                    <Sparkles className="h-3 w-3" aria-hidden="true" />
+                  <div className="flex items-center gap-1 rounded-full bg-primary px-3 py-1 text-xs font-medium text-primary-foreground shadow-md">
+                    <Sparkles className="h-3 w-3" />
                     {t('pricing.mostPopular')}
                   </div>
                 </div>
               )}
 
               <div className="mb-4">
-                <h3 className="font-display text-lg font-semibold leading-tight tracking-tight">{plan.name}</h3>
-                <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{plan.description}</p>
+                <h3 className="font-display text-lg font-semibold">{plan.name}</h3>
+                <p className="mt-1 text-sm text-muted-foreground">{plan.description}</p>
               </div>
 
               <div className="mb-6 min-h-[4.5rem]">
-                <div className="flex items-baseline gap-1" data-numeric>
+                <div className="flex items-baseline gap-1">
                   {price > 0 && (
                     <span className="text-sm font-medium text-muted-foreground">{plan.currencyLabel}</span>
                   )}
@@ -131,7 +130,7 @@ export function PricingPlans({
                 </div>
                 {note && <p className="mt-1 text-xs text-muted-foreground">{note}</p>}
                 {note && annual && (
-                  <p className="mt-1 text-xs font-medium text-leaf-700">
+                  <p className="mt-1 text-xs text-success">
                     {t('pricing.saveAmountYearly', {
                       currency: plan.currencyLabel,
                       amount: (plan.monthlyPrice * 12 - plan.annualPrice).toLocaleString(),
@@ -141,7 +140,7 @@ export function PricingPlans({
               </div>
 
               <Button
-                className="w-full"
+                className={cn('w-full rounded-full', plan.highlighted && 'shadow-md')}
                 variant={plan.highlighted ? 'default' : 'outline'}
                 asChild
               >
@@ -151,10 +150,10 @@ export function PricingPlans({
               <div className="mt-6 flex-1 space-y-3">
                 {plan.features.map((feature) => (
                   <div key={feature} className="flex items-start gap-2.5 text-sm">
-                    <div className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-leaf-50">
-                      <Check className="h-3 w-3 text-leaf-700" aria-hidden="true" />
+                    <div className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-success/10">
+                      <Check className="h-3 w-3 text-success" />
                     </div>
-                    <span className="leading-relaxed text-muted-foreground">{feature}</span>
+                    <span className="text-muted-foreground">{feature}</span>
                   </div>
                 ))}
               </div>

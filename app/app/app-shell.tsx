@@ -195,13 +195,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   );
 
   const renderNav = (onNavClick?: () => void) => (
-    <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-4">
+    <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
       {visibleGroups.map((group) => (
         <div key={group.labelKey}>
           <p className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70">
             {t(group.labelKey)}
           </p>
-          <div className="space-y-1">
+          <div className="space-y-0.5">
             {group.items.map((item) => {
               const active = pathname === item.href;
               return (
@@ -212,26 +212,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   id={`tour-nav-${item.href.split('/').pop()}`}
                   aria-current={active ? 'page' : undefined}
                   className={cn(
-                    'group relative flex min-h-touch items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-200',
+                    'group relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors',
                     active
-                      ? 'bg-primary text-primary-foreground shadow-hairline'
+                      ? 'bg-primary text-primary-foreground shadow-sm'
                       : 'text-muted-foreground hover:bg-muted hover:text-foreground'
                   )}
                 >
-                  {active && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute -left-3 top-1/2 h-6 w-1 -translate-y-1/2 rounded-r-full bg-accent"
-                    />
-                  )}
-                  <item.icon
-                    aria-hidden="true"
-                    className={cn(
-                      'h-4 w-4 shrink-0 transition-transform duration-200',
-                      !active && 'group-hover:scale-110'
-                    )}
-                  />
-                  <span className="truncate">{t(item.labelKey)}</span>
+                  <item.icon className="h-4 w-4 shrink-0" />
+                  {t(item.labelKey)}
                 </Link>
               );
             })}
@@ -270,7 +258,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           onNavClick?.();
           signOut().then(() => router.push('/'));
         }}
-        className="flex min-h-touch w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
       >
         <LogOut className="h-4 w-4 shrink-0" />
         {t('shell.signOut')}
@@ -316,7 +304,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <aside className="hidden w-64 flex-col border-r border-border bg-card lg:flex">
         <div className="flex h-16 items-center border-b border-border px-5">
-          <Link href="/app/dashboard" className="group rounded-lg" aria-label="DairiQ home">
+          <Link href="/app/dashboard" className="group">
             <Logo />
           </Link>
         </div>
@@ -336,7 +324,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </Link>
               <button
                 onClick={() => setSidebarOpen(false)}
-                className="flex h-11 w-11 items-center justify-center rounded-lg transition-colors hover:bg-muted"
+                className="flex h-9 w-9 items-center justify-center rounded-lg transition-colors hover:bg-muted"
                 aria-label={t('shell.closeMenu')}
               >
                 <X className="h-5 w-5" />
@@ -358,7 +346,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-border bg-card/80 px-4 backdrop-blur-xl lg:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button
-              className="-ml-2 flex h-11 w-11 items-center justify-center rounded-lg transition-colors hover:bg-muted lg:hidden"
+              className="-ml-2 flex h-10 w-10 items-center justify-center rounded-lg transition-colors hover:bg-muted lg:hidden"
               onClick={() => setSidebarOpen(true)}
               aria-label={t('shell.openMenu')}
             >
@@ -389,8 +377,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <CommandPaletteTrigger onOpen={() => setPaletteOpen(true)} />
             <button
               onClick={() => setPaletteOpen(true)}
-              className="flex h-11 w-11 items-center justify-center rounded-full transition-colors hover:bg-muted md:hidden"
-              aria-label={t('shell.search')}
+              className="flex h-9 w-9 items-center justify-center rounded-full transition-colors hover:bg-muted md:hidden"
+              aria-label="Search"
             >
               <Search className="h-4 w-4" />
             </button>
@@ -424,7 +412,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button
-                  className="flex h-10 w-10 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground ring-2 ring-transparent transition-all hover:ring-primary/25"
+                  className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90"
                   aria-label={t('shell.accountMenu')}
                 >
                   {user.email?.[0]?.toUpperCase()}
@@ -459,7 +447,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main id="main-content" className="flex-1 overflow-auto p-4 pb-16 lg:p-6">
+        <main className="flex-1 overflow-auto p-4 pb-14 lg:p-6">
           {activeSupportSession && (
             <div className="mb-4 flex items-center gap-3 rounded-xl border border-warning/30 bg-warning/5 px-4 py-3">
               <AlertTriangle className="h-4 w-4 shrink-0 text-warning" />

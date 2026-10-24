@@ -7,9 +7,6 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { PageHeader } from '@/components/ui/page-header';
-import { StatTile } from '@/components/ui/stat-tile';
-import { EmptyState } from '@/components/ui/empty-state';
 import {
   Dialog,
   DialogContent,
@@ -125,13 +122,10 @@ export default function MilkPage() {
 
   if (!farm) {
     return (
-      <EmptyState
-        icon={Droplets}
-        title={t('milk.title')}
-        description={t('milk.noFarmBody')}
-        bordered={false}
-        className="py-20"
-      />
+      <div className="flex flex-col items-center justify-center py-20 text-center">
+        <Droplets className="h-12 w-12 text-muted-foreground mb-4" />
+        <p className="text-muted-foreground">{t('milk.noFarmBody')}</p>
+      </div>
     );
   }
 
@@ -142,86 +136,86 @@ export default function MilkPage() {
     .slice(0, 6);
 
   return (
-    <div className="mx-auto max-w-shell space-y-4">
-      <PageHeader
-        title={t('milk.title')}
-        description={t('milk.subtitle')}
-        actions={
-          <Dialog open={addOpen} onOpenChange={setAddOpen}>
-            <DialogTrigger asChild>
-              <Button>
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                {t('milk.recordMilk')}
-              </Button>
-            </DialogTrigger>
-            <AddMilkDialog farmId={farm.id} animals={animals} onAdded={() => { setAddOpen(false); fetchAll(); }} />
-          </Dialog>
-        }
-      />
+    <div className="space-y-4 max-w-7xl mx-auto">
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-bold">{t('milk.title')}</h1>
+          <p className="text-sm text-muted-foreground mt-0.5">{t('milk.subtitle')}</p>
+        </div>
+        <Dialog open={addOpen} onOpenChange={setAddOpen}>
+          <DialogTrigger asChild>
+            <Button><Plus className="h-4 w-4 mr-1.5" />{t('milk.recordMilk')}</Button>
+          </DialogTrigger>
+          <AddMilkDialog farmId={farm.id} animals={animals} onAdded={() => { setAddOpen(false); fetchAll(); }} />
+        </Dialog>
+      </div>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile
-          label={t('common.today')}
-          value={`${stats.today.toFixed(1)}L`}
-          hint={t('milk.todayFrom')}
-          icon={Droplets}
-          tone="primary"
-        />
-        <StatTile
-          label={t('milk.statWeek')}
-          value={`${stats.week.toFixed(1)}L`}
-          hint={t('milk.last7Days')}
-          icon={TrendingUp}
-          tone="info"
-        />
-        <StatTile
-          label={t('milk.statMonth')}
-          value={`${stats.month.toFixed(1)}L`}
-          hint={t('milk.monthToDate')}
-          icon={Calendar}
-          tone="accent"
-        />
-        <StatTile
-          label={t('milk.statLactating')}
-          value={lactating.length}
-          hint={lactating.length > 0 ? t('milk.avgPerCow', { value: (stats.today / lactating.length).toFixed(1) }) : t('milk.noCows')}
-          icon={BarChart3}
-          tone="success"
-        />
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <Card className="p-4">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium text-muted-foreground">{t('common.today')}</p>
+            <Droplets className="h-3.5 w-3.5 text-accent-foreground/60" />
+          </div>
+          <p className="mt-1 font-display text-2xl font-bold">{stats.today.toFixed(1)}L</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">{t('milk.todayFrom')}</p>
+        </Card>
+        <Card className="p-4">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium text-muted-foreground">{t('milk.statWeek')}</p>
+            <TrendingUp className="h-3.5 w-3.5 text-primary/60" />
+          </div>
+          <p className="mt-1 font-display text-2xl font-bold">{stats.week.toFixed(1)}L</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">{t('milk.last7Days')}</p>
+        </Card>
+        <Card className="p-4">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium text-muted-foreground">{t('milk.statMonth')}</p>
+            <Calendar className="h-3.5 w-3.5 text-warning/60" />
+          </div>
+          <p className="mt-1 font-display text-2xl font-bold">{stats.month.toFixed(1)}L</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">{t('milk.monthToDate')}</p>
+        </Card>
+        <Card className="p-4">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium text-muted-foreground">{t('milk.statLactating')}</p>
+          </div>
+          <p className="mt-1 font-display text-2xl font-bold">{lactating.length}</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">{lactating.length > 0 ? t('milk.avgPerCow', { value: (stats.today / lactating.length).toFixed(1) }) : t('milk.noCows')}</p>
+        </Card>
       </div>
 
       {/* Production Trend with range selector and per-cow drill-down */}
       <CowTrendChart farmId={farm.id} animals={animals} selectedCow={selectedCow} onSelectCow={setSelectedCow} />
 
       <div className="grid lg:grid-cols-2 gap-4">
-        <Card variant="interactive">
+        <Card>
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-medium text-muted-foreground">{t('milk.topProducers')}</CardTitle>
           </CardHeader>
           <CardContent>
             {topProducers.length > 0 ? (
-              <div className="space-y-1">
+              <div className="space-y-2">
                 {topProducers.map((cow) => (
                   <button
                     key={cow.id}
                     onClick={() => setSelectedCow(cow.id)}
-                    className="flex min-h-touch w-full items-center justify-between rounded-lg px-2 text-sm transition-colors hover:bg-muted/60"
+                    className="flex items-center justify-between text-sm w-full hover:bg-muted/50 rounded-lg px-2 py-1 -mx-2 -my-1 transition-colors"
                   >
                     <div className="flex items-center gap-2">
                       <span className="font-mono font-medium">{cow.tag}</span>
                       <span className="text-muted-foreground">{cow.name}</span>
                     </div>
                     <div className="flex items-center gap-3">
-                      <span className="font-semibold" data-numeric>{(todayByAnimal[cow.id] || 0).toFixed(1)}L</span>
+                      <span className="font-semibold">{(todayByAnimal[cow.id] || 0).toFixed(1)}L</span>
                       {Number(cow.avg_milk) > 0 && (todayByAnimal[cow.id] || 0) < Number(cow.avg_milk) && (
-                        <span className="flex items-center gap-0.5 text-xs text-danger-600" data-numeric>
-                          <TrendingDown className="h-3 w-3" aria-hidden="true" />
+                        <span className="flex items-center gap-0.5 text-xs text-destructive">
+                          <TrendingDown className="h-3 w-3" />
                           {((1 - (todayByAnimal[cow.id] || 0) / Number(cow.avg_milk)) * 100).toFixed(0)}%
                         </span>
                       )}
                       {Number(cow.avg_milk) > 0 && (todayByAnimal[cow.id] || 0) >= Number(cow.avg_milk) && (
-                        <span className="flex items-center gap-0.5 text-xs text-leaf-700" data-numeric>
-                          <TrendingUp className="h-3 w-3" aria-hidden="true" />
+                        <span className="flex items-center gap-0.5 text-xs text-success">
+                          <TrendingUp className="h-3 w-3" />
                           {(((todayByAnimal[cow.id] || 0) / Number(cow.avg_milk) - 1) * 100).toFixed(0)}%
                         </span>
                       )}
@@ -230,48 +224,40 @@ export default function MilkPage() {
                 ))}
               </div>
             ) : (
-              <p className="py-6 text-center text-sm text-muted-foreground">{t('milk.noLactating')}</p>
+              <p className="text-sm text-muted-foreground py-4 text-center">{t('milk.noLactating')}</p>
             )}
           </CardContent>
         </Card>
 
-        <Card variant="interactive">
+        <Card>
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-medium text-muted-foreground">{t('milk.recentRecords')}</CardTitle>
           </CardHeader>
           <CardContent>
             {records.length > 0 ? (
-              <div className="max-h-64 space-y-2 overflow-y-auto">
+              <div className="space-y-2 max-h-64 overflow-y-auto">
                 {records.map((r) => (
-                  <div key={r.id} className="flex items-center justify-between border-b border-border/50 pb-2 text-sm last:border-0">
-                    <div className="min-w-0 flex-1">
-                      <p className="font-medium" data-numeric>{Number(r.litres).toFixed(1)}L</p>
+                  <div key={r.id} className="flex items-center justify-between text-sm border-b border-border/50 pb-2 last:border-0">
+                    <div className="flex-1 min-w-0">
+                      <p className="font-medium">{Number(r.litres).toFixed(1)}L</p>
                       <p className="text-xs text-muted-foreground">
                         {(() => { const a = Array.isArray(r.animals) ? r.animals[0] : r.animals; return a ? `${a.tag} · ${a.name}` : t('milk.bulkShort'); })()} · {r.session} · {r.date}
                       </p>
                     </div>
-                    <div className="flex shrink-0 items-center gap-1">
-                      <Badge variant="neutral" className="text-xs">{r.session}</Badge>
-                      <button
-                        onClick={() => setEditRecord(r)}
-                        className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-brand-700"
-                        aria-label={t('milk.editTitle')}
-                      >
-                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Badge variant="secondary" className="text-xs">{r.session}</Badge>
+                      <button onClick={() => setEditRecord(r)} className="text-muted-foreground hover:text-primary transition-colors p-1">
+                        <Pencil className="h-3.5 w-3.5" />
                       </button>
-                      <button
-                        onClick={() => setDeleteRecord(r)}
-                        className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-danger-50 hover:text-danger-700"
-                        aria-label={t('milk.deleteTitle')}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <button onClick={() => setDeleteRecord(r)} className="text-muted-foreground hover:text-destructive transition-colors p-1">
+                        <Trash2 className="h-3.5 w-3.5" />
                       </button>
                     </div>
                   </div>
                 ))}
               </div>
             ) : (
-              <p className="py-6 text-center text-sm text-muted-foreground">{t('milk.noRecords')}</p>
+              <p className="text-sm text-muted-foreground py-4 text-center">{t('milk.noRecords')}</p>
             )}
           </CardContent>
         </Card>
@@ -307,7 +293,7 @@ export default function MilkPage() {
               setDeleteRecord(null);
               fetchAll();
             }}>
-              <Trash2 className="h-4 w-4" aria-hidden="true" /> {t('common.delete')}
+              <Trash2 className="h-4 w-4 mr-1.5" /> {t('common.delete')}
             </Button>
           </div>
         </DialogContent>
