@@ -1,5 +1,3 @@
-'use client';
-
 import { Sparkles, TrendingDown, AlertCircle, DollarSign, Send, Bot, ShieldCheck } from 'lucide-react';
 import { cn } from '@/lib/utils';
 

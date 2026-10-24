@@ -1,5 +1,3 @@
-'use client';
-
 import Link from 'next/link';
 import { ArrowRight, Sparkles, WifiOff, CreditCard, Clock } from 'lucide-react';
 import { Button } from '@/components/ui/button';

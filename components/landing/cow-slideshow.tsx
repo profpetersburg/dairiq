@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 const slides = [
@@ -75,13 +75,28 @@ const slides = [
 export function CowSlideshow() {
   const [current, setCurrent] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
+  const previousRef = useRef<number | null>(null);
+
+  const goTo = useCallback((nextIndex: number) => {
+    setCurrent((cur) => {
+      if (nextIndex === cur) return cur;
+      previousRef.current = cur;
+      return nextIndex;
+    });
+  }, []);
 
   const next = useCallback(() => {
-    setCurrent((prev) => (prev + 1) % slides.length);
+    setCurrent((cur) => {
+      previousRef.current = cur;
+      return (cur + 1) % slides.length;
+    });
   }, []);
 
   const prev = useCallback(() => {
-    setCurrent((prev) => (prev - 1 + slides.length) % slides.length);
+    setCurrent((cur) => {
+      previousRef.current = cur;
+      return (cur - 1 + slides.length) % slides.length;
+    });
   }, []);
 
   useEffect(() => {
@@ -90,12 +105,16 @@ export function CowSlideshow() {
     return () => clearInterval(timer);
   }, [next, isPaused]);
 
+  // Only the outgoing and incoming frames stay mounted, so the page loads two
+  // images instead of all eleven.
+  const visible = new Set([current, previousRef.current].filter((i): i is number => i !== null));
+
   return (
-    <section className="py-20 lg:py-28 bg-gradient-to-b from-muted/30 to-background">
+    <section className="bg-gradient-to-b from-muted/30 to-background py-20 lg:py-28">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="mx-auto max-w-2xl text-center mb-12">
-          <p className="text-sm font-semibold text-primary tracking-wide uppercase">Meet the herd</p>
-          <h2 className="mt-3 font-display text-3xl font-bold tracking-tight sm:text-4xl text-balance">
+        <div className="mx-auto mb-12 max-w-2xl text-center">
+          <p className="text-sm font-semibold uppercase tracking-wide text-primary">Meet the herd</p>
+          <h2 className="mt-3 font-display text-3xl font-bold tracking-tight text-balance sm:text-4xl">
             Every cow has a story
           </h2>
           <p className="mt-4 text-lg text-muted-foreground text-pretty">
@@ -104,66 +123,64 @@ export function CowSlideshow() {
         </div>
 
         <div
-          className="relative mx-auto max-w-5xl rounded-3xl overflow-hidden shadow-2xl group"
+          className="group relative mx-auto max-w-5xl overflow-hidden rounded-3xl shadow-2xl"
           onMouseEnter={() => setIsPaused(true)}
           onMouseLeave={() => setIsPaused(false)}
         >
-          {/* Slides */}
           <div className="relative h-[300px] sm:h-[450px] lg:h-[520px]">
-            {slides.map((slide, i) => (
-              <div
-                key={i}
-                className="absolute inset-0 transition-opacity duration-700"
-                style={{ opacity: i === current ? 1 : 0 }}
-              >
-                <img
-                  src={slide.url}
-                  alt={slide.alt}
-                  className="w-full h-full object-cover"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
-                <div className="absolute bottom-0 left-0 right-0 p-6 sm:p-10">
-                  <div
-                    className="max-w-xl transition-all duration-700"
-                    style={{
-                      opacity: i === current ? 1 : 0,
-                      transform: i === current ? 'translateY(0)' : 'translateY(20px)',
-                    }}
-                  >
-                    <p className="font-display text-xl sm:text-2xl font-bold text-white">
-                      {slide.caption}
-                    </p>
-                    <p className="mt-1.5 text-sm sm:text-base text-white/80">
-                      {slide.sub}
-                    </p>
+            {slides.map((slide, i) => {
+              if (!visible.has(i)) return null;
+              return (
+                <div
+                  key={i}
+                  className="absolute inset-0 transition-opacity duration-700"
+                  style={{ opacity: i === current ? 1 : 0 }}
+                >
+                  <img
+                    src={slide.url}
+                    alt={slide.alt}
+                    loading={i === 0 ? 'eager' : 'lazy'}
+                    decoding="async"
+                    className="h-full w-full object-cover"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
+                  <div className="absolute bottom-0 left-0 right-0 p-6 sm:p-10">
+                    <div
+                      className="max-w-xl transition-all duration-700"
+                      style={{
+                        opacity: i === current ? 1 : 0,
+                        transform: i === current ? 'translateY(0)' : 'translateY(20px)',
+                      }}
+                    >
+                      <p className="font-display text-xl font-bold text-white sm:text-2xl">{slide.caption}</p>
+                      <p className="mt-1.5 text-sm text-white/80 sm:text-base">{slide.sub}</p>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
 
-          {/* Navigation arrows */}
           <button
             onClick={prev}
-            className="absolute left-3 sm:left-5 top-1/2 -translate-y-1/2 flex h-10 w-10 sm:h-12 sm:w-12 items-center justify-center rounded-full bg-black/30 backdrop-blur-sm text-white hover:bg-black/50 transition-all opacity-0 group-hover:opacity-100 focus:opacity-100"
+            className="absolute left-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/30 text-white opacity-0 backdrop-blur-sm transition-all hover:bg-black/50 focus:opacity-100 group-hover:opacity-100 sm:left-5 sm:h-12 sm:w-12"
             aria-label="Previous slide"
           >
             <ChevronLeft className="h-5 w-5" />
           </button>
           <button
             onClick={next}
-            className="absolute right-3 sm:right-5 top-1/2 -translate-y-1/2 flex h-10 w-10 sm:h-12 sm:w-12 items-center justify-center rounded-full bg-black/30 backdrop-blur-sm text-white hover:bg-black/50 transition-all opacity-0 group-hover:opacity-100 focus:opacity-100"
+            className="absolute right-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/30 text-white opacity-0 backdrop-blur-sm transition-all hover:bg-black/50 focus:opacity-100 group-hover:opacity-100 sm:right-5 sm:h-12 sm:w-12"
             aria-label="Next slide"
           >
             <ChevronRight className="h-5 w-5" />
           </button>
 
-          {/* Dots */}
-          <div className="absolute top-4 right-4 flex gap-1.5">
+          <div className="absolute right-4 top-4 flex gap-1.5">
             {slides.map((_, i) => (
               <button
                 key={i}
-                onClick={() => setCurrent(i)}
+                onClick={() => goTo(i)}
                 className={`h-1.5 rounded-full transition-all duration-300 ${
                   i === current ? 'w-6 bg-white' : 'w-1.5 bg-white/40 hover:bg-white/60'
                 }`}
@@ -172,8 +189,7 @@ export function CowSlideshow() {
             ))}
           </div>
 
-          {/* Counter */}
-          <div className="absolute top-4 left-4 rounded-full bg-black/30 backdrop-blur-sm px-3 py-1 text-xs font-medium text-white">
+          <div className="absolute left-4 top-4 rounded-full bg-black/30 px-3 py-1 text-xs font-medium text-white backdrop-blur-sm">
             {current + 1} / {slides.length}
           </div>
         </div>

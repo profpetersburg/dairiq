@@ -1,5 +1,3 @@
-'use client';
-
 import Link from 'next/link';
 import { WifiOff, ArrowRight, Mail, MapPin, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';

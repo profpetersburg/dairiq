@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useEffect, useState, useCallback, ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, useCallback, useRef, ReactNode } from 'react';
 import { getPendingQueueCount, processSyncQueue, isCurrentlySyncing } from './sync-engine';
 
 export type ConnectionStatus = 'online' | 'offline';
@@ -24,23 +24,29 @@ const OfflineContext = createContext<OfflineContextType>({
   refreshPendingCount: async () => {},
 });
 
+const POLL_INTERVAL_MS = 30000;
+
 export function OfflineProvider({ children }: { children: ReactNode }) {
   const [isOnline, setIsOnline] = useState(true);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');
   const [pendingCount, setPendingCount] = useState(0);
   const [lastSyncError, setLastSyncError] = useState<string | null>(null);
 
+  const syncStatusRef = useRef<SyncStatus>('idle');
+  syncStatusRef.current = syncStatus;
+
   const refreshPendingCount = useCallback(async () => {
     try {
       const count = await getPendingQueueCount();
       setPendingCount(count);
-      if (count > 0 && syncStatus === 'idle') {
+      const status = syncStatusRef.current;
+      if (count > 0 && status === 'idle') {
         setSyncStatus('pending');
-      } else if (count === 0 && syncStatus === 'pending') {
+      } else if (count === 0 && status === 'pending') {
         setSyncStatus('idle');
       }
     } catch {}
-  }, [syncStatus]);
+  }, []);
 
   const syncNow = useCallback(async () => {
     if (!navigator.onLine || isCurrentlySyncing()) return;
@@ -64,13 +70,12 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
     }
   }, [refreshPendingCount]);
 
-  // Online/offline detection
+  // Online/offline detection and pending-count polling
   useEffect(() => {
     const updateOnlineStatus = () => {
       const online = navigator.onLine;
       setIsOnline(online);
       if (online) {
-        // Auto-sync when coming back online
         setTimeout(() => syncNow(), 1000);
       } else {
         setSyncStatus('pending');
@@ -81,11 +86,14 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
     window.addEventListener('online', updateOnlineStatus);
     window.addEventListener('offline', updateOnlineStatus);
 
-    // Check pending count on mount
     refreshPendingCount();
 
-    // Periodic check for pending items
-    const interval = setInterval(refreshPendingCount, 5000);
+    // Re-check less often while the tab is hidden or the device is online with nothing queued
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
+      if (navigator.onLine && syncStatusRef.current === 'idle') return;
+      refreshPendingCount();
+    }, POLL_INTERVAL_MS);
 
     return () => {
       window.removeEventListener('online', updateOnlineStatus);

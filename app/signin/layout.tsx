@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { AuthProviders } from '@/components/providers';
 
 export const metadata: Metadata = {
   title: 'Sign In — DairiQ',
@@ -8,5 +9,5 @@ export const metadata: Metadata = {
 };
 
 export default function SignInLayout({ children }: { children: React.ReactNode }) {
-  return children;
+  return <AuthProviders>{children}</AuthProviders>;
 }

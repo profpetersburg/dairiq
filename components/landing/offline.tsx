@@ -1,5 +1,3 @@
-'use client';
-
 import { WifiOff, Cloud, RefreshCw, ShieldCheck, Smartphone } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 

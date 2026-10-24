@@ -1,9 +1,6 @@
 import './globals.css';
 import type { Metadata } from 'next';
-import { Inter, Sora, JetBrains_Mono } from 'next/font/google';
-import { AuthProvider } from '@/lib/auth-context';
-import { FarmProvider } from '@/lib/farm-context';
-import { OfflineProvider } from '@/lib/offline/offline-context';
+import { Inter, Sora } from 'next/font/google';
 import { ServiceWorkerRegistration } from '@/components/offline/sw-registration';
 import { InstallPrompt } from '@/components/offline/install-prompt';
 
@@ -15,11 +12,6 @@ const inter = Inter({
 const sora = Sora({
   subsets: ['latin'],
   variable: '--font-sora',
-  display: 'swap',
-});
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ['latin'],
-  variable: '--font-mono',
   display: 'swap',
 });
 
@@ -129,17 +121,9 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <head />
-      <body
-        className={`${inter.variable} ${sora.variable} ${jetbrainsMono.variable} font-sans antialiased`}
-      >
-        <AuthProvider>
-          <FarmProvider>
-            <OfflineProvider>
-              {children}
-              <InstallPrompt />
-            </OfflineProvider>
-          </FarmProvider>
-        </AuthProvider>
+      <body className={`${inter.variable} ${sora.variable} font-sans antialiased`}>
+        {children}
+        <InstallPrompt />
         <ServiceWorkerRegistration />
       </body>
     </html>

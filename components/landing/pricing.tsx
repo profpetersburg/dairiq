@@ -1,8 +1,5 @@
-'use client';
-
-import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Check, Sparkles, Loader2 } from 'lucide-react';
+import { Check, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
@@ -20,28 +17,16 @@ type Plan = {
   entitlements: Record<string, any>;
 };
 
-export function Pricing() {
-  const [annual, setAnnual] = useState(false);
-  const [plans, setPlans] = useState<Plan[]>([]);
-  const [loading, setLoading] = useState(true);
+export async function Pricing() {
+  const { data } = await supabase
+    .from('subscription_plans')
+    .select('*')
+    .eq('is_active', true)
+    .order('monthly_price', { ascending: true });
 
-  useEffect(() => {
-    supabase
-      .from('subscription_plans')
-      .select('*')
-      .eq('is_active', true)
-      .order('monthly_price', { ascending: true })
-      .then(({ data }) => {
-        if (data && data.length > 0) {
-          setPlans(data);
-        }
-        setLoading(false);
-      });
-  }, []);
+  const plans: Plan[] = data && data.length > 0 ? data : [];
 
-  const formatPrice = (amount: number) => {
-    return amount.toLocaleString();
-  };
+  const formatPrice = (amount: number) => amount.toLocaleString();
 
   const getPlanFeatures = (plan: Plan): string[] => {
     const features: string[] = [];
@@ -63,10 +48,10 @@ export function Pricing() {
       }
     });
 
-    // Fallback to demo-data features if entitlements are sparse
-    const matchingDemo = fallbackPlans.find((p) =>
-      p.name.toLowerCase() === plan.name.toLowerCase() ||
-      (plan.monthly_price === 0 && p.price === '0')
+    const matchingDemo = fallbackPlans.find(
+      (p) =>
+        p.name.toLowerCase() === plan.name.toLowerCase() ||
+        (plan.monthly_price === 0 && p.price === '0')
     );
     if (matchingDemo && features.length < 3) {
       return matchingDemo.features;
@@ -75,18 +60,12 @@ export function Pricing() {
     return features.length > 0 ? features : [plan.description || 'DairiQ subscription plan'];
   };
 
-  const getPlanCta = (plan: Plan): string => {
-    if (plan.monthly_price === 0) return 'Start Free';
-    return 'Start 14-day Trial';
-  };
+  const getPlanCta = (plan: Plan): string => (plan.monthly_price === 0 ? 'Start Free' : 'Start 14-day Trial');
 
   const isHighlighted = (plan: Plan, index: number): boolean => {
-    // Highlight the middle plan (Professional or the second-to-last)
     if (plans.length <= 1) return index === 0;
     return index === Math.floor(plans.length / 2);
   };
-
-  const displayPlans = loading ? [] : plans;
 
   return (
     <section id="pricing" className="py-20 lg:py-28">
@@ -99,47 +78,19 @@ export function Pricing() {
           <p className="mt-4 text-lg text-muted-foreground text-pretty">
             Start free with 10 animals. Upgrade when you grow. Cancel anytime.
           </p>
-
-          <div className="mt-8 inline-flex items-center gap-1 rounded-full border border-border bg-card p-1 shadow-sm">
-            <button
-              onClick={() => setAnnual(false)}
-              className={cn(
-                'rounded-full px-4 py-1.5 text-sm font-medium transition-all',
-                !annual ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
-              )}
-            >
-              Monthly
-            </button>
-            <button
-              onClick={() => setAnnual(true)}
-              className={cn(
-                'flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-medium transition-all',
-                annual ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
-              )}
-            >
-              Annual
-              <span
-                className={cn(
-                  'rounded-full px-1.5 py-0.5 text-[10px] font-semibold',
-                  annual ? 'bg-primary-foreground/20 text-primary-foreground' : 'bg-success/10 text-success'
-                )}
-              >
-                Save ~17%
-              </span>
-            </button>
-          </div>
+          <p className="mt-6 text-sm text-muted-foreground">
+            All prices shown per month. Choose monthly or annual billing at signup.
+          </p>
         </div>
 
-        {loading ? (
-          <div className="flex items-center justify-center py-12">
-            <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-          </div>
+        {plans.length === 0 ? (
+          <p className="py-12 text-center text-muted-foreground">
+            Pricing is being updated. Please check back shortly.
+          </p>
         ) : (
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4 lg:pt-4">
-            {displayPlans.map((plan, index) => {
-              const price = annual
-                ? Math.round(plan.annual_price / 12)
-                : plan.monthly_price;
+            {plans.map((plan, index) => {
+              const price = plan.monthly_price;
               const highlighted = isHighlighted(plan, index);
               const features = getPlanFeatures(plan);
               const cta = getPlanCta(plan);
@@ -171,10 +122,12 @@ export function Pricing() {
 
                   <div className="mb-6">
                     <div className="flex items-baseline gap-1">
-                      {price > 0 && <span className="text-sm font-medium text-muted-foreground">{currencyLabel}</span>}
+                      {price > 0 && (
+                        <span className="text-sm font-medium text-muted-foreground">{currencyLabel}</span>
+                      )}
                       <span className="font-display text-4xl font-bold">{formatPrice(price)}</span>
                       <span className="text-sm text-muted-foreground">
-                        /{price === 0 ? 'forever' : annual ? 'mo billed annually' : 'month'}
+                        /{price === 0 ? 'forever' : 'month'}
                       </span>
                     </div>
                   </div>
@@ -187,10 +140,10 @@ export function Pricing() {
                     <Link href="/signup">{cta}</Link>
                   </Button>
 
-                  <div className="mt-6 space-y-3 flex-1">
+                  <div className="mt-6 flex-1 space-y-3">
                     {features.map((feature) => (
                       <div key={feature} className="flex items-start gap-2.5 text-sm">
-                        <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-success/10 mt-0.5">
+                        <div className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-success/10">
                           <Check className="h-3 w-3 text-success" />
                         </div>
                         <span className="text-muted-foreground">{feature}</span>

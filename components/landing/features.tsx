@@ -1,5 +1,3 @@
-'use client';
-
 import {
   Beef, Milk, Heart, Stethoscope, Wheat, Calculator, Bot, WifiOff, ArrowRight,
   CloudOff, RefreshCw, CheckCircle2,

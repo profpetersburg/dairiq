@@ -3,7 +3,7 @@ import { Navbar } from '@/components/landing/navbar';
 import { Hero } from '@/components/landing/hero';
 import { StatsBar } from '@/components/landing/stats-bar';
 import { CowSlideshow } from '@/components/landing/cow-slideshow';
-import { Demo } from '@/components/landing/demo';
+import { Demo } from '@/components/landing/demo-lazy';
 import { Features } from '@/components/landing/features';
 import { HowItWorks } from '@/components/landing/how-it-works';
 import { AISpotlight } from '@/components/landing/ai-spotlight';
@@ -15,6 +15,8 @@ import { CTA } from '@/components/landing/cta';
 import { Footer } from '@/components/landing/footer';
 import { PromoBanner } from '@/components/landing/promo-banner';
 import { faqs } from '@/lib/demo-data';
+
+export const revalidate = 3600;
 
 export const metadata: Metadata = {
   title: 'DairiQ — Run Your Dairy With Data',

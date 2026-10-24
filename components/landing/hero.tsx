@@ -1,5 +1,3 @@
-'use client';
-
 import Link from 'next/link';
 import {
   ArrowRight, Play, WifiOff, Sparkles, TrendingUp, TrendingDown, Milk, Beef,

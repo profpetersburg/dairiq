@@ -1,13 +1,5 @@
-'use client';
-
 import Link from 'next/link';
-import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from '@/components/ui/accordion';
-import { faqs } from '@/lib/demo-data';
+import { FAQAccordion } from './faq-accordion';
 
 export function FAQ() {
   return (
@@ -20,22 +12,7 @@ export function FAQ() {
           </h2>
         </div>
 
-        <Accordion type="single" collapsible className="space-y-3">
-          {faqs.map((faq, i) => (
-            <AccordionItem
-              key={i}
-              value={`item-${i}`}
-              className="rounded-2xl border border-border bg-card px-5 transition-all data-[state=open]:border-primary/30 data-[state=open]:shadow-elevate"
-            >
-              <AccordionTrigger className="py-4 text-left font-medium hover:no-underline">
-                {faq.q}
-              </AccordionTrigger>
-              <AccordionContent className="pb-4 pt-0 leading-relaxed text-muted-foreground">
-                {faq.a}
-              </AccordionContent>
-            </AccordionItem>
-          ))}
-        </Accordion>
+        <FAQAccordion />
 
         <p className="mt-8 text-center text-sm text-muted-foreground">
           Still have questions?{' '}
