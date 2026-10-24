@@ -1,0 +1,531 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import {
+  MapPin, Loader2, CheckCircle2, AlertTriangle, Truck, CreditCard,
+  Smartphone, ShoppingBasket, PackageOpen, ArrowLeft,
+} from 'lucide-react';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Badge } from '@/components/ui/badge';
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from '@/components/ui/select';
+import { toast } from 'sonner';
+import { supabase } from '@/lib/supabase';
+import { useFarm } from '@/lib/farm-context';
+import { usePreferences } from '@/lib/preferences-context';
+import { useBasket } from '@/lib/marketplace-basket';
+import {
+  formatMoney, formatQuantity, productImageUrl,
+  fetchDeliveryZones, type DeliveryZone, type MarketplaceOrder,
+} from '@/lib/marketplace';
+import { cn } from '@/lib/utils';
+
+type Stage = 'form' | 'paying' | 'placed';
+
+export default function CheckoutPage() {
+  const { t } = usePreferences();
+  const { farm } = useFarm();
+  const router = useRouter();
+  const { basket, subtotal, clearBasket } = useBasket();
+
+  const [zones, setZones] = useState<DeliveryZone[]>([]);
+  const [zonesLoaded, setZonesLoaded] = useState(false);
+  const [zoneId, setZoneId] = useState('');
+  const [address, setAddress] = useState('');
+  const [instructions, setInstructions] = useState('');
+  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [method, setMethod] = useState<'mpesa' | 'card'>('mpesa');
+  const [phone, setPhone] = useState('');
+  const [error, setError] = useState('');
+  const [stage, setStage] = useState<Stage>('form');
+  const [submitting, setSubmitting] = useState(false);
+  const [paying, setPaying] = useState(false);
+  const [order, setOrder] = useState<MarketplaceOrder | null>(null);
+  const [payMessage, setPayMessage] = useState('');
+
+  const supplierId = basket?.supplierId ?? null;
+
+  useEffect(() => {
+    if (!supplierId) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const rows = await fetchDeliveryZones(supplierId);
+        if (cancelled) return;
+        setZones(rows);
+        if (rows.length === 1) setZoneId(rows[0].id);
+      } catch {
+        if (!cancelled) setZones([]);
+      }
+      if (!cancelled) setZonesLoaded(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [supplierId]);
+
+  const selectedZone = useMemo(
+    () => zones.find((z) => z.id === zoneId) ?? null,
+    [zones, zoneId]
+  );
+
+  const deliveryFee = useMemo(() => {
+    if (!selectedZone) return null;
+    const fee = Number(selectedZone.flat_fee ?? 0);
+    if (selectedZone.free_delivery_threshold != null && subtotal >= Number(selectedZone.free_delivery_threshold)) {
+      return 0;
+    }
+    return fee;
+  }, [selectedZone, subtotal]);
+
+  const total = subtotal + (deliveryFee ?? 0);
+
+  const captureLocation = useCallback(() => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      toast.error(t('mp.checkout.locationUnsupported'));
+      return;
+    }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        setLocating(false);
+        toast.success(t('mp.checkout.locationCaptured'));
+      },
+      () => {
+        setLocating(false);
+        toast.error(t('mp.checkout.locationDenied'));
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+    );
+  }, [t]);
+
+  const handlePlaceOrder = async () => {
+    if (!basket) return;
+    setError('');
+    if (!address.trim()) {
+      setError(t('mp.checkout.missingAddress'));
+      return;
+    }
+    if (zones.length > 0 && !zoneId) {
+      setError(t('mp.checkout.missingZone'));
+      return;
+    }
+    if (method === 'mpesa' && !phone.trim()) {
+      setError(t('mp.checkout.missingPhone'));
+      return;
+    }
+    if (method === 'mpesa' && !/^(?:\+?254|0)?7\d{8}$/.test(phone.replace(/\s/g, ''))) {
+      setError(t('mp.checkout.invalidPhone'));
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const { data, error: rpcErr } = await supabase.rpc('create_marketplace_order', {
+        p_supplier_id: basket.supplierId,
+        p_items: basket.lines.map((l) => ({ product_id: l.productId, quantity: l.quantity })),
+        p_delivery_address: address.trim(),
+        p_delivery_zone_id: zoneId || null,
+        p_delivery_lat: coords?.lat ?? null,
+        p_delivery_lng: coords?.lng ?? null,
+        p_delivery_instructions: instructions.trim() || null,
+        p_farm_id: farm?.id ?? null,
+      });
+
+      if (rpcErr) {
+        setError(rpcErr.message || t('mp.checkout.failed'));
+        setSubmitting(false);
+        return;
+      }
+
+      const placed = data as MarketplaceOrder;
+      setOrder(placed);
+      clearBasket();
+      setStage('placed');
+
+      if (method === 'mpesa') {
+        await initiatePayment(placed.id);
+      }
+    } catch {
+      setError(t('mp.checkout.failed'));
+    }
+    setSubmitting(false);
+  };
+
+  const initiatePayment = async (orderId: string) => {
+    setPaying(true);
+    setPayMessage('');
+    try {
+      const { data: session } = await supabase.auth.getSession();
+      const token = session?.session?.access_token;
+      if (!token) {
+        setPayMessage(t('mp.checkout.payFailed'));
+        setPaying(false);
+        return;
+      }
+      const url = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/marketplace-payment`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ orderId, phone }),
+      });
+      const result = await res.json();
+      if (result?.status === 'STK_SENT') {
+        setStage('paying');
+        setPayMessage(result.message ?? t('mp.checkout.paySent'));
+        pollPayment(orderId);
+      } else {
+        setPayMessage(result?.message || result?.error || t('mp.checkout.payFailed'));
+      }
+    } catch {
+      setPayMessage(t('mp.checkout.payFailed'));
+    }
+    setPaying(false);
+  };
+
+  const pollPayment = (orderId: string) => {
+    let attempts = 0;
+    const timer = setInterval(async () => {
+      attempts += 1;
+      const { data } = await supabase
+        .from('marketplace_orders')
+        .select('status')
+        .eq('id', orderId)
+        .maybeSingle();
+      if (data?.status && data.status !== 'PENDING_PAYMENT') {
+        clearInterval(timer);
+        toast.success(t('mp.status.PAID'));
+        router.push(`/app/marketplace/orders/${orderId}`);
+        return;
+      }
+      if (attempts >= 20) {
+        clearInterval(timer);
+        setPayMessage(t('mp.checkout.payHint'));
+      }
+    }, 3000);
+  };
+
+  if (!basket || basket.lines.length === 0) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-5">
+        <h1 className="font-display text-2xl font-bold">{t('mp.checkout.title')}</h1>
+        <Card>
+          <CardContent className="flex flex-col items-center gap-3 py-14 text-center">
+            <PackageOpen className="h-10 w-10 text-muted-foreground" />
+            <p className="font-medium">{t('mp.basket.empty')}</p>
+            <Link href="/app/marketplace">
+              <Button className="mt-1">{t('mp.basket.continueShopping')}</Button>
+            </Link>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  if (stage === 'placed' || stage === 'paying') {
+    return (
+      <div className="mx-auto max-w-2xl space-y-5">
+        <Card>
+          <CardContent className="space-y-4 py-10 text-center">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-success/10">
+              <CheckCircle2 className="h-7 w-7 text-success" />
+            </div>
+            <div>
+              <h1 className="font-display text-xl font-bold">{t('mp.checkout.placed')}</h1>
+              <p className="mt-1 text-sm text-muted-foreground">{t('mp.checkout.placedBody')}</p>
+            </div>
+            {order && (
+              <p className="font-mono text-sm font-semibold">{order.order_number}</p>
+            )}
+
+            {method === 'mpesa' && (
+              <div className="space-y-3 pt-2">
+                {stage === 'paying' || paying ? (
+                  <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    {t('mp.checkout.paying')}
+                  </div>
+                ) : null}
+                {payMessage && (
+                  <p className="text-sm text-muted-foreground">{payMessage}</p>
+                )}
+                {stage === 'placed' && !paying && (
+                  <Button onClick={() => order && initiatePayment(order.id)}>
+                    <Smartphone className="mr-1.5 h-4 w-4" />
+                    {t('mp.checkout.payNow')}
+                  </Button>
+                )}
+              </div>
+            )}
+
+            <div className="flex flex-wrap justify-center gap-2 pt-1">
+              {order && (
+                <Link href={`/app/marketplace/orders/${order.id}`}>
+                  <Button variant="outline">{t('mp.checkout.viewOrder')}</Button>
+                </Link>
+              )}
+              <Link href="/app/marketplace">
+                <Button variant="ghost">{t('mp.basket.continueShopping')}</Button>
+              </Link>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-4xl space-y-5">
+      <div className="flex items-center gap-3">
+        <Link href="/app/marketplace/basket">
+          <Button variant="ghost" size="sm" className="h-8 w-8 p-0" aria-label={t('mp.onb.back')}>
+            <ArrowLeft className="h-4 w-4" />
+          </Button>
+        </Link>
+        <div>
+          <h1 className="font-display text-2xl font-bold">{t('mp.checkout.title')}</h1>
+          <p className="mt-0.5 text-sm text-muted-foreground">{t('mp.checkout.subtitle')}</p>
+        </div>
+      </div>
+
+      <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
+        <div className="space-y-4">
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Truck className="h-4 w-4 text-primary" />
+                {t('mp.checkout.deliveryTitle')}
+              </CardTitle>
+              <CardDescription>{basket.supplierName}</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="address">{t('mp.checkout.address')}</Label>
+                <Textarea
+                  id="address"
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                  placeholder={t('mp.checkout.addressPlaceholder')}
+                  rows={2}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="instructions">{t('mp.checkout.instructions')}</Label>
+                <Textarea
+                  id="instructions"
+                  value={instructions}
+                  onChange={(e) => setInstructions(e.target.value)}
+                  placeholder={t('mp.checkout.instructionsPlaceholder')}
+                  rows={2}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label>{t('mp.checkout.zone')}</Label>
+                {zonesLoaded && zones.length === 0 ? (
+                  <p className="rounded-lg border border-warning/20 bg-warning/5 px-3 py-2 text-xs text-warning">
+                    {t('mp.checkout.noZones')}
+                  </p>
+                ) : (
+                  <Select value={zoneId} onValueChange={setZoneId}>
+                    <SelectTrigger>
+                      <SelectValue placeholder={t('mp.checkout.zonePlaceholder')} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {zones.map((z) => (
+                        <SelectItem key={z.id} value={z.id}>
+                          {z.name}
+                          {z.flat_fee != null ? ` — ${formatMoney(Number(z.flat_fee))}` : ''}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+                {selectedZone && (
+                  <p className="text-xs text-muted-foreground">
+                    {t('mp.checkout.eta')}:{' '}
+                    {selectedZone.estimated_days_min != null && selectedZone.estimated_days_max != null
+                      ? t('mp.checkout.etaDays', {
+                          min: selectedZone.estimated_days_min,
+                          max: selectedZone.estimated_days_max,
+                        })
+                      : t('mp.checkout.etaOneDay')}
+                  </p>
+                )}
+              </div>
+
+              <div className="rounded-lg border border-border p-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="flex items-center gap-1.5 text-sm font-medium">
+                      <MapPin className="h-3.5 w-3.5 text-muted-foreground" />
+                      {coords ? t('mp.checkout.locationCaptured') : t('mp.checkout.useLocation')}
+                    </p>
+                    {coords && (
+                      <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+                        {coords.lat.toFixed(5)}, {coords.lng.toFixed(5)}
+                      </p>
+                    )}
+                  </div>
+                  {coords ? (
+                    <Button variant="ghost" size="sm" onClick={() => setCoords(null)}>
+                      {t('mp.checkout.clearLocation')}
+                    </Button>
+                  ) : (
+                    <Button variant="outline" size="sm" onClick={captureLocation} disabled={locating}>
+                      {locating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : t('mp.checkout.useLocation')}
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="flex items-center gap-2 text-base">
+                <CreditCard className="h-4 w-4 text-primary" />
+                {t('mp.checkout.paymentTitle')}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setMethod('mpesa')}
+                  className={cn(
+                    'flex items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-medium transition-colors',
+                    method === 'mpesa'
+                      ? 'border-primary bg-primary/10 text-primary'
+                      : 'border-border hover:bg-muted'
+                  )}
+                >
+                  <Smartphone className="h-4 w-4" />
+                  {t('mp.checkout.mpesa')}
+                </button>
+                <button
+                  type="button"
+                  disabled
+                  className="flex items-center justify-center gap-2 rounded-lg border border-border px-3 py-2.5 text-sm font-medium text-muted-foreground opacity-60"
+                >
+                  <CreditCard className="h-4 w-4" />
+                  {t('mp.checkout.card')}
+                </button>
+              </div>
+
+              {method === 'mpesa' && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="phone">{t('mp.checkout.phone')}</Label>
+                  <Input
+                    id="phone"
+                    inputMode="tel"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder={t('mp.checkout.phonePlaceholder')}
+                  />
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+
+        <div>
+          <Card className="lg:sticky lg:top-4">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base">{t('mp.checkout.summaryTitle')}</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="max-h-56 space-y-2 overflow-auto">
+                {basket.lines.map((line) => {
+                  const image = productImageUrl(line.imagePath);
+                  return (
+                    <div key={line.productId} className="flex items-center gap-2">
+                      <div className="h-9 w-9 shrink-0 overflow-hidden rounded-md bg-muted">
+                        {image ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={image} alt={line.name} className="h-full w-full object-cover" loading="lazy" />
+                        ) : (
+                          <div className="flex h-full w-full items-center justify-center">
+                            <PackageOpen className="h-4 w-4 text-muted-foreground/60" />
+                          </div>
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-medium">{line.name}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {formatQuantity(line.quantity)} × {formatMoney(line.unitPrice)}
+                        </p>
+                      </div>
+                      <span className="text-xs font-medium tabular-nums">
+                        {formatMoney(line.unitPrice * line.quantity)}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="space-y-2 border-t border-border pt-3 text-sm">
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">{t('mp.basket.subtotal')}</span>
+                  <span className="tabular-nums">{formatMoney(subtotal)}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">{t('mp.basket.delivery')}</span>
+                  <span className="tabular-nums">
+                    {deliveryFee == null ? (
+                      <span className="text-xs text-muted-foreground">{t('mp.checkout.feePending')}</span>
+                    ) : (
+                      formatMoney(deliveryFee)
+                    )}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between border-t border-border pt-2">
+                  <span className="font-semibold">{t('mp.basket.total')}</span>
+                  <span className="font-display text-lg font-bold tabular-nums">{formatMoney(total)}</span>
+                </div>
+              </div>
+
+              {error && (
+                <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2">
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-destructive" />
+                  <p className="text-xs text-destructive">{error}</p>
+                </div>
+              )}
+
+              <Button className="w-full" onClick={handlePlaceOrder} disabled={submitting}>
+                {submitting ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    {t('mp.checkout.placing')}
+                  </>
+                ) : (
+                  <>
+                    <ShoppingBasket className="mr-1.5 h-4 w-4" />
+                    {t('mp.checkout.placeOrder')}
+                  </>
+                )}
+              </Button>
+
+              <Badge variant="secondary" className="w-full justify-center py-1.5 text-xs font-normal">
+                {t('mp.basket.singleSupplier')}
+              </Badge>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}

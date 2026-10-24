@@ -1,0 +1,57 @@
+{
+  "projectId": "71544312",
+  "functions": {
+    "auth-2fa": {
+      "hasChanged": false,
+      "hash": "75b169761b9b7430ba1b0139c138e11d9aa64cc5f1a373ac6d582863a6d5b568"
+    },
+    "mpesa-callback": {
+      "hasChanged": false,
+      "hash": "2c715151c0ede076c6c4df448c0bbd09a9474939176468822a6a6808de7dcd6c"
+    },
+    "process-payment": {
+      "hasChanged": false,
+      "hash": "5db857c95b0239de7f788bc0ae5ae291852c662f079abfa7b4d3717941de7d9e"
+    },
+    "send-alert-email": {
+      "hasChanged": false,
+      "hash": "f5e8a80263f1e7645469ee68bf9b032579e43c339747ec26133954ad4be31693"
+    },
+    "send-invitation": {
+      "hasChanged": false,
+      "hash": "1dba254076fda03dab2e0b477a9457623f45302a88965895720d4856fd20ad20"
+    },
+    "send-password-reset": {
+      "hasChanged": false,
+      "hash": "b5131af9638887cd629d37a2e92b39c470bea211534f0eea561235b91907bea2"
+    },
+    "send-sms": {
+      "hasChanged": false,
+      "hash": "14e133566c42934ba73e7dd82e2ec7c32d366393f9221fd7518402b75122c426"
+    },
+    "stripe-checkout": {
+      "hasChanged": false,
+      "hash": "6a395bc2f67572d7405d2799d24d25540e96160c143d24df6c5cadd374b3448d"
+    },
+    "stripe-customer": {
+      "hasChanged": false,
+      "hash": "2f7c098061a7359ba8ecb3f1fb150386d3dac137ce8a34c97ce0845297775e80"
+    },
+    "stripe-webhook": {
+      "hasChanged": false,
+      "hash": "318d2d9129a523a895a7f52df394949856b3b5b6c0c201391237dd1df9f88e76"
+    },
+    "sync": {
+      "hasChanged": false,
+      "hash": "29a2e30eed86eb28bbc1b733660542badd852fbf6b9a40caa2ca1c41807c5182"
+    },
+    "marketplace-mpesa-callback": {
+      "hasChanged": false,
+      "hash": "b6fc04066fd0b79b4d7a11e579bb4385b60ddb7fe33d964eb533c762cbc4b031"
+    },
+    "marketplace-payment": {
+      "hasChanged": false,
+      "hash": "d0977637d18af8f2231950666b978f0e75756b33b60be95d5aef754831e1f881"
+    }
+  }
+}

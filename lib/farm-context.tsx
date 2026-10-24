@@ -54,6 +54,7 @@ type FarmContextType = {
   isPlatformAdmin: boolean;
   organisation: Organisation | null;
   isOrgOwner: boolean;
+  isSupplier: boolean;
   subscription: SubscriptionStatus;
   activeSupportSession: SupportSession;
   endSupportSession: () => Promise<void>;
@@ -75,6 +76,7 @@ const FarmContext = createContext<FarmContextType>({
   isPlatformAdmin: false,
   organisation: null,
   isOrgOwner: false,
+  isSupplier: false,
   subscription: null,
   activeSupportSession: null,
   endSupportSession: async () => {},
@@ -89,6 +91,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
   const [platformRole, setPlatformRole] = useState<PlatformRole>(null);
   const [organisation, setOrganisation] = useState<Organisation | null>(null);
   const [isOrgOwner, setIsOrgOwner] = useState(false);
+  const [isSupplier, setIsSupplier] = useState(false);
   const [activeSupportSession, setActiveSupportSession] = useState<SupportSession>(null);
   const [supportFarms, setSupportFarms] = useState<Farm[]>([]);
   const [subscription, setSubscription] = useState<SubscriptionStatus>(null);
@@ -102,6 +105,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
       setPlatformRole(null);
       setOrganisation(null);
       setIsOrgOwner(false);
+      setIsSupplier(false);
       setActiveSupportSession(null);
       setLoading(false);
       return;
@@ -114,6 +118,13 @@ export function FarmProvider({ children }: { children: ReactNode }) {
       .eq('user_id', user.id)
       .maybeSingle();
     setPlatformRole((platformUser?.platform_role as PlatformRole) || null);
+
+    const { data: supplierRow } = await supabase
+      .from('suppliers')
+      .select('id')
+      .eq('user_id', user.id)
+      .maybeSingle();
+    setIsSupplier(Boolean(supplierRow));
 
     // Get farms via memberships
     const { data: memberships } = await supabase
@@ -296,7 +307,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
     <FarmContext.Provider value={{
       farm, farms, supportFarms, loading, setFarm, refreshFarms,
       role, isAdmin, isOwner, canAccessFinance, canManageUsers,
-      platformRole, isPlatformAdmin, organisation, isOrgOwner,
+      platformRole, isPlatformAdmin, organisation, isOrgOwner, isSupplier,
       subscription, activeSupportSession, endSupportSession,
     }}>
       {children}

@@ -1,0 +1,229 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import {
+  PackageOpen, Loader2, AlertTriangle, ShoppingBasket, RotateCcw, ChevronRight,
+} from 'lucide-react';
+import { Card, CardContent } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { toast } from 'sonner';
+import { usePreferences } from '@/lib/preferences-context';
+import { useBasket } from '@/lib/marketplace-basket';
+import {
+  fetchMyOrders, fetchOrderItems, formatMoney, formatDate, orderStatusTone,
+  type MarketplaceOrder, type OrderItem,
+} from '@/lib/marketplace';
+
+export default function MyOrdersPage() {
+  const { t } = usePreferences();
+  const { addItem, replaceBasket } = useBasket();
+
+  const [orders, setOrders] = useState<MarketplaceOrder[]>([]);
+  const [items, setItems] = useState<OrderItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [reordering, setReordering] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setFailed(false);
+    try {
+      const rows = await fetchMyOrders();
+      setOrders(rows);
+      setItems(await fetchOrderItems(rows.map((o) => o.id)));
+    } catch {
+      setFailed(true);
+      setOrders([]);
+      setItems([]);
+    }
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const itemsByOrder = useMemo(() => {
+    const map = new Map<string, OrderItem[]>();
+    for (const item of items) {
+      const list = map.get(item.order_id) ?? [];
+      list.push(item);
+      map.set(item.order_id, list);
+    }
+    return map;
+  }, [items]);
+
+  /**
+   * Reorder rebuilds the basket from the purchase snapshot. Prices are re-read from the
+   * live catalogue rather than copied from the old order, so a repeat order always
+   * reflects today's price and availability.
+   */
+  const reorder = async (order: MarketplaceOrder) => {
+    setReordering(order.id);
+    try {
+      const lines = itemsByOrder.get(order.id) ?? [];
+      const { browseProducts } = await import('@/lib/marketplace');
+      let skipped = 0;
+      const resolved: Parameters<typeof replaceBasket>[0][] = [];
+
+      for (const line of lines) {
+        if (!line.product_id) {
+          skipped += 1;
+          continue;
+        }
+        const [current] = await browseProducts({ productId: line.product_id, limit: 1 });
+        if (!current || current.stock_available <= 0) {
+          skipped += 1;
+          continue;
+        }
+        resolved.push({
+          productId: current.id,
+          supplierId: current.supplier_id,
+          supplierName: current.supplier_name ?? '',
+          name: current.name,
+          unit: current.unit,
+          packSize: current.pack_size,
+          unitPrice: Number(current.effective_price),
+          imagePath: current.image_path,
+          minOrderQty: current.min_order_qty,
+          maxOrderQty: current.max_order_qty,
+          stockAvailable: current.stock_available,
+        });
+      }
+
+      if (resolved.length === 0) {
+        toast.error(t('mp.orders.reorderPartial'));
+        setReordering(null);
+        return;
+      }
+
+      replaceBasket(resolved[0], 1);
+      for (const line of resolved.slice(1)) {
+        addItem(line, 1);
+      }
+
+      toast.success(
+        skipped > 0 ? t('mp.orders.reorderPartial') : t('mp.orders.reorderAdded')
+      );
+    } catch {
+      toast.error(t('mp.loadFailed'));
+    }
+    setReordering(null);
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-20">
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-4xl space-y-5">
+      <div>
+        <h1 className="font-display text-2xl font-bold flex items-center gap-2">
+          <ShoppingBasket className="h-6 w-6 text-primary" />
+          {t('mp.orders.title')}
+        </h1>
+        <p className="mt-0.5 text-sm text-muted-foreground">{t('mp.orders.subtitle')}</p>
+      </div>
+
+      {failed && (
+        <Card className="border-destructive/30 bg-destructive/5">
+          <CardContent className="flex items-center gap-3 p-4">
+            <AlertTriangle className="h-5 w-5 shrink-0 text-destructive" />
+            <p className="flex-1 text-sm text-destructive">{t('mp.loadFailed')}</p>
+            <Button size="sm" variant="outline" onClick={load}>{t('mp.retry')}</Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {!failed && orders.length === 0 && (
+        <Card>
+          <CardContent className="flex flex-col items-center gap-3 py-14 text-center">
+            <PackageOpen className="h-10 w-10 text-muted-foreground" />
+            <p className="font-medium">{t('mp.orders.empty')}</p>
+            <p className="text-sm text-muted-foreground">{t('mp.orders.emptyHint')}</p>
+            <Link href="/app/marketplace">
+              <Button className="mt-1">{t('mp.basket.continueShopping')}</Button>
+            </Link>
+          </CardContent>
+        </Card>
+      )}
+
+      {orders.map((order) => {
+        const lines = itemsByOrder.get(order.id) ?? [];
+        const count = lines.length;
+        return (
+          <Card key={order.id} className="transition-shadow hover:shadow-md">
+            <CardContent className="space-y-3 p-4">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-mono text-sm font-semibold">{order.order_number}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {t('mp.orders.placedOn', { date: formatDate(order.created_at) })}
+                  </p>
+                </div>
+                <Badge
+                  variant="outline"
+                  className={orderStatusTone(order.status)}
+                >
+                  {t(`mp.status.${order.status}`)}
+                </Badge>
+              </div>
+
+              <div className="space-y-1.5">
+                {lines.slice(0, 3).map((line) => (
+                  <div key={line.id} className="flex items-center justify-between gap-2 text-sm">
+                    <span className="min-w-0 truncate text-muted-foreground">
+                      {line.product_name} × {line.quantity}
+                    </span>
+                    <span className="shrink-0 tabular-nums">{formatMoney(line.line_total)}</span>
+                  </div>
+                ))}
+                {count > 3 && (
+                  <p className="text-xs text-muted-foreground">
+                    + {count - 3} {t('mp.orders.itemsCountMany', { count: count - 3 })}
+                  </p>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+                <div className="text-sm">
+                  <span className="text-muted-foreground">{t('mp.basket.total')}: </span>
+                  <span className="font-display font-bold tabular-nums">
+                    {formatMoney(order.total_amount, order.currency)}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={reordering === order.id}
+                    onClick={() => reorder(order)}
+                  >
+                    {reordering === order.id ? (
+                      <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
+                    )}
+                    {t('mp.orders.repeatOrder')}
+                  </Button>
+                  <Link href={`/app/marketplace/orders/${order.id}`}>
+                    <Button size="sm">
+                      {t('mp.orders.viewDetail')}
+                      <ChevronRight className="ml-1 h-3.5 w-3.5" />
+                    </Button>
+                  </Link>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        );
+      })}
+    </div>
+  );
+}

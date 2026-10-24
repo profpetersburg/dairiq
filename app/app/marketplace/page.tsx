@@ -1,0 +1,482 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import {
+  Search, SlidersHorizontal, Loader2, PackageOpen, ShoppingBasket,
+  Store, MapPin, Check, AlertTriangle, Scale, X,
+} from 'lucide-react';
+import { Card, CardContent } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from '@/components/ui/select';
+import { toast } from 'sonner';
+import { usePreferences } from '@/lib/preferences-context';
+import { useBasket } from '@/lib/marketplace-basket';
+import {
+  browseProducts, formatMoney, formatQuantity, productImageUrl, stockState,
+  PRODUCT_CATEGORIES, type CatalogueProduct,
+} from '@/lib/marketplace';
+import { cn } from '@/lib/utils';
+
+const PAGE_SIZE = 24;
+const COMPARE_LIMIT = 4;
+
+export default function MarketplacePage() {
+  const { t } = usePreferences();
+  const { addItem, basket, replaceBasket } = useBasket();
+
+  const [products, setProducts] = useState<CatalogueProduct[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [category, setCategory] = useState('all');
+  const [sort, setSort] = useState<'relevance' | 'price_asc' | 'price_desc' | 'newest'>('relevance');
+  const [page, setPage] = useState(0);
+  const [exhausted, setExhausted] = useState(false);
+  const [compare, setCompare] = useState<CatalogueProduct[]>([]);
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [pendingConflict, setPendingConflict] = useState<{
+    product: CatalogueProduct;
+    quantity: number;
+  } | null>(null);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search);
+      setPage(0);
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  const load = useCallback(
+    async (offset: number) => {
+      setLoading(true);
+      setFailed(false);
+      try {
+        const rows = await browseProducts({
+          search: debouncedSearch,
+          category: category === 'all' ? undefined : category,
+          sort,
+          limit: PAGE_SIZE,
+          offset,
+        });
+        setProducts((prev) => (offset === 0 ? rows : [...prev, ...rows]));
+        setExhausted(rows.length < PAGE_SIZE);
+      } catch {
+        setFailed(true);
+        if (offset === 0) setProducts([]);
+      }
+      setLoading(false);
+    },
+    [debouncedSearch, category, sort]
+  );
+
+  useEffect(() => {
+    load(0);
+  }, [load]);
+
+  const handleAdd = (product: CatalogueProduct, quantity?: number) => {
+    const qty = quantity ?? (product.min_order_qty && product.min_order_qty > 0 ? product.min_order_qty : 1);
+    const line = {
+      productId: product.id,
+      supplierId: product.supplier_id,
+      supplierName: product.supplier_name ?? '',
+      name: product.name,
+      unit: product.unit,
+      packSize: product.pack_size,
+      unitPrice: Number(product.effective_price),
+      imagePath: product.image_path,
+      minOrderQty: product.min_order_qty,
+      maxOrderQty: product.max_order_qty,
+      stockAvailable: product.stock_available,
+    };
+    const result = addItem(line, qty);
+    if (result === 'supplier-conflict') {
+      setPendingConflict({ product, quantity: qty });
+      return;
+    }
+    toast.success(t('mp.added'));
+  };
+
+  const toggleCompare = (product: CatalogueProduct) => {
+    setCompare((prev) => {
+      if (prev.some((p) => p.id === product.id)) return prev.filter((p) => p.id !== product.id);
+      if (prev.length >= COMPARE_LIMIT) {
+        toast.error(t('mp.compareFull'));
+        return prev;
+      }
+      return [...prev, product];
+    });
+  };
+
+  const activeFilters = (debouncedSearch ? 1 : 0) + (category !== 'all' ? 1 : 0);
+  const compareIds = useMemo(() => new Set(compare.map((p) => p.id)), [compare]);
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-bold flex items-center gap-2">
+            <Store className="h-6 w-6 text-primary" />
+            {t('mp.title')}
+          </h1>
+          <p className="mt-0.5 text-sm text-muted-foreground">{t('mp.subtitle')}</p>
+        </div>
+        <Link href="/app/marketplace/basket">
+          <Button variant="outline" className="gap-2">
+            <ShoppingBasket className="h-4 w-4" />
+            {t('nav.basket')}
+            {basket && basket.lines.length > 0 && (
+              <Badge variant="secondary" className="ml-0.5">
+                {basket.lines.length}
+              </Badge>
+            )}
+          </Button>
+        </Link>
+      </div>
+
+      <Card>
+        <CardContent className="space-y-3 p-4">
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={t('mp.searchPlaceholder')}
+                className="pl-9"
+                aria-label={t('mp.searchPlaceholder')}
+              />
+            </div>
+            <Select value={category} onValueChange={(v) => { setCategory(v); setPage(0); }}>
+              <SelectTrigger className="sm:w-52" aria-label={t('mp.category')}>
+                <SlidersHorizontal className="mr-2 h-4 w-4 shrink-0 text-muted-foreground" />
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">{t('mp.allCategories')}</SelectItem>
+                {PRODUCT_CATEGORIES.map((c) => (
+                  <SelectItem key={c} value={c}>{c}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select
+              value={sort}
+              onValueChange={(v) => { setSort(v as typeof sort); setPage(0); }}
+            >
+              <SelectTrigger className="sm:w-52" aria-label={t('mp.sort')}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="relevance">{t('mp.sortRelevance')}</SelectItem>
+                <SelectItem value="price_asc">{t('mp.sortPriceLow')}</SelectItem>
+                <SelectItem value="price_desc">{t('mp.sortPriceHigh')}</SelectItem>
+                <SelectItem value="newest">{t('mp.sortNewest')}</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs text-muted-foreground">
+              {loading && products.length === 0
+                ? t('mp.loadingProducts')
+                : products.length === 1
+                  ? t('mp.resultsCountOne', { count: products.length })
+                  : t('mp.resultsCountMany', { count: products.length })}
+            </p>
+            {compare.length > 0 && (
+              <Button size="sm" variant="secondary" className="gap-1.5" onClick={() => setCompareOpen(true)}>
+                <Scale className="h-3.5 w-3.5" />
+                {t('mp.compare')} ({compare.length})
+              </Button>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+
+      {failed && (
+        <Card className="border-destructive/30 bg-destructive/5">
+          <CardContent className="flex items-center gap-3 p-4">
+            <AlertTriangle className="h-5 w-5 shrink-0 text-destructive" />
+            <p className="flex-1 text-sm text-destructive">{t('mp.loadFailed')}</p>
+            <Button size="sm" variant="outline" onClick={() => load(0)}>
+              {t('mp.retry')}
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {!failed && !loading && products.length === 0 && (
+        <Card>
+          <CardContent className="flex flex-col items-center gap-2 py-14 text-center">
+            <PackageOpen className="h-10 w-10 text-muted-foreground" />
+            <p className="font-medium">{t('mp.noProducts')}</p>
+            <p className="text-sm text-muted-foreground">{t('mp.noProductsHint')}</p>
+          </CardContent>
+        </Card>
+      )}
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {products.map((p) => {
+          const image = productImageUrl(p.image_path);
+          const state = stockState(p);
+          const selected = compareIds.has(p.id);
+          const price = Number(p.effective_price);
+          const discounted = price < Number(p.unit_price);
+          return (
+            <Card key={p.id} className="group overflow-hidden transition-shadow hover:shadow-md">
+              <div className="relative aspect-[4/3] overflow-hidden bg-muted">
+                {image ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={image}
+                    alt={p.name}
+                    loading="lazy"
+                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                  />
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center">
+                    <PackageOpen className="h-9 w-9 text-muted-foreground/60" />
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => toggleCompare(p)}
+                  aria-pressed={selected}
+                  aria-label={t('mp.compare')}
+                  className={cn(
+                    'absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full border shadow-sm transition-colors',
+                    selected
+                      ? 'border-primary bg-primary text-primary-foreground'
+                      : 'border-border bg-background/90 text-muted-foreground hover:text-foreground'
+                  )}
+                >
+                  {selected ? <Check className="h-4 w-4" /> : <Scale className="h-4 w-4" />}
+                </button>
+                {discounted && (
+                  <Badge className="absolute left-2 top-2 bg-warning text-warning-foreground">
+                    {t('mp.basket.discount')}
+                  </Badge>
+                )}
+              </div>
+
+              <CardContent className="space-y-2.5 p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold">{p.name}</p>
+                    {p.brand && <p className="truncate text-xs text-muted-foreground">{p.brand}</p>}
+                  </div>
+                  <Badge variant="outline" className="shrink-0 gap-1 border-success/30 text-success">
+                    <Check className="h-3 w-3" />
+                    {t('mp.verified')}
+                  </Badge>
+                </div>
+
+                <div className="flex items-baseline gap-1.5">
+                  <span className="font-display text-lg font-bold">{formatMoney(price, p.currency)}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {t('mp.perUnit', { unit: p.unit })}
+                  </span>
+                  {discounted && (
+                    <span className="text-xs text-muted-foreground line-through">
+                      {formatMoney(Number(p.unit_price), p.currency)}
+                    </span>
+                  )}
+                </div>
+
+                {p.pack_size != null && (
+                  <p className="text-xs text-muted-foreground">
+                    {t('mp.packSize')}: {formatQuantity(p.pack_size)} {p.pack_size_unit ?? ''}
+                  </p>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span
+                    className={cn(
+                      'inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5',
+                      state === 'out' && 'border-destructive/20 bg-destructive/5 text-destructive',
+                      state === 'low' && 'border-warning/20 bg-warning/5 text-warning',
+                      state === 'ok' && 'border-success/20 bg-success/5 text-success'
+                    )}
+                  >
+                    {state === 'out'
+                      ? t('mp.outOfStock')
+                      : state === 'low'
+                        ? t('mp.lowStock')
+                        : t('mp.inStock')}
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-muted-foreground">
+                    <MapPin className="h-3 w-3" />
+                    {p.supplier_county ?? p.supplier_town ?? '—'}
+                  </span>
+                </div>
+
+                <p className="truncate text-xs text-muted-foreground">{p.supplier_name}</p>
+
+                <div className="flex gap-2 pt-0.5">
+                  <Button
+                    size="sm"
+                    className="flex-1"
+                    disabled={state === 'out'}
+                    onClick={() => handleAdd(p)}
+                  >
+                    <ShoppingBasket className="mr-1.5 h-3.5 w-3.5" />
+                    {t('mp.addToBasket')}
+                  </Button>
+                  <Link href={`/app/marketplace/supplier/${p.supplier_id}`}>
+                    <Button size="sm" variant="outline">{t('mp.viewSupplier')}</Button>
+                  </Link>
+                </div>
+              </CardContent>
+            </Card>
+          );
+        })}
+      </div>
+
+      {products.length > 0 && !exhausted && (
+        <div className="flex justify-center pb-2">
+          <Button
+            variant="outline"
+            disabled={loading}
+            onClick={() => {
+              const next = page + 1;
+              setPage(next);
+              load(next * PAGE_SIZE);
+            }}
+          >
+            {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            {loading ? t('mp.loadingMore') : t('mp.loadMore')}
+          </Button>
+        </div>
+      )}
+
+      {pendingConflict && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+            onClick={() => setPendingConflict(null)}
+          />
+          <Card className="relative w-full max-w-md">
+            <CardContent className="space-y-4 p-5">
+              <div>
+                <p className="font-semibold">{t('mp.basket.singleSupplier')}</p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {t('mp.basket.replacePrompt', {
+                    supplier: pendingConflict.product.supplier_name ?? '',
+                  })}
+                </p>
+              </div>
+              <div className="flex justify-end gap-2">
+                <Button variant="ghost" onClick={() => setPendingConflict(null)}>
+                  {t('common.cancel')}
+                </Button>
+                <Button
+                  onClick={() => {
+                    const p = pendingConflict.product;
+                    replaceBasket(
+                      {
+                        productId: p.id,
+                        supplierId: p.supplier_id,
+                        supplierName: p.supplier_name ?? '',
+                        name: p.name,
+                        unit: p.unit,
+                        packSize: p.pack_size,
+                        unitPrice: Number(p.effective_price),
+                        imagePath: p.image_path,
+                        minOrderQty: p.min_order_qty,
+                        maxOrderQty: p.max_order_qty,
+                        stockAvailable: p.stock_available,
+                      },
+                      pendingConflict.quantity
+                    );
+                    setPendingConflict(null);
+                    toast.success(t('mp.added'));
+                  }}
+                >
+                  {t('mp.basket.replace')}
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {compareOpen && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
+          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setCompareOpen(false)} />
+          <Card className="relative max-h-[85vh] w-full max-w-3xl overflow-hidden">
+            <div className="flex items-center justify-between border-b border-border p-4">
+              <div>
+                <p className="font-semibold">{t('mp.compareTitle')}</p>
+                <p className="text-xs text-muted-foreground">{t('mp.compareHint')}</p>
+              </div>
+              <button
+                onClick={() => setCompareOpen(false)}
+                aria-label={t('common.close')}
+                className="flex h-8 w-8 items-center justify-center rounded-lg transition-colors hover:bg-muted"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="overflow-auto p-4">
+              {compare.length === 0 ? (
+                <p className="py-8 text-center text-sm text-muted-foreground">{t('mp.compareEmpty')}</p>
+              ) : (
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr>
+                      <th className="w-28 pb-2 text-left text-xs font-medium text-muted-foreground">
+                        {t('mp.compareAttribute')}
+                      </th>
+                      {compare.map((p) => (
+                        <th key={p.id} className="pb-2 text-left align-bottom">
+                          <span className="block font-semibold">{p.name}</span>
+                          <span className="block text-xs font-normal text-muted-foreground">
+                            {p.supplier_name}
+                          </span>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {[
+                      { label: t('mp.price'), value: (p: CatalogueProduct) => formatMoney(Number(p.effective_price), p.currency) },
+                      { label: t('mp.brand'), value: (p: CatalogueProduct) => p.brand || '—' },
+                      { label: t('mp.packSize'), value: (p: CatalogueProduct) => p.pack_size != null ? `${formatQuantity(p.pack_size)} ${p.pack_size_unit ?? ''}` : '—' },
+                      { label: t('mp.unit'), value: (p: CatalogueProduct) => p.unit },
+                      { label: t('mp.availability'), value: (p: CatalogueProduct) => formatQuantity(p.stock_available) },
+                      { label: t('mp.supplierLocation'), value: (p: CatalogueProduct) => p.supplier_county ?? p.supplier_town ?? '—' },
+                      { label: t('mp.minOrder'), value: (p: CatalogueProduct) => (p.min_order_qty ? formatQuantity(p.min_order_qty) : '—') },
+                      { label: t('mp.rating'), value: () => t('mp.notRated') },
+                    ].map((row) => (
+                      <tr key={row.label}>
+                        <td className="py-2 text-xs text-muted-foreground">{row.label}</td>
+                        {compare.map((p) => (
+                          <td key={p.id} className="py-2 pr-3">{row.value(p)}</td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+            <div className="flex items-center justify-between gap-2 border-t border-border p-4">
+              <Button variant="ghost" onClick={() => setCompare([])}>{t('mp.clearCompare')}</Button>
+              <div className="flex items-center gap-2">
+                <span className="hidden text-xs text-muted-foreground sm:inline">
+                  {compare.length} {t('mp.of')} {COMPARE_LIMIT}
+                </span>
+                <Button variant="outline" onClick={() => setCompareOpen(false)}>{t('common.close')}</Button>
+              </div>
+            </div>
+          </Card>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,284 @@
+import { createClient } from "npm:@supabase/supabase-js@2.58.0";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client-Info, Apikey",
+};
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
+function normalisePhone(phone: string): string | null {
+  let p = phone.replace(/\s/g, "").replace(/^\+/, "");
+  if (p.startsWith("254")) {
+    // already correct
+  } else if (p.startsWith("0")) {
+    p = "254" + p.slice(1);
+  } else if (p.startsWith("7") && p.length === 9) {
+    p = "254" + p;
+  } else {
+    return null;
+  }
+  if (!/^2547\d{8}$/.test(p)) return null;
+  return p;
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") {
+    return new Response(null, { status: 200, headers: corsHeaders });
+  }
+
+  try {
+    const authHeader = req.headers.get("Authorization");
+    if (!authHeader || !authHeader.startsWith("Bearer ")) {
+      return json({ error: "Authentication required" }, 401);
+    }
+
+    const body = await req.json();
+    const { orderId, phone } = body ?? {};
+    if (!orderId || !phone) {
+      return json({ error: "Missing required fields: orderId, phone" }, 400);
+    }
+
+    const userClient = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_ANON_KEY")!,
+      { global: { headers: { Authorization: authHeader } } },
+    );
+
+    const { data: { user }, error: userErr } = await userClient.auth.getUser();
+    if (userErr || !user) {
+      return json({ error: "Invalid or expired session" }, 401);
+    }
+
+    const formattedPhone = normalisePhone(phone);
+    if (!formattedPhone) {
+      return json({ error: "Enter a valid Safaricom number, for example 0712345678." }, 400);
+    }
+
+    const admin = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    );
+
+    // The buyer must own the order. Checked server-side; the order id alone is not proof.
+    const { data: order, error: orderErr } = await admin
+      .from("marketplace_orders")
+      .select("id, order_number, buyer_user_id, total_amount, currency, status, supplier_id")
+      .eq("id", orderId)
+      .maybeSingle();
+
+    if (orderErr || !order) {
+      return json({ error: "Order not found" }, 404);
+    }
+    if (order.buyer_user_id !== user.id) {
+      return json({ error: "This order does not belong to you" }, 403);
+    }
+    if (order.status !== "PENDING_PAYMENT") {
+      return json(
+        { error: "This order is not awaiting payment.", status: order.status },
+        409,
+      );
+    }
+
+    // Re-read the amount from the frozen order total — never from the request body.
+    const amount = Number(order.total_amount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return json({ error: "This order has no payable amount" }, 400);
+    }
+
+    // Reuse any pending attempt so a retry does not create a second payable record.
+    const { data: existing } = await admin
+      .from("marketplace_payments")
+      .select("id, status, provider_checkout_id, created_at")
+      .eq("order_id", orderId)
+      .eq("method", "MPESA")
+      .in("status", ["PENDING", "PROCESSING"])
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    let paymentId: string;
+    if (existing) {
+      const ageMinutes = (Date.now() - new Date(existing.created_at).getTime()) / 60000;
+      if (existing.provider_checkout_id && ageMinutes < 5) {
+        return json({
+          paymentId: existing.id,
+          status: "STK_SENT",
+          checkoutRequestId: existing.provider_checkout_id,
+          message: "A payment request is already pending. Check your phone for the M-Pesa prompt.",
+        });
+      }
+      await admin
+        .from("marketplace_payments")
+        .update({
+          status: "FAILED",
+          failure_reason: "Superseded by a new payment attempt",
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", existing.id);
+      paymentId = existing.id;
+      await admin
+        .from("marketplace_payments")
+        .update({
+          status: "PENDING",
+          method: "MPESA",
+          amount,
+          currency: order.currency,
+          failure_reason: null,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", paymentId);
+    } else {
+      // Deterministic key: one live attempt per order, enforced by the unique index.
+      const idempotencyKey = `mkt-order-${orderId}`;
+      const { data: created, error: createErr } = await admin
+        .from("marketplace_payments")
+        .insert({
+          order_id: orderId,
+          buyer_user_id: user.id,
+          supplier_id: order.supplier_id,
+          amount,
+          currency: order.currency,
+          method: "MPESA",
+          provider: "mpesa",
+          status: "PENDING",
+          idempotency_key: idempotencyKey,
+        })
+        .select("id")
+        .single();
+
+      if (createErr || !created) {
+        // Unique violation means a concurrent request already created the attempt.
+        const { data: raced } = await admin
+          .from("marketplace_payments")
+          .select("id")
+          .eq("order_id", orderId)
+          .eq("idempotency_key", idempotencyKey)
+          .maybeSingle();
+        if (!raced) {
+          console.error("[marketplace-payment] create failed:", createErr?.message);
+          return json({ error: "Could not start the payment. Please try again." }, 500);
+        }
+        paymentId = raced.id;
+      } else {
+        paymentId = created.id;
+      }
+    }
+
+    const consumerKey = Deno.env.get("MPESA_CONSUMER_KEY");
+    const consumerSecret = Deno.env.get("MPESA_CONSUMER_SECRET");
+    const passkey = Deno.env.get("MPESA_PASSKEY");
+    const shortcode = Deno.env.get("MPESA_SHORTCODE");
+    const mpesaEnv = Deno.env.get("MPESA_ENV") || "sandbox";
+
+    if (!consumerKey || !consumerSecret || !passkey || !shortcode) {
+      await admin.rpc("fail_marketplace_payment", {
+        p_payment_id: paymentId,
+        p_reason: "M-Pesa is not configured",
+      });
+      return json({
+        paymentId,
+        status: "FAILED",
+        message: "M-Pesa is not fully configured yet. Please contact support.",
+      }, 503);
+    }
+
+    const authUrl = mpesaEnv === "production"
+      ? "https://api.safaricom.co.ke/oauth/v1/generate?grant_type=client_credentials"
+      : "https://sandbox.safaricom.co.ke/oauth/v1/generate?grant_type=client_credentials";
+
+    const tokenRes = await fetch(authUrl, {
+      headers: { Authorization: `Basic ${btoa(`${consumerKey}:${consumerSecret}`)}` },
+    });
+    const tokenData = await tokenRes.json();
+    const accessToken = tokenData.access_token;
+
+    if (!accessToken) {
+      console.error("[marketplace-payment] Daraja auth failed:", JSON.stringify(tokenData));
+      await admin.rpc("fail_marketplace_payment", {
+        p_payment_id: paymentId,
+        p_reason: "Daraja authentication failed",
+      });
+      return json({
+        paymentId,
+        status: "FAILED",
+        message: "Payment service authentication failed. Please try again later.",
+      }, 502);
+    }
+
+    const timestamp = new Date().toISOString().replace(/[^0-9]/g, "").slice(0, 14);
+    const password = btoa(`${shortcode}${passkey}${timestamp}`);
+
+    const stkUrl = mpesaEnv === "production"
+      ? "https://api.safaricom.co.ke/mpesa/stkpush/v1/processrequest"
+      : "https://sandbox.safaricom.co.ke/mpesa/stkpush/v1/processrequest";
+
+    const callbackUrl = Deno.env.get("MPESA_MARKETPLACE_CALLBACK_URL") ||
+      `${Deno.env.get("SUPABASE_URL")}/functions/v1/marketplace-mpesa-callback`;
+
+    const stkRes = await fetch(stkUrl, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        BusinessShortCode: shortcode,
+        Password: password,
+        Timestamp: timestamp,
+        TransactionType: "CustomerPayBillOnline",
+        // M-Pesa only accepts whole shillings.
+        Amount: Math.round(amount),
+        PartyA: formattedPhone,
+        PartyB: shortcode,
+        PhoneNumber: formattedPhone,
+        CallBackURL: callbackUrl,
+        AccountReference: order.order_number,
+        TransactionDesc: `DairiQ marketplace ${order.order_number}`,
+      }),
+    });
+
+    const stkData = await stkRes.json();
+
+    if (stkData.ResponseCode === "0") {
+      await admin
+        .from("marketplace_payments")
+        .update({
+          provider_ref: stkData.CheckoutRequestID,
+          provider_checkout_id: stkData.CheckoutRequestID,
+          status: "PROCESSING",
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", paymentId);
+
+      return json({
+        paymentId,
+        status: "STK_SENT",
+        checkoutRequestId: stkData.CheckoutRequestID,
+        message: "Payment request sent. Check your phone and enter your M-Pesa PIN to complete the payment.",
+      });
+    }
+
+    await admin.rpc("fail_marketplace_payment", {
+      p_payment_id: paymentId,
+      p_reason: stkData.errorMessage || stkData.ResponseDescription || "STK push rejected",
+      p_raw_callback: stkData,
+    });
+
+    console.error("[marketplace-payment] STK push failed:", JSON.stringify(stkData));
+    return json({
+      paymentId,
+      status: "FAILED",
+      message: stkData.errorMessage || stkData.ResponseDescription || "The M-Pesa request failed. Please try again.",
+    }, 400);
+  } catch (err) {
+    console.error("[marketplace-payment] Error:", (err as Error).message);
+    return json({ error: "An unexpected error occurred. Please try again." }, 500);
+  }
+});

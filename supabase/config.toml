@@ -30,3 +30,9 @@ verify_jwt = false
 
 [functions.sync]
 verify_jwt = true
+
+[functions.marketplace-payment]
+verify_jwt = true
+
+[functions.marketplace-mpesa-callback]
+verify_jwt = false

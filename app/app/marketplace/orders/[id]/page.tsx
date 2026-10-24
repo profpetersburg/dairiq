@@ -1,0 +1,404 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { useParams } from 'next/navigation';
+import Link from 'next/link';
+import {
+  ArrowLeft, Loader2, AlertTriangle, PackageOpen, Truck, MapPin,
+  CheckCircle2, XCircle, Store, CreditCard,
+} from 'lucide-react';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Textarea } from '@/components/ui/textarea';
+import { Label } from '@/components/ui/label';
+import { toast } from 'sonner';
+import { supabase } from '@/lib/supabase';
+import { usePreferences } from '@/lib/preferences-context';
+import {
+  fetchOrderItems, fetchOrderPayments, formatMoney, formatQuantity, formatDate,
+  orderStatusTone, BUYER_CANCELLABLE, BUYER_DISPUTABLE,
+  type MarketplaceOrder, type OrderItem, type PaymentRecord,
+} from '@/lib/marketplace';
+import { cn } from '@/lib/utils';
+
+const TIMELINE: MarketplaceOrder['status'][] = [
+  'PENDING_PAYMENT', 'PAID', 'ACCEPTED', 'PREPARING', 'DISPATCHED',
+  'OUT_FOR_DELIVERY', 'DELIVERED',
+];
+
+export default function OrderDetailPage() {
+  const params = useParams<{ id: string }>();
+  const orderId = params?.id;
+  const { t } = usePreferences();
+
+  const [order, setOrder] = useState<MarketplaceOrder | null>(null);
+  const [items, setItems] = useState<OrderItem[]>([]);
+  const [payments, setPayments] = useState<PaymentRecord[]>([]);
+  const [supplierName, setSupplierName] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [acting, setActing] = useState(false);
+  const [showCancel, setShowCancel] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
+
+  const load = useCallback(async () => {
+    if (!orderId) return;
+    setLoading(true);
+    setFailed(false);
+    try {
+      const { data, error } = await supabase
+        .from('marketplace_orders')
+        .select('*')
+        .eq('id', orderId)
+        .maybeSingle();
+      if (error) throw error;
+      if (!data) {
+        setOrder(null);
+        setLoading(false);
+        return;
+      }
+      const record = data as MarketplaceOrder;
+      setOrder(record);
+
+      const [lines, pays, sup] = await Promise.all([
+        fetchOrderItems([record.id]),
+        fetchOrderPayments([record.id]),
+        supabase.rpc('marketplace_public_supplier', { p_supplier_id: record.supplier_id }),
+      ]);
+      setItems(lines);
+      setPayments(pays);
+      const supplierRow = (sup.data as { trading_name: string | null; legal_name: string }[] | null)?.[0];
+      setSupplierName(supplierRow?.trading_name || supplierRow?.legal_name || '');
+    } catch {
+      setFailed(true);
+    }
+    setLoading(false);
+  }, [orderId]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const transition = async (status: MarketplaceOrder['status'], reason?: string) => {
+    if (!order) return;
+    setActing(true);
+    const { error } = await supabase.rpc('transition_order_status', {
+      p_order_id: order.id,
+      p_new_status: status,
+      p_reason: reason ?? null,
+    });
+    if (error) {
+      toast.error(t('mp.orders.cancelFailed'));
+    } else {
+      toast.success(status === 'CANCELLED' ? t('mp.orders.cancelled') : t('mp.orders.confirmed'));
+      setShowCancel(false);
+      setCancelReason('');
+      await load();
+    }
+    setActing(false);
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-20">
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  if (failed || !order) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-5">
+        <Link href="/app/marketplace/orders">
+          <Button variant="ghost" size="sm" className="-ml-2 gap-1.5">
+            <ArrowLeft className="h-4 w-4" />
+            {t('mp.orders.title')}
+          </Button>
+        </Link>
+        <Card>
+          <CardContent className="flex flex-col items-center gap-2 py-14 text-center">
+            <PackageOpen className="h-10 w-10 text-muted-foreground" />
+            <p className="font-medium">{t('mp.productNotFound')}</p>
+            <p className="text-sm text-muted-foreground">{t('mp.productNotFoundHint')}</p>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  const settledPayment = payments.find((p) => p.status === 'SUCCEEDED') ?? payments[0] ?? null;
+  const timelineIndex = TIMELINE.indexOf(order.status);
+  const canCancel = BUYER_CANCELLABLE.includes(order.status);
+  const canDispute = BUYER_DISPUTABLE.includes(order.status);
+
+  return (
+    <div className="mx-auto max-w-4xl space-y-5">
+      <Link href="/app/marketplace/orders">
+        <Button variant="ghost" size="sm" className="-ml-2 gap-1.5">
+          <ArrowLeft className="h-4 w-4" />
+          {t('mp.orders.title')}
+        </Button>
+      </Link>
+
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-bold">{t('mp.orders.detailTitle')}</h1>
+          <p className="mt-0.5 font-mono text-sm text-muted-foreground">{order.order_number}</p>
+          <p className="text-xs text-muted-foreground">
+            {t('mp.orders.placedOn', { date: formatDate(order.created_at) })}
+          </p>
+        </div>
+        <Badge variant="outline" className={cn('text-sm', orderStatusTone(order.status))}>
+          {t(`mp.status.${order.status}`)}
+        </Badge>
+      </div>
+
+      {order.status === 'PENDING_PAYMENT' && (
+        <Card className="border-warning/30 bg-warning/5">
+          <CardContent className="flex flex-wrap items-center gap-3 p-4">
+            <AlertTriangle className="h-5 w-5 shrink-0 text-warning" />
+            <p className="flex-1 text-sm text-warning">{t('mp.orders.awaitingPayment')}</p>
+            <Link href={`/app/marketplace/checkout?order=${order.id}`}>
+              <Button size="sm">{t('mp.checkout.payNow')}</Button>
+            </Link>
+          </CardContent>
+        </Card>
+      )}
+
+      {timelineIndex >= 0 && order.status !== 'CANCELLED' && (
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Truck className="h-4 w-4 text-primary" />
+              {t('mp.orders.timeline')}
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {TIMELINE.map((step, index) => (
+                <div key={step} className="flex items-center gap-1.5">
+                  <div
+                    className={cn(
+                      'flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs',
+                      index <= timelineIndex
+                        ? 'border-primary/20 bg-primary/10 text-primary'
+                        : 'border-border bg-muted/40 text-muted-foreground'
+                    )}
+                  >
+                    {index < timelineIndex ? (
+                      <CheckCircle2 className="h-3 w-3" />
+                    ) : index === timelineIndex ? (
+                      <span className="h-1.5 w-1.5 rounded-full bg-primary" />
+                    ) : null}
+                    {t(`mp.status.${step}`)}
+                  </div>
+                  {index < TIMELINE.length - 1 && (
+                    <span className="text-muted-foreground/40">—</span>
+                  )}
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
+        <div className="space-y-4">
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base">{t('mp.orders.items')}</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {items.map((line) => (
+                <div key={line.id} className="flex items-start justify-between gap-3 border-b border-border pb-3 last:border-0 last:pb-0">
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium">{line.product_name}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {formatQuantity(line.quantity)} × {formatMoney(line.unit_price)}
+                      {line.unit ? ` ${t('mp.perUnit', { unit: line.unit })}` : ''}
+                    </p>
+                    {line.promotion_name && (
+                      <Badge variant="secondary" className="mt-1 text-xs">
+                        {line.promotion_name}
+                      </Badge>
+                    )}
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <p className="text-sm font-medium tabular-nums">{formatMoney(line.line_total)}</p>
+                    {Number(line.discount_amount) > 0 && (
+                      <p className="text-xs text-success">
+                        −{formatMoney(line.discount_amount)}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="flex items-center gap-2 text-base">
+                <MapPin className="h-4 w-4 text-primary" />
+                {t('mp.orders.deliveryTo')}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2 text-sm">
+              <p>{order.delivery_address || '—'}</p>
+              {order.delivery_instructions && (
+                <p className="text-xs text-muted-foreground">{order.delivery_instructions}</p>
+              )}
+              {order.delivery_lat != null && order.delivery_lng != null && (
+                <p className="font-mono text-xs text-muted-foreground">
+                  {Number(order.delivery_lat).toFixed(5)}, {Number(order.delivery_lng).toFixed(5)}
+                </p>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="flex items-center gap-2 text-base">
+                <CreditCard className="h-4 w-4 text-primary" />
+                {t('mp.orders.paymentTitle')}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2 text-sm">
+              {settledPayment ? (
+                <>
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground">{t('mp.orders.paymentMethod')}</span>
+                    <span>{settledPayment.method}</span>
+                  </div>
+                  {settledPayment.provider_ref && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-muted-foreground">{t('mp.orders.paymentRef')}</span>
+                      <span className="font-mono text-xs">{settledPayment.provider_ref}</span>
+                    </div>
+                  )}
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground">{t('mp.orders.paymentTitle')}</span>
+                    <Badge variant="outline" className="text-xs">{settledPayment.status}</Badge>
+                  </div>
+                  {settledPayment.verified_at && (
+                    <p className="text-xs text-muted-foreground">
+                      {t('mp.orders.paidOn', { date: formatDate(settledPayment.verified_at) })}
+                    </p>
+                  )}
+                </>
+              ) : (
+                <p className="text-muted-foreground">{t('mp.orders.notPaid')}</p>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+
+        <div className="space-y-4">
+          <Card className="lg:sticky lg:top-4">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base">{t('mp.checkout.summaryTitle')}</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="space-y-2 text-sm">
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">{t('mp.basket.subtotal')}</span>
+                  <span className="tabular-nums">{formatMoney(order.subtotal, order.currency)}</span>
+                </div>
+                {Number(order.discount_total) > 0 && (
+                  <div className="flex items-center justify-between text-success">
+                    <span>{t('mp.basket.discount')}</span>
+                    <span className="tabular-nums">−{formatMoney(order.discount_total, order.currency)}</span>
+                  </div>
+                )}
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">{t('mp.basket.delivery')}</span>
+                  <span className="tabular-nums">{formatMoney(order.delivery_fee, order.currency)}</span>
+                </div>
+                <div className="flex items-center justify-between border-t border-border pt-2">
+                  <span className="font-semibold">{t('mp.basket.total')}</span>
+                  <span className="font-display text-lg font-bold tabular-nums">
+                    {formatMoney(order.total_amount, order.currency)}
+                  </span>
+                </div>
+              </div>
+
+              {supplierName && (
+                <div className="flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm">
+                  <Store className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  <Link
+                    href={`/app/marketplace/supplier/${order.supplier_id}`}
+                    className="truncate font-medium hover:underline"
+                  >
+                    {supplierName}
+                  </Link>
+                </div>
+              )}
+
+              <div className="space-y-2 pt-1">
+                {canCancel && (
+                  <Button
+                    variant="outline"
+                    className="w-full"
+                    disabled={acting}
+                    onClick={() => setShowCancel(true)}
+                  >
+                    <XCircle className="mr-1.5 h-4 w-4" />
+                    {t('mp.orders.cancel')}
+                  </Button>
+                )}
+                {canDispute && (
+                  <Button
+                    variant="outline"
+                    className="w-full"
+                    disabled={acting}
+                    onClick={() => transition('DISPUTED', t('mp.orders.confirmFailed'))}
+                  >
+                    <AlertTriangle className="mr-1.5 h-4 w-4" />
+                    {t('mp.status.DISPUTED')}
+                  </Button>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+
+      {showCancel && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setShowCancel(false)} />
+          <Card className="relative w-full max-w-md">
+            <CardContent className="space-y-4 p-5">
+              <div>
+                <p className="font-semibold">{t('mp.orders.cancel')}</p>
+                <p className="mt-1 text-sm text-muted-foreground">{t('mp.orders.cancelPrompt')}</p>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="cancelReason">{t('mp.orders.cancelReason')}</Label>
+                <Textarea
+                  id="cancelReason"
+                  value={cancelReason}
+                  onChange={(e) => setCancelReason(e.target.value)}
+                  rows={2}
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <Button variant="ghost" onClick={() => setShowCancel(false)}>
+                  {t('common.cancel')}
+                </Button>
+                <Button
+                  variant="destructive"
+                  disabled={acting}
+                  onClick={() => transition('CANCELLED', cancelReason || undefined)}
+                >
+                  {acting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  {t('mp.orders.cancel')}
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+    </div>
+  );
+}

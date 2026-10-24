@@ -8,6 +8,7 @@ import { financeMessages } from './pages/finance';
 import { foodMessages } from './pages/food';
 import { healthMessages } from './pages/health';
 import { herdMessages } from './pages/herd';
+import { marketplaceMessages } from './pages/marketplace';
 import { milkMessages } from './pages/milk';
 import { organisationMessages } from './pages/organisation';
 import { platformMessages } from './pages/platform';
@@ -31,6 +32,7 @@ const coreEn: Dictionary = {
   'nav.group.overview': 'Overview',
   'nav.group.herd': 'Herd operations',
   'nav.group.business': 'Business',
+  'nav.group.marketplace': 'Marketplace',
   'nav.group.admin': 'Administration',
 
   // Navigation items
@@ -45,6 +47,15 @@ const coreEn: Dictionary = {
   'nav.dataQuality': 'Data Quality',
   'nav.alerts': 'Alerts',
   'nav.admin': 'Farm Admin',
+  'nav.marketplace': 'Buy Inputs',
+  'nav.basket': 'Basket',
+  'nav.myOrders': 'My Orders',
+  'nav.supplierPortal': 'Supplier Portal',
+  'nav.supplierProducts': 'My Products',
+  'nav.supplierOrders': 'Sales Orders',
+  'nav.supplierPayouts': 'Payouts',
+  'nav.supplierKyc': 'Verification',
+  'nav.marketplaceAdmin': 'Marketplace Admin',
   'nav.organisation': 'Organisation',
   'nav.platform': 'Platform',
   'nav.settings': 'Settings',
@@ -61,6 +72,15 @@ const coreEn: Dictionary = {
   'desc.dataQuality': 'Completeness checks',
   'desc.alerts': 'Thresholds and notifications',
   'desc.admin': 'Team and permissions',
+  'desc.marketplace': 'Feed, drugs and equipment',
+  'desc.basket': 'Items ready to order',
+  'desc.myOrders': 'Track your purchases',
+  'desc.supplierPortal': 'Sell on DairiQ',
+  'desc.supplierProducts': 'Catalogue and stock',
+  'desc.supplierOrders': 'Fulfil and dispatch',
+  'desc.supplierPayouts': 'Settlements and payouts',
+  'desc.supplierKyc': 'Business verification',
+  'desc.marketplaceAdmin': 'Commission and suppliers',
   'desc.organisation': 'Farms and billing',
   'desc.platform': 'Platform control',
   'desc.settings': 'Profile and account',
@@ -179,6 +199,7 @@ const coreSw: Dictionary = {
   'nav.group.overview': 'Muhtasari',
   'nav.group.herd': 'Shughuli za mifugo',
   'nav.group.business': 'Biashara',
+  'nav.group.marketplace': 'Soko',
   'nav.group.admin': 'Utawala',
 
   // Navigation items
@@ -193,6 +214,15 @@ const coreSw: Dictionary = {
   'nav.dataQuality': 'Ubora wa Data',
   'nav.alerts': 'Tahadhari',
   'nav.admin': 'Usimamizi wa Shamba',
+  'nav.marketplace': 'Nunua Pembejeo',
+  'nav.basket': 'Kikapu',
+  'nav.myOrders': 'Oda Zangu',
+  'nav.supplierPortal': 'Lango la Msambazaji',
+  'nav.supplierProducts': 'Bidhaa Zangu',
+  'nav.supplierOrders': 'Oda za Mauzo',
+  'nav.supplierPayouts': 'Malipo',
+  'nav.supplierKyc': 'Uthibitisho',
+  'nav.marketplaceAdmin': 'Usimamizi wa Soko',
   'nav.organisation': 'Taasisi',
   'nav.platform': 'Jukwaa',
   'nav.settings': 'Mipangilio',
@@ -209,6 +239,15 @@ const coreSw: Dictionary = {
   'desc.dataQuality': 'Ukaguzi wa ukamilifu wa data',
   'desc.alerts': 'Viwango na arifa',
   'desc.admin': 'Timu na ruhusa',
+  'desc.marketplace': 'Chakula, dawa na vifaa',
+  'desc.basket': 'Bidhaa tayari kuagiza',
+  'desc.myOrders': 'Fuatilia manunuzi yako',
+  'desc.supplierPortal': 'Uza kwenye DairiQ',
+  'desc.supplierProducts': 'Katalogi na akiba',
+  'desc.supplierOrders': 'Kamilisha na tuma',
+  'desc.supplierPayouts': 'Malipo na makubaliano',
+  'desc.supplierKyc': 'Uthibitisho wa biashara',
+  'desc.marketplaceAdmin': 'Kamisheni na wasambazaji',
   'desc.organisation': 'Shamba na malipo',
   'desc.platform': 'Udhibiti wa jukwaa',
   'desc.settings': 'Wasifu na akaunti',
@@ -338,6 +377,7 @@ const pageMessages: PageMessages[] = [
   platformMessages,
   settingsMessages,
   verify2faMessages,
+  marketplaceMessages,
 ];
 
 function buildDictionary(core: Dictionary, language: Language): Dictionary {

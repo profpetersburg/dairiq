@@ -1,6 +1,8 @@
 import {
   LayoutDashboard, Beef, Droplets, Heart, Stethoscope, Calculator, Bot,
   Settings, ShieldCheck, Shield, Globe, Building2, Wheat, Bell,
+  Store, ShoppingBasket, PackageSearch, Truck, Wallet,
+  BadgeCheck, SlidersHorizontal,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -13,6 +15,7 @@ export type NavItem = {
   financeOnly?: boolean;
   ownerOrPlatform?: boolean;
   platformOnly?: boolean;
+  supplierOnly?: boolean;
 };
 
 export type NavGroup = {
@@ -46,6 +49,71 @@ export const navGroups: NavGroup[] = [
       { href: '/app/breeding', labelKey: 'nav.breeding', icon: Heart, descriptionKey: 'desc.breeding' },
       { href: '/app/health', labelKey: 'nav.health', icon: Stethoscope, descriptionKey: 'desc.health' },
       { href: '/app/food', labelKey: 'nav.feed', icon: Wheat, descriptionKey: 'desc.feed' },
+    ],
+  },
+  {
+    labelKey: 'nav.group.marketplace',
+    items: [
+      {
+        href: '/app/marketplace',
+        labelKey: 'nav.marketplace',
+        icon: Store,
+        descriptionKey: 'desc.marketplace',
+      },
+      {
+        href: '/app/marketplace/basket',
+        labelKey: 'nav.basket',
+        icon: ShoppingBasket,
+        descriptionKey: 'desc.basket',
+      },
+      {
+        href: '/app/marketplace/orders',
+        labelKey: 'nav.myOrders',
+        icon: PackageSearch,
+        descriptionKey: 'desc.myOrders',
+      },
+      {
+        href: '/app/supplier',
+        labelKey: 'nav.supplierPortal',
+        icon: Store,
+        descriptionKey: 'desc.supplierPortal',
+        supplierOnly: true,
+      },
+      {
+        href: '/app/supplier/products',
+        labelKey: 'nav.supplierProducts',
+        icon: PackageSearch,
+        descriptionKey: 'desc.supplierProducts',
+        supplierOnly: true,
+      },
+      {
+        href: '/app/supplier/orders',
+        labelKey: 'nav.supplierOrders',
+        icon: Truck,
+        descriptionKey: 'desc.supplierOrders',
+        supplierOnly: true,
+      },
+      {
+        href: '/app/supplier/payouts',
+        labelKey: 'nav.supplierPayouts',
+        icon: Wallet,
+        descriptionKey: 'desc.supplierPayouts',
+        supplierOnly: true,
+      },
+      {
+        href: '/app/supplier/onboarding',
+        labelKey: 'nav.supplierKyc',
+        icon: BadgeCheck,
+        descriptionKey: 'desc.supplierKyc',
+        supplierOnly: true,
+      },
+      {
+        href: '/app/platform/marketplace',
+        labelKey: 'nav.marketplaceAdmin',
+        icon: SlidersHorizontal,
+        descriptionKey: 'desc.marketplaceAdmin',
+        platformOnly: true,
+      },
     ],
   },
   {
@@ -107,18 +175,19 @@ export function navItemForPath(pathname: string): NavItem | undefined {
   return navGroups.flatMap((group) => group.items).find((item) => item.href === pathname);
 }
 
-export function isNavItemVisible(
-  item: NavItem,
-  access: {
-    isAdmin: boolean;
-    canAccessFinance: boolean;
-    isPlatformAdmin: boolean;
-    isOrgOwner: boolean;
-  }
-): boolean {
+export type NavAccess = {
+  isAdmin: boolean;
+  canAccessFinance: boolean;
+  isPlatformAdmin: boolean;
+  isOrgOwner: boolean;
+  isSupplier: boolean;
+};
+
+export function isNavItemVisible(item: NavItem, access: NavAccess): boolean {
   if (item.financeOnly && !access.canAccessFinance) return false;
   if (item.adminOnly && !access.isAdmin) return false;
   if (item.ownerOrPlatform && !access.isOrgOwner && !access.isPlatformAdmin) return false;
   if (item.platformOnly && !access.isPlatformAdmin) return false;
+  if (item.supplierOnly && !access.isSupplier) return false;
   return true;
 }

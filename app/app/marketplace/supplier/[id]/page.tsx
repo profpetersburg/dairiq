@@ -1,0 +1,287 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { useParams } from 'next/navigation';
+import Link from 'next/link';
+import {
+  ArrowLeft, Store, MapPin, Check, PackageOpen, Loader2, AlertTriangle,
+  ShoppingBasket,
+} from 'lucide-react';
+import { Card, CardContent } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { toast } from 'sonner';
+import { supabase } from '@/lib/supabase';
+import { usePreferences } from '@/lib/preferences-context';
+import { useBasket } from '@/lib/marketplace-basket';
+import {
+  browseProducts, formatMoney, formatQuantity, formatDate, productImageUrl,
+  stockState, type CatalogueProduct,
+} from '@/lib/marketplace';
+import { cn } from '@/lib/utils';
+
+type PublicSupplier = {
+  id: string;
+  trading_name: string | null;
+  legal_name: string;
+  supplier_type: string;
+  county: string | null;
+  town: string | null;
+  status: string;
+  is_approved: boolean;
+};
+
+export default function SupplierProfilePage() {
+  const params = useParams<{ id: string }>();
+  const supplierId = params?.id;
+  const { t } = usePreferences();
+  const { addItem, replaceBasket } = useBasket();
+
+  const [supplier, setSupplier] = useState<PublicSupplier | null>(null);
+  const [products, setProducts] = useState<CatalogueProduct[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [conflict, setConflict] = useState<CatalogueProduct | null>(null);
+
+  const load = useCallback(async () => {
+    if (!supplierId) return;
+    setLoading(true);
+    setFailed(false);
+    try {
+      const [{ data: sup, error: supErr }, rows] = await Promise.all([
+        supabase.rpc('marketplace_public_supplier', { p_supplier_id: supplierId }),
+        browseProducts({ supplierId, limit: 60 }),
+      ]);
+      if (supErr) throw supErr;
+      const record = (sup as PublicSupplier[] | null)?.[0] ?? null;
+      setSupplier(record);
+      setProducts(rows);
+    } catch {
+      setFailed(true);
+      setSupplier(null);
+      setProducts([]);
+    }
+    setLoading(false);
+  }, [supplierId]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const addToBasket = (p: CatalogueProduct) => {
+    const qty = p.min_order_qty && p.min_order_qty > 0 ? p.min_order_qty : 1;
+    const line = {
+      productId: p.id,
+      supplierId: p.supplier_id,
+      supplierName: p.supplier_name ?? '',
+      name: p.name,
+      unit: p.unit,
+      packSize: p.pack_size,
+      unitPrice: Number(p.effective_price),
+      imagePath: p.image_path,
+      minOrderQty: p.min_order_qty,
+      maxOrderQty: p.max_order_qty,
+      stockAvailable: p.stock_available,
+    };
+    if (addItem(line, qty) === 'supplier-conflict') {
+      setConflict(p);
+      return;
+    }
+    toast.success(t('mp.added'));
+  };
+
+  const displayName = supplier?.trading_name || supplier?.legal_name || '';
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-5">
+      <Link href="/app/marketplace">
+        <Button variant="ghost" size="sm" className="-ml-2 gap-1.5">
+          <ArrowLeft className="h-4 w-4" />
+          {t('mp.backToMarketplace')}
+        </Button>
+      </Link>
+
+      {loading ? (
+        <div className="flex items-center justify-center py-16">
+          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+        </div>
+      ) : failed ? (
+        <Card className="border-destructive/30 bg-destructive/5">
+          <CardContent className="flex items-center gap-3 p-4">
+            <AlertTriangle className="h-5 w-5 shrink-0 text-destructive" />
+            <p className="flex-1 text-sm text-destructive">{t('mp.loadFailed')}</p>
+            <Button size="sm" variant="outline" onClick={load}>{t('mp.retry')}</Button>
+          </CardContent>
+        </Card>
+      ) : !supplier ? (
+        <Card>
+          <CardContent className="flex flex-col items-center gap-2 py-14 text-center">
+            <Store className="h-10 w-10 text-muted-foreground" />
+            <p className="font-medium">{t('mp.productNotFound')}</p>
+            <p className="text-sm text-muted-foreground">{t('mp.productNotFoundHint')}</p>
+          </CardContent>
+        </Card>
+      ) : (
+        <>
+          <Card>
+            <CardContent className="flex flex-wrap items-start gap-4 p-5">
+              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-xl font-bold text-primary">
+                {displayName?.[0]?.toUpperCase() ?? 'S'}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="font-display text-xl font-bold">{displayName}</h1>
+                  {supplier.is_approved && (
+                    <Badge variant="outline" className="gap-1 border-success/30 text-success">
+                      <Check className="h-3 w-3" />
+                      {t('mp.approvedSupplier')}
+                    </Badge>
+                  )}
+                </div>
+                <p className="mt-1 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+                  <span className="inline-flex items-center gap-1">
+                    <MapPin className="h-3.5 w-3.5" />
+                    {[supplier.town, supplier.county].filter(Boolean).join(', ') || '—'}
+                  </span>
+                  <span>
+                    {supplier.supplier_type === 'BUSINESS' ? t('mp.onb.business') : t('mp.onb.individual')}
+                  </span>
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+
+          <h2 className="font-display text-lg font-semibold">{t('mp.supplierCatalogue')}</h2>
+
+          {products.length === 0 ? (
+            <Card>
+              <CardContent className="flex flex-col items-center gap-2 py-12 text-center">
+                <PackageOpen className="h-9 w-9 text-muted-foreground" />
+                <p className="font-medium">{t('mp.noProducts')}</p>
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {products.map((p) => {
+                const image = productImageUrl(p.image_path);
+                const state = stockState(p);
+                const price = Number(p.effective_price);
+                const discounted = price < Number(p.unit_price);
+                return (
+                  <Card key={p.id} className="group overflow-hidden transition-shadow hover:shadow-md">
+                    <div className="relative aspect-[4/3] overflow-hidden bg-muted">
+                      {image ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={image}
+                          alt={p.name}
+                          loading="lazy"
+                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                        />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center">
+                          <PackageOpen className="h-9 w-9 text-muted-foreground/60" />
+                        </div>
+                      )}
+                    </div>
+                    <CardContent className="space-y-2.5 p-4">
+                      <div>
+                        <p className="truncate text-sm font-semibold">{p.name}</p>
+                        {p.brand && <p className="truncate text-xs text-muted-foreground">{p.brand}</p>}
+                      </div>
+                      <div className="flex items-baseline gap-1.5">
+                        <span className="font-display text-lg font-bold">{formatMoney(price, p.currency)}</span>
+                        <span className="text-xs text-muted-foreground">
+                          {t('mp.perUnit', { unit: p.unit })}
+                        </span>
+                        {discounted && (
+                          <span className="text-xs text-muted-foreground line-through">
+                            {formatMoney(Number(p.unit_price), p.currency)}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <span
+                          className={cn(
+                            'inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5',
+                            state === 'out' && 'border-destructive/20 bg-destructive/5 text-destructive',
+                            state === 'low' && 'border-warning/20 bg-warning/5 text-warning',
+                            state === 'ok' && 'border-success/20 bg-success/5 text-success'
+                          )}
+                        >
+                          {state === 'out' ? t('mp.outOfStock') : state === 'low' ? t('mp.lowStock') : t('mp.inStock')}
+                        </span>
+                        {p.pack_size != null && (
+                          <span className="text-muted-foreground">
+                            {formatQuantity(p.pack_size)} {p.pack_size_unit ?? ''}
+                          </span>
+                        )}
+                      </div>
+                      <Button
+                        size="sm"
+                        className="w-full"
+                        disabled={state === 'out'}
+                        onClick={() => addToBasket(p)}
+                      >
+                        <ShoppingBasket className="mr-1.5 h-3.5 w-3.5" />
+                        {t('mp.addToBasket')}
+                      </Button>
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+
+          <p className="pb-2 text-center text-xs text-muted-foreground">
+            {t('mp.supplierSince', { date: formatDate(products[0]?.supplier_since ?? null) })}
+          </p>
+        </>
+      )}
+
+      {conflict && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setConflict(null)} />
+          <Card className="relative w-full max-w-md">
+            <CardContent className="space-y-4 p-5">
+              <div>
+                <p className="font-semibold">{t('mp.basket.singleSupplier')}</p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {t('mp.basket.replacePrompt', { supplier: conflict.supplier_name ?? '' })}
+                </p>
+              </div>
+              <div className="flex justify-end gap-2">
+                <Button variant="ghost" onClick={() => setConflict(null)}>{t('common.cancel')}</Button>
+                <Button
+                  onClick={() => {
+                    const qty = conflict.min_order_qty && conflict.min_order_qty > 0 ? conflict.min_order_qty : 1;
+                    replaceBasket(
+                      {
+                        productId: conflict.id,
+                        supplierId: conflict.supplier_id,
+                        supplierName: conflict.supplier_name ?? '',
+                        name: conflict.name,
+                        unit: conflict.unit,
+                        packSize: conflict.pack_size,
+                        unitPrice: Number(conflict.effective_price),
+                        imagePath: conflict.image_path,
+                        minOrderQty: conflict.min_order_qty,
+                        maxOrderQty: conflict.max_order_qty,
+                        stockAvailable: conflict.stock_available,
+                      },
+                      qty
+                    );
+                    setConflict(null);
+                    toast.success(t('mp.added'));
+                  }}
+                >
+                  {t('mp.basket.replace')}
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+    </div>
+  );
+}

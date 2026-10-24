@@ -23,7 +23,7 @@ export function CommandPalette({
   onOpenChange: (open: boolean) => void;
 }) {
   const router = useRouter();
-  const { isAdmin, canAccessFinance, isPlatformAdmin, isOrgOwner } = useFarm();
+  const { isAdmin, canAccessFinance, isPlatformAdmin, isOrgOwner, isSupplier } = useFarm();
   const { t } = usePreferences();
 
   const go = (href: string) => {
@@ -38,7 +38,7 @@ export function CommandPalette({
         <CommandEmpty>{t('shell.noResults')}</CommandEmpty>
         {navGroups.map((group) => {
           const items = group.items.filter((item) =>
-            isNavItemVisible(item, { isAdmin, canAccessFinance, isPlatformAdmin, isOrgOwner })
+            isNavItemVisible(item, { isAdmin, canAccessFinance, isPlatformAdmin, isOrgOwner, isSupplier })
           );
           if (items.length === 0) return null;
           return (
