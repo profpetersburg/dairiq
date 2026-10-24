@@ -3,11 +3,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
-  PackageOpen, Loader2, AlertTriangle, ShoppingBasket, RotateCcw, ChevronRight,
+  PackageOpen, Loader2, AlertTriangle, RotateCcw, ChevronRight,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { PageHeader } from '@/components/ui/page-header';
+import { EmptyState } from '@/components/ui/empty-state';
 import { toast } from 'sonner';
 import { usePreferences } from '@/lib/preferences-context';
 import { useBasket } from '@/lib/marketplace-basket';
@@ -115,50 +117,46 @@ export default function MyOrdersPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-20">
-        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      <div className="flex items-center justify-center py-20" aria-busy="true">
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" aria-hidden />
       </div>
     );
   }
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
-      <div>
-        <h1 className="font-display text-2xl font-bold flex items-center gap-2">
-          <ShoppingBasket className="h-6 w-6 text-primary" />
-          {t('mp.orders.title')}
-        </h1>
-        <p className="mt-0.5 text-sm text-muted-foreground">{t('mp.orders.subtitle')}</p>
-      </div>
+      <PageHeader title={t('mp.orders.title')} description={t('mp.orders.subtitle')} />
 
       {failed && (
-        <Card className="border-destructive/30 bg-destructive/5">
+        <Card className="border-danger-500/25 bg-danger-50" role="alert">
           <CardContent className="flex items-center gap-3 p-4">
-            <AlertTriangle className="h-5 w-5 shrink-0 text-destructive" />
-            <p className="flex-1 text-sm text-destructive">{t('mp.loadFailed')}</p>
+            <AlertTriangle className="h-5 w-5 shrink-0 text-danger-600" aria-hidden />
+            <p className="flex-1 text-sm text-danger-700">{t('mp.loadFailed')}</p>
             <Button size="sm" variant="outline" onClick={load}>{t('mp.retry')}</Button>
           </CardContent>
         </Card>
       )}
 
       {!failed && orders.length === 0 && (
-        <Card>
-          <CardContent className="flex flex-col items-center gap-3 py-14 text-center">
-            <PackageOpen className="h-10 w-10 text-muted-foreground" />
-            <p className="font-medium">{t('mp.orders.empty')}</p>
-            <p className="text-sm text-muted-foreground">{t('mp.orders.emptyHint')}</p>
+        <EmptyState
+          icon={PackageOpen}
+          title={t('mp.orders.empty')}
+          description={t('mp.orders.emptyHint')}
+          action={
             <Link href="/app/marketplace">
-              <Button className="mt-1">{t('mp.basket.continueShopping')}</Button>
+              <Button>{t('mp.basket.continueShopping')}</Button>
             </Link>
-          </CardContent>
-        </Card>
+          }
+          bordered={false}
+          className="py-14"
+        />
       )}
 
       {orders.map((order) => {
         const lines = itemsByOrder.get(order.id) ?? [];
         const count = lines.length;
         return (
-          <Card key={order.id} className="transition-shadow hover:shadow-md">
+          <Card key={order.id} className="transition-shadow duration-300 ease-smooth hover:shadow-lg">
             <CardContent className="space-y-3 p-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
@@ -206,16 +204,16 @@ export default function MyOrdersPage() {
                     onClick={() => reorder(order)}
                   >
                     {reordering === order.id ? (
-                      <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                      <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden />
                     ) : (
-                      <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
+                      <RotateCcw className="mr-1.5 h-3.5 w-3.5" aria-hidden />
                     )}
                     {t('mp.orders.repeatOrder')}
                   </Button>
                   <Link href={`/app/marketplace/orders/${order.id}`}>
                     <Button size="sm">
                       {t('mp.orders.viewDetail')}
-                      <ChevronRight className="ml-1 h-3.5 w-3.5" />
+                      <ChevronRight className="ml-1 h-3.5 w-3.5" aria-hidden />
                     </Button>
                   </Link>
                 </div>

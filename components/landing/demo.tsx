@@ -127,54 +127,55 @@ export function Demo({ lang }: { lang: Language }) {
   const t: TFn = (key, params) => landingT(lang, key, params as any);
 
   return (
-    <section id="demo" className="relative py-20 lg:py-28">
-      <div className="absolute inset-0 bg-gradient-to-b from-background via-muted/20 to-background" />
-      <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="mx-auto max-w-2xl text-center mb-12">
+    <section id="demo" className="relative border-y border-border py-20 lg:py-28">
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-background via-muted/20 to-background" aria-hidden="true" />
+      <div className="relative mx-auto max-w-shell px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto mb-12 max-w-2xl text-center">
           <Badge variant="secondary" className="mb-4 gap-2">
-            <Sparkles className="h-3.5 w-3.5 text-accent" />
+            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
             {t('demo.badge')}
           </Badge>
-          <h2 className="font-display text-3xl font-bold tracking-tight sm:text-4xl text-balance">
+          <h2 className="font-display text-3xl font-bold leading-tight tracking-tight text-balance sm:text-4xl">
             {t('demo.title')}
           </h2>
-          <p className="mt-4 text-lg text-muted-foreground text-pretty">
+          <p className="mt-4 text-lg leading-relaxed text-muted-foreground text-pretty">
             {t('demo.subtitle')}
           </p>
         </div>
 
-        <div className="relative rounded-2xl border border-border bg-card shadow-2xl overflow-hidden">
-          <div className="flex items-center justify-between border-b border-border px-4 py-3 bg-muted/50">
+        <div className="relative overflow-hidden rounded-panel border border-border bg-card shadow-float">
+          <div className="flex items-center justify-between border-b border-border bg-muted/50 px-4 py-3">
             <div className="flex items-center gap-2">
-              <div className="flex gap-1.5">
-                <div className="h-3 w-3 rounded-full bg-destructive/60" />
-                <div className="h-3 w-3 rounded-full bg-warning/60" />
-                <div className="h-3 w-3 rounded-full bg-success/60" />
+              <div className="flex gap-1.5" aria-hidden="true">
+                <div className="h-3 w-3 rounded-full bg-danger-400/60" />
+                <div className="h-3 w-3 rounded-full bg-gold-400/70" />
+                <div className="h-3 w-3 rounded-full bg-leaf-400/60" />
               </div>
-              <span className="ml-3 text-xs text-muted-foreground font-mono hidden sm:inline">
+              <span className="ml-3 hidden font-mono text-xs text-muted-foreground sm:inline">
                 {t('demo.windowTitle')}
               </span>
             </div>
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <WifiOff className="h-3.5 w-3.5 text-primary" />
+              <WifiOff className="h-3.5 w-3.5 text-leaf-600" aria-hidden="true" />
               <span className="hidden sm:inline">{t('demo.offlineReady')}</span>
             </div>
           </div>
 
-          <div className="flex flex-col lg:flex-row min-h-[600px]">
-            <nav className="flex lg:flex-col gap-1 border-b lg:border-b-0 lg:border-r border-border p-2 lg:w-56 lg:shrink-0 overflow-x-auto lg:overflow-x-visible">
+          <div className="flex min-h-[600px] flex-col lg:flex-row">
+            <nav className="flex gap-1 overflow-x-auto border-b border-border p-2 lg:w-56 lg:shrink-0 lg:flex-col lg:overflow-x-visible lg:border-b-0 lg:border-r">
               {tabs.map((tab) => (
                 <button
                   key={tab.id}
                   onClick={() => setActiveTab(tab.id)}
+                  aria-current={activeTab === tab.id}
                   className={cn(
-                    'flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium transition-all whitespace-nowrap lg:whitespace-normal',
+                    'flex min-h-touch items-center gap-2.5 whitespace-nowrap rounded-lg px-3 text-sm font-medium transition-[background-color,color,box-shadow] duration-200 ease-smooth lg:whitespace-normal',
                     activeTab === tab.id
-                      ? 'bg-primary text-primary-foreground shadow-sm'
+                      ? 'bg-primary text-primary-foreground shadow-hairline'
                       : 'text-muted-foreground hover:bg-muted hover:text-foreground'
                   )}
                 >
-                  <tab.icon className="h-4 w-4 shrink-0" />
+                  <tab.icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>{t(tab.labelKey)}</span>
                 </button>
               ))}
@@ -198,28 +199,28 @@ export function Demo({ lang }: { lang: Language }) {
 
 function StatCard({ label, value, sub, trend, icon: Icon, accent }: { label: string; value: string; sub?: string; trend?: string; icon: React.ElementType; accent?: 'primary' | 'accent' | 'warning' | 'destructive' | 'success' }) {
   const accentClasses = {
-    primary: 'bg-primary/10 text-primary',
-    accent: 'bg-accent/10 text-accent-foreground',
-    warning: 'bg-warning/10 text-warning',
-    destructive: 'bg-destructive/10 text-destructive',
-    success: 'bg-success/10 text-success',
+    primary: 'bg-brand-50 text-brand-700',
+    accent: 'bg-gold-50 text-gold-700',
+    warning: 'bg-gold-50 text-gold-700',
+    destructive: 'bg-danger-50 text-danger-700',
+    success: 'bg-leaf-50 text-leaf-700',
   };
   return (
     <Card className="p-4">
       <div className="flex items-start justify-between">
         <div>
           <p className="text-xs font-medium text-muted-foreground">{label}</p>
-          <p className="mt-1 font-display text-2xl font-bold">{value}</p>
+          <p className="mt-1 font-display text-2xl font-bold" data-numeric>{value}</p>
           {sub && <p className="mt-0.5 text-xs text-muted-foreground">{sub}</p>}
         </div>
         <div className={cn('flex h-9 w-9 items-center justify-center rounded-lg', accentClasses[accent || 'primary'])}>
-          <Icon className="h-4 w-4" />
+          <Icon className="h-4 w-4" aria-hidden="true" />
         </div>
       </div>
       {trend && (
         <div className="mt-2 flex items-center gap-1 text-xs">
-          <TrendingUp className="h-3 w-3 text-success" />
-          <span className="font-medium text-success">{trend}</span>
+          <TrendingUp className="h-3 w-3 text-leaf-700" aria-hidden="true" />
+          <span className="font-medium text-leaf-700" data-numeric>{trend}</span>
         </div>
       )}
     </Card>
@@ -229,17 +230,17 @@ function StatCard({ label, value, sub, trend, icon: Icon, accent }: { label: str
 function DashboardView({ t }: { t: TFn }) {
   return (
     <div className="space-y-4 animate-fade-in">
-      <div className="rounded-xl bg-gradient-to-r from-primary to-primary/80 p-5 text-primary-foreground">
-        <div className="flex items-center justify-between flex-wrap gap-3">
+      <div className="rounded-tile bg-gradient-to-r from-brand-700 to-brand-600 p-5 text-primary-foreground">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-sm opacity-80">{t('demo.greeting')}, {dailyBriefing.farmName}</p>
-            <p className="font-display text-2xl font-bold mt-1">{t('demo.yesterdayMilk', { litres: dailyBriefing.yesterdayMilk.toLocaleString() })}</p>
-            <p className="text-sm opacity-80 mt-1">{t('demo.forecast', { litres: dailyBriefing.forecast })}</p>
+            <p className="text-sm text-primary-foreground/80">{t('demo.greeting')}, {dailyBriefing.farmName}</p>
+            <p className="mt-1 font-display text-2xl font-bold" data-numeric>{t('demo.yesterdayMilk', { litres: dailyBriefing.yesterdayMilk.toLocaleString() })}</p>
+            <p className="mt-1 text-sm text-primary-foreground/80">{t('demo.forecast', { litres: dailyBriefing.forecast })}</p>
           </div>
           <div className="text-right">
-            <p className="text-sm opacity-80">{t('demo.revenue')}</p>
-            <p className="font-display text-xl font-bold">{dailyBriefing.revenue}</p>
-            <p className="text-xs opacity-80 mt-1">{t('demo.marginPerLitre', { value: dailyBriefing.marginPerLitre })}</p>
+            <p className="text-sm text-primary-foreground/80">{t('demo.revenue')}</p>
+            <p className="font-display text-xl font-bold" data-numeric>{dailyBriefing.revenue}</p>
+            <p className="mt-1 text-xs text-primary-foreground/80">{t('demo.marginPerLitre', { value: dailyBriefing.marginPerLitre })}</p>
           </div>
         </div>
       </div>
@@ -772,7 +773,7 @@ function AIView({ t }: { t: TFn }) {
     <div className="space-y-4 animate-fade-in h-full flex flex-col">
       <Card className="p-4 border-accent/20 bg-accent/5">
         <div className="flex items-start gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent/20">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-gold-50">
             <Bot className="h-5 w-5 text-accent-foreground" />
           </div>
           <div>
@@ -834,7 +835,7 @@ function AIView({ t }: { t: TFn }) {
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && handleSend()}
           placeholder={t('demo.ai.placeholder')}
-          className="flex-1 rounded-lg border border-input bg-card px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-primary/20 transition-all"
+          className="flex-1 rounded-lg border border-input bg-card px-4 py-2.5 text-sm outline-none transition-[border-color,box-shadow] duration-200 ease-smooth focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring/30"
         />
         <Button size="icon" onClick={() => handleSend()} className="shrink-0">
           <Send className="h-4 w-4" />

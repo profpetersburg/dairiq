@@ -352,29 +352,29 @@ export function formatDate(value: string | null | undefined): string {
 export function orderStatusTone(status: OrderStatus): string {
   switch (status) {
     case 'DELIVERED':
-      return 'border-success/20 bg-success/10 text-success';
+      return 'border-leaf-200 bg-leaf-50 text-leaf-700';
     case 'CANCELLED':
     case 'REFUNDED':
       return 'border-border bg-muted text-muted-foreground';
     case 'DISPUTED':
-      return 'border-destructive/20 bg-destructive/10 text-destructive';
+      return 'border-danger-500/25 bg-danger-50 text-danger-700';
     case 'REFUND_PENDING':
     case 'PENDING_PAYMENT':
-      return 'border-warning/20 bg-warning/10 text-warning';
+      return 'border-gold-500/30 bg-gold-50 text-gold-700';
     default:
-      return 'border-primary/20 bg-primary/10 text-primary';
+      return 'border-brand-200 bg-brand-50 text-brand-700';
   }
 }
 
 export function supplierStatusTone(status: SupplierStatus): string {
   switch (status) {
     case 'APPROVED':
-      return 'border-success/20 bg-success/10 text-success';
+      return 'border-leaf-200 bg-leaf-50 text-leaf-700';
     case 'REJECTED':
     case 'SUSPENDED':
-      return 'border-destructive/20 bg-destructive/10 text-destructive';
+      return 'border-danger-500/25 bg-danger-50 text-danger-700';
     case 'PENDING_VERIFICATION':
-      return 'border-warning/20 bg-warning/10 text-warning';
+      return 'border-gold-500/30 bg-gold-50 text-gold-700';
     default:
       return 'border-border bg-muted text-muted-foreground';
   }
@@ -766,13 +766,13 @@ export const DRIVER_NEXT_ACTION: Partial<
 export function driverVerificationTone(status: DriverVerificationStatus): string {
   switch (status) {
     case 'VERIFIED':
-      return 'border-success/20 bg-success/10 text-success';
+      return 'border-leaf-200 bg-leaf-50 text-leaf-700';
     case 'REJECTED':
     case 'SUSPENDED':
-      return 'border-destructive/20 bg-destructive/10 text-destructive';
+      return 'border-danger-500/25 bg-danger-50 text-danger-700';
     case 'PENDING_VERIFICATION':
     case 'EXPIRED':
-      return 'border-warning/20 bg-warning/10 text-warning';
+      return 'border-gold-500/30 bg-gold-50 text-gold-700';
     default:
       return 'border-border bg-muted text-muted-foreground';
   }
@@ -781,27 +781,27 @@ export function driverVerificationTone(status: DriverVerificationStatus): string
 export function assignmentStatusTone(status: AssignmentStatus): string {
   switch (status) {
     case 'COMPLETED':
-      return 'border-success/20 bg-success/10 text-success';
+      return 'border-leaf-200 bg-leaf-50 text-leaf-700';
     case 'DECLINED':
     case 'FAILED':
     case 'CANCELLED':
-      return 'border-destructive/20 bg-destructive/10 text-destructive';
+      return 'border-danger-500/25 bg-danger-50 text-danger-700';
     case 'ASSIGNED':
-      return 'border-warning/20 bg-warning/10 text-warning';
+      return 'border-gold-500/30 bg-gold-50 text-gold-700';
     default:
-      return 'border-primary/20 bg-primary/10 text-primary';
+      return 'border-brand-200 bg-brand-50 text-brand-700';
   }
 }
 
 export function relationshipStatusTone(status: DriverRelationshipStatus): string {
   switch (status) {
     case 'ACTIVE':
-      return 'border-success/20 bg-success/10 text-success';
+      return 'border-leaf-200 bg-leaf-50 text-leaf-700';
     case 'DECLINED':
     case 'ENDED':
-      return 'border-destructive/20 bg-destructive/10 text-destructive';
+      return 'border-danger-500/25 bg-danger-50 text-danger-700';
     case 'INVITED':
-      return 'border-warning/20 bg-warning/10 text-warning';
+      return 'border-gold-500/30 bg-gold-50 text-gold-700';
     default:
       return 'border-border bg-muted text-muted-foreground';
   }
@@ -1152,12 +1152,12 @@ export function promotionIsLive(promotion: Promotion): boolean {
 export function promotionTone(promotion: Promotion): string {
   if (!promotion.is_active) return 'border-border bg-muted text-muted-foreground';
   if (new Date(promotion.starts_at).getTime() > Date.now()) {
-    return 'border-warning/20 bg-warning/10 text-warning';
+    return 'border-gold-500/30 bg-gold-50 text-gold-700';
   }
   if (promotion.ends_at && new Date(promotion.ends_at).getTime() <= Date.now()) {
     return 'border-border bg-muted text-muted-foreground';
   }
-  return 'border-success/20 bg-success/10 text-success';
+  return 'border-leaf-200 bg-leaf-50 text-leaf-700';
 }
 
 /** A short human summary of what the promotion does, for a table cell. */

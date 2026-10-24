@@ -7,6 +7,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { PageHeader } from '@/components/ui/page-header';
+import { StatTile } from '@/components/ui/stat-tile';
+import { EmptyState } from '@/components/ui/empty-state';
 import {
   Dialog,
   DialogContent,
@@ -163,32 +166,32 @@ export default function BreedingPage() {
   };
 
   return (
-    <div className="space-y-4 max-w-7xl mx-auto">
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div>
-          <h1 className="font-display text-2xl font-bold">{t('breeding.title')}</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">{t('breeding.subtitle')}</p>
-        </div>
-        <Dialog open={addOpen} onOpenChange={setAddOpen}>
-          <DialogTrigger asChild>
-            <Button><Plus className="h-4 w-4 mr-1.5" />{t('breeding.recordEvent')}</Button>
-          </DialogTrigger>
-          <AddBreedingDialog farmId={farm.id} animals={animals} onAdded={() => { setAddOpen(false); fetchAll(); }} />
-        </Dialog>
-      </div>
+    <div className="space-y-4 max-w-shell mx-auto">
+      <PageHeader
+        title={t('breeding.title')}
+        description={t('breeding.subtitle')}
+        actions={
+          <Dialog open={addOpen} onOpenChange={setAddOpen}>
+            <DialogTrigger asChild>
+              <Button><Plus className="h-4 w-4 mr-1.5" aria-hidden />{t('breeding.recordEvent')}</Button>
+            </DialogTrigger>
+            <AddBreedingDialog farmId={farm.id} animals={animals} onAdded={() => { setAddOpen(false); fetchAll(); }} />
+          </Dialog>
+        }
+      />
 
       {/* Calving alerts */}
       {calvingSoon.length > 0 && (
         <div className="space-y-2">
           {overdue.length > 0 && (
-            <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-4">
+            <div className="rounded-tile border border-danger-500/25 bg-danger-50 p-4" role="alert">
               <div className="flex items-center gap-2 mb-2">
-                <AlertTriangle className="h-5 w-5 text-destructive" />
-                <h3 className="font-semibold text-destructive">{t('breeding.overdueTitle')}</h3>
+                <AlertTriangle className="h-5 w-5 text-danger-600" aria-hidden />
+                <h3 className="font-semibold text-danger-900">{t('breeding.overdueTitle')}</h3>
               </div>
               <div className="space-y-1.5">
                 {overdue.map((c) => (
-                  <div key={c.id} className="flex items-center justify-between rounded-md bg-destructive/5 px-3 py-2">
+                  <div key={c.id} className="flex items-center justify-between rounded-md bg-danger-500/10 px-3 py-2">
                     <div>
                       <span className="font-medium">{c.name || t('breeding.unnamed')}</span>
                       <span className="text-sm text-muted-foreground ml-2 font-mono">#{c.tag}</span>
@@ -202,14 +205,14 @@ export default function BreedingPage() {
             </div>
           )}
           {dueSoon.length > 0 && (
-            <div className="rounded-lg border border-warning/30 bg-warning/10 p-4">
+            <div className="rounded-tile border border-gold-500/30 bg-gold-50 p-4">
               <div className="flex items-center gap-2 mb-2">
-                <Calendar className="h-5 w-5 text-warning" />
-                <h3 className="font-semibold text-warning">{t('breeding.dueSoonTitle')}</h3>
+                <Calendar className="h-5 w-5 text-gold-700" aria-hidden />
+                <h3 className="font-semibold text-gold-900">{t('breeding.dueSoonTitle')}</h3>
               </div>
               <div className="space-y-1.5">
                 {dueSoon.map((c) => (
-                  <div key={c.id} className="flex items-center justify-between rounded-md bg-warning/5 px-3 py-2">
+                  <div key={c.id} className="flex items-center justify-between rounded-md bg-gold-500/10 px-3 py-2">
                     <div>
                       <span className="font-medium">{c.name || t('breeding.unnamed')}</span>
                       <span className="text-sm text-muted-foreground ml-2 font-mono">#{c.tag}</span>
@@ -218,7 +221,7 @@ export default function BreedingPage() {
                       <span className="text-sm text-muted-foreground">
                         {new Date(c.expected_calving!).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
                       </span>
-                      <Badge variant="outline" className="text-xs border-warning/40 text-warning">
+                      <Badge variant="warning" className="text-xs">
                         {c.daysLeft === 0 ? t('common.today') : c.daysLeft === 1 ? t('breeding.tomorrow') : t('breeding.daysCount', { days: c.daysLeft })}
                       </Badge>
                     </div>
@@ -305,22 +308,10 @@ export default function BreedingPage() {
       )}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Card className="p-4">
-          <p className="text-xs font-medium text-muted-foreground">{t('breeding.statTotalEvents')}</p>
-          <p className="mt-1 font-display text-2xl font-bold">{events.length}</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-muted-foreground">{t('breeding.statAi')}</p>
-          <p className="mt-1 font-display text-2xl font-bold">{events.filter((e) => e.event_type === 'AI' || e.event_type === 'Natural Service').length}</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-muted-foreground">{t('breeding.statPregnant')}</p>
-          <p className="mt-1 font-display text-2xl font-bold">{pregnantCows.length}</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-muted-foreground">{t('breeding.statCalvings')}</p>
-          <p className="mt-1 font-display text-2xl font-bold">{events.filter((e) => e.event_type === 'Calving').length}</p>
-        </Card>
+        <StatTile label={t('breeding.statTotalEvents')} value={events.length} icon={Calendar} tone="primary" />
+        <StatTile label={t('breeding.statAi')} value={events.filter((e) => e.event_type === 'AI' || e.event_type === 'Natural Service').length} icon={Heart} tone="info" />
+        <StatTile label={t('breeding.statPregnant')} value={pregnantCows.length} icon={Baby} tone="accent" />
+        <StatTile label={t('breeding.statCalvings')} value={events.filter((e) => e.event_type === 'Calving').length} icon={CheckCircle2} tone="success" />
       </div>
 
       <Card className="overflow-hidden">
@@ -330,11 +321,13 @@ export default function BreedingPage() {
               {[...Array(4)].map((_, i) => <div key={i} className="h-14 rounded-lg bg-muted animate-pulse" />)}
             </div>
           ) : events.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-16 text-center">
-              <Heart className="h-12 w-12 text-muted-foreground mb-4" />
-              <p className="text-muted-foreground mb-4">{t('breeding.empty')}</p>
-              <Button onClick={() => setAddOpen(true)}><Plus className="h-4 w-4 mr-1.5" />{t('breeding.recordEvent')}</Button>
-            </div>
+            <EmptyState
+              icon={Heart}
+              title={t('breeding.empty')}
+              action={<Button onClick={() => setAddOpen(true)}><Plus className="h-4 w-4 mr-1.5" aria-hidden />{t('breeding.recordEvent')}</Button>}
+              bordered={false}
+              className="py-16"
+            />
           ) : (
             <div className="p-4 space-y-2">
               {events.map((e) => {
@@ -354,11 +347,11 @@ export default function BreedingPage() {
                     </div>
                     {isAdmin && (
                       <div className="flex items-center gap-1 shrink-0" onClick={(e2) => e2.stopPropagation()}>
-                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setEditEvent(e)}>
-                          <Edit3 className="h-3.5 w-3.5" />
+                        <Button variant="ghost" size="icon-sm" aria-label={t('breeding.editTitle')} onClick={() => setEditEvent(e)}>
+                          <Edit3 className="h-3.5 w-3.5" aria-hidden />
                         </Button>
-                        <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:text-destructive" onClick={() => setDeleteEvent(e)}>
-                          <Trash2 className="h-3.5 w-3.5" />
+                        <Button variant="ghost" size="icon-sm" className="text-danger-600 hover:bg-danger-50 hover:text-danger-700" aria-label={t('common.delete')} onClick={() => setDeleteEvent(e)}>
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden />
                         </Button>
                       </div>
                     )}
@@ -393,7 +386,7 @@ export default function BreedingPage() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDelete} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+            <AlertDialogAction onClick={handleDelete} className="bg-danger-600 text-white hover:bg-danger-700">
               {t('common.delete')}
             </AlertDialogAction>
           </AlertDialogFooter>

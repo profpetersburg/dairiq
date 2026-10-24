@@ -5,8 +5,10 @@ import { Plus, Search, Loader2, Beef, Edit3, Trash2, Save, X } from 'lucide-reac
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { PageHeader } from '@/components/ui/page-header';
+import { EmptyState } from '@/components/ui/empty-state';
 import {
   Dialog,
   DialogContent,
@@ -37,7 +39,6 @@ import { supabase } from '@/lib/supabase';
 import { useFarm } from '@/lib/farm-context';
 import { useOffline } from '@/lib/offline/offline-context';
 import { fetchRecords, createRecord, updateRecord, deleteRecord } from '@/lib/offline/data-access';
-import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { validateAnimal, logAudit, logOverride, ValidationIssue } from '@/lib/validation';
 import { ValidationConfirmDialog } from '@/components/validation-confirm-dialog';
@@ -117,49 +118,54 @@ export default function HerdPage() {
   if (!farm) return <NoFarm />;
 
   return (
-    <div className="space-y-4 max-w-7xl mx-auto">
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div>
-          <h1 className="font-display text-2xl font-bold">{t('herd.title')}</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            {t('herd.summary', {
-              animals: animals.length,
-              lactating: animals.filter((a) => a.status === 'Lactating').length,
-            })}
-          </p>
-        </div>
-        <Dialog open={addOpen} onOpenChange={setAddOpen}>
-          <DialogTrigger asChild>
-            <Button><Plus className="h-4 w-4 mr-1.5" />{t('herd.addAnimal')}</Button>
-          </DialogTrigger>
-          <AddAnimalDialog farmId={farm.id} onAdded={() => { setAddOpen(false); fetchAnimals(); }} />
-        </Dialog>
-      </div>
+    <div className="mx-auto max-w-shell space-y-4">
+      <PageHeader
+        title={t('herd.title')}
+        description={t('herd.summary', {
+          animals: animals.length,
+          lactating: animals.filter((a) => a.status === 'Lactating').length,
+        })}
+        actions={
+          <Dialog open={addOpen} onOpenChange={setAddOpen}>
+            <DialogTrigger asChild>
+              <Button>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                {t('herd.addAnimal')}
+              </Button>
+            </DialogTrigger>
+            <AddAnimalDialog farmId={farm.id} onAdded={() => { setAddOpen(false); fetchAnimals(); }} />
+          </Dialog>
+        }
+      />
 
-      <div className="relative">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+      <div className="relative max-w-md">
+        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
         <Input
           placeholder={t('herd.searchPlaceholder')}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="pl-10"
+          aria-label={t('herd.searchPlaceholder')}
         />
       </div>
 
       {loading ? (
-        <div className="space-y-2">
+        <div className="space-y-2" aria-busy="true">
           {[...Array(5)].map((_, i) => <div key={i} className="h-14 rounded-lg bg-muted animate-pulse" />)}
         </div>
       ) : filtered.length === 0 ? (
-        <Card>
-          <CardContent className="flex flex-col items-center justify-center py-16 text-center">
-            <Beef className="h-12 w-12 text-muted-foreground mb-4" />
-            <p className="text-muted-foreground mb-4">{animals.length === 0 ? t('herd.empty') : t('herd.noMatch')}</p>
-            {animals.length === 0 && (
-              <Button onClick={() => setAddOpen(true)}><Plus className="h-4 w-4 mr-1.5" />{t('herd.addAnimal')}</Button>
-            )}
-          </CardContent>
-        </Card>
+        <EmptyState
+          icon={Beef}
+          title={t('herd.empty')}
+          action={
+            animals.length === 0 ? (
+              <Button onClick={() => setAddOpen(true)}>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                {t('herd.addAnimal')}
+              </Button>
+            ) : undefined
+          }
+        />
       ) : (
         <Card className="overflow-hidden">
           <div className="overflow-x-auto">
@@ -186,16 +192,16 @@ export default function HerdPage() {
                     <td className="px-4 py-2.5">{a.name || '—'}</td>
                     <td className="px-4 py-2.5 text-muted-foreground hidden sm:table-cell">{a.breed || '—'}</td>
                     <td className="px-4 py-2.5"><StatusBadge status={a.status} /></td>
-                    <td className="px-4 py-2.5 text-right hidden sm:table-cell">{Number(a.today_milk) > 0 ? `${Number(a.today_milk).toFixed(1)}` : '—'}</td>
+                    <td className="px-4 py-2.5 text-right hidden sm:table-cell" data-numeric>{Number(a.today_milk) > 0 ? `${Number(a.today_milk).toFixed(1)}` : '—'}</td>
                     <td className="px-4 py-2.5 text-muted-foreground hidden md:table-cell">{a.group_name || '—'}</td>
                     {isAdmin && (
                       <td className="px-4 py-2.5 text-right">
                         <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-                          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setEditAnimal(a)}>
-                            <Edit3 className="h-3.5 w-3.5" />
+                          <Button variant="ghost" size="icon-sm" onClick={() => setEditAnimal(a)} aria-label={t('herd.editDetails')}>
+                            <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                           </Button>
-                          <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:text-destructive" onClick={() => setDeleteAnimal(a)}>
-                            <Trash2 className="h-3.5 w-3.5" />
+                          <Button variant="ghost" size="icon-sm" className="text-danger-600 hover:text-danger-700" onClick={() => setDeleteAnimal(a)} aria-label={t('common.delete')}>
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                           </Button>
                         </div>
                       </td>
@@ -247,7 +253,7 @@ export default function HerdPage() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDelete} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+            <AlertDialogAction onClick={handleDelete} className="bg-danger-600 text-white hover:bg-danger-700">
               {t('common.delete')}
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -411,10 +417,10 @@ function AddAnimalDialog({ farmId, onAdded }: { farmId: string; onAdded: () => v
             <Input id="rfid" value={rfid} onChange={(e) => setRfid(e.target.value)} placeholder="985-121-0034" />
           </div>
         </div>
-        {error && <p className="text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2">{error}</p>}
+        {error && <p role="alert" className="rounded-lg border border-danger-500/25 bg-danger-50 px-3 py-2 text-sm text-danger-700">{error}</p>}
         <div className="flex gap-2 justify-end">
           <Button type="submit" disabled={loading}>
-            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : t('herd.addAnimal')}
+            {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : t('herd.addAnimal')}
           </Button>
         </div>
       </form>
@@ -545,11 +551,11 @@ function EditAnimalDialog({ animal, farmId, onClose, onSaved }: { animal: Animal
               <Input id="edit-rfid" value={rfid} onChange={(e) => setRfid(e.target.value)} />
             </div>
           </div>
-          {error && <p className="text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2">{error}</p>}
+          {error && <p role="alert" className="rounded-lg border border-danger-500/25 bg-danger-50 px-3 py-2 text-sm text-danger-700">{error}</p>}
           <div className="flex gap-2 justify-end">
             <Button type="button" variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
             <Button type="submit" disabled={loading}>
-              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4 mr-1.5" />}
+              {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}
               {t('herd.saveChanges')}
             </Button>
           </div>
@@ -602,11 +608,11 @@ function AnimalDetailDialog({ animal, onClose, onStatusChange, canEdit, onEdit, 
                   </SelectContent>
                 </Select>
                 <Button size="sm" onClick={handleSave} disabled={saving}>
-                  {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-3.5 w-3.5 mr-1" />}
+                  {saving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="h-3.5 w-3.5" aria-hidden="true" />}
                   {t('common.save')}
                 </Button>
-                <Button size="sm" variant="ghost" onClick={() => { setEditStatus(false); setNewStatus(animal.status); }}>
-                  <X className="h-3.5 w-3.5" />
+                <Button size="sm" variant="ghost" onClick={() => { setEditStatus(false); setNewStatus(animal.status); }} aria-label={t('common.cancel')}>
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
                 </Button>
               </div>
             ) : (
@@ -614,7 +620,7 @@ function AnimalDetailDialog({ animal, onClose, onStatusChange, canEdit, onEdit, 
                 <StatusBadge status={animal.status} />
                 {canEdit && (
                   <Button size="sm" variant="ghost" onClick={() => setEditStatus(true)}>
-                    <Edit3 className="h-3.5 w-3.5 mr-1" />{t('herd.updateStatus')}
+                    <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />{t('herd.updateStatus')}
                   </Button>
                 )}
               </>
@@ -634,18 +640,18 @@ function AnimalDetailDialog({ animal, onClose, onStatusChange, canEdit, onEdit, 
             <InfoBox label={t('herd.info.sire')} value={animal.sire || '—'} />
           </div>
           {animal.pregnant && animal.expected_calving && (
-            <div className="rounded-lg bg-accent/10 p-3">
-              <p className="text-xs text-muted-foreground">{t('herd.expectedCalving')}</p>
-              <p className="font-semibold mt-0.5">{animal.expected_calving}</p>
+            <div className="rounded-lg border border-gold-200 bg-gold-50 p-3">
+              <p className="text-xs text-gold-700">{t('herd.expectedCalving')}</p>
+              <p className="mt-0.5 font-semibold text-gold-900" data-numeric>{animal.expected_calving}</p>
             </div>
           )}
           {canEdit && (
-            <div className="flex gap-2 pt-2 border-t border-border">
+            <div className="flex gap-2 border-t border-border pt-2">
               <Button variant="outline" size="sm" onClick={onEdit}>
-                <Edit3 className="h-4 w-4 mr-1.5" />{t('herd.editDetails')}
+                <Edit3 className="h-4 w-4" aria-hidden="true" />{t('herd.editDetails')}
               </Button>
-              <Button variant="outline" size="sm" className="text-destructive hover:text-destructive" onClick={onDelete}>
-                <Trash2 className="h-4 w-4 mr-1.5" />{t('common.delete')}
+              <Button variant="outline" size="sm" className="text-danger-600 hover:text-danger-700" onClick={onDelete}>
+                <Trash2 className="h-4 w-4" aria-hidden="true" />{t('common.delete')}
               </Button>
             </div>
           )}
@@ -657,38 +663,42 @@ function AnimalDetailDialog({ animal, onClose, onStatusChange, canEdit, onEdit, 
 
 function InfoBox({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-lg bg-muted/50 p-3">
+    <div className="rounded-lg border border-border bg-surface p-3">
       <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="font-semibold mt-0.5">{value}</p>
+      <p className="mt-0.5 font-semibold" data-numeric>{value}</p>
     </div>
   );
 }
 
+const STATUS_VARIANT: Record<string, 'success' | 'neutral' | 'info' | 'warning' | 'danger'> = {
+  Lactating: 'success',
+  Dry: 'neutral',
+  Heifer: 'info',
+  Calf: 'info',
+  Pregnant: 'warning',
+  Sick: 'danger',
+  Sold: 'neutral',
+  Deceased: 'neutral',
+};
+
 function StatusBadge({ status }: { status: string }) {
   const { t } = usePreferences();
-  const styles: Record<string, string> = {
-    Lactating: 'bg-success/10 text-success border-success/20',
-    Dry: 'bg-muted text-muted-foreground border-border',
-    Heifer: 'bg-chart-3/10 text-chart-3 border-chart-3/20',
-    Calf: 'bg-chart-4/10 text-chart-4 border-chart-4/20',
-    Pregnant: 'bg-accent/10 text-accent-foreground border-accent/20',
-    Sick: 'bg-destructive/10 text-destructive border-destructive/20',
-    Sold: 'bg-muted text-muted-foreground border-border',
-  };
   return (
-    <span className={cn('inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium', styles[status] || styles.Dry)}>
+    <Badge variant={STATUS_VARIANT[status] ?? 'neutral'}>
       {t(`herd.status.${status}`, status)}
-    </span>
+    </Badge>
   );
 }
 
 function NoFarm() {
   const { t } = usePreferences();
   return (
-    <div className="flex flex-col items-center justify-center py-20 text-center">
-      <Beef className="h-12 w-12 text-muted-foreground mb-4" />
-      <h2 className="font-display text-xl font-semibold mb-2">{t('dashboard.noFarmTitle')}</h2>
-      <p className="text-muted-foreground">{t('herd.noFarmBody')}</p>
-    </div>
+    <EmptyState
+      icon={Beef}
+      title={t('dashboard.noFarmTitle')}
+      description={t('herd.noFarmBody')}
+      bordered={false}
+      className="py-20"
+    />
   );
 }

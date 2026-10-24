@@ -8,6 +8,7 @@ import {
   CheckCircle2, XCircle, Store, CreditCard, Star,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
@@ -38,7 +39,7 @@ function Stars({ value, className }: { value: number; className?: string }) {
           key={n}
           className={cn(
             'h-3.5 w-3.5',
-            n <= Math.round(value) ? 'fill-warning text-warning' : 'text-muted-foreground/40'
+            n <= Math.round(value) ? 'fill-gold-400 text-gold-400' : 'text-muted-foreground/40'
           )}
         />
       ))}
@@ -71,7 +72,7 @@ function StarPicker({
           <Star
             className={cn(
               'h-6 w-6 transition-colors',
-              n <= value ? 'fill-warning text-warning' : 'text-muted-foreground/40'
+              n <= value ? 'fill-gold-400 text-gold-400' : 'text-muted-foreground/40'
             )}
           />
         </button>
@@ -215,17 +216,17 @@ export default function OrderDetailPage() {
       <div className="mx-auto max-w-3xl space-y-5">
         <Link href="/app/marketplace/orders">
           <Button variant="ghost" size="sm" className="-ml-2 gap-1.5">
-            <ArrowLeft className="h-4 w-4" />
+            <ArrowLeft className="h-4 w-4" aria-hidden />
             {t('mp.orders.title')}
           </Button>
         </Link>
-        <Card>
-          <CardContent className="flex flex-col items-center gap-2 py-14 text-center">
-            <PackageOpen className="h-10 w-10 text-muted-foreground" />
-            <p className="font-medium">{t('mp.productNotFound')}</p>
-            <p className="text-sm text-muted-foreground">{t('mp.productNotFoundHint')}</p>
-          </CardContent>
-        </Card>
+        <EmptyState
+          icon={PackageOpen}
+          title={t('mp.productNotFound')}
+          description={t('mp.productNotFoundHint')}
+          bordered={false}
+          className="py-14"
+        />
       </div>
     );
   }
@@ -239,15 +240,15 @@ export default function OrderDetailPage() {
     <div className="mx-auto max-w-4xl space-y-5">
       <Link href="/app/marketplace/orders">
         <Button variant="ghost" size="sm" className="-ml-2 gap-1.5">
-          <ArrowLeft className="h-4 w-4" />
+          <ArrowLeft className="h-4 w-4" aria-hidden />
           {t('mp.orders.title')}
         </Button>
       </Link>
 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="font-display text-2xl font-bold">{t('mp.orders.detailTitle')}</h1>
-          <p className="mt-0.5 font-mono text-sm text-muted-foreground">{order.order_number}</p>
+          <h1 className="font-display text-2xl font-bold tracking-tight">{t('mp.orders.detailTitle')}</h1>
+          <p className="mt-0.5 font-mono text-sm text-muted-foreground" data-numeric>{order.order_number}</p>
           <p className="text-xs text-muted-foreground">
             {t('mp.orders.placedOn', { date: formatDate(order.created_at) })}
           </p>
@@ -258,10 +259,10 @@ export default function OrderDetailPage() {
       </div>
 
       {order.status === 'PENDING_PAYMENT' && (
-        <Card className="border-warning/30 bg-warning/5">
+        <Card className="border-gold-500/30 bg-gold-50" role="alert">
           <CardContent className="flex flex-wrap items-center gap-3 p-4">
-            <AlertTriangle className="h-5 w-5 shrink-0 text-warning" />
-            <p className="flex-1 text-sm text-warning">{t('mp.orders.awaitingPayment')}</p>
+            <AlertTriangle className="h-5 w-5 shrink-0 text-gold-700" aria-hidden />
+            <p className="flex-1 text-sm text-gold-900">{t('mp.orders.awaitingPayment')}</p>
             <Link href={`/app/marketplace/checkout?order=${order.id}`}>
               <Button size="sm">{t('mp.checkout.payNow')}</Button>
             </Link>
@@ -273,7 +274,7 @@ export default function OrderDetailPage() {
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-base">
-              <Truck className="h-4 w-4 text-primary" />
+              <Truck className="h-4 w-4 text-primary" aria-hidden />
               {t('mp.orders.timeline')}
             </CardTitle>
           </CardHeader>
@@ -285,12 +286,12 @@ export default function OrderDetailPage() {
                     className={cn(
                       'flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs',
                       index <= timelineIndex
-                        ? 'border-primary/20 bg-primary/10 text-primary'
+                        ? 'border-brand-200 bg-brand-50 text-brand-700'
                         : 'border-border bg-muted/40 text-muted-foreground'
                     )}
                   >
                     {index < timelineIndex ? (
-                      <CheckCircle2 className="h-3 w-3" />
+                      <CheckCircle2 className="h-3 w-3" aria-hidden />
                     ) : index === timelineIndex ? (
                       <span className="h-1.5 w-1.5 rounded-full bg-primary" />
                     ) : null}
@@ -330,7 +331,7 @@ export default function OrderDetailPage() {
                   <div className="shrink-0 text-right">
                     <p className="text-sm font-medium tabular-nums">{formatMoney(line.line_total)}</p>
                     {Number(line.discount_amount) > 0 && (
-                      <p className="text-xs text-success">
+                      <p className="text-xs text-leaf-700" data-numeric>
                         −{formatMoney(line.discount_amount)}
                       </p>
                     )}
@@ -343,7 +344,7 @@ export default function OrderDetailPage() {
           <Card>
             <CardHeader className="pb-3">
               <CardTitle className="flex items-center gap-2 text-base">
-                <MapPin className="h-4 w-4 text-primary" />
+                <MapPin className="h-4 w-4 text-primary" aria-hidden />
                 {t('mp.orders.deliveryTo')}
               </CardTitle>
             </CardHeader>
@@ -363,7 +364,7 @@ export default function OrderDetailPage() {
           <Card>
             <CardHeader className="pb-3">
               <CardTitle className="flex items-center gap-2 text-base">
-                <CreditCard className="h-4 w-4 text-primary" />
+                <CreditCard className="h-4 w-4 text-primary" aria-hidden />
                 {t('mp.orders.paymentTitle')}
               </CardTitle>
             </CardHeader>
@@ -409,9 +410,9 @@ export default function OrderDetailPage() {
                   <span className="tabular-nums">{formatMoney(order.subtotal, order.currency)}</span>
                 </div>
                 {Number(order.discount_total) > 0 && (
-                  <div className="flex items-center justify-between text-success">
+                  <div className="flex items-center justify-between text-leaf-700">
                     <span>{t('mp.basket.discount')}</span>
-                    <span className="tabular-nums">−{formatMoney(order.discount_total, order.currency)}</span>
+                    <span className="tabular-nums" data-numeric>−{formatMoney(order.discount_total, order.currency)}</span>
                   </div>
                 )}
                 <div className="flex items-center justify-between">
@@ -420,15 +421,15 @@ export default function OrderDetailPage() {
                 </div>
                 <div className="flex items-center justify-between border-t border-border pt-2">
                   <span className="font-semibold">{t('mp.basket.total')}</span>
-                  <span className="font-display text-lg font-bold tabular-nums">
+                  <span className="font-display text-lg font-bold tabular-nums" data-numeric>
                     {formatMoney(order.total_amount, order.currency)}
                   </span>
                 </div>
               </div>
 
               {supplierName && (
-                <div className="flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm">
-                  <Store className="h-4 w-4 shrink-0 text-muted-foreground" />
+                <div className="flex items-center gap-2 rounded-tile border border-border px-3 py-2 text-sm">
+                  <Store className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
                   <Link
                     href={`/app/marketplace/supplier/${order.supplier_id}`}
                     className="truncate font-medium hover:underline"
@@ -446,7 +447,7 @@ export default function OrderDetailPage() {
                     disabled={acting}
                     onClick={() => setShowCancel(true)}
                   >
-                    <XCircle className="mr-1.5 h-4 w-4" />
+                    <XCircle className="mr-1.5 h-4 w-4" aria-hidden />
                     {t('mp.orders.cancel')}
                   </Button>
                 )}
@@ -457,7 +458,7 @@ export default function OrderDetailPage() {
                     disabled={acting}
                     onClick={() => transition('DISPUTED', t('mp.orders.confirmFailed'))}
                   >
-                    <AlertTriangle className="mr-1.5 h-4 w-4" />
+                    <AlertTriangle className="mr-1.5 h-4 w-4" aria-hidden />
                     {t('mp.status.DISPUTED')}
                   </Button>
                 )}
@@ -468,14 +469,14 @@ export default function OrderDetailPage() {
                     disabled={acting}
                     onClick={openReview}
                   >
-                    <Star className="mr-1.5 h-4 w-4" />
+                    <Star className="mr-1.5 h-4 w-4" aria-hidden />
                     {existingRating ? t('mp.review.editReview') : t('mp.review.leaveReview')}
                   </Button>
                 )}
               </div>
 
               {existingRating && (
-                <div className="space-y-1.5 rounded-lg border border-border px-3 py-2.5">
+                <div className="space-y-1.5 rounded-tile border border-border px-3 py-2.5">
                   <div className="flex items-center justify-between">
                     <span className="text-xs text-muted-foreground">{t('mp.review.yourRating')}</span>
                     <Stars value={existingRating.rating} />
@@ -542,9 +543,9 @@ export default function OrderDetailPage() {
               </div>
 
               {ratingError && (
-                <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2">
-                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-destructive" />
-                  <p className="text-xs text-destructive">{ratingError}</p>
+                <div className="flex items-start gap-2 rounded-tile border border-danger-500/25 bg-danger-50 px-3 py-2" role="alert">
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-danger-600" aria-hidden />
+                  <p className="text-xs text-danger-700">{ratingError}</p>
                 </div>
               )}
             </CardContent>

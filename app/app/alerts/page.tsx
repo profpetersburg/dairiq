@@ -7,6 +7,8 @@ import {
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { PageHeader } from '@/components/ui/page-header';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
 import { supabase } from '@/lib/supabase';
@@ -112,17 +114,16 @@ export default function AlertsPage() {
 
   if (!farm) {
     return (
-      <div className="flex flex-col items-center justify-center py-20 text-center">
-        <Bell className="h-12 w-12 text-muted-foreground mb-4" />
-        <p className="text-muted-foreground">{t('alerts.noFarm')}</p>
-      </div>
+      <EmptyState icon={Bell} title={t('alerts.noFarm')} bordered={false} className="py-20" />
     );
   }
 
   if (!isAdmin) {
     return (
       <div className="flex flex-col items-center justify-center py-20 text-center">
-        <AlertTriangle className="h-12 w-12 text-destructive mb-4" />
+        <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-danger-50">
+          <AlertTriangle className="h-6 w-6 text-danger-600" aria-hidden />
+        </span>
         <h2 className="font-display text-xl font-semibold mb-2">{t('alerts.accessRestricted')}</h2>
         <p className="text-muted-foreground">{t('alerts.accessBody')}</p>
       </div>
@@ -230,26 +231,21 @@ export default function AlertsPage() {
 
   return (
     <div className="space-y-6 max-w-3xl mx-auto">
-      <div>
-        <h1 className="font-display text-2xl font-bold flex items-center gap-2">
-          <Bell className="h-6 w-6 text-primary" />
-          {t('alerts.title')}
-        </h1>
-        <p className="text-sm text-muted-foreground mt-0.5">
-          {t('alerts.subtitle', { farm: farm.name })}
-        </p>
-      </div>
+      <PageHeader
+        title={t('alerts.title')}
+        description={t('alerts.subtitle', { farm: farm.name })}
+      />
 
       {loading ? (
-        <div className="space-y-3">
-          {[...Array(4)].map((_, i) => <div key={i} className="h-20 rounded-lg bg-muted animate-pulse" />)}
+        <div className="space-y-3" aria-busy="true">
+          {[...Array(4)].map((_, i) => <div key={i} className="h-20 rounded-tile bg-muted animate-pulse" />)}
         </div>
       ) : (
         <>
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
-                <Bell className="h-5 w-5 text-primary" />
+                <Bell className="h-5 w-5 text-primary" aria-hidden />
                 {t('alerts.prefTitle')}
               </CardTitle>
               <CardDescription>
@@ -262,11 +258,11 @@ export default function AlertsPage() {
                 const recipCount = getRecipientCount(a.type);
                 const isConfigured = recipientsConfigured[a.type];
                 return (
-                  <div key={a.type} className="rounded-lg border border-border">
-                    <div className="flex items-center justify-between p-3">
+                  <div key={a.type} className="rounded-tile border border-border">
+                    <div className="flex items-center justify-between gap-3 p-3">
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 shrink-0">
-                          <a.icon className="h-4 w-4 text-primary" />
+                        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-50 shrink-0">
+                          <a.icon className="h-4 w-4 text-brand-700" aria-hidden />
                         </div>
                         <div className="min-w-0">
                           <p className="text-sm font-medium">{t(a.label)}</p>
@@ -277,11 +273,12 @@ export default function AlertsPage() {
                         {prefs[a.type] && (
                           <button
                             onClick={() => setExpandedAlert(isExpanded ? null : a.type)}
-                            className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                            aria-expanded={isExpanded}
+                            className="flex min-h-touch items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                           >
-                            <Users className="h-3.5 w-3.5" />
+                            <Users className="h-3.5 w-3.5" aria-hidden />
                             <span>{isConfigured ? (recipCount === 1 ? t('alerts.recipientsCountOne', { count: recipCount }) : t('alerts.recipientsCountMany', { count: recipCount })) : t('alerts.allMembers')}</span>
-                            {isExpanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                            {isExpanded ? <ChevronDown className="h-3.5 w-3.5" aria-hidden /> : <ChevronRight className="h-3.5 w-3.5" aria-hidden />}
                           </button>
                         )}
                         <Switch
@@ -355,24 +352,27 @@ export default function AlertsPage() {
                   <p className="text-xs text-muted-foreground">{t('alerts.sendTestDesc')}</p>
                 </div>
                 <Button variant="outline" size="sm" onClick={handleTestAlert} disabled={testLoading}>
-                  {testLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4 mr-1.5" />}
+                  {testLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Send className="h-4 w-4 mr-1.5" aria-hidden />}
                   {t('alerts.sendTest')}
                 </Button>
               </div>
 
               {testResult && (
-                <div className={cn(
-                  'flex items-center gap-2 rounded-lg border px-3 py-2',
-                  testResult.sent
-                    ? 'border-success/20 bg-success/5'
-                    : 'border-destructive/20 bg-destructive/5',
-                )}>
-                  {testResult.sent ? (
-                    <CheckCircle2 className="h-4 w-4 text-success shrink-0" />
-                  ) : (
-                    <AlertTriangle className="h-4 w-4 text-destructive shrink-0" />
+                <div
+                  role="status"
+                  className={cn(
+                    'flex items-center gap-2 rounded-tile border px-3 py-2',
+                    testResult.sent
+                      ? 'border-leaf-200 bg-leaf-50'
+                      : 'border-danger-500/25 bg-danger-50',
                   )}
-                  <p className={cn('text-sm', testResult.sent ? 'text-success' : 'text-destructive')}>
+                >
+                  {testResult.sent ? (
+                    <CheckCircle2 className="h-4 w-4 text-leaf-600 shrink-0" aria-hidden />
+                  ) : (
+                    <AlertTriangle className="h-4 w-4 text-danger-600 shrink-0" aria-hidden />
+                  )}
+                  <p className={cn('text-sm', testResult.sent ? 'text-leaf-700' : 'text-danger-700')}>
                     {testResult.sent
                       ? t('alerts.testSent')
                       : testResult.error
@@ -388,7 +388,7 @@ export default function AlertsPage() {
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
-                  <Mail className="h-5 w-5 text-primary" />
+                  <Mail className="h-5 w-5 text-primary" aria-hidden />
                   {t('alerts.historyTitle')}
                 </CardTitle>
                 <CardDescription>{t('alerts.historyDesc')}</CardDescription>
@@ -403,7 +403,7 @@ export default function AlertsPage() {
                       </p>
                     </div>
                     <Badge
-                      variant={a.status === 'sent' ? 'default' : a.status === 'failed' ? 'destructive' : 'secondary'}
+                      variant={a.status === 'sent' ? 'success' : a.status === 'failed' ? 'danger' : 'neutral'}
                       className="text-xs shrink-0 ml-2"
                     >
                       {a.status}

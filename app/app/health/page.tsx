@@ -1,12 +1,15 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import { Plus, Stethoscope, Loader2, AlertCircle, Droplets } from 'lucide-react';
+import { Plus, Stethoscope, Loader2, AlertCircle, Droplets, Beef } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { PageHeader } from '@/components/ui/page-header';
+import { StatTile } from '@/components/ui/stat-tile';
+import { EmptyState } from '@/components/ui/empty-state';
 import {
   Dialog,
   DialogContent,
@@ -73,10 +76,13 @@ export default function HealthPage() {
 
   if (!farm) {
     return (
-      <div className="flex flex-col items-center justify-center py-20 text-center">
-        <Stethoscope className="h-12 w-12 text-muted-foreground mb-4" />
-        <p className="text-muted-foreground">{t('health.noFarmBody')}</p>
-      </div>
+      <EmptyState
+        icon={Stethoscope}
+        title={t('health.title')}
+        description={t('health.noFarmBody')}
+        bordered={false}
+        className="py-20"
+      />
     );
   }
 
@@ -84,32 +90,35 @@ export default function HealthPage() {
   const activeTreatments = events.filter((e) => e.status === 'Active');
 
   return (
-    <div className="space-y-4 max-w-7xl mx-auto">
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div>
-          <h1 className="font-display text-2xl font-bold">{t('health.title')}</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">{t('health.subtitle')}</p>
-        </div>
-        <Dialog open={addOpen} onOpenChange={setAddOpen}>
-          <DialogTrigger asChild>
-            <Button><Plus className="h-4 w-4 mr-1.5" />{t('health.addEvent')}</Button>
-          </DialogTrigger>
-          <AddHealthDialog farmId={farm.id} animals={animals} onAdded={() => { setAddOpen(false); fetchAll(); }} />
-        </Dialog>
-      </div>
+    <div className="mx-auto max-w-shell space-y-4">
+      <PageHeader
+        title={t('health.title')}
+        description={t('health.subtitle')}
+        actions={
+          <Dialog open={addOpen} onOpenChange={setAddOpen}>
+            <DialogTrigger asChild>
+              <Button>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                {t('health.addEvent')}
+              </Button>
+            </DialogTrigger>
+            <AddHealthDialog farmId={farm.id} animals={animals} onAdded={() => { setAddOpen(false); fetchAll(); }} />
+          </Dialog>
+        }
+      />
 
       {activeWithdrawals.length > 0 && (
-        <Card className="border-destructive/30 bg-destructive/5">
+        <Card className="border-danger-500/25 bg-danger-50">
           <CardContent className="pt-4">
-            <div className="flex items-center gap-3 mb-3">
-              <Droplets className="h-5 w-5 text-destructive" />
-              <p className="font-semibold text-destructive">{t('health.doNotSell')}</p>
+            <div className="mb-3 flex items-center gap-3">
+              <Droplets className="h-5 w-5 text-danger-600" aria-hidden="true" />
+              <p className="font-semibold text-danger-700">{t('health.doNotSell')}</p>
             </div>
             <div className="space-y-2">
               {activeWithdrawals.map((e) => (
-                <div key={e.id} className="flex items-center justify-between text-sm">
-                  <span>{(() => { const a = Array.isArray(e.animals) ? e.animals[0] : e.animals; return a ? `${a.tag} — ${a.name}` : t('health.unknown'); })()} · {e.event_type}</span>
-                  <span className="text-destructive font-medium">{t('health.until', { date: e.withdrawal_end ?? '' })}</span>
+                <div key={e.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <span className="text-danger-900">{(() => { const a = Array.isArray(e.animals) ? e.animals[0] : e.animals; return a ? `${a.tag} — ${a.name}` : t('health.unknown'); })()} · {e.event_type}</span>
+                  <span className="font-medium text-danger-700" data-numeric>{t('health.until', { date: e.withdrawal_end ?? '' })}</span>
                 </div>
               ))}
             </div>
@@ -117,37 +126,32 @@ export default function HealthPage() {
         </Card>
       )}
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Card className="p-4">
-          <p className="text-xs font-medium text-muted-foreground">{t('health.statActive')}</p>
-          <p className="mt-1 font-display text-2xl font-bold">{activeTreatments.length}</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-muted-foreground">{t('health.statWithdrawals')}</p>
-          <p className="mt-1 font-display text-2xl font-bold text-destructive">{activeWithdrawals.length}</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-muted-foreground">{t('health.statTotalEvents')}</p>
-          <p className="mt-1 font-display text-2xl font-bold">{events.length}</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-muted-foreground">{t('health.statAnimals')}</p>
-          <p className="mt-1 font-display text-2xl font-bold">{animals.length}</p>
-        </Card>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatTile label={t('health.statActive')} value={activeTreatments.length} icon={Stethoscope} tone="info" />
+        <StatTile label={t('health.statWithdrawals')} value={activeWithdrawals.length} icon={Droplets} tone="danger" />
+        <StatTile label={t('health.statTotalEvents')} value={events.length} icon={AlertCircle} tone="neutral" />
+        <StatTile label={t('health.statAnimals')} value={animals.length} icon={Beef} tone="primary" />
       </div>
 
       <Card className="overflow-hidden">
         <CardContent className="p-0">
           {loading ? (
-            <div className="space-y-2 p-4">
+            <div className="space-y-2 p-4" aria-busy="true">
               {[...Array(4)].map((_, i) => <div key={i} className="h-14 rounded-lg bg-muted animate-pulse" />)}
             </div>
           ) : events.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-16 text-center">
-              <Stethoscope className="h-12 w-12 text-muted-foreground mb-4" />
-              <p className="text-muted-foreground mb-4">{t('health.empty')}</p>
-              <Button onClick={() => setAddOpen(true)}><Plus className="h-4 w-4 mr-1.5" />{t('health.addEvent')}</Button>
-            </div>
+            <EmptyState
+              icon={Stethoscope}
+              title={t('health.empty')}
+              bordered={false}
+              className="py-16"
+              action={
+                <Button onClick={() => setAddOpen(true)}>
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  {t('health.addEvent')}
+                </Button>
+              }
+            />
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
@@ -174,18 +178,18 @@ export default function HealthPage() {
                       <td className="px-4 py-2.5">
                         <div className="flex flex-col gap-1">
                           {e.status === 'Active' ? (
-                            <Badge variant="destructive" className="text-xs w-fit">{t('health.status.Active')}</Badge>
+                            <Badge variant="danger" className="w-fit text-xs">{t('health.status.Active')}</Badge>
                           ) : (
-                            <Badge variant="secondary" className="text-xs w-fit">{t(`health.status.${e.status}`, e.status)}</Badge>
+                            <Badge variant="neutral" className="w-fit text-xs">{t(`health.status.${e.status}`, e.status)}</Badge>
                           )}
                           {e.withdrawal_end && e.status === 'Active' && (
-                            <span className="text-xs text-destructive">{t('health.until', { date: e.withdrawal_end })}</span>
+                            <span className="text-xs text-danger-700" data-numeric>{t('health.until', { date: e.withdrawal_end })}</span>
                           )}
                           {e.status === 'Active' && (
                             <Button
                               variant="ghost"
                               size="sm"
-                              className="text-xs h-6 px-2"
+                              className="h-8 px-2 text-xs"
                               onClick={async () => {
                                 const { queued } = await updateRecord('health_events', e.id, { status: 'Complete' });
                                 if (queued) toast.info(t('health.statusUpdatedOffline'));
@@ -340,12 +344,12 @@ function AddHealthDialog({ farmId, animals, onAdded }: { farmId: string; animals
           <div className="space-y-2">
             <Label htmlFor="withdrawal">{t('health.label.withdrawalEnd')}</Label>
             <Input id="withdrawal" type="date" value={withdrawalEnd} onChange={(e) => setWithdrawalEnd(e.target.value)} />
-            <p className="text-xs text-destructive">{t('health.withdrawalHint')}</p>
+            <p className="text-xs text-danger-700">{t('health.withdrawalHint')}</p>
           </div>
         )}
-        {error && <p className="text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2">{error}</p>}
+        {error && <p role="alert" className="rounded-lg border border-danger-500/25 bg-danger-50 px-3 py-2 text-sm text-danger-700">{error}</p>}
         <Button type="submit" className="w-full" disabled={loading}>
-          {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : t('health.saveEvent')}
+          {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : t('health.saveEvent')}
         </Button>
       </form>
       <ValidationConfirmDialog

@@ -1,59 +1,59 @@
-import { Star, Quote } from 'lucide-react';
-import { testimonials } from '@/lib/demo-data';
+import { Star, Quote, ShieldCheck } from 'lucide-react';
 import { landingT } from '@/lib/i18n/landing/dictionary';
 import type { Language } from '@/lib/i18n/dictionary';
 
-const testimonialIds: Record<string, string> = {
-  'John Mwangi': 'john',
-  'Sarah Wanjiru': 'sarah',
-  'David Kiprop': 'david',
-  'Grace Achieng': 'grace',
-};
+const roles = [
+  { id: 'owner', tone: 'bg-leaf-50 text-leaf-700' },
+  { id: 'manager', tone: 'bg-brand-50 text-brand-700' },
+  { id: 'vet', tone: 'bg-info-50 text-info-700' },
+  { id: 'coop', tone: 'bg-gold-50 text-gold-700' },
+];
 
 export function Testimonials({ lang }: { lang: Language }) {
-  const t = (key: string, params?: Record<string, string | number>) => landingT(lang, key, params);
+  const t = (key: string) => landingT(lang, key);
+
   return (
-    <section className="py-20 lg:py-28">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+    <section className="bg-surface py-20 lg:py-28">
+      <div className="mx-auto max-w-shell px-4 sm:px-6 lg:px-8">
         <div className="mx-auto mb-14 max-w-2xl text-center">
-          <div className="mb-4 flex items-center justify-center gap-1">
-            {[...Array(5)].map((_, i) => (
-              <Star key={i} className="h-5 w-5 fill-accent text-accent" />
-            ))}
-            <span className="ml-2 text-sm font-medium text-muted-foreground">{t('testimonials.rating')}</span>
-          </div>
-          <h2 className="font-display text-3xl font-bold tracking-tight text-balance sm:text-4xl">
+          <p className="text-sm font-semibold uppercase tracking-wide text-brand-600">
+            {t('testimonials.eyebrow')}
+          </p>
+          <h2 className="mt-3 font-display text-3xl font-bold leading-tight tracking-tight text-balance sm:text-4xl">
             {t('testimonials.title')}
           </h2>
-          <p className="mt-4 text-lg text-muted-foreground text-pretty">
+          <p className="mt-4 text-lg leading-relaxed text-muted-foreground text-pretty">
             {t('testimonials.subtitle')}
           </p>
         </div>
 
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          {testimonials.map((item, i) => (
+          {roles.map((role, i) => (
             <figure
-              key={item.name}
-              className="animate-fade-up group relative flex flex-col rounded-2xl border border-border bg-card p-6 transition-all duration-300 hover:-translate-y-1 hover:border-primary/30 hover:shadow-elevate"
-              style={{ animationDelay: `${i * 0.1}s` }}
+              key={role.id}
+              className="animate-fade-up group relative flex flex-col rounded-tile border border-border bg-card p-6 transition-[box-shadow,border-color,transform] duration-300 ease-smooth hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-elevate"
+              style={{ animationDelay: `${i * 0.08}s` }}
             >
-              <Quote className="mb-4 h-7 w-7 text-primary/20 transition-colors group-hover:text-primary/40" />
+              <span
+                className={`mb-4 flex h-10 w-10 items-center justify-center rounded-lg ${role.tone}`}
+              >
+                <Star className="h-5 w-5" aria-hidden="true" />
+              </span>
               <blockquote className="flex-1 text-sm leading-relaxed text-foreground">
-                {t(`testimonials.item.${testimonialIds[item.name]}.quote`)}
+                {t(`testimonials.item.${role.id}.quote`)}
               </blockquote>
-              <figcaption className="mt-6 flex items-center gap-3 border-t border-border pt-4">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground">
-                  {item.avatar}
-                </div>
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold">{item.name}</p>
-                  <p className="truncate text-xs text-muted-foreground">{t(`testimonials.item.${testimonialIds[item.name]}.role`)}</p>
-                  <p className="truncate text-xs text-muted-foreground">{item.location}</p>
-                </div>
+              <figcaption className="mt-6 flex items-center gap-2.5 border-t border-border pt-4">
+                <Quote className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <p className="text-sm font-semibold">{t(`testimonials.item.${role.id}.role`)}</p>
               </figcaption>
             </figure>
           ))}
         </div>
+
+        <p className="mx-auto mt-10 flex max-w-2xl items-start justify-center gap-2 text-center text-sm leading-relaxed text-muted-foreground">
+          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-leaf-600" aria-hidden="true" />
+          {t('testimonials.privacyNote')}
+        </p>
       </div>
     </section>
   );

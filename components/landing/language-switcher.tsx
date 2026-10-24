@@ -52,11 +52,11 @@ export function LandingLanguageSwitcher({
         aria-haspopup="menu"
         aria-label={`${landingT(lang, 'lang.switchTo')}: ${label}`}
         className={cn(
-          'flex items-center gap-2 rounded-lg text-sm font-medium text-foreground/75 transition-colors hover:bg-muted/60 hover:text-foreground',
-          variant === 'full' ? 'w-full px-4 py-2.5' : 'px-2.5 py-2'
+          'flex min-h-touch items-center gap-2 rounded-lg text-sm font-medium text-foreground/75 transition-colors hover:bg-muted/60 hover:text-foreground',
+          variant === 'full' ? 'w-full px-4' : 'px-2.5'
         )}
       >
-        <Globe className="h-4 w-4 shrink-0" />
+        <Globe className="h-4 w-4 shrink-0" aria-hidden="true" />
         {variant === 'full' ? (
           <>
             <span className="flex-1 text-left">{label}</span>
@@ -65,7 +65,7 @@ export function LandingLanguageSwitcher({
             </span>
           </>
         ) : null}
-        <ChevronDown className={cn('h-3.5 w-3.5 transition-transform duration-200', open && 'rotate-180')} />
+        <ChevronDown className={cn('h-3.5 w-3.5 transition-transform duration-200', open && 'rotate-180')} aria-hidden="true" />
       </button>
 
       {/* Kept in the DOM while closed so the alternate-locale link stays in the
@@ -74,7 +74,7 @@ export function LandingLanguageSwitcher({
         role="menu"
         hidden={!open}
         className={cn(
-          'absolute z-50 min-w-[11rem] rounded-xl border border-border bg-card p-1.5 shadow-float animate-scale-in',
+          'absolute z-50 min-w-[11rem] rounded-tile border border-border bg-card p-1.5 shadow-float animate-scale-in',
           variant === 'full' ? 'left-0 right-0 top-full mt-1' : 'right-0 top-full mt-2'
         )}
       >
@@ -89,12 +89,12 @@ export function LandingLanguageSwitcher({
               aria-current={active ? 'true' : undefined}
               onClick={() => setOpen(false)}
               className={cn(
-                'flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm transition-colors',
+                'flex min-h-touch items-center justify-between gap-3 rounded-lg px-3 text-sm transition-colors',
                 active ? 'bg-muted font-medium' : 'hover:bg-muted/70'
               )}
             >
               <span>{landingT(lang, option.key)}</span>
-              {active && <Check className="h-3.5 w-3.5 text-primary" />}
+              {active && <Check className="h-3.5 w-3.5 text-brand-600" aria-hidden="true" />}
             </Link>
           );
         })}

@@ -121,14 +121,14 @@ export async function Pricing({ lang }: { lang: Language }) {
   });
 
   return (
-    <section id="pricing" className="py-20 lg:py-28">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+    <section id="pricing" className="border-y border-border bg-surface py-20 lg:py-28">
+      <div className="mx-auto max-w-shell px-4 sm:px-6 lg:px-8">
         <div className="mx-auto mb-12 max-w-2xl text-center">
-          <p className="text-sm font-semibold uppercase tracking-wide text-primary">{t('pricing.eyebrow')}</p>
-          <h2 className="mt-3 font-display text-3xl font-bold tracking-tight text-balance sm:text-4xl">
+          <p className="text-sm font-semibold uppercase tracking-wide text-brand-600">{t('pricing.eyebrow')}</p>
+          <h2 className="mt-3 font-display text-3xl font-bold leading-tight tracking-tight text-balance sm:text-4xl">
             {t('pricing.title')}
           </h2>
-          <p className="mt-4 text-lg text-muted-foreground text-pretty">
+          <p className="mt-4 text-lg leading-relaxed text-muted-foreground text-pretty">
             {t('pricing.subtitle')}
           </p>
         </div>
@@ -143,7 +143,7 @@ export async function Pricing({ lang }: { lang: Language }) {
 
         <p className="mt-8 text-center text-sm text-muted-foreground">
           {t('pricing.custom')}{' '}
-          <Link href="/contact" className="font-medium text-primary hover:underline">
+          <Link href="/contact" className="font-medium text-brand-700 underline-offset-4 hover:underline">
             {t('pricing.customCta')}
           </Link>
         </p>

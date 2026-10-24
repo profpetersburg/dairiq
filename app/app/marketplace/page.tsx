@@ -4,12 +4,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   Search, SlidersHorizontal, Loader2, PackageOpen, ShoppingBasket,
-  Store, MapPin, Check, AlertTriangle, Scale, X, Star,
+  MapPin, Check, AlertTriangle, Scale, X, Star,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
+import { PageHeader } from '@/components/ui/page-header';
+import { EmptyState } from '@/components/ui/empty-state';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
@@ -118,27 +120,24 @@ export default function MarketplacePage() {
   const compareIds = useMemo(() => new Set(compare.map((p) => p.id)), [compare]);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl font-bold flex items-center gap-2">
-            <Store className="h-6 w-6 text-primary" />
-            {t('mp.title')}
-          </h1>
-          <p className="mt-0.5 text-sm text-muted-foreground">{t('mp.subtitle')}</p>
-        </div>
-        <Link href="/app/marketplace/basket">
-          <Button variant="outline" className="gap-2">
-            <ShoppingBasket className="h-4 w-4" />
-            {t('nav.basket')}
-            {basket && basket.lines.length > 0 && (
-              <Badge variant="secondary" className="ml-0.5">
-                {basket.lines.length}
-              </Badge>
-            )}
-          </Button>
-        </Link>
-      </div>
+    <div className="mx-auto max-w-shell space-y-5">
+      <PageHeader
+        title={t('mp.title')}
+        description={t('mp.subtitle')}
+        actions={
+          <Link href="/app/marketplace/basket">
+            <Button variant="outline" className="gap-2">
+              <ShoppingBasket className="h-4 w-4" aria-hidden />
+              {t('nav.basket')}
+              {basket && basket.lines.length > 0 && (
+                <Badge variant="secondary" className="ml-0.5">
+                  {basket.lines.length}
+                </Badge>
+              )}
+            </Button>
+          </Link>
+        }
+      />
 
       <Card>
         <CardContent className="space-y-3 p-4">
@@ -200,10 +199,10 @@ export default function MarketplacePage() {
       </Card>
 
       {failed && (
-        <Card className="border-destructive/30 bg-destructive/5">
+        <Card className="border-danger-500/25 bg-danger-50" role="alert">
           <CardContent className="flex items-center gap-3 p-4">
-            <AlertTriangle className="h-5 w-5 shrink-0 text-destructive" />
-            <p className="flex-1 text-sm text-destructive">{t('mp.loadFailed')}</p>
+            <AlertTriangle className="h-5 w-5 shrink-0 text-danger-600" aria-hidden />
+            <p className="flex-1 text-sm text-danger-700">{t('mp.loadFailed')}</p>
             <Button size="sm" variant="outline" onClick={() => load(0)}>
               {t('mp.retry')}
             </Button>
@@ -212,13 +211,13 @@ export default function MarketplacePage() {
       )}
 
       {!failed && !loading && products.length === 0 && (
-        <Card>
-          <CardContent className="flex flex-col items-center gap-2 py-14 text-center">
-            <PackageOpen className="h-10 w-10 text-muted-foreground" />
-            <p className="font-medium">{t('mp.noProducts')}</p>
-            <p className="text-sm text-muted-foreground">{t('mp.noProductsHint')}</p>
-          </CardContent>
-        </Card>
+        <EmptyState
+          icon={PackageOpen}
+          title={t('mp.noProducts')}
+          description={t('mp.noProductsHint')}
+          bordered={false}
+          className="py-14"
+        />
       )}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -229,7 +228,7 @@ export default function MarketplacePage() {
           const price = Number(p.effective_price);
           const discounted = price < Number(p.unit_price);
           return (
-            <Card key={p.id} className="group overflow-hidden transition-shadow hover:shadow-md">
+            <Card key={p.id} className="group overflow-hidden transition-[box-shadow,transform] duration-300 ease-smooth hover:-translate-y-0.5 hover:shadow-lg">
               <div className="relative aspect-[4/3] overflow-hidden bg-muted">
                 {image ? (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -259,7 +258,7 @@ export default function MarketplacePage() {
                   {selected ? <Check className="h-4 w-4" /> : <Scale className="h-4 w-4" />}
                 </button>
                 {discounted && (
-                  <Badge className="absolute left-2 top-2 bg-warning text-warning-foreground">
+                  <Badge className="absolute left-2 top-2 bg-gold-400 text-gold-900">
                     {t('mp.basket.discount')}
                   </Badge>
                 )}
@@ -271,8 +270,8 @@ export default function MarketplacePage() {
                     <p className="truncate text-sm font-semibold">{p.name}</p>
                     {p.brand && <p className="truncate text-xs text-muted-foreground">{p.brand}</p>}
                   </div>
-                  <Badge variant="outline" className="shrink-0 gap-1 border-success/30 text-success">
-                    <Check className="h-3 w-3" />
+                  <Badge variant="success" className="shrink-0 gap-1">
+                    <Check className="h-3 w-3" aria-hidden />
                     {t('mp.verified')}
                   </Badge>
                 </div>
@@ -298,10 +297,10 @@ export default function MarketplacePage() {
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   <span
                     className={cn(
-                      'inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5',
-                      state === 'out' && 'border-destructive/20 bg-destructive/5 text-destructive',
-                      state === 'low' && 'border-warning/20 bg-warning/5 text-warning',
-                      state === 'ok' && 'border-success/20 bg-success/5 text-success'
+                      'inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-medium',
+                      state === 'out' && 'border-danger-500/25 bg-danger-50 text-danger-700',
+                      state === 'low' && 'border-gold-500/30 bg-gold-50 text-gold-700',
+                      state === 'ok' && 'border-leaf-200 bg-leaf-50 text-leaf-700'
                     )}
                   >
                     {state === 'out'
@@ -311,7 +310,7 @@ export default function MarketplacePage() {
                         : t('mp.inStock')}
                   </span>
                   <span className="inline-flex items-center gap-1 text-muted-foreground">
-                    <MapPin className="h-3 w-3" />
+                    <MapPin className="h-3 w-3" aria-hidden />
                     {p.supplier_county ?? p.supplier_town ?? '—'}
                   </span>
                 </div>
@@ -320,7 +319,7 @@ export default function MarketplacePage() {
 
                 {p.supplier_rating_count > 0 && (
                   <p className="flex items-center gap-1 text-xs text-muted-foreground">
-                    <Star className="h-3 w-3 fill-warning text-warning" />
+                    <Star className="h-3 w-3 fill-gold-400 text-gold-400" aria-hidden />
                     <span className="font-medium tabular-nums">
                       {formatRating(p.supplier_rating_avg, p.supplier_rating_count)}
                     </span>
@@ -339,7 +338,7 @@ export default function MarketplacePage() {
                     disabled={state === 'out'}
                     onClick={() => handleAdd(p)}
                   >
-                    <ShoppingBasket className="mr-1.5 h-3.5 w-3.5" />
+                    <ShoppingBasket className="mr-1.5 h-3.5 w-3.5" aria-hidden />
                     {t('mp.addToBasket')}
                   </Button>
                   <Link href={`/app/marketplace/supplier/${p.supplier_id}`}>
@@ -363,7 +362,7 @@ export default function MarketplacePage() {
               load(next * PAGE_SIZE);
             }}
           >
-            {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}
             {loading ? t('mp.loadingMore') : t('mp.loadMore')}
           </Button>
         </div>
@@ -432,9 +431,9 @@ export default function MarketplacePage() {
               <button
                 onClick={() => setCompareOpen(false)}
                 aria-label={t('common.close')}
-                className="flex h-8 w-8 items-center justify-center rounded-lg transition-colors hover:bg-muted"
+                className="flex h-9 w-9 items-center justify-center rounded-tile transition-colors hover:bg-muted"
               >
-                <X className="h-4 w-4" />
+                <X className="h-4 w-4" aria-hidden />
               </button>
             </div>
             <div className="overflow-auto p-4">

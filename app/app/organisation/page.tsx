@@ -8,6 +8,9 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { PageHeader } from '@/components/ui/page-header';
+import { StatTile } from '@/components/ui/stat-tile';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { supabase } from '@/lib/supabase';
 import { useFarm } from '@/lib/farm-context';
@@ -139,17 +142,16 @@ export default function OrganisationPage() {
 
   if (!organisation) {
     return (
-      <div className="flex flex-col items-center justify-center py-20 text-center">
-        <Building2 className="h-12 w-12 text-muted-foreground mb-4" />
-        <p className="text-muted-foreground">{t('organisation.noOrg')}</p>
-      </div>
+      <EmptyState icon={Building2} title={t('organisation.noOrg')} bordered={false} className="py-20" />
     );
   }
 
   if (!isOrgOwner) {
     return (
       <div className="flex flex-col items-center justify-center py-20 text-center">
-        <Building2 className="h-12 w-12 text-muted-foreground mb-4" />
+        <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-tile bg-danger-50">
+          <Building2 className="h-6 w-6 text-danger-600" aria-hidden />
+        </div>
         <h2 className="font-display text-xl font-semibold mb-2">{t('organisation.accessRestricted')}</h2>
         <p className="text-muted-foreground">{t('organisation.ownerOnly')}</p>
       </div>
@@ -163,48 +165,19 @@ export default function OrganisationPage() {
   const totalProfit = totalRevenue - totalExpenses;
 
   return (
-    <div className="space-y-6 max-w-5xl mx-auto">
-      <div>
-        <h1 className="font-display text-2xl font-bold flex items-center gap-2">
-          <Building2 className="h-6 w-6 text-primary" />
-          {organisation.name}
-        </h1>
-        <p className="text-sm text-muted-foreground mt-0.5">
-          {t('organisation.overview')}
-        </p>
-      </div>
+    <div className="mx-auto max-w-shell space-y-6">
+      <PageHeader title={organisation.name} description={t('organisation.overview')} />
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <Card className="p-4">
-          <div className="flex items-center gap-2">
-            <Building2 className="h-4 w-4 text-muted-foreground" />
-            <p className="text-xs font-medium text-muted-foreground">{t('organisation.stat.farms')}</p>
-          </div>
-          <p className="mt-1 font-display text-2xl font-bold">{farmSummaries.length}</p>
-        </Card>
-        <Card className="p-4">
-          <div className="flex items-center gap-2">
-            <Beef className="h-4 w-4 text-muted-foreground" />
-            <p className="text-xs font-medium text-muted-foreground">{t('organisation.stat.animals')}</p>
-          </div>
-          <p className="mt-1 font-display text-2xl font-bold">{totalAnimals}</p>
-        </Card>
-        <Card className="p-4">
-          <div className="flex items-center gap-2">
-            <Droplets className="h-4 w-4 text-muted-foreground" />
-            <p className="text-xs font-medium text-muted-foreground">{t('organisation.stat.todayMilk')}</p>
-          </div>
-          <p className="mt-1 font-display text-2xl font-bold">{totalMilk.toFixed(1)}L</p>
-        </Card>
-        <Card className="p-4">
-          <div className="flex items-center gap-2">
-            <TrendingUp className="h-4 w-4 text-muted-foreground" />
-            <p className="text-xs font-medium text-muted-foreground">{t('organisation.stat.mtdProfit')}</p>
-          </div>
-          <p className={cn('mt-1 font-display text-2xl font-bold', totalProfit >= 0 ? 'text-success' : 'text-destructive')}>
-            {totalProfit >= 0 ? '' : '-'}{Math.abs(totalProfit).toLocaleString()}
-          </p>
-        </Card>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <StatTile label={t('organisation.stat.farms')} value={farmSummaries.length} icon={Building2} tone="primary" />
+        <StatTile label={t('organisation.stat.animals')} value={totalAnimals} icon={Beef} tone="info" />
+        <StatTile label={t('organisation.stat.todayMilk')} value={`${totalMilk.toFixed(1)}L`} icon={Droplets} tone="accent" />
+        <StatTile
+          label={t('organisation.stat.mtdProfit')}
+          value={`${totalProfit >= 0 ? '' : '-'}${Math.abs(totalProfit).toLocaleString()}`}
+          icon={TrendingUp}
+          tone={totalProfit >= 0 ? 'success' : 'danger'}
+        />
       </div>
 
       <Tabs defaultValue="farms">
@@ -216,11 +189,11 @@ export default function OrganisationPage() {
 
         <TabsContent value="farms" className="space-y-3">
           {loading ? (
-            <div className="space-y-2">
-              {[...Array(2)].map((_, i) => <div key={i} className="h-20 rounded-lg bg-muted animate-pulse" />)}
+            <div className="space-y-2" aria-busy="true">
+              {[...Array(2)].map((_, i) => <div key={i} className="h-20 rounded-tile bg-muted animate-pulse" />)}
             </div>
           ) : farmSummaries.length === 0 ? (
-            <Card><CardContent className="py-12 text-center text-muted-foreground">{t('organisation.noFarms')}</CardContent></Card>
+            <EmptyState icon={Building2} title={t('organisation.noFarms')} bordered={false} className="py-12" />
           ) : (
             farmSummaries.map((f) => (
               <Card key={f.id} className="p-4">
@@ -233,8 +206,8 @@ export default function OrganisationPage() {
                     </div>
                   </div>
                   <div className="text-right">
-                    <p className="text-sm font-medium text-success">+{f.monthly_revenue.toLocaleString()}</p>
-                    <p className="text-sm text-destructive">-{f.monthly_expenses.toLocaleString()}</p>
+                    <p className="text-sm font-medium text-leaf-700" data-numeric>+{f.monthly_revenue.toLocaleString()}</p>
+                    <p className="text-sm text-danger-600" data-numeric>-{f.monthly_expenses.toLocaleString()}</p>
                   </div>
                 </div>
               </Card>
@@ -248,7 +221,7 @@ export default function OrganisationPage() {
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <div className="flex h-10 w-10 items-center justify-center rounded-full bg-muted">
-                    {m.role === 'ORG_OWNER' ? <Crown className="h-5 w-5 text-warning" /> : <UserCog className="h-5 w-5 text-primary" />}
+                    {m.role === 'ORG_OWNER' ? <Crown className="h-5 w-5 text-gold-700" aria-hidden /> : <UserCog className="h-5 w-5 text-brand-700" aria-hidden />}
                   </div>
                   <div>
                     <p className="font-medium">{m.email}</p>
@@ -257,7 +230,7 @@ export default function OrganisationPage() {
                     </Badge>
                   </div>
                 </div>
-                <Badge variant={m.status === 'ACTIVE' ? 'default' : 'secondary'} className="text-xs">
+                <Badge variant={m.status === 'ACTIVE' ? 'success' : 'neutral'} className="text-xs">
                   {m.status}
                 </Badge>
               </div>
@@ -274,13 +247,13 @@ export default function OrganisationPage() {
               onUpdate={fetchAll}
             />
           ) : (
-            <Card>
-              <CardContent className="flex flex-col items-center justify-center py-12 text-center">
-                <CreditCard className="h-10 w-10 text-muted-foreground mb-3" />
-                <p className="font-medium">{t('organisation.noSubscription')}</p>
-                <p className="text-sm text-muted-foreground mt-1">{t('organisation.trialPlan')}</p>
-              </CardContent>
-            </Card>
+            <EmptyState
+              icon={CreditCard}
+              title={t('organisation.noSubscription')}
+              description={t('organisation.trialPlan')}
+              bordered={false}
+              className="py-12"
+            />
           )}
         </TabsContent>
       </Tabs>
@@ -380,7 +353,7 @@ function SubscriptionManager({
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="flex items-center gap-2">
-            <CreditCard className="h-5 w-5 text-primary" />
+            <CreditCard className="h-5 w-5 text-brand-700" aria-hidden />
             {t('organisation.currentSubscription')}
           </CardTitle>
         </CardHeader>
@@ -392,7 +365,7 @@ function SubscriptionManager({
             </div>
             <div>
               <p className="text-xs text-muted-foreground">{t('common.status')}</p>
-              <Badge variant={subscription.status === 'ACTIVE' ? 'default' : 'secondary'}>
+              <Badge variant={subscription.status === 'ACTIVE' ? 'success' : 'neutral'}>
                 {subscription.status}
               </Badge>
             </div>
@@ -407,8 +380,8 @@ function SubscriptionManager({
           </div>
 
           {subscription.status === 'ACTIVE' && renewsDate && (
-            <div className="flex items-center gap-2 rounded-lg bg-muted/50 p-3 mt-2">
-              <Calendar className="h-4 w-4 text-muted-foreground shrink-0" />
+            <div className="flex items-center gap-2 rounded-tile bg-muted/50 p-3 mt-2">
+              <Calendar className="h-4 w-4 text-muted-foreground shrink-0" aria-hidden />
               <div className="text-sm">
                 <span className="text-muted-foreground">{t('organisation.renewsOn')} </span>
                 <span className="font-medium">{renewsDate.toLocaleDateString()}</span>
@@ -423,12 +396,12 @@ function SubscriptionManager({
 
       {/* Pending change banner */}
       {pendingPlan && (
-        <Card className={cn('border', isUpgrade ? 'border-success/30 bg-success/5' : 'border-warning/30 bg-warning/5')}>
+        <Card className={cn('border', isUpgrade ? 'border-leaf-200 bg-leaf-50' : 'border-gold-500/30 bg-gold-50')}>
           <CardContent className="pt-4 pb-4">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-start gap-3">
-                <div className={cn('flex h-9 w-9 items-center justify-center rounded-lg shrink-0', isUpgrade ? 'bg-success/10' : 'bg-warning/10')}>
-                  {isUpgrade ? <ArrowUp className="h-5 w-5 text-success" /> : <ArrowDown className="h-5 w-5 text-warning" />}
+                <div className={cn('flex h-9 w-9 items-center justify-center rounded-tile shrink-0', isUpgrade ? 'bg-leaf-100' : 'bg-gold-100')}>
+                  {isUpgrade ? <ArrowUp className="h-5 w-5 text-leaf-700" aria-hidden /> : <ArrowDown className="h-5 w-5 text-gold-700" aria-hidden />}
                 </div>
                 <div>
                   <p className="font-medium text-sm">
@@ -447,7 +420,7 @@ function SubscriptionManager({
                 </div>
               </div>
               <Button variant="outline" size="sm" onClick={handleCancelPending} disabled={loading}>
-                <X className="h-3.5 w-3.5 mr-1" />{t('common.cancel')}
+                <X className="h-3.5 w-3.5 mr-1" aria-hidden />{t('common.cancel')}
               </Button>
             </div>
           </CardContent>
@@ -479,9 +452,9 @@ function SubscriptionManager({
                     onClick={() => !isCurrent && setSelectedPlan(plan.id)}
                     disabled={isCurrent}
                     className={cn(
-                      'rounded-lg border p-3 text-left transition-colors relative',
-                      isCurrent && 'border-primary bg-primary/5 cursor-default',
-                      !isCurrent && isSelected && 'border-primary bg-primary/5',
+                      'relative min-h-touch rounded-tile border p-3 text-left transition-colors',
+                      isCurrent && 'border-brand-300 bg-brand-50 cursor-default',
+                      !isCurrent && isSelected && 'border-brand-300 bg-brand-50',
                       !isCurrent && !isSelected && 'border-border hover:bg-muted/50',
                     )}
                   >
@@ -490,14 +463,14 @@ function SubscriptionManager({
                     )}
                     <p className="font-medium text-sm pr-12">{plan.name}</p>
                     <p className="text-xs text-muted-foreground mt-0.5">{plan.description}</p>
-                    <p className="text-sm font-medium mt-1">
+                    <p className="text-sm font-medium mt-1" data-numeric>
                       {price === 0 ? t('organisation.free') : `${plan.currency} ${price.toLocaleString()}`}
                       <span className="text-xs text-muted-foreground">/{billingCycle === 'annual' ? t('organisation.period.year') : t('organisation.period.month')}</span>
                     </p>
                     <div className="mt-2 space-y-0.5">
                       {plan.entitlements?.max_animals && (
                         <p className="text-[11px] text-muted-foreground flex items-center gap-1">
-                          <Check className="h-3 w-3 text-success" />
+                          <Check className="h-3 w-3 text-leaf-600" aria-hidden />
                           {plan.entitlements.max_animals.limit === -1
                             ? t('organisation.unlimitedAnimals')
                             : t('organisation.upToAnimals', { limit: plan.entitlements.max_animals.limit })}
@@ -505,7 +478,7 @@ function SubscriptionManager({
                       )}
                       {plan.entitlements?.ai_assistant && (
                         <p className="text-[11px] text-muted-foreground flex items-center gap-1">
-                          <Check className="h-3 w-3 text-success" />
+                          <Check className="h-3 w-3 text-leaf-600" aria-hidden />
                           {plan.entitlements.ai_assistant.limit === -1
                             ? t('organisation.unlimitedAiQueries')
                             : t('organisation.aiQueries', { count: plan.entitlements.ai_assistant.limit })}
@@ -513,7 +486,7 @@ function SubscriptionManager({
                       )}
                       {plan.entitlements?.multi_farm && (
                         <p className="text-[11px] text-muted-foreground flex items-center gap-1">
-                          <Check className="h-3 w-3 text-success" />
+                          <Check className="h-3 w-3 text-leaf-600" aria-hidden />
                           {t('organisation.multiFarm')}
                         </p>
                       )}
@@ -554,9 +527,9 @@ function SubscriptionManager({
                   const currentPrice = Number(currentPlan.monthly_price);
                   const isUp = newPrice > currentPrice;
                   return (
-                    <div className={cn('rounded-lg border p-3', isUp ? 'border-success/20 bg-success/5' : 'border-warning/20 bg-warning/5')}>
+                    <div className={cn('rounded-tile border p-3', isUp ? 'border-leaf-200 bg-leaf-50' : 'border-gold-500/30 bg-gold-50')}>
                       <div className="flex items-center gap-2">
-                        {isUp ? <ArrowUp className="h-4 w-4 text-success" /> : <ArrowDown className="h-4 w-4 text-warning" />}
+                        {isUp ? <ArrowUp className="h-4 w-4 text-leaf-700" aria-hidden /> : <ArrowDown className="h-4 w-4 text-gold-700" aria-hidden />}
                         <p className="text-sm font-medium">
                           {t('organisation.changeSummary', { action: isUp ? t('organisation.upgrade') : t('organisation.downgrade'), from: currentPlan.name, to: newPlan.name })}
                         </p>
@@ -573,11 +546,11 @@ function SubscriptionManager({
                   );
                 })()}
 
-                {error && <p className="text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2">{error}</p>}
-                {message && <p className="text-sm text-success bg-success/10 rounded-lg px-3 py-2">{message}</p>}
+                {error && <p className="text-sm text-danger-700 bg-danger-50 border border-danger-500/25 rounded-tile px-3 py-2" role="alert">{error}</p>}
+                {message && <p className="text-sm text-leaf-700 bg-leaf-50 border border-leaf-200 rounded-tile px-3 py-2" role="status">{message}</p>}
 
                 <Button onClick={handleScheduleChange} disabled={loading || !selectedPlan} className="w-full">
-                  {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Zap className="h-4 w-4 mr-1.5" />}
+                  {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Zap className="h-4 w-4 mr-1.5" aria-hidden />}
                   {t('organisation.scheduleChange')}
                 </Button>
               </>
@@ -588,9 +561,9 @@ function SubscriptionManager({
 
       {/* Trial/expired notice */}
       {(subscription.status === 'TRIAL' || subscription.status === 'EXPIRED') && (
-        <Card className="border-primary/20 bg-primary/5">
+        <Card className="border-brand-200 bg-brand-50">
           <CardContent className="pt-4">
-            <p className="text-sm">
+            <p className="text-sm text-brand-800">
               {subscription.status === 'TRIAL'
                 ? t('organisation.trialActive')
                 : t('organisation.trialExpired')}
@@ -600,7 +573,7 @@ function SubscriptionManager({
       )}
 
       {message && !pendingPlan && subscription.status === 'ACTIVE' && (
-        <p className="text-sm text-success bg-success/10 rounded-lg px-3 py-2">{message}</p>
+        <p className="text-sm text-leaf-700 bg-leaf-50 border border-leaf-200 rounded-tile px-3 py-2" role="status">{message}</p>
       )}
     </div>
   );
