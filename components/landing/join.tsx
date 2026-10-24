@@ -28,7 +28,7 @@ const ROLES: Role[] = [
     icon: Beef,
     href: '/signup',
     needs: ['join.farm.need1', 'join.farm.need2', 'join.farm.need3'],
-    tone: 'border-primary/25 bg-primary/5',
+    tone: 'border-brand-200 bg-brand-50/60',
     featured: true,
   },
   {
@@ -72,9 +72,9 @@ export function JoinSections({ lang }: { lang: Language }) {
       <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8 lg:py-20">
         <Link
           href={homeHref}
-          className="inline-flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
+          className="inline-flex min-h-touch items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
         >
-          <ArrowLeft className="h-4 w-4" />
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           {t('join.back')}
         </Link>
 
@@ -83,14 +83,14 @@ export function JoinSections({ lang }: { lang: Language }) {
         </div>
 
         <div className="mt-10 text-center">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary/10 px-3 py-1 text-xs font-medium text-primary">
-            <Sparkles className="h-3 w-3" />
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-gold-200 bg-gold-50 px-3 py-1 text-xs font-medium text-gold-700">
+            <Sparkles className="h-3 w-3" aria-hidden="true" />
             {t('join.eyebrow')}
           </span>
-          <h1 className="mt-4 font-display text-3xl font-bold tracking-tight text-balance sm:text-4xl lg:text-5xl">
+          <h1 className="mt-4 font-display text-3xl font-bold leading-tight tracking-tight text-balance sm:text-4xl lg:text-5xl">
             {t('join.title')}
           </h1>
-          <p className="mx-auto mt-4 max-w-2xl text-lg text-muted-foreground text-pretty">
+          <p className="mx-auto mt-4 max-w-2xl text-lg leading-relaxed text-muted-foreground text-pretty">
             {t('join.subtitle')}
           </p>
         </div>
@@ -101,20 +101,18 @@ export function JoinSections({ lang }: { lang: Language }) {
             return (
               <Card
                 key={role.key}
-                className={cn(
-                  'group relative flex flex-col overflow-hidden p-6 transition-all duration-300 hover:-translate-y-1 hover:shadow-lg',
-                  role.tone
-                )}
+                variant="interactive"
+                className={cn('group relative flex flex-col overflow-hidden p-6', role.tone)}
               >
                 {role.featured && (
                   <Badge className="absolute right-4 top-4 text-xs">{t('join.farm.tag')}</Badge>
                 )}
 
-                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
-                  <Icon className="h-6 w-6" />
+                <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-secondary text-secondary-foreground transition-colors duration-300 ease-smooth group-hover:bg-primary group-hover:text-primary-foreground">
+                  <Icon className="h-6 w-6" aria-hidden="true" />
                 </div>
 
-                <h2 className="mt-5 font-display text-xl font-bold">
+                <h2 className="mt-5 font-display text-xl font-bold leading-tight tracking-tight">
                   {t(`join.${role.key}.title`)}
                 </h2>
                 <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
@@ -127,14 +125,14 @@ export function JoinSections({ lang }: { lang: Language }) {
                 <ul className="mt-3 space-y-2">
                   {role.needs.map((need) => (
                     <li key={need} className="flex items-start gap-2 text-sm">
-                      <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" />
-                      <span className="text-muted-foreground">{t(need)}</span>
+                      <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-leaf-600" aria-hidden="true" />
+                      <span className="leading-relaxed text-muted-foreground">{t(need)}</span>
                     </li>
                   ))}
                 </ul>
 
-                <p className="mt-5 flex items-start gap-2 rounded-lg border border-border bg-background/60 px-3 py-2.5 text-xs leading-relaxed text-muted-foreground">
-                  <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+                <p className="mt-5 flex items-start gap-2 rounded-lg border border-border bg-surface px-3 py-2.5 text-xs leading-relaxed text-muted-foreground">
+                  <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-600" aria-hidden="true" />
                   {t(`join.${role.key}.note`)}
                 </p>
 
@@ -142,7 +140,7 @@ export function JoinSections({ lang }: { lang: Language }) {
                   <Button asChild className="w-full">
                     <Link href={role.href}>
                       {t(`join.${role.key}.cta`)}
-                      <ArrowRight className="ml-2 h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+                      <ArrowRight className="ml-2 h-4 w-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
                     </Link>
                   </Button>
                 </div>
@@ -152,11 +150,11 @@ export function JoinSections({ lang }: { lang: Language }) {
         </div>
 
         <div className="mt-16">
-          <h2 className="text-center font-display text-2xl font-bold">{t('join.howTitle')}</h2>
+          <h2 className="text-center font-display text-2xl font-bold leading-tight tracking-tight">{t('join.howTitle')}</h2>
           <div className="mt-8 grid gap-6 sm:grid-cols-3">
             {STEPS.map((step, index) => (
               <div key={step} className="relative">
-                <div className="flex h-9 w-9 items-center justify-center rounded-full bg-primary font-display text-sm font-bold text-primary-foreground">
+                <div className="flex h-9 w-9 items-center justify-center rounded-full bg-primary font-display text-sm font-bold text-primary-foreground" aria-hidden="true">
                   {index + 1}
                 </div>
                 <p className="mt-4 font-semibold">{t(`${step}.title`)}</p>
@@ -168,10 +166,10 @@ export function JoinSections({ lang }: { lang: Language }) {
           </div>
         </div>
 
-        <Card className="mt-16 p-6 lg:p-8">
+        <Card variant="inset" className="mt-16 p-6 lg:p-8">
           <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
             <div className="max-w-2xl">
-              <h2 className="font-display text-xl font-bold">{t('join.notSureTitle')}</h2>
+              <h2 className="font-display text-xl font-bold leading-tight tracking-tight">{t('join.notSureTitle')}</h2>
               <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
                 {t('join.notSureBody')}
               </p>
@@ -179,13 +177,13 @@ export function JoinSections({ lang }: { lang: Language }) {
             <div className="flex shrink-0 flex-wrap gap-3">
               <Button asChild variant="outline">
                 <Link href="/contact">
-                  <MessageCircle className="mr-2 h-4 w-4" />
+                  <MessageCircle className="mr-2 h-4 w-4" aria-hidden="true" />
                   {t('join.contactCta')}
                 </Link>
               </Button>
               <Button asChild variant="ghost">
                 <Link href="/help">
-                  <LifeBuoy className="mr-2 h-4 w-4" />
+                  <LifeBuoy className="mr-2 h-4 w-4" aria-hidden="true" />
                   {t('join.helpCta')}
                 </Link>
               </Button>
@@ -196,9 +194,9 @@ export function JoinSections({ lang }: { lang: Language }) {
         <p className="mt-10 text-center text-sm text-muted-foreground">
           <Link
             href="/signin"
-            className="inline-flex items-center gap-1.5 font-medium text-primary hover:underline"
+            className="inline-flex min-h-touch items-center gap-1.5 font-medium text-brand-700 underline-offset-4 hover:underline"
           >
-            <LogIn className="h-3.5 w-3.5" />
+            <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
             {t('join.signin')}
           </Link>
         </p>

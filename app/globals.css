@@ -2,67 +2,175 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+  DairiQ design tokens.
+
+  Two layers:
+  1. Semantic tokens (--background, --primary, --card …) consumed by the shadcn/ui
+     primitives. These keep every existing component working unchanged.
+  2. Ramp tokens (--brand-*, --leaf-*, --gold-*, --neutral-* …) for finer control
+     where a component needs a specific shade rather than a semantic role.
+
+  Every ramp is a 50→950 scale. Text on a filled shade 600+ is white; on 50–200 it
+  is the matching 900. Contrast was checked against WCAG AA (4.5:1 body text).
+*/
 @layer base {
   :root {
-    --background: 40 30% 98%;
-    --foreground: 150 20% 12%;
+    /* --- Brand: deep agricultural green ------------------------------- */
+    --brand-50: 152 44% 96%;
+    --brand-100: 152 42% 90%;
+    --brand-200: 152 38% 80%;
+    --brand-300: 152 34% 66%;
+    --brand-400: 152 36% 48%;
+    --brand-500: 152 48% 34%;
+    --brand-600: 152 56% 26%;
+    --brand-700: 152 60% 20%;
+    --brand-800: 152 62% 15%;
+    --brand-900: 152 60% 11%;
+    --brand-950: 152 58% 7%;
+
+    /* --- Leaf: fresh growth green -------------------------------------- */
+    --leaf-50: 138 52% 96%;
+    --leaf-100: 138 50% 90%;
+    --leaf-200: 138 46% 79%;
+    --leaf-300: 138 44% 64%;
+    --leaf-400: 138 48% 47%;
+    --leaf-500: 138 56% 36%;
+    --leaf-600: 138 62% 28%;
+    --leaf-700: 138 64% 22%;
+    --leaf-800: 138 62% 17%;
+    --leaf-900: 138 58% 13%;
+
+    /* --- Gold: milk, grain and farm produce ---------------------------- */
+    --gold-50: 42 92% 96%;
+    --gold-100: 42 90% 88%;
+    --gold-200: 42 86% 76%;
+    --gold-300: 42 84% 64%;
+    --gold-400: 40 82% 54%;
+    --gold-500: 38 80% 46%;
+    --gold-600: 34 78% 38%;
+    --gold-700: 30 74% 30%;
+    --gold-800: 28 68% 23%;
+    --gold-900: 26 62% 17%;
+
+    /* --- Neutral: warm off-white through charcoal ---------------------- */
+    --neutral-50: 40 30% 98%;
+    --neutral-100: 40 22% 95%;
+    --neutral-200: 40 16% 90%;
+    --neutral-300: 40 12% 82%;
+    --neutral-400: 40 10% 66%;
+    --neutral-500: 40 8% 50%;
+    --neutral-600: 40 8% 38%;
+    --neutral-700: 150 12% 27%;
+    --neutral-800: 150 16% 17%;
+    --neutral-900: 150 20% 12%;
+    --neutral-950: 150 24% 7%;
+
+    /* --- Status ramps -------------------------------------------------- */
+    --info-50: 205 90% 96%;
+    --info-400: 205 76% 48%;
+    --info-500: 205 80% 40%;
+    --info-600: 205 84% 32%;
+    --info-700: 205 84% 25%;
+
+    --danger-50: 0 86% 97%;
+    --danger-400: 0 76% 58%;
+    --danger-500: 0 72% 50%;
+    --danger-600: 0 70% 42%;
+    --danger-700: 0 68% 34%;
+
+    /* --- Semantic tokens (existing component API) ---------------------- */
+    --background: var(--neutral-50);
+    --foreground: var(--neutral-900);
     --card: 0 0% 100%;
-    --card-foreground: 150 20% 12%;
+    --card-foreground: var(--neutral-900);
     --popover: 0 0% 100%;
-    --popover-foreground: 150 20% 12%;
-    --primary: 152 56% 22%;
-    --primary-foreground: 40 30% 98%;
-    --secondary: 152 20% 92%;
-    --secondary-foreground: 152 56% 22%;
-    --muted: 40 20% 94%;
-    --muted-foreground: 150 10% 42%;
-    --accent: 38 80% 52%;
-    --accent-foreground: 150 20% 12%;
-    --destructive: 0 72% 50%;
-    --destructive-foreground: 40 30% 98%;
-    --success: 142 60% 38%;
-    --success-foreground: 40 30% 98%;
-    --warning: 38 80% 52%;
-    --warning-foreground: 150 20% 12%;
-    --border: 150 15% 88%;
-    --input: 150 15% 88%;
-    --ring: 152 56% 22%;
-    --chart-1: 152 56% 30%;
-    --chart-2: 38 80% 52%;
-    --chart-3: 200 70% 50%;
-    --chart-4: 142 60% 45%;
-    --chart-5: 0 70% 55%;
-    --radius: 0.625rem;
+    --popover-foreground: var(--neutral-900);
+    --primary: var(--brand-600);
+    --primary-foreground: var(--neutral-50);
+    --secondary: var(--brand-50);
+    --secondary-foreground: var(--brand-700);
+    --muted: var(--neutral-100);
+    --muted-foreground: var(--neutral-600);
+    --accent: var(--gold-400);
+    --accent-foreground: var(--neutral-900);
+    --destructive: var(--danger-500);
+    --destructive-foreground: var(--neutral-50);
+    --success: var(--leaf-600);
+    --success-foreground: var(--neutral-50);
+    --warning: var(--gold-500);
+    --warning-foreground: var(--neutral-900);
+    --info: var(--info-500);
+    --info-foreground: var(--neutral-50);
+
+    --border: var(--neutral-200);
+    --input: var(--neutral-200);
+    --ring: var(--brand-500);
+
+    /* Surface tint used by page backgrounds and inset panels */
+    --surface: 40 24% 97%;
+
+    /* --- Data visualisation -------------------------------------------- */
+    --chart-1: var(--brand-500);
+    --chart-2: var(--gold-400);
+    --chart-3: var(--info-500);
+    --chart-4: var(--leaf-400);
+    --chart-5: var(--danger-400);
+
+    /* --- Shape, depth and motion --------------------------------------- */
+    --radius: 0.75rem;
+    --radius-tile: 1rem;
+    --radius-panel: 1.25rem;
+
+    --shadow-color: 150 24% 12%;
+    --elevation-1: 0 1px 2px hsl(var(--shadow-color) / 0.05);
+    --elevation-2:
+      0 1px 2px hsl(var(--shadow-color) / 0.04),
+      0 3px 8px -2px hsl(var(--shadow-color) / 0.07);
+    --elevation-3:
+      0 1px 2px hsl(var(--shadow-color) / 0.04),
+      0 6px 16px -4px hsl(var(--shadow-color) / 0.09),
+      0 16px 40px -12px hsl(var(--shadow-color) / 0.1);
+
+    --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
   }
+
   .dark {
-    --background: 150 25% 8%;
-    --foreground: 40 30% 95%;
-    --card: 150 20% 11%;
-    --card-foreground: 40 30% 95%;
-    --popover: 150 20% 11%;
-    --popover-foreground: 40 30% 95%;
-    --primary: 152 50% 45%;
-    --primary-foreground: 150 25% 8%;
-    --secondary: 150 15% 18%;
-    --secondary-foreground: 40 30% 95%;
-    --muted: 150 15% 16%;
-    --muted-foreground: 150 10% 60%;
-    --accent: 38 75% 55%;
-    --accent-foreground: 150 25% 8%;
-    --destructive: 0 62% 45%;
-    --destructive-foreground: 40 30% 95%;
-    --success: 142 55% 45%;
-    --success-foreground: 150 25% 8%;
-    --warning: 38 75% 55%;
-    --warning-foreground: 150 25% 8%;
-    --border: 150 15% 20%;
-    --input: 150 15% 20%;
-    --ring: 152 50% 45%;
-    --chart-1: 152 50% 45%;
-    --chart-2: 38 75% 55%;
-    --chart-3: 200 65% 55%;
-    --chart-4: 142 55% 50%;
-    --chart-5: 0 60% 55%;
+    --background: var(--neutral-950);
+    --foreground: var(--neutral-100);
+    --card: var(--neutral-900);
+    --card-foreground: var(--neutral-100);
+    --popover: var(--neutral-900);
+    --popover-foreground: var(--neutral-100);
+    --primary: var(--brand-400);
+    --primary-foreground: var(--brand-950);
+    --secondary: var(--neutral-800);
+    --secondary-foreground: var(--neutral-100);
+    --muted: var(--neutral-800);
+    --muted-foreground: var(--neutral-400);
+    --accent: var(--gold-300);
+    --accent-foreground: var(--neutral-950);
+    --destructive: var(--danger-400);
+    --destructive-foreground: var(--neutral-950);
+    --success: var(--leaf-400);
+    --success-foreground: var(--neutral-950);
+    --warning: var(--gold-300);
+    --warning-foreground: var(--neutral-950);
+    --info: var(--info-400);
+    --info-foreground: var(--neutral-950);
+
+    --border: var(--neutral-800);
+    --input: var(--neutral-800);
+    --ring: var(--brand-400);
+    --surface: var(--neutral-900);
+
+    --chart-1: var(--brand-300);
+    --chart-2: var(--gold-300);
+    --chart-3: var(--info-400);
+    --chart-4: var(--leaf-300);
+    --chart-5: var(--danger-400);
+
+    --shadow-color: 150 40% 2%;
   }
 }
 
@@ -84,6 +192,11 @@
   }
   p {
     line-height: 1.5;
+  }
+  /* Financial figures and dashboard statistics line up in columns */
+  .tabular,
+  [data-numeric] {
+    font-variant-numeric: tabular-nums;
   }
   :focus-visible {
     outline: 2px solid hsl(var(--ring));
@@ -119,13 +232,18 @@
   /* Layered "aurora" glow used behind hero and CTA sections */
   .bg-aurora {
     background-image:
-      radial-gradient(ellipse 55% 60% at 15% 0%, hsl(var(--primary) / 0.22), transparent 60%),
-      radial-gradient(ellipse 45% 50% at 85% 10%, hsl(var(--accent) / 0.18), transparent 60%),
-      radial-gradient(ellipse 60% 50% at 50% 100%, hsl(var(--primary) / 0.12), transparent 65%);
+      radial-gradient(ellipse 55% 60% at 15% 0%, hsl(var(--brand-500) / 0.2), transparent 60%),
+      radial-gradient(ellipse 45% 50% at 85% 10%, hsl(var(--gold-400) / 0.18), transparent 60%),
+      radial-gradient(ellipse 60% 50% at 50% 100%, hsl(var(--leaf-500) / 0.12), transparent 65%);
   }
 
   .text-gradient-primary {
-    background-image: linear-gradient(135deg, hsl(var(--primary)) 0%, hsl(152 48% 38%) 55%, hsl(var(--accent)) 130%);
+    background-image: linear-gradient(
+      135deg,
+      hsl(var(--brand-700)) 0%,
+      hsl(var(--leaf-600)) 58%,
+      hsl(var(--gold-500)) 130%
+    );
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
@@ -138,16 +256,15 @@
     -webkit-backdrop-filter: blur(14px) saturate(160%);
   }
 
+  /* Depth scale — replaces ad-hoc shadow values across the app */
   .shadow-elevate {
-    box-shadow:
-      0 1px 2px hsl(var(--foreground) / 0.04),
-      0 4px 12px -2px hsl(var(--foreground) / 0.06),
-      0 12px 32px -8px hsl(var(--foreground) / 0.08);
+    box-shadow: var(--elevation-2);
   }
   .shadow-float {
-    box-shadow:
-      0 2px 6px hsl(var(--foreground) / 0.05),
-      0 18px 44px -12px hsl(var(--foreground) / 0.16);
+    box-shadow: var(--elevation-3);
+  }
+  .shadow-hairline {
+    box-shadow: var(--elevation-1);
   }
 
   /* Animated gradient ring for highlighted cards */
@@ -160,7 +277,12 @@
     inset: -1px;
     border-radius: inherit;
     padding: 1px;
-    background: linear-gradient(135deg, hsl(var(--primary) / 0.6), hsl(var(--accent) / 0.5), hsl(var(--primary) / 0.15));
+    background: linear-gradient(
+      135deg,
+      hsl(var(--brand-500) / 0.6),
+      hsl(var(--gold-400) / 0.5),
+      hsl(var(--brand-500) / 0.15)
+    );
     -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
     -webkit-mask-composite: xor;
     mask-composite: exclude;
@@ -168,7 +290,7 @@
   }
 
   .animate-fade-up {
-    animation: fade-up 0.6s ease-out both;
+    animation: fade-up 0.6s var(--ease-smooth) both;
   }
   .animate-fade-in {
     animation: fade-in 0.8s ease-out both;
@@ -180,10 +302,13 @@
     animation: pulse-ring 2s ease-out infinite;
   }
   .animate-slide-in-right {
-    animation: slide-in-right 0.4s ease-out both;
+    animation: slide-in-right 0.4s var(--ease-smooth) both;
   }
   .animate-scale-in {
-    animation: scale-in 0.3s ease-out both;
+    animation: scale-in 0.3s var(--ease-smooth) both;
+  }
+  .animate-rise {
+    animation: rise 0.5s var(--ease-smooth) both;
   }
   .animate-shimmer {
     background-size: 200% 100%;
@@ -203,10 +328,14 @@
     .animate-pulse-ring,
     .animate-slide-in-right,
     .animate-scale-in,
+    .animate-rise,
     .animate-shimmer,
     .animate-marquee,
     .animate-glow {
       animation: none !important;
+    }
+    html {
+      scroll-behavior: auto;
     }
   }
 }
@@ -225,6 +354,17 @@
 @keyframes fade-in {
   from { opacity: 0; }
   to { opacity: 1; }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 @keyframes float {

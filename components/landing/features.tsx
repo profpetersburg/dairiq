@@ -37,15 +37,18 @@ export function Features({ lang }: { lang: Language }) {
               <div
                 key={feature.title}
                 className={cn(
-                  'group animate-fade-up relative overflow-hidden rounded-2xl border border-border bg-card p-6 transition-all duration-300 hover:-translate-y-1 hover:border-primary/30 hover:shadow-elevate',
+                  'group animate-fade-up relative overflow-hidden rounded-panel border border-border bg-card p-6 transition-[transform,box-shadow,border-color] duration-300 ease-smooth hover:-translate-y-1 hover:border-primary/25 hover:shadow-elevate',
                   wide && 'lg:col-span-2'
                 )}
                 style={{ animationDelay: `${i * 0.05}s` }}
               >
-                <div className="pointer-events-none absolute -right-16 -top-16 h-40 w-40 rounded-full bg-primary/5 opacity-0 blur-2xl transition-opacity duration-500 group-hover:opacity-100" />
+                <div
+                  className="pointer-events-none absolute -right-16 -top-16 h-40 w-40 rounded-full bg-brand-100/60 opacity-0 blur-2xl transition-opacity duration-500 group-hover:opacity-100"
+                  aria-hidden="true"
+                />
                 <div className="relative flex items-start gap-4">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary transition-colors duration-300 group-hover:bg-primary group-hover:text-primary-foreground">
-                    <Icon className="h-5 w-5" />
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-tile bg-secondary text-secondary-foreground transition-colors duration-300 group-hover:bg-primary group-hover:text-primary-foreground">
+                    <Icon className="h-5 w-5" aria-hidden="true" />
                   </div>
                   <div className="min-w-0">
                     <h3 className="font-display text-lg font-semibold leading-tight">{t(`features.item.${id}`)}</h3>
@@ -67,7 +70,7 @@ export function Features({ lang }: { lang: Language }) {
                         <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
                           {t(f.labelKey)}
                         </p>
-                        <p className="text-sm font-semibold tabular-nums">{f.value}</p>
+                        <p data-numeric className="text-sm font-semibold tabular-nums">{f.value}</p>
                       </div>
                     ))}
                   </div>
@@ -76,14 +79,14 @@ export function Features({ lang }: { lang: Language }) {
                 {i === features.length - 1 && (
                   <div className="relative mt-6 flex items-center gap-3 border-t border-border pt-5">
                     <div className="flex items-center gap-2 rounded-lg bg-muted/60 px-3 py-2 text-xs font-medium">
-                      <CloudOff className="h-4 w-4 text-muted-foreground" />
+                      <CloudOff className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
                       {t('features.offline')}
                     </div>
-                    <div className="flex-1 border-t border-dashed border-border" />
-                    <div className="flex items-center gap-2 rounded-lg bg-success/10 px-3 py-2 text-xs font-medium text-success">
-                      <RefreshCw className="h-4 w-4" />
+                    <div className="flex-1 border-t border-dashed border-border" aria-hidden="true" />
+                    <div className="flex items-center gap-2 rounded-lg border border-leaf-200 bg-leaf-50 px-3 py-2 text-xs font-medium text-leaf-700">
+                      <RefreshCw className="h-4 w-4" aria-hidden="true" />
                       {t('features.synced')}
-                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                     </div>
                   </div>
                 )}
@@ -95,10 +98,10 @@ export function Features({ lang }: { lang: Language }) {
         <div className="mt-10 flex justify-center">
           <a
             href="#demo"
-            className="group inline-flex items-center gap-2 rounded-full border border-border bg-card px-5 py-2.5 text-sm font-medium transition-colors hover:border-primary/30 hover:text-primary"
+            className="group inline-flex min-h-touch items-center gap-2 rounded-full border border-border bg-card px-5 py-2.5 text-sm font-medium transition-colors hover:border-primary/30 hover:text-primary"
           >
             {t('features.explore')}
-            <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+            <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" aria-hidden="true" />
           </a>
         </div>
       </div>

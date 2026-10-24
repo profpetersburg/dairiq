@@ -11,6 +11,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { PageHeader } from '@/components/ui/page-header';
+import { StatTile } from '@/components/ui/stat-tile';
+import { EmptyState } from '@/components/ui/empty-state';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
@@ -144,34 +147,36 @@ export default function FoodPage() {
       });
 
   return (
-    <div className="space-y-4 max-w-7xl mx-auto">
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div>
-          <h1 className="font-display text-2xl font-bold">{t('food.title')}</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">{t('food.subtitle')}</p>
-        </div>
-        {tab === 'inventory' && (
-          <Button onClick={() => setAddFeedOpen(true)}>
-            <Plus className="h-4 w-4 mr-1.5" />{t('food.addFeed')}
-          </Button>
-        )}
-        {tab === 'rations' && (
-          <Button onClick={() => setAddPlanOpen(true)}>
-            <Plus className="h-4 w-4 mr-1.5" />{t('food.newPlan')}
-          </Button>
-        )}
-      </div>
+    <div className="space-y-4 max-w-shell mx-auto">
+      <PageHeader
+        title={t('food.title')}
+        description={t('food.subtitle')}
+        actions={
+          <>
+            {tab === 'inventory' && (
+              <Button onClick={() => setAddFeedOpen(true)}>
+                <Plus className="h-4 w-4 mr-1.5" aria-hidden />{t('food.addFeed')}
+              </Button>
+            )}
+            {tab === 'rations' && (
+              <Button onClick={() => setAddPlanOpen(true)}>
+                <Plus className="h-4 w-4 mr-1.5" aria-hidden />{t('food.newPlan')}
+              </Button>
+            )}
+          </>
+        }
+      />
 
       {/* Low stock alerts */}
       {lowStockItems.length > 0 && (
-        <div className="rounded-lg border border-warning/30 bg-warning/5 p-4 space-y-2">
-          <div className="flex items-center gap-2 text-warning font-medium text-sm">
-            <AlertTriangle className="h-4 w-4" />
+        <div className="rounded-tile border border-gold-500/30 bg-gold-50 p-4 space-y-2" role="alert">
+          <div className="flex items-center gap-2 text-gold-900 font-medium text-sm">
+            <AlertTriangle className="h-4 w-4 text-gold-700" aria-hidden />
             {t('food.lowStockAlert', { count: lowStockItems.length })}
           </div>
           <div className="flex flex-wrap gap-2">
             {lowStockItems.map((f) => (
-              <Badge key={f.id} variant="outline" className="text-warning border-warning/30">
+              <Badge key={f.id} variant="warning">
                 {t('food.lowStockBadge', { name: f.name, stock: Number(f.current_stock).toFixed(1), unit: f.unit, reorder: f.reorder_level })}
               </Badge>
             ))}
@@ -181,34 +186,10 @@ export default function FoodPage() {
 
       {/* Stats */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Card className="p-4">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-muted-foreground">{t('food.stat.feedTypes')}</p>
-            <Package className="h-3.5 w-3.5 text-muted-foreground" />
-          </div>
-          <p className="mt-1 font-display text-2xl font-bold">{feedItems.length}</p>
-        </Card>
-        <Card className="p-4">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-muted-foreground">{t('food.stat.lowStock')}</p>
-            <TrendingDown className="h-3.5 w-3.5 text-destructive" />
-          </div>
-          <p className="mt-1 font-display text-2xl font-bold text-destructive">{lowStockItems.length}</p>
-        </Card>
-        <Card className="p-4">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-muted-foreground">{t('food.stat.inventoryValue')}</p>
-            <Wheat className="h-3.5 w-3.5 text-muted-foreground" />
-          </div>
-          <p className="mt-1 font-display text-2xl font-bold">{cur} {totalFeedValue.toLocaleString()}</p>
-        </Card>
-        <Card className="p-4">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-muted-foreground">{t('food.stat.rationPlans')}</p>
-            <ClipboardList className="h-3.5 w-3.5 text-muted-foreground" />
-          </div>
-          <p className="mt-1 font-display text-2xl font-bold">{rationPlans.length}</p>
-        </Card>
+        <StatTile label={t('food.stat.feedTypes')} value={feedItems.length} icon={Package} tone="primary" />
+        <StatTile label={t('food.stat.lowStock')} value={lowStockItems.length} icon={TrendingDown} tone="danger" />
+        <StatTile label={t('food.stat.inventoryValue')} value={`${cur} ${totalFeedValue.toLocaleString()}`} icon={Wheat} tone="accent" />
+        <StatTile label={t('food.stat.rationPlans')} value={rationPlans.length} icon={ClipboardList} tone="info" />
       </div>
 
       {/* Tabs */}
@@ -218,7 +199,7 @@ export default function FoodPage() {
             key={tabKey}
             onClick={() => setTab(tabKey)}
             className={cn(
-              'px-4 py-2 text-sm font-medium capitalize transition-colors border-b-2',
+              'px-4 min-h-touch text-sm font-medium capitalize transition-colors border-b-2',
               tab === tabKey ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'
             )}
           >
@@ -234,10 +215,7 @@ export default function FoodPage() {
               {[...Array(3)].map((_, i) => <div key={i} className="h-20 rounded-lg bg-muted animate-pulse" />)}
             </div>
           ) : feedItems.length === 0 ? (
-            <Card><CardContent className="py-12 text-center text-muted-foreground">
-              <Wheat className="h-10 w-10 mx-auto mb-3 text-muted-foreground" />
-              {t('food.emptyInventory')}
-            </CardContent></Card>
+            <EmptyState icon={Wheat} title={t('food.emptyInventory')} bordered={false} className="py-12" />
           ) : (
             feedItems.map((f) => {
               const isLow = f.reorder_level > 0 && f.current_stock <= f.reorder_level;
@@ -252,8 +230,8 @@ export default function FoodPage() {
                         <p className="font-medium">{f.name}</p>
                         <Badge variant="secondary" className="text-xs">{t(`food.category.${f.category}`, f.category)}</Badge>
                         {isLow && (
-                          <Badge variant="outline" className="text-xs text-warning border-warning/30">
-                            <AlertTriangle className="h-3 w-3 mr-0.5" />{t('food.badge.lowStock')}
+                          <Badge variant="warning" className="text-xs">
+                            <AlertTriangle className="h-3 w-3 mr-0.5" aria-hidden />{t('food.badge.lowStock')}
                           </Badge>
                         )}
                       </div>
@@ -284,11 +262,11 @@ export default function FoodPage() {
                       <Button variant="outline" size="sm" onClick={() => setConsumeFeed(f)}>
                         <ArrowDownCircle className="h-3.5 w-3.5 mr-1" />{t('food.consume')}
                       </Button>
-                      <button onClick={() => setEditFeed(f)} className="text-muted-foreground hover:text-primary transition-colors p-1.5">
-                        <Pencil className="h-3.5 w-3.5" />
+                      <button onClick={() => setEditFeed(f)} aria-label={t('common.edit')} className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-primary">
+                        <Pencil className="h-3.5 w-3.5" aria-hidden />
                       </button>
-                      <button onClick={() => setDeleteFeed(f)} className="text-muted-foreground hover:text-destructive transition-colors p-1.5">
-                        <Trash2 className="h-3.5 w-3.5" />
+                      <button onClick={() => setDeleteFeed(f)} aria-label={t('common.delete')} className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-danger-50 hover:text-danger-700">
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden />
                       </button>
                     </div>
                   </div>
@@ -307,10 +285,7 @@ export default function FoodPage() {
                 {[...Array(4)].map((_, i) => <div key={i} className="h-14 rounded-lg bg-muted animate-pulse" />)}
               </div>
             ) : transactions.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-16 text-center">
-                <Wheat className="h-12 w-12 text-muted-foreground mb-4" />
-                <p className="text-muted-foreground">{t('food.emptyTransactions')}</p>
-              </div>
+              <EmptyState icon={Wheat} title={t('food.emptyTransactions')} bordered={false} className="py-16" />
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
@@ -341,11 +316,11 @@ export default function FoodPage() {
                           </td>
                           <td className="px-4 py-2.5 text-muted-foreground hidden sm:table-cell">{txn.notes || '—'}</td>
                           <td className="px-4 py-2.5 text-right whitespace-nowrap">
-                            <button onClick={() => setEditTxn(txn)} className="text-muted-foreground hover:text-primary transition-colors p-1">
-                              <Pencil className="h-3.5 w-3.5" />
+                            <button onClick={() => setEditTxn(txn)} aria-label={t('common.edit')} className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-primary">
+                              <Pencil className="h-3.5 w-3.5" aria-hidden />
                             </button>
-                            <button onClick={() => setDeleteTxn(txn)} className="text-muted-foreground hover:text-destructive transition-colors p-1">
-                              <Trash2 className="h-3.5 w-3.5" />
+                            <button onClick={() => setDeleteTxn(txn)} aria-label={t('common.delete')} className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-danger-50 hover:text-danger-700">
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden />
                             </button>
                           </td>
                         </tr>
@@ -366,10 +341,7 @@ export default function FoodPage() {
               {[...Array(2)].map((_, i) => <div key={i} className="h-28 rounded-lg bg-muted animate-pulse" />)}
             </div>
           ) : rationPlans.length === 0 ? (
-            <Card><CardContent className="py-12 text-center text-muted-foreground">
-              <ClipboardList className="h-10 w-10 mx-auto mb-3 text-muted-foreground" />
-              {t('food.emptyRations')}
-            </CardContent></Card>
+            <EmptyState icon={ClipboardList} title={t('food.emptyRations')} bordered={false} className="py-12" />
           ) : (
             rationPlans.map((plan) => {
               const components = componentsByPlan(plan.id);
@@ -413,11 +385,11 @@ export default function FoodPage() {
                       <Button variant="outline" size="sm" onClick={() => setManagePlan(plan)}>
                         <Beaker className="h-3.5 w-3.5 mr-1" />{t('food.componentsBtn')}
                       </Button>
-                      <button onClick={() => setEditPlan(plan)} className="text-muted-foreground hover:text-primary transition-colors p-1.5">
-                        <Pencil className="h-3.5 w-3.5" />
+                      <button onClick={() => setEditPlan(plan)} aria-label={t('common.edit')} className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-primary">
+                        <Pencil className="h-3.5 w-3.5" aria-hidden />
                       </button>
-                      <button onClick={() => setDeletePlan(plan)} className="text-muted-foreground hover:text-destructive transition-colors p-1.5">
-                        <Trash2 className="h-3.5 w-3.5" />
+                      <button onClick={() => setDeletePlan(plan)} aria-label={t('common.delete')} className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-danger-50 hover:text-danger-700">
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden />
                       </button>
                     </div>
                   </div>
