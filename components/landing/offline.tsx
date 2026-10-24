@@ -5,15 +5,16 @@ import { Card } from '@/components/ui/card';
 
 export function OfflineSection() {
   return (
-    <section id="offline" className="py-20 lg:py-28 bg-muted/30">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="grid lg:grid-cols-2 gap-12 items-center">
+    <section id="offline" className="relative overflow-hidden bg-muted/30 py-20 lg:py-28">
+      <div className="absolute inset-0 bg-dot-fade opacity-40" />
+      <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="grid items-center gap-12 lg:grid-cols-2">
           <div>
-            <div className="inline-flex items-center gap-2 rounded-full bg-primary/10 px-4 py-1.5 text-sm font-medium text-primary mb-4">
+            <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/10 px-4 py-1.5 text-sm font-medium text-primary">
               <WifiOff className="h-4 w-4" />
-              Offline-First
+              Offline-first
             </div>
-            <h2 className="font-display text-3xl font-bold tracking-tight sm:text-4xl text-balance">
+            <h2 className="font-display text-3xl font-bold tracking-tight text-balance sm:text-4xl">
               No signal? No problem.
             </h2>
             <p className="mt-4 text-lg text-muted-foreground text-pretty">
@@ -25,7 +26,7 @@ export function OfflineSection() {
               No farm record ever disappears because connectivity was lost.
             </p>
 
-            <div className="mt-8 grid sm:grid-cols-2 gap-4">
+            <div className="mt-8 grid gap-4 sm:grid-cols-2">
               <OfflineFeature icon={Smartphone} title="Local saves in <1s" detail="Quick-entry on mobile, even offline" />
               <OfflineFeature icon={RefreshCw} title="Auto-sync" detail="Conflicts detected and resolved" />
               <OfflineFeature icon={ShieldCheck} title="Full audit trail" detail="Every change logged with user & device" />
@@ -34,8 +35,9 @@ export function OfflineSection() {
           </div>
 
           <div className="relative">
-            <Card className="p-6 shadow-xl">
-              <div className="flex items-center justify-between mb-6">
+            <div className="pointer-events-none absolute -inset-4 rounded-[2rem] bg-gradient-to-br from-primary/15 via-transparent to-accent/10 blur-2xl" />
+            <Card className="relative p-6 shadow-float">
+              <div className="mb-6 flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
                     <WifiOff className="h-4 w-4" />
@@ -56,7 +58,7 @@ export function OfflineSection() {
                 <SyncItem title="Expense — 8:45 AM" status="pending" detail="Fuel: KSh 3,500" />
               </div>
 
-              <div className="mt-6 pt-4 border-t border-border">
+              <div className="mt-6 border-t border-border pt-4">
                 <div className="flex items-center justify-between text-xs text-muted-foreground">
                   <span>12 records queued</span>
                   <span>3 syncing · 2 pending</span>

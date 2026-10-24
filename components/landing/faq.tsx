@@ -1,7 +1,6 @@
 'use client';
 
-import { useState } from 'react';
-import { ChevronDown } from 'lucide-react';
+import Link from 'next/link';
 import {
   Accordion,
   AccordionContent,
@@ -14,9 +13,9 @@ export function FAQ() {
   return (
     <section id="faq" className="py-20 lg:py-28">
       <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
-        <div className="text-center mb-12">
-          <p className="text-sm font-semibold text-primary tracking-wide uppercase">FAQ</p>
-          <h2 className="mt-3 font-display text-3xl font-bold tracking-tight sm:text-4xl text-balance">
+        <div className="mb-12 text-center">
+          <p className="text-sm font-semibold uppercase tracking-wide text-primary">FAQ</p>
+          <h2 className="mt-3 font-display text-3xl font-bold tracking-tight text-balance sm:text-4xl">
             Questions? We have answers.
           </h2>
         </div>
@@ -26,17 +25,24 @@ export function FAQ() {
             <AccordionItem
               key={i}
               value={`item-${i}`}
-              className="rounded-xl border border-border bg-card px-5 data-[state=open]:shadow-sm transition-all"
+              className="rounded-2xl border border-border bg-card px-5 transition-all data-[state=open]:border-primary/30 data-[state=open]:shadow-elevate"
             >
-              <AccordionTrigger className="text-left font-medium hover:no-underline py-4">
+              <AccordionTrigger className="py-4 text-left font-medium hover:no-underline">
                 {faq.q}
               </AccordionTrigger>
-              <AccordionContent className="text-muted-foreground pb-4 pt-0">
+              <AccordionContent className="pb-4 pt-0 leading-relaxed text-muted-foreground">
                 {faq.a}
               </AccordionContent>
             </AccordionItem>
           ))}
         </Accordion>
+
+        <p className="mt-8 text-center text-sm text-muted-foreground">
+          Still have questions?{' '}
+          <Link href="/contact" className="font-medium text-primary hover:underline">
+            Talk to our team
+          </Link>
+        </p>
       </div>
     </section>
   );

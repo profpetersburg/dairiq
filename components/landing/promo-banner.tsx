@@ -49,18 +49,25 @@ export function PromoBanner() {
     setVisible(false);
   };
 
+  useEffect(() => {
+    document.documentElement.style.setProperty('--promo-h', visible ? '2.75rem' : '0px');
+    return () => {
+      document.documentElement.style.setProperty('--promo-h', '0px');
+    };
+  }, [visible]);
+
   if (!visible || !settings) return null;
 
   return (
-    <div className="relative z-50 bg-gradient-to-r from-primary to-primary/80 text-primary-foreground">
+    <div className="fixed top-0 left-0 right-0 z-50 bg-gradient-to-r from-primary to-primary/85 text-primary-foreground shadow-sm">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-center gap-3 py-2.5 text-center">
+        <div className="flex items-center justify-center gap-3 px-8 py-2.5 text-center">
           <Sparkles className="h-4 w-4 shrink-0 animate-pulse" />
-          <p className="text-sm font-medium">{settings.promo_text}</p>
+          <p className="truncate text-sm font-medium">{settings.promo_text}</p>
           {settings.promo_link_url && settings.promo_link_label && (
             <a
               href={settings.promo_link_url}
-              className="inline-flex items-center gap-1 rounded-full bg-white/20 px-3 py-0.5 text-xs font-medium hover:bg-white/30 transition-colors"
+              className="hidden shrink-0 items-center gap-1 rounded-full bg-white/20 px-3 py-0.5 text-xs font-medium transition-colors hover:bg-white/30 sm:inline-flex"
             >
               {settings.promo_link_label}
               <ExternalLink className="h-3 w-3" />
@@ -68,7 +75,7 @@ export function PromoBanner() {
           )}
           <button
             onClick={dismiss}
-            className="absolute right-4 top-1/2 -translate-y-1/2 rounded-full p-1 hover:bg-white/20 transition-colors"
+            className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1.5 transition-colors hover:bg-white/20"
             aria-label="Dismiss banner"
           >
             <X className="h-4 w-4" />

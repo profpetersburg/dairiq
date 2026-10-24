@@ -75,6 +75,21 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
+  /* Keep anchored sections clear of the fixed landing navbar */
+  section[id] {
+    scroll-margin-top: 5.5rem;
+  }
+  h1, h2, h3 {
+    line-height: 1.2;
+  }
+  p {
+    line-height: 1.5;
+  }
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
 }
 
 @layer utilities {
@@ -94,6 +109,64 @@
     background-image: radial-gradient(hsl(var(--border)) 1px, transparent 1px);
     background-size: 24px 24px;
   }
+  .bg-dot-fade {
+    background-image: radial-gradient(hsl(var(--border) / 0.7) 1px, transparent 1px);
+    background-size: 22px 22px;
+    -webkit-mask-image: radial-gradient(ellipse 60% 60% at 50% 40%, #000 20%, transparent 75%);
+    mask-image: radial-gradient(ellipse 60% 60% at 50% 40%, #000 20%, transparent 75%);
+  }
+
+  /* Layered "aurora" glow used behind hero and CTA sections */
+  .bg-aurora {
+    background-image:
+      radial-gradient(ellipse 55% 60% at 15% 0%, hsl(var(--primary) / 0.22), transparent 60%),
+      radial-gradient(ellipse 45% 50% at 85% 10%, hsl(var(--accent) / 0.18), transparent 60%),
+      radial-gradient(ellipse 60% 50% at 50% 100%, hsl(var(--primary) / 0.12), transparent 65%);
+  }
+
+  .text-gradient-primary {
+    background-image: linear-gradient(135deg, hsl(var(--primary)) 0%, hsl(152 48% 38%) 55%, hsl(var(--accent)) 130%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  /* Frosted panel that reads correctly on light and dark */
+  .glass {
+    background-color: hsl(var(--card) / 0.72);
+    backdrop-filter: blur(14px) saturate(160%);
+    -webkit-backdrop-filter: blur(14px) saturate(160%);
+  }
+
+  .shadow-elevate {
+    box-shadow:
+      0 1px 2px hsl(var(--foreground) / 0.04),
+      0 4px 12px -2px hsl(var(--foreground) / 0.06),
+      0 12px 32px -8px hsl(var(--foreground) / 0.08);
+  }
+  .shadow-float {
+    box-shadow:
+      0 2px 6px hsl(var(--foreground) / 0.05),
+      0 18px 44px -12px hsl(var(--foreground) / 0.16);
+  }
+
+  /* Animated gradient ring for highlighted cards */
+  .ring-gradient {
+    position: relative;
+  }
+  .ring-gradient::before {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    padding: 1px;
+    background: linear-gradient(135deg, hsl(var(--primary) / 0.6), hsl(var(--accent) / 0.5), hsl(var(--primary) / 0.15));
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none;
+  }
+
   .animate-fade-up {
     animation: fade-up 0.6s ease-out both;
   }
@@ -111,6 +184,30 @@
   }
   .animate-scale-in {
     animation: scale-in 0.3s ease-out both;
+  }
+  .animate-shimmer {
+    background-size: 200% 100%;
+    animation: shimmer 2.4s linear infinite;
+  }
+  .animate-marquee {
+    animation: marquee 38s linear infinite;
+  }
+  .animate-glow {
+    animation: glow 3.5s ease-in-out infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .animate-fade-up,
+    .animate-fade-in,
+    .animate-float,
+    .animate-pulse-ring,
+    .animate-slide-in-right,
+    .animate-scale-in,
+    .animate-shimmer,
+    .animate-marquee,
+    .animate-glow {
+      animation: none !important;
+    }
   }
 }
 
@@ -170,6 +267,21 @@
     opacity: 1;
     transform: scale(1);
   }
+}
+
+@keyframes shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+@keyframes marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+@keyframes glow {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
 }
 
 html {

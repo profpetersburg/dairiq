@@ -1,8 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { Beef, Milk, Heart, Stethoscope, Calculator, Bot, WifiOff, BarChart3, ArrowRight } from 'lucide-react';
+import { WifiOff, ArrowRight, Mail, MapPin, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Logo } from '@/components/brand/logo';
 
 const footerLinks = {
   Product: [
@@ -32,43 +33,50 @@ const footerLinks = {
 export function Footer() {
   return (
     <footer className="border-t border-border bg-muted/30">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-16">
-        <div className="grid gap-10 lg:grid-cols-5">
-          <div className="lg:col-span-2">
-            <Link href="/" className="flex items-center gap-2 mb-4">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-foreground font-bold text-lg shadow-md">
-                <span className="font-display">Q</span>
-              </div>
-              <span className="font-display text-xl font-bold tracking-tight">
-                Dairi<span className="text-primary">Q</span>
-              </span>
+      <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
+        <div className="grid gap-10 lg:grid-cols-12">
+          <div className="lg:col-span-5">
+            <Link href="/" className="group inline-flex">
+              <Logo />
             </Link>
-            <p className="text-sm text-muted-foreground max-w-sm text-pretty">
-              The complete dairy farm management platform with AI-powered insights.
-              Track every cow, every litre and every shilling — even when you're offline.
+            <p className="mt-4 max-w-sm text-sm text-muted-foreground text-pretty">
+              The complete dairy farm management platform with AI-powered insights. Track every cow, every
+              litre and every shilling — even when you&apos;re offline.
             </p>
+
             <div className="mt-6 flex flex-wrap gap-3">
-              <Button size="sm" asChild>
-                <Link href="#pricing">Start Free</Link>
-              </Button>
-              <Button size="sm" variant="outline" asChild>
-                <Link href="#demo">
-                  Live Demo
-                  <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
+              <Button size="sm" className="group rounded-full" asChild>
+                <Link href="/signup">
+                  Start free
+                  <ArrowRight className="ml-1.5 h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
                 </Link>
               </Button>
+              <Button size="sm" variant="outline" className="rounded-full" asChild>
+                <Link href="#demo">Live demo</Link>
+              </Button>
+            </div>
+
+            <div className="mt-6 space-y-2 text-sm text-muted-foreground">
+              <p className="flex items-center gap-2">
+                <Mail className="h-4 w-4 text-primary" />
+                hello@dairiq.com
+              </p>
+              <p className="flex items-center gap-2">
+                <MapPin className="h-4 w-4 text-primary" />
+                Nairobi, Kenya
+              </p>
             </div>
           </div>
 
           {Object.entries(footerLinks).map(([section, links]) => (
-            <div key={section}>
-              <h4 className="text-sm font-semibold mb-4">{section}</h4>
+            <div key={section} className="lg:col-span-2">
+              <h4 className="mb-4 text-sm font-semibold">{section}</h4>
               <ul className="space-y-2.5">
                 {links.map((link) => (
                   <li key={link.label}>
                     <Link
                       href={link.href}
-                      className="text-sm text-muted-foreground hover:text-foreground transition-colors"
+                      className="text-sm text-muted-foreground transition-colors hover:text-foreground"
                     >
                       {link.label}
                     </Link>
@@ -79,14 +87,18 @@ export function Footer() {
           ))}
         </div>
 
-        <div className="mt-12 pt-8 border-t border-border flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div className="mt-12 flex flex-col items-center justify-between gap-4 border-t border-border pt-8 sm:flex-row">
           <p className="text-xs text-muted-foreground">
             © 2026 DairiQ. All rights reserved. Built for dairy farmers in Africa and beyond.
           </p>
-          <div className="flex items-center gap-4 text-xs text-muted-foreground">
+          <div className="flex flex-wrap items-center justify-center gap-4 text-xs text-muted-foreground">
             <span className="flex items-center gap-1.5">
               <WifiOff className="h-3.5 w-3.5 text-primary" />
               Offline-ready
+            </span>
+            <span className="flex items-center gap-1.5">
+              <ShieldCheck className="h-3.5 w-3.5 text-primary" />
+              Your data is private
             </span>
             <span>M-Pesa supported</span>
             <span>Multi-currency</span>

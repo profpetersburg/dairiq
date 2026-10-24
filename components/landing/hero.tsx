@@ -1,58 +1,80 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowRight, Play, WifiOff, Sparkles, TrendingUp } from 'lucide-react';
+import {
+  ArrowRight, Play, WifiOff, Sparkles, TrendingUp, TrendingDown, Milk, Beef,
+  CircleDollarSign, ShieldAlert, CheckCircle2,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
+import { cn } from '@/lib/utils';
+
+const bars = [62, 71, 58, 80, 74, 88, 96];
+const days = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
+const kpis = [
+  { icon: Milk, label: 'Today', value: '2,012 L', delta: '+4.2%', up: true },
+  { icon: Beef, label: 'Milking', value: '78 cows', delta: 'of 126', up: true },
+  { icon: CircleDollarSign, label: 'Margin / L', value: 'KSh 18.60', delta: '+2.1%', up: true },
+];
 
 export function Hero() {
   return (
-    <section className="relative overflow-hidden pt-32 pb-20 lg:pt-40 lg:pb-28">
-      <div className="absolute inset-0 bg-gradient-to-b from-primary/5 via-background to-background" />
-      <div className="absolute inset-0 bg-dot opacity-40" />
-      <div className="absolute top-20 right-0 h-72 w-72 rounded-full bg-primary/10 blur-3xl animate-float" />
-      <div className="absolute bottom-0 left-0 h-64 w-64 rounded-full bg-accent/10 blur-3xl animate-float" style={{ animationDelay: '2s' }} />
+    <section className="relative overflow-hidden pt-36 pb-16 lg:pt-44 lg:pb-24">
+      <div className="absolute inset-0 bg-aurora" />
+      <div className="absolute inset-0 bg-dot-fade opacity-60" />
+      <div className="pointer-events-none absolute -top-24 left-1/2 h-[28rem] w-[28rem] -translate-x-1/2 rounded-full bg-primary/10 blur-3xl animate-glow" />
 
       <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="mx-auto max-w-3xl text-center">
-          <Badge variant="secondary" className="mb-6 gap-2 px-4 py-1.5 text-sm animate-fade-up">
+          <div className="animate-fade-up inline-flex items-center gap-2 rounded-full border border-primary/20 bg-background/70 px-4 py-1.5 text-sm font-medium shadow-sm backdrop-blur">
             <Sparkles className="h-3.5 w-3.5 text-accent" />
             <span>Now with AI-powered farm intelligence</span>
-          </Badge>
+          </div>
 
-          <h1 className="font-display text-4xl font-bold tracking-tight text-balance sm:text-5xl lg:text-6xl animate-fade-up" style={{ animationDelay: '0.1s' }}>
-            Run Your Dairy{' '}
-            <span className="bg-gradient-to-r from-primary to-primary/70 bg-clip-text text-transparent">
-              With Data
-            </span>
+          <h1
+            className="animate-fade-up mt-6 font-display text-4xl font-bold tracking-tight text-balance sm:text-5xl lg:text-[3.75rem]"
+            style={{ animationDelay: '0.08s' }}
+          >
+            Run your dairy{' '}
+            <span className="text-gradient-primary">with data</span>,
+            <br className="hidden sm:block" /> not guesswork
           </h1>
 
-          <p className="mx-auto mt-6 max-w-2xl text-lg text-muted-foreground text-pretty sm:text-xl animate-fade-up" style={{ animationDelay: '0.2s' }}>
-            Track every cow, every litre and every shilling — even when you're offline. The complete dairy farm management platform with AI-powered insights.
+          <p
+            className="animate-fade-up mx-auto mt-6 max-w-2xl text-lg text-muted-foreground text-pretty sm:text-xl"
+            style={{ animationDelay: '0.16s' }}
+          >
+            Track every cow, every litre and every shilling — even when you are offline. The complete
+            dairy farm management platform with AI insights that come from your real records.
           </p>
 
-          <div className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row animate-fade-up" style={{ animationDelay: '0.3s' }}>
-            <Button size="lg" className="group h-12 px-8 text-base shadow-lg" asChild>
+          <div
+            className="animate-fade-up mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row"
+            style={{ animationDelay: '0.24s' }}
+          >
+            <Button size="lg" className="group h-12 w-full rounded-full px-8 text-base shadow-lg sm:w-auto" asChild>
               <Link href="/signup">
-                Start Free
+                Start free — no card
                 <ArrowRight className="ml-2 h-4 w-4 transition-transform group-hover:translate-x-1" />
               </Link>
             </Button>
-            <Button size="lg" variant="outline" className="h-12 px-8 text-base group" asChild>
+            <Button
+              size="lg"
+              variant="outline"
+              className="group h-12 w-full rounded-full border-border bg-background/60 px-8 text-base backdrop-blur sm:w-auto"
+              asChild
+            >
               <Link href="#demo">
                 <Play className="mr-2 h-4 w-4 fill-current" />
-                Watch Demo
-              </Link>
-            </Button>
-            <Button size="lg" variant="outline" className="h-12 px-8 text-base group" asChild>
-              <Link href="/signin">
-                Sign In
-                <ArrowRight className="ml-2 h-4 w-4 transition-transform group-hover:translate-x-1" />
+                See the live demo
               </Link>
             </Button>
           </div>
 
-          <div className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm text-muted-foreground animate-fade-up" style={{ animationDelay: '0.4s' }}>
+          <div
+            className="animate-fade-up mt-7 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm text-muted-foreground"
+            style={{ animationDelay: '0.32s' }}
+          >
             <span className="flex items-center gap-1.5">
               <WifiOff className="h-4 w-4 text-primary" />
               Works offline
@@ -62,9 +84,113 @@ export function Hero() {
               Free for 10 animals
             </span>
             <span className="flex items-center gap-1.5">
-              <Sparkles className="h-4 w-4 text-primary" />
-              No credit card needed
+              <CheckCircle2 className="h-4 w-4 text-primary" />
+              Set up in minutes
             </span>
+          </div>
+        </div>
+
+        <div className="animate-fade-up relative mt-16 lg:mt-20" style={{ animationDelay: '0.4s' }}>
+          <div className="pointer-events-none absolute -inset-x-8 -top-8 bottom-0 rounded-[2rem] bg-gradient-to-b from-primary/10 to-transparent blur-2xl" />
+          <div className="relative mx-auto max-w-5xl overflow-hidden rounded-2xl border border-border bg-card shadow-float">
+            <div className="flex items-center gap-2 border-b border-border bg-muted/40 px-4 py-3">
+              <span className="h-2.5 w-2.5 rounded-full bg-destructive/60" />
+              <span className="h-2.5 w-2.5 rounded-full bg-accent/70" />
+              <span className="h-2.5 w-2.5 rounded-full bg-success/60" />
+              <div className="ml-3 hidden flex-1 rounded-md bg-background/80 px-3 py-1 text-xs text-muted-foreground sm:block">
+                dairiq.app/dashboard
+              </div>
+            </div>
+
+            <div className="grid gap-4 p-4 sm:p-6 lg:grid-cols-[1.6fr_1fr]">
+              <div className="space-y-4">
+                <div className="grid grid-cols-3 gap-3">
+                  {kpis.map((kpi) => (
+                    <div key={kpi.label} className="rounded-xl border border-border bg-background/60 p-3">
+                      <div className="flex items-center gap-1.5 text-muted-foreground">
+                        <kpi.icon className="h-3.5 w-3.5" />
+                        <span className="text-[11px] font-medium uppercase tracking-wide">{kpi.label}</span>
+                      </div>
+                      <p className="mt-1.5 font-display text-lg font-bold tabular-nums sm:text-xl">{kpi.value}</p>
+                      <p
+                        className={cn(
+                          'mt-0.5 flex items-center gap-1 text-[11px] font-medium',
+                          kpi.up ? 'text-success' : 'text-destructive'
+                        )}
+                      >
+                        {kpi.up ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
+                        {kpi.delta}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="rounded-xl border border-border bg-background/60 p-4">
+                  <div className="flex items-baseline justify-between">
+                    <p className="text-sm font-semibold">Milk production</p>
+                    <p className="text-xs text-muted-foreground">Last 7 days</p>
+                  </div>
+                  <div className="mt-4 flex h-32 items-end gap-2">
+                    {bars.map((h, i) => (
+                      <div key={i} className="flex flex-1 flex-col items-center gap-2">
+                        <div
+                          className={cn(
+                            'w-full rounded-md bg-gradient-to-t transition-all duration-500',
+                            i === bars.length - 1 ? 'from-primary to-primary/60' : 'from-primary/45 to-primary/15'
+                          )}
+                          style={{ height: `${h}%` }}
+                        />
+                        <span className="text-[10px] text-muted-foreground">{days[i]}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <div className="rounded-xl border border-accent/30 bg-accent/5 p-3.5">
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="h-4 w-4 text-accent" />
+                    <p className="text-xs font-semibold">AI briefing</p>
+                  </div>
+                  <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                    Production is <strong className="text-foreground">6.8% below</strong> your 30-day average.
+                    72% of the drop comes from 9 cows — six have recent health events.
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-3.5">
+                  <div className="flex items-center gap-2">
+                    <ShieldAlert className="h-4 w-4 text-destructive" />
+                    <p className="text-xs font-semibold">Withdrawal active</p>
+                  </div>
+                  <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                    Cow A125 (Willow) — milk withheld until 3 Oct.
+                  </p>
+                </div>
+
+                <div className="hidden rounded-xl border border-border bg-background/60 p-3.5 lg:block">
+                  <p className="text-xs font-semibold">Top producers</p>
+                  <ul className="mt-2.5 space-y-2">
+                    {[
+                      { tag: 'A104', name: 'Bella', litres: '24.2 L' },
+                      { tag: 'A115', name: 'Buttercup', litres: '20.1 L' },
+                      { tag: 'A139', name: 'Maple', litres: '19.4 L' },
+                    ].map((cow) => (
+                      <li key={cow.tag} className="flex items-center justify-between text-xs">
+                        <span className="flex items-center gap-2">
+                          <span className="flex h-6 w-6 items-center justify-center rounded-md bg-primary/10 text-[10px] font-semibold text-primary">
+                            {cow.tag}
+                          </span>
+                          <span className="text-muted-foreground">{cow.name}</span>
+                        </span>
+                        <span className="font-medium tabular-nums">{cow.litres}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>

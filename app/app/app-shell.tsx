@@ -1,15 +1,12 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
 import {
-  LayoutDashboard, Beef, Droplets, Heart, Stethoscope, Calculator, Bot,
-  Menu, X, LogOut, ChevronDown, Plus, Settings, ShieldCheck, Shield, ListTodo,
-  Globe, Building2, AlertTriangle, XCircle, Wheat, Bell, Loader2, KeyRound, User,
+  Menu, X, LogOut, ChevronDown, Plus, ShieldCheck,
+  AlertTriangle, XCircle, Loader2, KeyRound, User, Search,
 } from 'lucide-react';
-import { useState } from 'react';
-import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import {
   DropdownMenu,
@@ -19,36 +16,16 @@ import {
   DropdownMenuSeparator,
   DropdownMenuLabel,
 } from '@/components/ui/dropdown-menu';
+import { Logo, LogoMark } from '@/components/brand/logo';
+import { CommandPalette, CommandPaletteTrigger } from '@/components/app/command-palette';
+import { Breadcrumbs } from '@/components/app/breadcrumbs';
 import { useAuth } from '@/lib/auth-context';
 import { useFarm, type FarmRole } from '@/lib/farm-context';
 import { useOffline } from '@/lib/offline/offline-context';
 import { SyncStatusBar } from '@/components/offline/sync-status-bar';
 import { InstallButton } from '@/components/offline/install-prompt';
+import { navGroups, isNavItemVisible } from '@/lib/app-nav';
 import { cn } from '@/lib/utils';
-
-type NavItem = {
-  href: string;
-  label: string;
-  icon: typeof LayoutDashboard;
-  adminOnly?: boolean;
-  staffVisible?: boolean;
-};
-
-const navItems: NavItem[] = [
-  { href: '/app/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { href: '/app/herd', label: 'Herd', icon: Beef },
-  { href: '/app/milk', label: 'Milk', icon: Droplets },
-  { href: '/app/breeding', label: 'Breeding', icon: Heart },
-  { href: '/app/health', label: 'Health', icon: Stethoscope },
-  { href: '/app/food', label: 'Feed', icon: Wheat },
-  { href: '/app/finance', label: 'Finance', icon: Calculator, adminOnly: true },
-  { href: '/app/data-quality', label: 'Data Quality', icon: ShieldCheck, adminOnly: true },
-  { href: '/app/alerts', label: 'Alerts', icon: Bell, adminOnly: true },
-  { href: '/app/admin', label: 'Farm Admin', icon: Shield, adminOnly: true },
-  { href: '/app/organisation', label: 'Organisation', icon: Building2, adminOnly: true },
-  { href: '/app/platform', label: 'Platform', icon: Globe, adminOnly: true },
-  { href: '/app/ai', label: 'AI Assistant', icon: Bot },
-];
 
 const roleBadgeConfig: Record<FarmRole, { label: string; color: string }> = {
   FARM_OWNER: { label: 'Owner', color: 'bg-warning/10 text-warning border-warning/20' },
@@ -59,13 +36,61 @@ const roleBadgeConfig: Record<FarmRole, { label: string; color: string }> = {
   ACCOUNTANT: { label: 'Accountant', color: 'bg-chart-2/10 text-chart-2 border-chart-2/20' },
 };
 
+const subscriptionLabel = (status: string, planName: string) => {
+  if (status === 'ACTIVE') return planName;
+  if (status === 'TRIAL') return 'Trial';
+  if (status === 'EXPIRED') return 'Expired';
+  if (status === 'CANCELLED') return 'Cancelled';
+  return status;
+};
+
+const subscriptionColor = (status: string) =>
+  cn(
+    status === 'ACTIVE' && 'border-success/20 bg-success/10 text-success',
+    status === 'TRIAL' && 'border-warning/20 bg-warning/10 text-warning',
+    status === 'EXPIRED' && 'border-destructive/20 bg-destructive/10 text-destructive',
+    status === 'CANCELLED' && 'border-border bg-muted text-muted-foreground'
+  );
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, loading, signOut, twoFactorRequired, twoFactorVerified, twoFactorChecked } = useAuth();
-  const { farm, farms, setFarm, loading: farmLoading, role, isAdmin, canAccessFinance, isPlatformAdmin, isOrgOwner, activeSupportSession, endSupportSession, subscription } = useFarm();
+  const {
+    farm, farms, setFarm, loading: farmLoading, role, isAdmin, canAccessFinance,
+    isPlatformAdmin, isOrgOwner, activeSupportSession, endSupportSession, subscription,
+  } = useFarm();
   const { isOnline } = useOffline();
   const router = useRouter();
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+
+  const access = useMemo(
+    () => ({ isAdmin, canAccessFinance, isPlatformAdmin, isOrgOwner }),
+    [isAdmin, canAccessFinance, isPlatformAdmin, isOrgOwner]
+  );
+
+  const visibleGroups = useMemo(
+    () =>
+      navGroups
+        .map((group) => ({ ...group, items: group.items.filter((i) => isNavItemVisible(i, access)) }))
+        .filter((group) => group.items.length > 0),
+    [access]
+  );
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'k' && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  useEffect(() => {
+    setSidebarOpen(false);
+  }, [pathname]);
 
   const handleEndSupport = async () => {
     await endSupportSession();
@@ -78,14 +103,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }
   }, [loading, user, router]);
 
-  // Redirect to 2FA verification if required and not yet verified
   useEffect(() => {
     if (!loading && user && twoFactorRequired && !twoFactorVerified) {
       router.push(`/app/verify-2fa?uid=${user.id}`);
     }
   }, [loading, user, twoFactorRequired, twoFactorVerified, router]);
 
-  // Auto-expire: if the support session's expiry time passes, reload to clear it
   useEffect(() => {
     if (!activeSupportSession) return;
     const msUntilExpiry = new Date(activeSupportSession.expires_at).getTime() - Date.now();
@@ -99,11 +122,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   if (loading || (user && !twoFactorChecked) || (user && farmLoading && !farm)) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
+      <div className="flex min-h-screen items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-3">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-primary-foreground font-bold text-xl animate-pulse">
-            <span className="font-display">Q</span>
-          </div>
+          <LogoMark className="h-12 w-12 rounded-xl text-xl animate-pulse" />
           <p className="text-sm text-muted-foreground">Loading your farm...</p>
         </div>
       </div>
@@ -112,10 +133,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   if (!user) return null;
 
-  // Block access until 2FA is verified — but not on the verify page itself
   if (twoFactorRequired && !twoFactorVerified && pathname !== '/app/verify-2fa') {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
+      <div className="flex min-h-screen items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-3">
           <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10">
             <ShieldCheck className="h-6 w-6 text-primary" />
@@ -127,349 +147,284 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  // On the verify-2fa page, render children directly without the shell chrome
   if (pathname === '/app/verify-2fa') {
     return <>{children}</>;
   }
 
-  const visibleNavItems = navItems.filter((item) => {
-    if (item.href === '/app/finance' && !canAccessFinance) return false;
-    if (item.href === '/app/admin' && !isAdmin) return false;
-    if (item.href === '/app/data-quality' && !isAdmin) return false;
-    if (item.href === '/app/alerts' && !isAdmin) return false;
-    if (item.href === '/app/organisation' && !isOrgOwner && !isPlatformAdmin) return false;
-    if (item.href === '/app/platform' && !isPlatformAdmin) return false;
-    return true;
-  });
-
   const roleBadge = role ? roleBadgeConfig[role] : null;
 
-  const renderNav = (onNavClick?: () => void) => (
-    <nav className="flex-1 px-3 space-y-1">
-      {visibleNavItems.map((item) => {
-        const active = pathname === item.href;
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
-            onClick={onNavClick}
-            className={cn(
-              'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors',
-              active
-                ? 'bg-primary text-primary-foreground'
-                : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-            )}
+  const farmSwitcher = (onSelect?: () => void) => (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button className="flex w-full items-center justify-between gap-2 rounded-xl border border-border bg-background px-3 py-2.5 text-sm font-medium transition-colors hover:border-primary/30 hover:bg-muted">
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-primary/10 text-[11px] font-bold text-primary">
+              {farm?.name?.[0]?.toUpperCase() ?? 'F'}
+            </span>
+            <span className="truncate">{farm?.name}</span>
+          </span>
+          <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-60">
+        <DropdownMenuLabel>Your farms</DropdownMenuLabel>
+        {farms.map((f) => (
+          <DropdownMenuItem
+            key={f.id}
+            onClick={() => {
+              setFarm(f);
+              onSelect?.();
+            }}
+            className={cn(f.id === farm?.id && 'bg-primary/10')}
           >
-            <item.icon className="h-4 w-4 shrink-0" />
-            {item.label}
-          </Link>
-        );
-      })}
+            {f.name}
+          </DropdownMenuItem>
+        ))}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={() => router.push('/app/settings')}>
+          <Plus className="mr-2 h-4 w-4" />
+          Add farm
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
+  const renderNav = (onNavClick?: () => void) => (
+    <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
+      {visibleGroups.map((group) => (
+        <div key={group.label}>
+          <p className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70">
+            {group.label}
+          </p>
+          <div className="space-y-0.5">
+            {group.items.map((item) => {
+              const active = pathname === item.href;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={onNavClick}
+                  aria-current={active ? 'page' : undefined}
+                  className={cn(
+                    'group relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors',
+                    active
+                      ? 'bg-primary text-primary-foreground shadow-sm'
+                      : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                  )}
+                >
+                  <item.icon className="h-4 w-4 shrink-0" />
+                  {item.label}
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      ))}
     </nav>
   );
 
-  return (
-    <div className="min-h-screen bg-background flex">
-      {/* Sidebar - desktop */}
-      <aside className="hidden lg:flex w-64 flex-col border-r border-border bg-card">
-        <div className="flex h-16 items-center gap-2 px-6 border-b border-border">
-          <Link href="/app/dashboard" className="flex items-center gap-2 group">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground font-bold">
-              <span className="font-display">Q</span>
-            </div>
-            <span className="font-display text-lg font-bold tracking-tight">
-              Dairi<span className="text-primary">Q</span>
-            </span>
-          </Link>
+  const supportCard = (onEnd: () => void) => (
+    <div className="px-3 pb-3">
+      <div className="rounded-xl border border-warning/30 bg-warning/5 px-3 py-2.5">
+        <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-warning">
+          <AlertTriangle className="h-3.5 w-3.5" />
+          Support Mode
         </div>
+        <p className="mb-2 text-xs text-muted-foreground">
+          Expires {new Date(activeSupportSession!.expires_at).toLocaleTimeString()}
+        </p>
+        <button
+          onClick={onEnd}
+          className="flex w-full items-center justify-center gap-1 rounded-md bg-warning px-2 py-1.5 text-xs font-semibold text-warning-foreground transition-colors hover:bg-warning/90"
+        >
+          <XCircle className="h-3 w-3" />
+          End Session
+        </button>
+      </div>
+    </div>
+  );
 
-        <div className="p-3">
-          {farm && (
-            <div className="space-y-2">
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <button className="w-full flex items-center justify-between rounded-lg border border-border px-3 py-2.5 text-sm font-medium hover:bg-muted transition-colors">
-                    <span className="truncate">{farm.name}</span>
-                    <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />
-                  </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="w-56">
-                  <DropdownMenuLabel>Your farms</DropdownMenuLabel>
-                  {farms.map((f) => (
-                    <DropdownMenuItem
-                      key={f.id}
-                      onClick={() => setFarm(f)}
-                      className={cn(f.id === farm.id && 'bg-primary/10')}
-                    >
-                      {f.name}
-                    </DropdownMenuItem>
-                  ))}
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={() => router.push('/app/settings')}>
-                    <Plus className="h-4 w-4 mr-2" />
-                    Add farm
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-              {roleBadge && (
-                <div className={cn('inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium', roleBadge.color)}>
-                  {roleBadge.label}
-                </div>
-              )}
-              {subscription && (
-                <Link
-                  href="/app/settings"
-                  className={cn(
-                    'inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium transition-colors hover:opacity-80',
-                    subscription.status === 'ACTIVE' && 'border-success/20 bg-success/10 text-success',
-                    subscription.status === 'TRIAL' && 'border-warning/20 bg-warning/10 text-warning',
-                    subscription.status === 'EXPIRED' && 'border-destructive/20 bg-destructive/10 text-destructive',
-                    subscription.status === 'CANCELLED' && 'border-border bg-muted text-muted-foreground',
-                  )}
-                >
-                  {subscription.status === 'ACTIVE' ? subscription.plan_name
-                    : subscription.status === 'TRIAL' ? 'Trial'
-                    : subscription.status === 'EXPIRED' ? 'Expired'
-                    : subscription.status === 'CANCELLED' ? 'Cancelled'
-                    : subscription.status}
-                </Link>
-              )}
-            </div>
-          )}
-        </div>
+  const sidebarFooter = (onNavClick?: () => void) => (
+    <div className="border-t border-border p-3">
+      <InstallButton className="mb-1 w-full justify-start" />
+      <button
+        onClick={() => {
+          onNavClick?.();
+          signOut().then(() => router.push('/'));
+        }}
+        className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+      >
+        <LogOut className="h-4 w-4 shrink-0" />
+        Sign out
+      </button>
+    </div>
+  );
 
-        {renderNav()}
-
-        {activeSupportSession && (
-          <div className="px-3 pt-2">
-            <div className="rounded-lg border border-warning/30 bg-warning/5 px-3 py-2">
-              <div className="flex items-center gap-1.5 text-xs font-medium text-warning mb-1">
-                <AlertTriangle className="h-3.5 w-3.5" />
-                Support Mode
-              </div>
-              <p className="text-xs text-muted-foreground mb-2">
-                Expires {new Date(activeSupportSession.expires_at).toLocaleTimeString()}
-              </p>
-              <button
-                onClick={handleEndSupport}
-                className="w-full flex items-center justify-center gap-1 rounded-md bg-warning px-2 py-1 text-xs font-semibold text-warning-foreground hover:bg-warning/90 transition-colors"
-              >
-                <XCircle className="h-3 w-3" />
-                End Session
-              </button>
-            </div>
-          </div>
-        )}
-
-        <div className="p-3 border-t border-border">
-          <Link
-            href="/app/settings"
+  const sidebarIdentity = (onSelect?: () => void) => (
+    <div className="space-y-2.5 border-b border-border p-3">
+      {farm && farmSwitcher(onSelect)}
+      <div className="flex flex-wrap items-center gap-2">
+        {roleBadge && (
+          <span
             className={cn(
-              'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors',
-              pathname === '/app/settings'
-                ? 'bg-primary text-primary-foreground'
-                : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+              'inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium',
+              roleBadge.color
             )}
           >
-            <Settings className="h-4 w-4 shrink-0" />
-            Settings
-          </Link>
-          <div className="px-3 py-2">
-            <InstallButton className="w-full justify-start" />
-          </div>
-          <button
-            onClick={() => signOut().then(() => router.push('/'))}
-            className="w-full flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+            {roleBadge.label}
+          </span>
+        )}
+        {subscription && (
+          <Link
+            href="/app/settings"
+            onClick={onSelect}
+            className={cn(
+              'inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium transition-opacity hover:opacity-80',
+              subscriptionColor(subscription.status)
+            )}
           >
-            <LogOut className="h-4 w-4 shrink-0" />
-            Sign out
-          </button>
+            {subscriptionLabel(subscription.status, subscription.plan_name)}
+          </Link>
+        )}
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="flex min-h-screen bg-background">
+      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
+
+      <aside className="hidden w-64 flex-col border-r border-border bg-card lg:flex">
+        <div className="flex h-16 items-center border-b border-border px-5">
+          <Link href="/app/dashboard" className="group">
+            <Logo />
+          </Link>
         </div>
+        {sidebarIdentity()}
+        {renderNav()}
+        {activeSupportSession && supportCard(handleEndSupport)}
+        {sidebarFooter()}
       </aside>
 
-      {/* Mobile sidebar */}
       {sidebarOpen && (
-        <div className="lg:hidden fixed inset-0 z-50 flex">
-          <div className="absolute inset-0 bg-black/40" onClick={() => setSidebarOpen(false)} />
-          <aside className="relative w-64 flex-col border-r border-border bg-card animate-slide-in-right flex h-full">
-            <div className="flex h-16 items-center justify-between px-4 border-b border-border">
-              <Link href="/app/dashboard" className="flex items-center gap-2">
-                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground font-bold">
-                  <span className="font-display">Q</span>
-                </div>
-                <span className="font-display text-lg font-bold tracking-tight">
-                  Dairi<span className="text-primary">Q</span>
-                </span>
+        <div className="fixed inset-0 z-50 flex lg:hidden">
+          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setSidebarOpen(false)} />
+          <aside className="relative flex h-full w-72 animate-slide-in-right flex-col border-r border-border bg-card">
+            <div className="flex h-16 items-center justify-between border-b border-border px-4">
+              <Link href="/app/dashboard" className="group" onClick={() => setSidebarOpen(false)}>
+                <Logo />
               </Link>
-              <button onClick={() => setSidebarOpen(false)}>
+              <button
+                onClick={() => setSidebarOpen(false)}
+                className="flex h-9 w-9 items-center justify-center rounded-lg transition-colors hover:bg-muted"
+                aria-label="Close menu"
+              >
                 <X className="h-5 w-5" />
               </button>
             </div>
+            {sidebarIdentity(() => setSidebarOpen(false))}
             {renderNav(() => setSidebarOpen(false))}
-            {farm && (
-              <div className="p-3 space-y-2">
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <button className="w-full flex items-center justify-between rounded-lg border border-border px-3 py-2.5 text-sm font-medium hover:bg-muted transition-colors">
-                      <span className="truncate">{farm.name}</span>
-                      <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />
-                    </button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start" className="w-56">
-                    <DropdownMenuLabel>Your farms</DropdownMenuLabel>
-                    {farms.map((f) => (
-                      <DropdownMenuItem
-                        key={f.id}
-                        onClick={() => { setFarm(f); setSidebarOpen(false); }}
-                        className={cn(f.id === farm.id && 'bg-primary/10')}
-                      >
-                        {f.name}
-                      </DropdownMenuItem>
-                    ))}
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={() => router.push('/app/settings')}>
-                      <Plus className="h-4 w-4 mr-2" />
-                      Add farm
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-                {roleBadge && (
-                  <div className={cn('inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium', roleBadge.color)}>
-                    {roleBadge.label}
-                  </div>
-                )}
-                {subscription && (
-                  <Link
-                    href="/app/settings"
-                    onClick={() => setSidebarOpen(false)}
-                    className={cn(
-                      'inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium transition-colors hover:opacity-80',
-                      subscription.status === 'ACTIVE' && 'border-success/20 bg-success/10 text-success',
-                      subscription.status === 'TRIAL' && 'border-warning/20 bg-warning/10 text-warning',
-                      subscription.status === 'EXPIRED' && 'border-destructive/20 bg-destructive/10 text-destructive',
-                      subscription.status === 'CANCELLED' && 'border-border bg-muted text-muted-foreground',
-                    )}
-                  >
-                    {subscription.status === 'ACTIVE' ? subscription.plan_name
-                      : subscription.status === 'TRIAL' ? 'Trial'
-                      : subscription.status === 'EXPIRED' ? 'Expired'
-                      : subscription.status === 'CANCELLED' ? 'Cancelled'
-                      : subscription.status}
-                  </Link>
-                )}
-              </div>
-            )}
-            {activeSupportSession && (
-              <div className="px-3 pt-2">
-                <div className="rounded-lg border border-warning/30 bg-warning/5 px-3 py-2">
-                  <div className="flex items-center gap-1.5 text-xs font-medium text-warning mb-1">
-                    <AlertTriangle className="h-3.5 w-3.5" />
-                    Support Mode
-                  </div>
-                  <p className="text-xs text-muted-foreground mb-2">
-                    Expires {new Date(activeSupportSession.expires_at).toLocaleTimeString()}
-                  </p>
-                  <button
-                    onClick={() => { handleEndSupport(); setSidebarOpen(false); }}
-                    className="w-full flex items-center justify-center gap-1 rounded-md bg-warning px-2 py-1 text-xs font-semibold text-warning-foreground hover:bg-warning/90 transition-colors"
-                  >
-                    <XCircle className="h-3 w-3" />
-                    End Session
-                  </button>
-                </div>
-              </div>
-            )}
-            <div className="p-3 border-t border-border">
-              <div className="px-0 py-2">
-                <InstallButton className="w-full justify-start" />
-              </div>
-              <button
-                onClick={() => signOut().then(() => router.push('/'))}
-                className="w-full flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-              >
-                <LogOut className="h-4 w-4 shrink-0" />
-                Sign out
-              </button>
-            </div>
+            {activeSupportSession &&
+              supportCard(() => {
+                handleEndSupport();
+                setSidebarOpen(false);
+              })}
+            {sidebarFooter(() => setSidebarOpen(false))}
           </aside>
         </div>
       )}
 
-      {/* Main content */}
-      <div className="flex-1 flex flex-col min-w-0">
-        {/* Top bar */}
-        <header className="h-16 border-b border-border bg-card/80 backdrop-blur-sm flex items-center justify-between px-4 lg:px-6 sticky top-0 z-30">
-          <div className="flex items-center gap-3">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-border bg-card/80 px-4 backdrop-blur-xl lg:px-6">
+          <div className="flex min-w-0 items-center gap-3">
             <button
-              className="lg:hidden p-2 -ml-2"
+              className="-ml-2 flex h-10 w-10 items-center justify-center rounded-lg transition-colors hover:bg-muted lg:hidden"
               onClick={() => setSidebarOpen(true)}
+              aria-label="Open menu"
             >
               <Menu className="h-5 w-5" />
             </button>
-            <div className="lg:hidden flex items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground font-bold">
-                <span className="font-display">Q</span>
-              </div>
-            </div>
+            <Link href="/app/dashboard" className="group lg:hidden">
+              <LogoMark className="h-8 w-8 rounded-lg text-base" />
+            </Link>
+            <Breadcrumbs pathname={pathname} />
             {farm && (
-              <Badge variant="secondary" className="hidden sm:inline-flex">
+              <Badge variant="secondary" className="hidden xl:inline-flex">
                 {farm.name}
               </Badge>
             )}
             {roleBadge && (
-              <span className={cn('hidden sm:inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium', roleBadge.color)}>
+              <span
+                className={cn(
+                  'hidden items-center rounded-md border px-2 py-0.5 text-xs font-medium xl:inline-flex',
+                  roleBadge.color
+                )}
+              >
                 {roleBadge.label}
               </span>
             )}
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
+            <CommandPaletteTrigger onOpen={() => setPaletteOpen(true)} />
+            <button
+              onClick={() => setPaletteOpen(true)}
+              className="flex h-9 w-9 items-center justify-center rounded-full transition-colors hover:bg-muted md:hidden"
+              aria-label="Search"
+            >
+              <Search className="h-4 w-4" />
+            </button>
+
             {activeSupportSession && (
               <button
                 onClick={handleEndSupport}
-                className="flex items-center gap-1.5 rounded-lg bg-warning px-3 py-1.5 text-xs font-semibold text-warning-foreground hover:bg-warning/90 transition-colors shadow-sm"
+                className="hidden items-center gap-1.5 rounded-full bg-warning px-3 py-1.5 text-xs font-semibold text-warning-foreground shadow-sm transition-colors hover:bg-warning/90 sm:flex"
               >
                 <AlertTriangle className="h-3.5 w-3.5" />
                 <span>End Support</span>
                 <XCircle className="h-3.5 w-3.5" />
               </button>
             )}
-            <span className={cn(
-              'hidden sm:inline-flex items-center gap-1.5 text-xs font-medium px-2 py-0.5 rounded-md border',
-              isOnline
-                ? 'text-success border-success/20 bg-success/5'
-                : 'text-warning border-warning/20 bg-warning/5'
-            )}>
+
+            <span
+              className={cn(
+                'hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium sm:inline-flex',
+                isOnline
+                  ? 'border-success/20 bg-success/5 text-success'
+                  : 'border-warning/20 bg-warning/5 text-warning'
+              )}
+            >
               <span className={cn('h-1.5 w-1.5 rounded-full', isOnline ? 'bg-success' : 'bg-warning')} />
               {isOnline ? 'Online' : 'Offline'}
             </span>
-            <span className="text-sm text-muted-foreground hidden sm:inline">
-              {user.email}
-            </span>
+
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <button className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-primary-foreground text-sm font-semibold hover:opacity-90 transition-opacity">
+                <button
+                  className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+                  aria-label="Account menu"
+                >
                   {user.email?.[0]?.toUpperCase()}
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuContent align="end" className="w-60">
                 <DropdownMenuLabel className="font-normal">
                   <div className="flex flex-col space-y-1">
-                    <p className="text-sm font-medium leading-none">{user.email}</p>
+                    <p className="truncate text-sm font-medium leading-none">{user.email}</p>
                   </div>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => router.push('/app/settings')}>
-                  <User className="h-4 w-4 mr-2" />
+                  <User className="mr-2 h-4 w-4" />
                   Profile & Settings
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => router.push('/app/settings#account')}>
-                  <KeyRound className="h-4 w-4 mr-2" />
+                  <KeyRound className="mr-2 h-4 w-4" />
                   Change Password
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => signOut().then(() => router.push('/'))}>
-                  <LogOut className="h-4 w-4 mr-2" />
+                  <LogOut className="mr-2 h-4 w-4" />
                   Sign out
                 </DropdownMenuItem>
               </DropdownMenuContent>
@@ -477,14 +432,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main className="flex-1 p-4 lg:p-6 overflow-auto pb-14">
+        <main className="flex-1 overflow-auto p-4 pb-14 lg:p-6">
           {activeSupportSession && (
-            <div className="mb-4 flex items-center gap-3 rounded-lg border border-warning/30 bg-warning/5 px-4 py-3">
-              <AlertTriangle className="h-4 w-4 text-warning shrink-0" />
-              <div className="flex-1 min-w-0">
-                <span className="font-medium text-sm">Support Mode Active</span>
-                <span className="text-muted-foreground text-sm hidden sm:inline"> — {activeSupportSession.reason}</span>
-                <span className="text-xs text-muted-foreground block sm:inline sm:ml-2">
+            <div className="mb-4 flex items-center gap-3 rounded-xl border border-warning/30 bg-warning/5 px-4 py-3">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-warning" />
+              <div className="min-w-0 flex-1">
+                <span className="text-sm font-medium">Support Mode Active</span>
+                <span className="hidden text-sm text-muted-foreground sm:inline">
+                  {' '}
+                  — {activeSupportSession.reason}
+                </span>
+                <span className="block text-xs text-muted-foreground sm:ml-2 sm:inline">
                   Expires {new Date(activeSupportSession.expires_at).toLocaleTimeString()}
                 </span>
               </div>

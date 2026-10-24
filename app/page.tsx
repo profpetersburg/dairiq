@@ -5,6 +5,7 @@ import { StatsBar } from '@/components/landing/stats-bar';
 import { CowSlideshow } from '@/components/landing/cow-slideshow';
 import { Demo } from '@/components/landing/demo';
 import { Features } from '@/components/landing/features';
+import { HowItWorks } from '@/components/landing/how-it-works';
 import { AISpotlight } from '@/components/landing/ai-spotlight';
 import { OfflineSection } from '@/components/landing/offline';
 import { Pricing } from '@/components/landing/pricing';
@@ -149,9 +150,10 @@ export default function Home() {
         <Hero />
         <StatsBar />
         <CowSlideshow />
+        <Features />
+        <HowItWorks />
         <Testimonials />
         <Demo />
-        <Features />
         <AISpotlight />
         <OfflineSection />
         <Pricing />

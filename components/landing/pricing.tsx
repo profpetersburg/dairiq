@@ -91,21 +91,21 @@ export function Pricing() {
   return (
     <section id="pricing" className="py-20 lg:py-28">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="mx-auto max-w-2xl text-center mb-12">
-          <p className="text-sm font-semibold text-primary tracking-wide uppercase">Pricing</p>
-          <h2 className="mt-3 font-display text-3xl font-bold tracking-tight sm:text-4xl text-balance">
+        <div className="mx-auto mb-12 max-w-2xl text-center">
+          <p className="text-sm font-semibold uppercase tracking-wide text-primary">Pricing</p>
+          <h2 className="mt-3 font-display text-3xl font-bold tracking-tight text-balance sm:text-4xl">
             Simple pricing that scales with your herd
           </h2>
           <p className="mt-4 text-lg text-muted-foreground text-pretty">
             Start free with 10 animals. Upgrade when you grow. Cancel anytime.
           </p>
 
-          <div className="mt-8 inline-flex items-center gap-3 rounded-full border border-border bg-card p-1">
+          <div className="mt-8 inline-flex items-center gap-1 rounded-full border border-border bg-card p-1 shadow-sm">
             <button
               onClick={() => setAnnual(false)}
               className={cn(
                 'rounded-full px-4 py-1.5 text-sm font-medium transition-all',
-                !annual ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'
+                !annual ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
               )}
             >
               Monthly
@@ -113,12 +113,19 @@ export function Pricing() {
             <button
               onClick={() => setAnnual(true)}
               className={cn(
-                'rounded-full px-4 py-1.5 text-sm font-medium transition-all',
-                annual ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'
+                'flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-medium transition-all',
+                annual ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
               )}
             >
               Annual
-              <span className="ml-1.5 text-xs text-success">Save ~17%</span>
+              <span
+                className={cn(
+                  'rounded-full px-1.5 py-0.5 text-[10px] font-semibold',
+                  annual ? 'bg-primary-foreground/20 text-primary-foreground' : 'bg-success/10 text-success'
+                )}
+              >
+                Save ~17%
+              </span>
             </button>
           </div>
         </div>
@@ -128,7 +135,7 @@ export function Pricing() {
             <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
           </div>
         ) : (
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4 lg:pt-4">
             {displayPlans.map((plan, index) => {
               const price = annual
                 ? Math.round(plan.annual_price / 12)
@@ -142,17 +149,17 @@ export function Pricing() {
                 <Card
                   key={plan.id}
                   className={cn(
-                    'relative flex flex-col p-6 transition-all duration-300 hover:-translate-y-1',
+                    'relative flex flex-col rounded-2xl p-6 transition-all duration-300 hover:-translate-y-1',
                     highlighted
-                      ? 'border-primary shadow-xl ring-2 ring-primary/20 scale-105'
-                      : 'hover:shadow-lg'
+                      ? 'border-primary/40 shadow-float ring-1 ring-primary/20 lg:scale-[1.04]'
+                      : 'hover:shadow-elevate'
                   )}
                 >
                   {highlighted && (
                     <div className="absolute -top-3 left-1/2 -translate-x-1/2">
                       <div className="flex items-center gap-1 rounded-full bg-primary px-3 py-1 text-xs font-medium text-primary-foreground shadow-md">
                         <Sparkles className="h-3 w-3" />
-                        Most Popular
+                        Most popular
                       </div>
                     </div>
                   )}
@@ -173,7 +180,7 @@ export function Pricing() {
                   </div>
 
                   <Button
-                    className="w-full"
+                    className={cn('w-full rounded-full', highlighted && 'shadow-md')}
                     variant={highlighted ? 'default' : 'outline'}
                     asChild
                   >
