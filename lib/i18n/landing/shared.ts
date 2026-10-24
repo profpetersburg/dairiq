@@ -14,6 +14,7 @@ export const sharedMessages: PageMessages = {
     'nav.startFree': 'Start Free',
     'nav.liveDemo': 'Live Demo',
     'nav.toggleMenu': 'Toggle menu',
+    'nav.join': 'Join',
 
     'nav.product.herd': 'Herd Management',
     'nav.product.herdDesc': 'Individual animal records',
@@ -85,6 +86,7 @@ export const sharedMessages: PageMessages = {
     'nav.startFree': 'Anza Bure',
     'nav.liveDemo': 'Majaribio ya Moja kwa Moja',
     'nav.toggleMenu': 'Fungua au funga menyu',
+    'nav.join': 'Jiunge',
 
     'nav.product.herd': 'Usimamizi wa Mifugo',
     'nav.product.herdDesc': 'Rekodi za kila mnyama',

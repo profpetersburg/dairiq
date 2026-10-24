@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { Loader2, ArrowLeft, Check, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { Loader2, ArrowLeft, Check, CheckCircle2, AlertTriangle, Store, Bike } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -24,11 +24,21 @@ export default function SignUpPage() {
   const inviteToken = searchParams.get('invite');
   const planId = searchParams.get('plan');
   const cycleParam = searchParams.get('cycle');
+  const intentParam = searchParams.get('intent');
+  const intent: 'supplier' | 'driver' | null =
+    intentParam === 'supplier' || intentParam === 'driver' ? intentParam : null;
 
-  const afterSignupPath =
-    planId && !inviteToken
+  // Where a new account lands. An invitation wins over a plan, which wins over the
+  // role the person picked on the join page.
+  const afterSignupPath = inviteToken
+    ? '/app/dashboard'
+    : planId
       ? `/app/settings?plan=${encodeURIComponent(planId)}${cycleParam ? `&cycle=${cycleParam}` : ''}`
-      : '/app/dashboard';
+      : intent === 'supplier'
+        ? '/app/supplier/onboarding'
+        : intent === 'driver'
+          ? '/app/driver'
+          : '/app/dashboard';
 
   useEffect(() => {
     if (user) {
@@ -141,18 +151,51 @@ export default function SignUpPage() {
           </Card>
         )}
 
+        {intent && !inviteToken && (
+          <Card className="mb-4 border-primary/30 bg-primary/5">
+            <CardContent className="flex items-start gap-2.5 pt-4 pb-4">
+              {intent === 'supplier' ? (
+                <Store className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+              ) : (
+                <Bike className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+              )}
+              <span className="text-sm text-foreground">
+                {intent === 'supplier'
+                  ? 'Create your account first. Next you will add your business details for verification.'
+                  : 'Create your account first. Next you will fill in your vehicle and licence details.'}
+              </span>
+            </CardContent>
+          </Card>
+        )}
+
         <Card className="shadow-xl">
           <CardHeader className="text-center">
-            <CardTitle className="font-display text-2xl">{inviteToken ? 'Create Account & Accept Invite' : 'Start free'}</CardTitle>
+            <CardTitle className="font-display text-2xl">
+              {inviteToken
+                ? 'Create Account & Accept Invite'
+                : intent === 'supplier'
+                  ? 'Start selling'
+                  : intent === 'driver'
+                    ? 'Start delivering'
+                    : 'Start free'}
+            </CardTitle>
             <CardDescription>
-              {inviteToken ? 'Sign up to join the farm you were invited to' : 'Create your account and set up your farm'}
+              {inviteToken
+                ? 'Sign up to join the farm you were invited to'
+                : intent === 'supplier'
+                  ? 'Create your account, then complete business onboarding'
+                  : intent === 'driver'
+                    ? 'Create your account, then register your vehicle'
+                    : 'Create your account and set up your farm'}
             </CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-4">
               {!inviteToken && (
                 <div className="space-y-2">
-                  <Label htmlFor="farmName">Farm name</Label>
+                  <Label htmlFor="farmName">
+                    {intent === 'supplier' ? 'Farm or business name' : 'Farm name'}
+                  </Label>
                   <Input
                     id="farmName"
                     type="text"

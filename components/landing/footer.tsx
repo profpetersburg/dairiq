@@ -28,6 +28,14 @@ const footerSections = [
     ],
   },
   {
+    titleKey: 'footer.section.join',
+    links: [
+      { key: 'footer.joinFarm', href: '/join' },
+      { key: 'footer.joinSupplier', href: '/join' },
+      { key: 'footer.joinDriver', href: '/join' },
+    ],
+  },
+  {
     titleKey: 'footer.section.company',
     links: [
       { key: 'footer.about', href: '/about' },

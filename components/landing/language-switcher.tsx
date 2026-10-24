@@ -15,9 +15,12 @@ const OPTIONS: { code: Language; key: string }[] = [
 export function LandingLanguageSwitcher({
   lang,
   variant = 'icon',
+  paths = LANDING_PATHS,
 }: {
   lang: Language;
   variant?: 'icon' | 'full';
+  /** Override where each language points, so a sub-page can switch in place. */
+  paths?: Record<Language, string>;
 }) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -80,7 +83,7 @@ export function LandingLanguageSwitcher({
           return (
             <Link
               key={option.code}
-              href={LANDING_PATHS[option.code]}
+              href={paths[option.code]}
               hrefLang={option.code}
               role="menuitem"
               aria-current={active ? 'true' : undefined}

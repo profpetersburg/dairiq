@@ -19,6 +19,7 @@ const navLinks = [
   { key: 'nav.offline', href: '#offline' },
   { key: 'nav.pricing', href: '#pricing' },
   { key: 'nav.faq', href: '#faq' },
+  { key: 'nav.join', href: '/join' },
 ];
 
 const productLinks = [
