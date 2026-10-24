@@ -2,33 +2,46 @@ import Link from 'next/link';
 import { WifiOff, ArrowRight, Mail, MapPin, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Logo } from '@/components/brand/logo';
+import type { Language } from '@/lib/i18n/dictionary';
+import { landingT } from '@/lib/i18n/landing/dictionary';
 
-const footerLinks = {
-  Product: [
-    { label: 'Herd Management', href: '#features' },
-    { label: 'Milk Production', href: '#features' },
-    { label: 'Breeding & Pregnancy', href: '#features' },
-    { label: 'Animal Health', href: '#features' },
-    { label: 'Feed & Inventory', href: '#features' },
-    { label: 'Farm Profitability', href: '#features' },
-  ],
-  Platform: [
-    { label: 'AI Assistant', href: '#ai' },
-    { label: 'Offline Mode', href: '#offline' },
-    { label: 'Analytics & Reports', href: '#features' },
-    { label: 'Live Demo', href: '#demo' },
-    { label: 'Pricing', href: '#pricing' },
-  ],
-  Company: [
-    { label: 'About Us', href: '/about' },
-    { label: 'Contact', href: '/contact' },
-    { label: 'Help Centre', href: '/help' },
-    { label: 'Privacy Policy', href: '/privacy' },
-    { label: 'Terms of Service', href: '/terms' },
-  ],
-};
+const footerSections = [
+  {
+    titleKey: 'footer.section.product',
+    links: [
+      { key: 'footer.herd', href: '#features' },
+      { key: 'footer.milk', href: '#features' },
+      { key: 'footer.breeding', href: '#features' },
+      { key: 'footer.health', href: '#features' },
+      { key: 'footer.feed', href: '#features' },
+      { key: 'footer.finance', href: '#features' },
+    ],
+  },
+  {
+    titleKey: 'footer.section.platform',
+    links: [
+      { key: 'footer.ai', href: '#ai' },
+      { key: 'footer.offline', href: '#offline' },
+      { key: 'footer.analytics', href: '#features' },
+      { key: 'footer.demo', href: '#demo' },
+      { key: 'footer.pricing', href: '#pricing' },
+    ],
+  },
+  {
+    titleKey: 'footer.section.company',
+    links: [
+      { key: 'footer.about', href: '/about' },
+      { key: 'footer.contact', href: '/contact' },
+      { key: 'footer.help', href: '/help' },
+      { key: 'footer.privacy', href: '/privacy' },
+      { key: 'footer.terms', href: '/terms' },
+    ],
+  },
+];
 
-export function Footer() {
+export function Footer({ lang }: { lang: Language }) {
+  const t = (key: string) => landingT(lang, key);
+
   return (
     <footer className="border-t border-border bg-muted/30">
       <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
@@ -38,19 +51,18 @@ export function Footer() {
               <Logo />
             </Link>
             <p className="mt-4 max-w-sm text-sm text-muted-foreground text-pretty">
-              The complete dairy farm management platform with AI-powered insights. Track every cow, every
-              litre and every shilling — even when you&apos;re offline.
+              {t('footer.tagline')}
             </p>
 
             <div className="mt-6 flex flex-wrap gap-3">
               <Button size="sm" className="group rounded-full" asChild>
                 <Link href="/signup">
-                  Start free
+                  {t('footer.startFree')}
                   <ArrowRight className="ml-1.5 h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
                 </Link>
               </Button>
               <Button size="sm" variant="outline" className="rounded-full" asChild>
-                <Link href="#demo">Live demo</Link>
+                <Link href="#demo">{t('footer.liveDemo')}</Link>
               </Button>
             </div>
 
@@ -66,17 +78,17 @@ export function Footer() {
             </div>
           </div>
 
-          {Object.entries(footerLinks).map(([section, links]) => (
-            <div key={section} className="lg:col-span-2">
-              <h4 className="mb-4 text-sm font-semibold">{section}</h4>
+          {footerSections.map((section) => (
+            <div key={section.titleKey} className="lg:col-span-2">
+              <h4 className="mb-4 text-sm font-semibold">{t(section.titleKey)}</h4>
               <ul className="space-y-2.5">
-                {links.map((link) => (
-                  <li key={link.label}>
+                {section.links.map((link) => (
+                  <li key={link.key}>
                     <Link
                       href={link.href}
                       className="text-sm text-muted-foreground transition-colors hover:text-foreground"
                     >
-                      {link.label}
+                      {t(link.key)}
                     </Link>
                   </li>
                 ))}
@@ -87,19 +99,19 @@ export function Footer() {
 
         <div className="mt-12 flex flex-col items-center justify-between gap-4 border-t border-border pt-8 sm:flex-row">
           <p className="text-xs text-muted-foreground">
-            © 2026 DairiQ. All rights reserved. Built for dairy farmers in Africa and beyond.
+            {t('footer.rights')}
           </p>
           <div className="flex flex-wrap items-center justify-center gap-4 text-xs text-muted-foreground">
             <span className="flex items-center gap-1.5">
               <WifiOff className="h-3.5 w-3.5 text-primary" />
-              Offline-ready
+              {t('footer.offlineReady')}
             </span>
             <span className="flex items-center gap-1.5">
               <ShieldCheck className="h-3.5 w-3.5 text-primary" />
-              Your data is private
+              {t('footer.private')}
             </span>
-            <span>M-Pesa supported</span>
-            <span>Multi-currency</span>
+            <span>{t('footer.mpesa')}</span>
+            <span>{t('footer.multiCurrency')}</span>
           </div>
         </div>
       </div>

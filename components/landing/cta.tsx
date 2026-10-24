@@ -1,14 +1,18 @@
 import Link from 'next/link';
 import { ArrowRight, Sparkles, WifiOff, CreditCard, Clock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import type { Language } from '@/lib/i18n/dictionary';
+import { landingT } from '@/lib/i18n/landing/dictionary';
 
-const assurances = [
-  { icon: WifiOff, label: 'Works offline' },
-  { icon: CreditCard, label: 'No card needed' },
-  { icon: Clock, label: 'Set up in minutes' },
-];
+export function CTA({ lang }: { lang: Language }) {
+  const t = (key: string) => landingT(lang, key);
 
-export function CTA() {
+  const assurances = [
+    { icon: WifiOff, label: t('cta.worksOffline') },
+    { icon: CreditCard, label: t('cta.noCard') },
+    { icon: Clock, label: t('cta.setUpFast') },
+  ];
+
   return (
     <section className="py-20 lg:py-28">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -20,20 +24,19 @@ export function CTA() {
           <div className="relative">
             <div className="mb-6 inline-flex items-center gap-2 rounded-full bg-primary-foreground/10 px-4 py-1.5 text-sm font-medium text-primary-foreground ring-1 ring-inset ring-primary-foreground/20">
               <Sparkles className="h-4 w-4" />
-              Start your free farm today
+              {t('cta.badge')}
             </div>
             <h2 className="font-display text-3xl font-bold tracking-tight text-primary-foreground text-balance sm:text-4xl lg:text-5xl">
-              Run your dairy with data, not guesswork
+              {t('cta.title')}
             </h2>
             <p className="mx-auto mt-4 max-w-2xl text-lg text-primary-foreground/80 text-pretty">
-              Join hundreds of farms using DairiQ to track production, manage health, and make smarter
-              decisions — powered by AI.
+              {t('cta.body')}
             </p>
 
             <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
               <Button size="lg" variant="secondary" className="group h-12 w-full rounded-full px-8 text-base shadow-lg sm:w-auto" asChild>
                 <Link href="/signup">
-                  Start free
+                  {t('cta.startFree')}
                   <ArrowRight className="ml-2 h-4 w-4 transition-transform group-hover:translate-x-1" />
                 </Link>
               </Button>
@@ -43,7 +46,7 @@ export function CTA() {
                 className="h-12 w-full rounded-full border-primary-foreground/30 bg-transparent px-8 text-base text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground sm:w-auto"
                 asChild
               >
-                <Link href="#demo">Explore the demo</Link>
+                <Link href="#demo">{t('cta.exploreDemo')}</Link>
               </Button>
             </div>
 

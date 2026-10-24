@@ -2,77 +2,58 @@
 
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import type { Language } from '@/lib/i18n/dictionary';
+import { landingT } from '@/lib/i18n/landing/dictionary';
 
 const slides = [
   {
+    id: 's1',
     url: 'https://images.pexels.com/photos/13223618/pexels-photo-13223618.jpeg?auto=compress&cs=tinysrgb&w=1400',
-    alt: 'Holstein calf with ear tags in a barn',
-    caption: 'Every animal, individually tracked',
-    sub: 'From calves to lactating cows — full lifecycle records',
   },
   {
+    id: 's2',
     url: 'https://images.pexels.com/photos/35288648/pexels-photo-35288648.jpeg?auto=compress&cs=tinysrgb&w=1400',
-    alt: 'Herd of Holstein cows in a lush green field',
-    caption: 'Your herd, beautifully organised',
-    sub: 'Tag, sort, and search across your entire operation',
   },
   {
+    id: 's3',
     url: 'https://images.pexels.com/photos/36886429/pexels-photo-36886429.jpeg?auto=compress&cs=tinysrgb&w=1400',
-    alt: 'Close-up of Holstein cows with noses near camera',
-    caption: 'Health records that matter',
-    sub: 'Track vaccinations, treatments, and withdrawal periods',
   },
   {
+    id: 's4',
     url: 'https://images.pexels.com/photos/66400/pexels-photo-66400.jpeg?auto=compress&cs=tinysrgb&w=1400',
-    alt: 'Holstein cows grazing in a sunny green pasture',
-    caption: 'Pasture to parlour, all in one place',
-    sub: 'Milk production, breeding, and finance connected',
   },
   {
+    id: 's5',
     url: 'https://images.pexels.com/photos/14197504/pexels-photo-14197504.jpeg?auto=compress&cs=tinysrgb&w=1400',
-    alt: 'Brown and white dairy cow with ear tags in a farm pen',
-    caption: 'Every breed, every detail',
-    sub: 'Support for Holstein, Jersey, Ayrshire, Guernsey and more',
   },
   {
+    id: 's6',
     url: 'https://images.pexels.com/photos/10041350/pexels-photo-10041350.jpeg?auto=compress&cs=tinysrgb&w=1400',
-    alt: 'Holstein cows inside a modern dairy barn',
-    caption: 'Built for modern dairy operations',
-    sub: 'From small herds to large-scale commercial farms',
   },
   {
+    id: 's7',
     url: 'https://images.pexels.com/photos/28962623/pexels-photo-28962623.jpeg?auto=compress&cs=tinysrgb&w=1400',
-    alt: 'Black and white cow grazing in a sunny meadow',
-    caption: 'Smart insights, healthier herds',
-    sub: 'AI-powered alerts for health, breeding, and productivity',
   },
   {
+    id: 's8',
     url: 'https://images.pexels.com/photos/17765401/pexels-photo-17765401.jpeg?auto=compress&cs=tinysrgb&w=1400',
-    alt: 'Close-up of Holstein cows in a barn',
-    caption: 'Know every cow by name',
-    sub: 'Individual profiles with lineage, weight, and lactation history',
   },
   {
+    id: 's9',
     url: 'https://images.pexels.com/photos/10829198/pexels-photo-10829198.jpeg?auto=compress&cs=tinysrgb&w=1400',
-    alt: 'Holstein cows grazing in a lush pasture under blue sky',
-    caption: 'Data-driven dairy farming',
-    sub: 'Make decisions backed by real numbers, not guesswork',
   },
   {
+    id: 's10',
     url: 'https://images.pexels.com/photos/28962577/pexels-photo-28962577.jpeg?auto=compress&cs=tinysrgb&w=1400',
-    alt: 'Cows grazing in a lush meadow in bright sunlight',
-    caption: 'From the field to your phone',
-    sub: 'Works offline in the field, syncs when you reconnect',
   },
   {
+    id: 's11',
     url: 'https://images.pexels.com/photos/10041325/pexels-photo-10041325.jpeg?auto=compress&cs=tinysrgb&w=1400',
-    alt: 'Holstein cows eating hay in an indoor barn',
-    caption: 'Complete farm management',
-    sub: 'Herd, milk, health, breeding, and finance — all connected',
   },
 ];
 
-export function CowSlideshow() {
+export function CowSlideshow({ lang }: { lang: Language }) {
+  const t = (key: string, params?: Record<string, string | number>) => landingT(lang, key, params);
   const [current, setCurrent] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const previousRef = useRef<number | null>(null);
@@ -113,12 +94,12 @@ export function CowSlideshow() {
     <section className="bg-gradient-to-b from-muted/30 to-background py-20 lg:py-28">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="mx-auto mb-12 max-w-2xl text-center">
-          <p className="text-sm font-semibold uppercase tracking-wide text-primary">Meet the herd</p>
+          <p className="text-sm font-semibold uppercase tracking-wide text-primary">{t('cows.eyebrow')}</p>
           <h2 className="mt-3 font-display text-3xl font-bold tracking-tight text-balance sm:text-4xl">
-            Every cow has a story
+            {t('cows.title')}
           </h2>
           <p className="mt-4 text-lg text-muted-foreground text-pretty">
-            From individual health records to herd-wide insights — DairiQ helps you know your animals better.
+            {t('cows.subtitle')}
           </p>
         </div>
 
@@ -132,13 +113,13 @@ export function CowSlideshow() {
               if (!visible.has(i)) return null;
               return (
                 <div
-                  key={i}
+                  key={slide.id}
                   className="absolute inset-0 transition-opacity duration-700"
                   style={{ opacity: i === current ? 1 : 0 }}
                 >
                   <img
                     src={slide.url}
-                    alt={slide.alt}
+                    alt={t(`cows.${slide.id}.alt`)}
                     loading={i === 0 ? 'eager' : 'lazy'}
                     decoding="async"
                     className="h-full w-full object-cover"
@@ -152,8 +133,8 @@ export function CowSlideshow() {
                         transform: i === current ? 'translateY(0)' : 'translateY(20px)',
                       }}
                     >
-                      <p className="font-display text-xl font-bold text-white sm:text-2xl">{slide.caption}</p>
-                      <p className="mt-1.5 text-sm text-white/80 sm:text-base">{slide.sub}</p>
+                      <p className="font-display text-xl font-bold text-white sm:text-2xl">{t(`cows.${slide.id}.caption`)}</p>
+                      <p className="mt-1.5 text-sm text-white/80 sm:text-base">{t(`cows.${slide.id}.sub`)}</p>
                     </div>
                   </div>
                 </div>
@@ -164,14 +145,14 @@ export function CowSlideshow() {
           <button
             onClick={prev}
             className="absolute left-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/30 text-white opacity-0 backdrop-blur-sm transition-all hover:bg-black/50 focus:opacity-100 group-hover:opacity-100 sm:left-5 sm:h-12 sm:w-12"
-            aria-label="Previous slide"
+            aria-label={t('cows.prev')}
           >
             <ChevronLeft className="h-5 w-5" />
           </button>
           <button
             onClick={next}
             className="absolute right-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/30 text-white opacity-0 backdrop-blur-sm transition-all hover:bg-black/50 focus:opacity-100 group-hover:opacity-100 sm:right-5 sm:h-12 sm:w-12"
-            aria-label="Next slide"
+            aria-label={t('cows.next')}
           >
             <ChevronRight className="h-5 w-5" />
           </button>
@@ -184,7 +165,7 @@ export function CowSlideshow() {
                 className={`h-1.5 rounded-full transition-all duration-300 ${
                   i === current ? 'w-6 bg-white' : 'w-1.5 bg-white/40 hover:bg-white/60'
                 }`}
-                aria-label={`Go to slide ${i + 1}`}
+                aria-label={t('cows.goTo', { n: i + 1 })}
               />
             ))}
           </div>

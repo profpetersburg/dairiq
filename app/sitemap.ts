@@ -7,6 +7,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
 
   const publicRoutes: MetadataRoute.Sitemap = [
     { url: `${SITE_URL}/`, lastModified, changeFrequency: 'weekly', priority: 1.0 },
+    { url: `${SITE_URL}/sw`, lastModified, changeFrequency: 'weekly', priority: 0.9 },
     { url: `${SITE_URL}/#features`, lastModified, changeFrequency: 'monthly', priority: 0.9 },
     { url: `${SITE_URL}/#pricing`, lastModified, changeFrequency: 'monthly', priority: 0.9 },
     { url: `${SITE_URL}/#demo`, lastModified, changeFrequency: 'monthly', priority: 0.8 },

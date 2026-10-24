@@ -12,6 +12,8 @@ import { Card } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
+import { landingT } from '@/lib/i18n/landing/dictionary';
+import type { Language } from '@/lib/i18n/dictionary';
 import {
   animals, milkProductionData, monthlyProductionData, lactationCurve,
   breedingEvents, healthEvents, financialData, expenseBreakdown, revenueData,
@@ -19,20 +21,110 @@ import {
   inventoryItems, aiConversations, pricingPlans,
 } from '@/lib/demo-data';
 
+type TFn = (key: string, params?: Record<string, string | string[] | number>) => string;
+
 const tabs = [
-  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { id: 'herd', label: 'Herd', icon: Beef },
-  { id: 'milk', label: 'Milk', icon: Droplets },
-  { id: 'breeding', label: 'Breeding', icon: Heart },
-  { id: 'health', label: 'Health', icon: Stethoscope },
-  { id: 'finance', label: 'Finance', icon: Calculator },
-  { id: 'ai', label: 'AI Assistant', icon: Bot },
+  { id: 'dashboard', labelKey: 'demo.tab.dashboard', icon: LayoutDashboard },
+  { id: 'herd', labelKey: 'demo.tab.herd', icon: Beef },
+  { id: 'milk', labelKey: 'demo.tab.milk', icon: Droplets },
+  { id: 'breeding', labelKey: 'demo.tab.breeding', icon: Heart },
+  { id: 'health', labelKey: 'demo.tab.health', icon: Stethoscope },
+  { id: 'finance', labelKey: 'demo.tab.finance', icon: Calculator },
+  { id: 'ai', labelKey: 'demo.tab.ai', icon: Bot },
 ] as const;
 
 type TabId = (typeof tabs)[number]['id'];
 
-export function Demo() {
+const alertKeys = [
+  { title: 'demo.alert.treatment.title', detail: 'demo.alert.treatment.detail' },
+  { title: 'demo.alert.pregnancy.title', detail: 'demo.alert.pregnancy.detail' },
+  { title: 'demo.alert.calving.title', detail: 'demo.alert.calving.detail' },
+  { title: 'demo.alert.feed.title', detail: 'demo.alert.feed.detail' },
+  { title: 'demo.alert.breeding.title', detail: 'demo.alert.breeding.detail' },
+];
+
+const compositionKeyMap: Record<string, string> = {
+  Lactating: 'demo.composition.lactating',
+  Dry: 'demo.composition.dry',
+  Heifers: 'demo.composition.heifers',
+  Calves: 'demo.composition.calves',
+};
+
+const statusKeyMap: Record<string, string> = {
+  Lactating: 'demo.status.lactating',
+  Dry: 'demo.status.dry',
+  Heifer: 'demo.status.heifer',
+  Calf: 'demo.status.calf',
+  Pregnant: 'demo.status.pregnant',
+  Sick: 'demo.status.sick',
+  Sold: 'demo.status.sold',
+};
+
+const groupKeyMap: Record<string, string> = {
+  'Milking Herd': 'demo.group.milking',
+  'Dry Cows': 'demo.group.dry',
+  Heifers: 'demo.group.heifers',
+  Calves: 'demo.group.calves',
+};
+
+const lastHealthEventKeyMap: Record<string, string> = {
+  'Vaccination — 12 Aug': 'demo.lastHealthEvent.vaccinationAug12',
+  'Pregnancy check — 5 Sep': 'demo.lastHealthEvent.pregnancyCheckSep5',
+  'Deworming — 1 Sep': 'demo.lastHealthEvent.dewormingSep1',
+  'Mastitis treatment — 20 Sep': 'demo.lastHealthEvent.mastitisSep20',
+  'Dry-off — 18 Sep': 'demo.lastHealthEvent.dryOffSep18',
+  'Mastitis treatment — 26 Sep': 'demo.lastHealthEvent.mastitisSep26',
+  'Routine check — 10 Sep': 'demo.lastHealthEvent.routineCheckSep10',
+  'Pregnancy check — 15 Sep': 'demo.lastHealthEvent.pregnancyCheckSep15',
+  'Vaccination — 8 Sep': 'demo.lastHealthEvent.vaccinationSep8',
+  'Growth check — 22 Sep': 'demo.lastHealthEvent.growthCheckSep22',
+  'Colostrum — 20 Jun': 'demo.lastHealthEvent.colostrumJun20',
+  'Routine check — 18 Sep': 'demo.lastHealthEvent.routineCheckSep18',
+};
+
+const eventTypeKeyMap: Record<string, string> = {
+  Heat: 'demo.event.heat',
+  AI: 'demo.event.ai',
+  'Pregnancy Check': 'demo.event.pregnancyCheck',
+  'Dry-off': 'demo.event.dryOff',
+  Calving: 'demo.event.calving',
+};
+
+const healthEventKeyMap: Record<string, string> = {
+  'Mastitis Treatment': 'demo.healthEvent.mastitis',
+  'Vaccination — FMD': 'demo.healthEvent.vaccinationFmd',
+  'Routine Health Check': 'demo.healthEvent.routineCheck',
+  Deworming: 'demo.healthEvent.deworming',
+  'Vaccination — Brucellosis': 'demo.healthEvent.vaccinationBrucellosis',
+};
+
+const healthStatusKeyMap: Record<string, string> = {
+  Active: 'demo.health.statusActive',
+  Cleared: 'demo.health.statusCleared',
+  Complete: 'demo.health.statusComplete',
+};
+
+const expenseKeyMap: Record<string, string> = {
+  Feed: 'demo.expense.feed',
+  Labour: 'demo.expense.labour',
+  Veterinary: 'demo.expense.veterinary',
+  Utilities: 'demo.expense.utilities',
+  Transport: 'demo.expense.transport',
+  Other: 'demo.expense.other',
+};
+
+const chatKeys = [
+  'demo.chat.q1',
+  'demo.chat.a1',
+  'demo.chat.q2',
+  'demo.chat.a2',
+  'demo.chat.q3',
+  'demo.chat.a3',
+];
+
+export function Demo({ lang }: { lang: Language }) {
   const [activeTab, setActiveTab] = useState<TabId>('dashboard');
+  const t: TFn = (key, params) => landingT(lang, key, params as any);
 
   return (
     <section id="demo" className="relative py-20 lg:py-28">
@@ -41,14 +133,13 @@ export function Demo() {
         <div className="mx-auto max-w-2xl text-center mb-12">
           <Badge variant="secondary" className="mb-4 gap-2">
             <Sparkles className="h-3.5 w-3.5 text-accent" />
-            Interactive Demo
+            {t('demo.badge')}
           </Badge>
           <h2 className="font-display text-3xl font-bold tracking-tight sm:text-4xl text-balance">
-            Explore the full platform — no signup needed
+            {t('demo.title')}
           </h2>
           <p className="mt-4 text-lg text-muted-foreground text-pretty">
-            Click through the dashboard, herd, milk, breeding, health, finance, and AI assistant.
-            This is live demo data from a sample farm.
+            {t('demo.subtitle')}
           </p>
         </div>
 
@@ -61,12 +152,12 @@ export function Demo() {
                 <div className="h-3 w-3 rounded-full bg-success/60" />
               </div>
               <span className="ml-3 text-xs text-muted-foreground font-mono hidden sm:inline">
-                Green Valley Dairy — Demo
+                {t('demo.windowTitle')}
               </span>
             </div>
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
               <WifiOff className="h-3.5 w-3.5 text-primary" />
-              <span className="hidden sm:inline">Offline-ready</span>
+              <span className="hidden sm:inline">{t('demo.offlineReady')}</span>
             </div>
           </div>
 
@@ -84,19 +175,19 @@ export function Demo() {
                   )}
                 >
                   <tab.icon className="h-4 w-4 shrink-0" />
-                  <span>{tab.label}</span>
+                  <span>{t(tab.labelKey)}</span>
                 </button>
               ))}
             </nav>
 
             <div className="flex-1 p-4 sm:p-6 bg-background overflow-auto max-h-[700px]">
-              {activeTab === 'dashboard' && <DashboardView />}
-              {activeTab === 'herd' && <HerdView />}
-              {activeTab === 'milk' && <MilkView />}
-              {activeTab === 'breeding' && <BreedingView />}
-              {activeTab === 'health' && <HealthView />}
-              {activeTab === 'finance' && <FinanceView />}
-              {activeTab === 'ai' && <AIView />}
+              {activeTab === 'dashboard' && <DashboardView t={t} />}
+              {activeTab === 'herd' && <HerdView t={t} />}
+              {activeTab === 'milk' && <MilkView t={t} />}
+              {activeTab === 'breeding' && <BreedingView t={t} />}
+              {activeTab === 'health' && <HealthView t={t} />}
+              {activeTab === 'finance' && <FinanceView t={t} />}
+              {activeTab === 'ai' && <AIView t={t} />}
             </div>
           </div>
         </div>
@@ -135,34 +226,34 @@ function StatCard({ label, value, sub, trend, icon: Icon, accent }: { label: str
   );
 }
 
-function DashboardView() {
+function DashboardView({ t }: { t: TFn }) {
   return (
     <div className="space-y-4 animate-fade-in">
       <div className="rounded-xl bg-gradient-to-r from-primary to-primary/80 p-5 text-primary-foreground">
         <div className="flex items-center justify-between flex-wrap gap-3">
           <div>
-            <p className="text-sm opacity-80">{dailyBriefing.greeting}, {dailyBriefing.farmName}</p>
-            <p className="font-display text-2xl font-bold mt-1">Yesterday: {dailyBriefing.yesterdayMilk.toLocaleString()}L</p>
-            <p className="text-sm opacity-80 mt-1">Today's forecast: {dailyBriefing.forecast}L</p>
+            <p className="text-sm opacity-80">{t('demo.greeting')}, {dailyBriefing.farmName}</p>
+            <p className="font-display text-2xl font-bold mt-1">{t('demo.yesterdayMilk', { litres: dailyBriefing.yesterdayMilk.toLocaleString() })}</p>
+            <p className="text-sm opacity-80 mt-1">{t('demo.forecast', { litres: dailyBriefing.forecast })}</p>
           </div>
           <div className="text-right">
-            <p className="text-sm opacity-80">Revenue</p>
+            <p className="text-sm opacity-80">{t('demo.revenue')}</p>
             <p className="font-display text-xl font-bold">{dailyBriefing.revenue}</p>
-            <p className="text-xs opacity-80 mt-1">Margin/L: {dailyBriefing.marginPerLitre}</p>
+            <p className="text-xs opacity-80 mt-1">{t('demo.marginPerLitre', { value: dailyBriefing.marginPerLitre })}</p>
           </div>
         </div>
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <StatCard label="Total Herd" value="126" sub="78 lactating" icon={Beef} accent="primary" trend="+4 this month" />
-        <StatCard label="Today's Milk" value="2,012L" sub="vs 1,890 avg" icon={Droplets} accent="accent" trend="+6.4%" />
-        <StatCard label="Milk Income" value="KSh 100k" sub="today" icon={DollarSign} accent="success" trend="+12%" />
-        <StatCard label="Est. Profit" value="KSh 1.13M" sub="month-to-date" icon={TrendingUp} accent="primary" trend="+8%" />
+        <StatCard label={t('demo.kpi.totalHerd')} value="126" sub={t('demo.kpi.lactatingSub', { count: 78 })} icon={Beef} accent="primary" trend={t('demo.kpi.trendThisMonth')} />
+        <StatCard label={t('demo.kpi.todaysMilk')} value="2,012L" sub={t('demo.kpi.vsAvg', { value: '1,890' })} icon={Droplets} accent="accent" trend="+6.4%" />
+        <StatCard label={t('demo.kpi.milkIncome')} value="KSh 100k" sub={t('demo.sub.today')} icon={DollarSign} accent="success" trend="+12%" />
+        <StatCard label={t('demo.kpi.estProfit')} value="KSh 1.13M" sub={t('demo.sub.mtd')} icon={TrendingUp} accent="primary" trend="+8%" />
       </div>
 
       <div className="grid lg:grid-cols-2 gap-4">
         <Card className="p-4">
-          <p className="text-xs font-medium text-muted-foreground mb-3">7-DAY PRODUCTION TREND</p>
+          <p className="text-xs font-medium text-muted-foreground mb-3">{t('demo.chart.productionTrend')}</p>
           <div className="flex items-end gap-2 h-32">
             {milkProductionData.map((d) => {
               const max = Math.max(...milkProductionData.map((x) => x.litres));
@@ -177,12 +268,12 @@ function DashboardView() {
           </div>
         </Card>
         <Card className="p-4">
-          <p className="text-xs font-medium text-muted-foreground mb-3">HERD COMPOSITION</p>
+          <p className="text-xs font-medium text-muted-foreground mb-3">{t('demo.chart.herdComposition')}</p>
           <div className="space-y-2.5">
             {herdComposition.map((item) => (
               <div key={item.label}>
                 <div className="flex items-center justify-between text-xs mb-1">
-                  <span className="font-medium">{item.label}</span>
+                  <span className="font-medium">{t(compositionKeyMap[item.label] ?? item.label)}</span>
                   <span className="text-muted-foreground">{item.value}</span>
                 </div>
                 <div className="h-2 rounded-full bg-muted overflow-hidden">
@@ -195,7 +286,7 @@ function DashboardView() {
       </div>
 
       <Card className="p-4">
-        <p className="text-xs font-medium text-muted-foreground mb-3">ALERTS & ATTENTION</p>
+        <p className="text-xs font-medium text-muted-foreground mb-3">{t('demo.chart.alerts')}</p>
         <div className="space-y-2">
           {alerts.map((alert, i) => {
             const Icon = alert.icon === 'AlertCircle' ? AlertCircle : alert.icon === 'Clock' ? Clock : alert.icon === 'Calendar' ? Calendar : alert.icon === 'Package' ? Package : CheckCircle;
@@ -204,8 +295,8 @@ function DashboardView() {
               <div key={i} className={cn('flex items-start gap-3 rounded-lg p-3', colorClass)}>
                 <Icon className="h-4 w-4 shrink-0 mt-0.5" />
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium">{alert.title}</p>
-                  <p className="text-xs text-muted-foreground mt-0.5">{alert.detail}</p>
+                  <p className="text-sm font-medium">{t(alertKeys[i].title)}</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">{t(alertKeys[i].detail)}</p>
                 </div>
               </div>
             );
@@ -219,8 +310,8 @@ function DashboardView() {
             <Sparkles className="h-4 w-4 text-accent-foreground" />
           </div>
           <div className="flex-1">
-            <p className="text-sm font-semibold">AI Insight</p>
-            <p className="text-sm text-muted-foreground mt-1">{dailyBriefing.insight}</p>
+            <p className="text-sm font-semibold">{t('demo.aiInsight')}</p>
+            <p className="text-sm text-muted-foreground mt-1">{t('demo.insight')}</p>
           </div>
         </div>
       </Card>
@@ -228,17 +319,17 @@ function DashboardView() {
   );
 }
 
-function HerdView() {
+function HerdView({ t }: { t: TFn }) {
   const [selected, setSelected] = useState<string | null>(null);
   const animal = animals.find((a) => a.id === selected);
 
   return (
     <div className="space-y-4 animate-fade-in">
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <StatCard label="Total Animals" value="126" icon={Beef} accent="primary" />
-        <StatCard label="Lactating" value="78" icon={Droplets} accent="success" />
-        <StatCard label="Pregnant" value="18" icon={Heart} accent="accent" />
-        <StatCard label="Sick" value="3" icon={AlertCircle} accent="destructive" />
+        <StatCard label={t('demo.kpi.totalAnimals')} value="126" icon={Beef} accent="primary" />
+        <StatCard label={t('demo.kpi.lactating')} value="78" icon={Droplets} accent="success" />
+        <StatCard label={t('demo.kpi.pregnant')} value="18" icon={Heart} accent="accent" />
+        <StatCard label={t('demo.kpi.sick')} value="3" icon={AlertCircle} accent="destructive" />
       </div>
 
       <Card className="overflow-hidden">
@@ -246,12 +337,12 @@ function HerdView() {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border bg-muted/50">
-                <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">Tag</th>
-                <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">Name</th>
-                <th className="text-left px-4 py-2.5 font-medium text-muted-foreground hidden sm:table-cell">Breed</th>
-                <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">Status</th>
-                <th className="text-right px-4 py-2.5 font-medium text-muted-foreground hidden sm:table-cell">Milk/L</th>
-                <th className="text-left px-4 py-2.5 font-medium text-muted-foreground hidden md:table-cell">Group</th>
+                <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">{t('demo.table.tag')}</th>
+                <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">{t('demo.table.name')}</th>
+                <th className="text-left px-4 py-2.5 font-medium text-muted-foreground hidden sm:table-cell">{t('demo.table.breed')}</th>
+                <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">{t('demo.table.status')}</th>
+                <th className="text-right px-4 py-2.5 font-medium text-muted-foreground hidden sm:table-cell">{t('demo.table.milkPerLitre')}</th>
+                <th className="text-left px-4 py-2.5 font-medium text-muted-foreground hidden md:table-cell">{t('demo.table.group')}</th>
               </tr>
             </thead>
             <tbody>
@@ -265,10 +356,10 @@ function HerdView() {
                   <td className="px-4 py-2.5">{a.name}</td>
                   <td className="px-4 py-2.5 text-muted-foreground hidden sm:table-cell">{a.breed}</td>
                   <td className="px-4 py-2.5">
-                    <StatusBadge status={a.status} />
+                    <StatusBadge status={a.status} t={t} />
                   </td>
                   <td className="px-4 py-2.5 text-right hidden sm:table-cell">{a.todayMilk > 0 ? `${a.todayMilk}L` : '—'}</td>
-                  <td className="px-4 py-2.5 text-muted-foreground hidden md:table-cell">{a.group}</td>
+                  <td className="px-4 py-2.5 text-muted-foreground hidden md:table-cell">{t(groupKeyMap[a.group] ?? a.group)}</td>
                 </tr>
               ))}
             </tbody>
@@ -286,45 +377,45 @@ function HerdView() {
               </div>
               <p className="text-sm text-muted-foreground mt-0.5">{animal.breed} · {animal.age} · {animal.weight}kg</p>
             </div>
-            <StatusBadge status={animal.status} />
+            <StatusBadge status={animal.status} t={t} />
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
             <div className="rounded-lg bg-muted/50 p-3">
-              <p className="text-xs text-muted-foreground">Lactation</p>
+              <p className="text-xs text-muted-foreground">{t('demo.detail.lactation')}</p>
               <p className="font-semibold mt-0.5">#{animal.lactation}</p>
             </div>
             <div className="rounded-lg bg-muted/50 p-3">
-              <p className="text-xs text-muted-foreground">Days in Milk</p>
+              <p className="text-xs text-muted-foreground">{t('demo.detail.daysInMilk')}</p>
               <p className="font-semibold mt-0.5">{animal.daysInMilk || '—'}</p>
             </div>
             <div className="rounded-lg bg-muted/50 p-3">
-              <p className="text-xs text-muted-foreground">Today's Milk</p>
+              <p className="text-xs text-muted-foreground">{t('demo.detail.todaysMilk')}</p>
               <p className="font-semibold mt-0.5">{animal.todayMilk > 0 ? `${animal.todayMilk}L` : '—'}</p>
             </div>
             <div className="rounded-lg bg-muted/50 p-3">
-              <p className="text-xs text-muted-foreground">Avg Milk</p>
+              <p className="text-xs text-muted-foreground">{t('demo.detail.avgMilk')}</p>
               <p className="font-semibold mt-0.5">{animal.avgMilk > 0 ? `${animal.avgMilk}L` : '—'}</p>
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3 text-sm">
             <div>
-              <p className="text-xs text-muted-foreground mb-1">Dam</p>
+              <p className="text-xs text-muted-foreground mb-1">{t('demo.detail.dam')}</p>
               <p className="font-mono font-medium">{animal.dam}</p>
             </div>
             <div>
-              <p className="text-xs text-muted-foreground mb-1">Sire</p>
+              <p className="text-xs text-muted-foreground mb-1">{t('demo.detail.sire')}</p>
               <p className="font-mono font-medium">{animal.sire}</p>
             </div>
           </div>
           {animal.expectedCalving && (
             <div className="mt-3 rounded-lg bg-accent/10 p-3">
-              <p className="text-xs text-muted-foreground">Expected Calving</p>
+              <p className="text-xs text-muted-foreground">{t('demo.detail.expectedCalving')}</p>
               <p className="font-semibold mt-0.5">{animal.expectedCalving}</p>
             </div>
           )}
           <div className="mt-3 rounded-lg bg-muted/50 p-3">
-            <p className="text-xs text-muted-foreground mb-1">Last Health Event</p>
-            <p className="text-sm font-medium">{animal.lastHealthEvent}</p>
+            <p className="text-xs text-muted-foreground mb-1">{t('demo.detail.lastHealthEvent')}</p>
+            <p className="text-sm font-medium">{t(lastHealthEventKeyMap[animal.lastHealthEvent] ?? animal.lastHealthEvent)}</p>
           </div>
         </Card>
       )}
@@ -332,7 +423,7 @@ function HerdView() {
   );
 }
 
-function StatusBadge({ status }: { status: string }) {
+function StatusBadge({ status, t }: { status: string; t: TFn }) {
   const styles: Record<string, string> = {
     Lactating: 'bg-success/10 text-success border-success/20',
     Dry: 'bg-muted text-muted-foreground border-border',
@@ -344,23 +435,23 @@ function StatusBadge({ status }: { status: string }) {
   };
   return (
     <span className={cn('inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium', styles[status] || styles.Dry)}>
-      {status}
+      {t(statusKeyMap[status] ?? status)}
     </span>
   );
 }
 
-function MilkView() {
+function MilkView({ t }: { t: TFn }) {
   return (
     <div className="space-y-4 animate-fade-in">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <StatCard label="Today" value="2,012L" sub="3 sessions" icon={Droplets} accent="primary" trend="+6.4%" />
-        <StatCard label="7-Day Avg" value="1,890L" sub="per day" icon={Activity} accent="accent" />
-        <StatCard label="Litres/Cow" value="25.8L" sub="lactating herd" icon={Beef} accent="success" />
-        <StatCard label="30-Day Total" value="59,600L" sub="this month" icon={TrendingUp} accent="primary" trend="+2.4%" />
+        <StatCard label={t('demo.milk.today')} value="2,012L" sub={t('demo.milk.sessions')} icon={Droplets} accent="primary" trend="+6.4%" />
+        <StatCard label={t('demo.milk.sevenDayAvg')} value="1,890L" sub={t('demo.milk.perDay')} icon={Activity} accent="accent" />
+        <StatCard label={t('demo.milk.litresPerCow')} value="25.8L" sub={t('demo.milk.lactatingHerd')} icon={Beef} accent="success" />
+        <StatCard label={t('demo.milk.thirtyDayTotal')} value="59,600L" sub={t('demo.milk.thisMonth')} icon={TrendingUp} accent="primary" trend="+2.4%" />
       </div>
 
       <Card className="p-4">
-        <p className="text-xs font-medium text-muted-foreground mb-4">7-DAY PRODUCTION vs AVERAGE</p>
+        <p className="text-xs font-medium text-muted-foreground mb-4">{t('demo.milk.chartTitle')}</p>
         <div className="flex items-end gap-3 h-40">
           {milkProductionData.map((d) => {
             const max = Math.max(...milkProductionData.map((x) => Math.max(x.litres, x.avg)));
@@ -368,7 +459,7 @@ function MilkView() {
               <div key={d.day} className="flex-1 flex flex-col items-center gap-1.5">
                 <div className="w-full flex flex-col justify-end h-full gap-0.5">
                   <div className="w-full rounded-t-md bg-primary transition-all" style={{ height: `${(d.litres / max) * 100}%` }} title={`${d.litres}L`} />
-                  <div className="w-full rounded-t-sm bg-muted-foreground/30" style={{ height: `${(d.avg / max) * 100}%` }} title={`Avg: ${d.avg}L`} />
+                  <div className="w-full rounded-t-sm bg-muted-foreground/30" style={{ height: `${(d.avg / max) * 100}%` }} title={t('demo.milk.avgTooltip', { value: d.avg })} />
                 </div>
                 <span className="text-[10px] text-muted-foreground">{d.day}</span>
               </div>
@@ -376,14 +467,14 @@ function MilkView() {
           })}
         </div>
         <div className="mt-3 flex items-center gap-4 text-xs">
-          <span className="flex items-center gap-1.5"><div className="h-2.5 w-2.5 rounded bg-primary" /> Daily production</span>
-          <span className="flex items-center gap-1.5"><div className="h-2.5 w-2.5 rounded bg-muted-foreground/30" /> 7-day average</span>
+          <span className="flex items-center gap-1.5"><div className="h-2.5 w-2.5 rounded bg-primary" /> {t('demo.milk.dailyProduction')}</span>
+          <span className="flex items-center gap-1.5"><div className="h-2.5 w-2.5 rounded bg-muted-foreground/30" /> {t('demo.milk.sevenDayAverage')}</span>
         </div>
       </Card>
 
       <div className="grid lg:grid-cols-2 gap-4">
         <Card className="p-4">
-          <p className="text-xs font-medium text-muted-foreground mb-3">TOP & BOTTOM PRODUCERS</p>
+          <p className="text-xs font-medium text-muted-foreground mb-3">{t('demo.milk.topBottom')}</p>
           <div className="space-y-2">
             {topProducers.map((cow) => (
               <div key={cow.tag} className="flex items-center justify-between text-sm">
@@ -403,7 +494,7 @@ function MilkView() {
           </div>
         </Card>
         <Card className="p-4">
-          <p className="text-xs font-medium text-muted-foreground mb-3">LACTATION CURVE</p>
+          <p className="text-xs font-medium text-muted-foreground mb-3">{t('demo.milk.lactationCurve')}</p>
           <svg viewBox="0 0 300 120" className="w-full h-32">
             <polyline
               points={lactationCurve.map((d, i) => `${(i / (lactationCurve.length - 1)) * 300},${120 - (d.litres / 36) * 110}`).join(' ')}
@@ -427,9 +518,9 @@ function MilkView() {
             ))}
           </svg>
           <div className="flex justify-between text-[10px] text-muted-foreground mt-1">
-            <span>Week 1</span>
-            <span>Peak ~W4</span>
-            <span>Week 42</span>
+            <span>{t('demo.milk.week1')}</span>
+            <span>{t('demo.milk.peakW4')}</span>
+            <span>{t('demo.milk.week42')}</span>
           </div>
         </Card>
       </div>
@@ -438,8 +529,8 @@ function MilkView() {
         <div className="flex items-start gap-3">
           <AlertCircle className="h-5 w-5 text-warning shrink-0 mt-0.5" />
           <div>
-            <p className="text-sm font-semibold">Milk Drop Detected</p>
-            <p className="text-sm text-muted-foreground mt-1">Cow A115 (Buttercup) production has fallen 24% over 3 days — from 26.4L to 20.1L. Linked to mastitis treatment on 20 Sep.</p>
+            <p className="text-sm font-semibold">{t('demo.milk.dropDetected')}</p>
+            <p className="text-sm text-muted-foreground mt-1">{t('demo.milk.dropDetail')}</p>
           </div>
         </div>
       </Card>
@@ -447,18 +538,18 @@ function MilkView() {
   );
 }
 
-function BreedingView() {
+function BreedingView({ t }: { t: TFn }) {
   return (
     <div className="space-y-4 animate-fade-in">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <StatCard label="Conception Rate" value="68%" icon={Heart} accent="success" trend="+4%" />
-        <StatCard label="Pregnant" value="18" sub="cows" icon={Activity} accent="primary" />
-        <StatCard label="Days Open" value="118" sub="average" icon={Clock} accent="accent" />
-        <StatCard label="Services/Conception" value="1.7" icon={TrendingUp} accent="warning" />
+        <StatCard label={t('demo.breeding.conceptionRate')} value="68%" icon={Heart} accent="success" trend="+4%" />
+        <StatCard label={t('demo.kpi.pregnant')} value="18" sub={t('demo.breeding.cows')} icon={Activity} accent="primary" />
+        <StatCard label={t('demo.breeding.daysOpen')} value="118" sub={t('demo.breeding.average')} icon={Clock} accent="accent" />
+        <StatCard label={t('demo.breeding.servicesPerConception')} value="1.7" icon={TrendingUp} accent="warning" />
       </div>
 
       <Card className="p-4">
-        <p className="text-xs font-medium text-muted-foreground mb-3">BREEDING CALENDAR — SEPTEMBER 2026</p>
+        <p className="text-xs font-medium text-muted-foreground mb-3">{t('demo.breeding.calendar')}</p>
         <div className="space-y-2">
           {breedingEvents.map((event, i) => {
             const colorMap: Record<string, string> = {
@@ -475,7 +566,7 @@ function BreedingView() {
                   <p className="font-display text-lg font-bold">{event.date.split('-')[2]}</p>
                 </div>
                 <div className={cn('flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium', colorMap[event.color])}>
-                  {event.type}
+                  {t(eventTypeKeyMap[event.type] ?? event.type)}
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-medium">{event.name}</p>
@@ -491,8 +582,8 @@ function BreedingView() {
         <div className="flex items-start gap-3">
           <Sparkles className="h-5 w-5 text-accent-foreground shrink-0 mt-0.5" />
           <div>
-            <p className="text-sm font-semibold">AI Heat Prediction</p>
-            <p className="text-sm text-muted-foreground mt-1">Cow A130 (Pepper) — Estimated heat window: 28 Sep – 1 Oct. Confidence: 82%. Based on 21-day cycle history and days since calving.</p>
+            <p className="text-sm font-semibold">{t('demo.breeding.heatPrediction')}</p>
+            <p className="text-sm text-muted-foreground mt-1">{t('demo.breeding.heatPredictionDetail')}</p>
           </div>
         </div>
       </Card>
@@ -500,14 +591,14 @@ function BreedingView() {
   );
 }
 
-function HealthView() {
+function HealthView({ t }: { t: TFn }) {
   return (
     <div className="space-y-4 animate-fade-in">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <StatCard label="Active Treatments" value="2" icon={Stethoscope} accent="destructive" />
-        <StatCard label="Vaccinations Due" value="8" sub="calves" icon={AlertCircle} accent="warning" />
-        <StatCard label="Milk Withdrawals" value="1" sub="active" icon={Droplets} accent="destructive" />
-        <StatCard label="Health Cost MTD" value="KSh 185k" icon={DollarSign} accent="primary" />
+        <StatCard label={t('demo.health.activeTreatments')} value="2" icon={Stethoscope} accent="destructive" />
+        <StatCard label={t('demo.health.vaccinationsDue')} value="8" sub={t('demo.health.calves')} icon={AlertCircle} accent="warning" />
+        <StatCard label={t('demo.health.milkWithdrawals')} value="1" sub={t('demo.health.active')} icon={Droplets} accent="destructive" />
+        <StatCard label={t('demo.health.healthCostMtd')} value="KSh 185k" icon={DollarSign} accent="primary" />
       </div>
 
       <Card className="p-4 border-destructive/30 bg-destructive/5">
@@ -516,25 +607,25 @@ function HealthView() {
             <Droplets className="h-5 w-5 text-destructive" />
           </div>
           <div>
-            <p className="font-semibold text-destructive">DO NOT SELL MILK</p>
-            <p className="text-sm text-muted-foreground">Cow A125 (Willow) — withdrawal active until 3 Oct 2026</p>
+            <p className="font-semibold text-destructive">{t('demo.health.doNotSell')}</p>
+            <p className="text-sm text-muted-foreground">{t('demo.health.doNotSellDetail')}</p>
           </div>
         </div>
       </Card>
 
       <Card className="overflow-hidden">
         <div className="px-4 py-3 border-b border-border bg-muted/50">
-          <p className="text-xs font-medium text-muted-foreground">HEALTH EVENTS LOG</p>
+          <p className="text-xs font-medium text-muted-foreground">{t('demo.health.eventsLog')}</p>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border">
-                <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">Date</th>
-                <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">Cow</th>
-                <th className="text-left px-4 py-2.5 font-medium text-muted-foreground hidden sm:table-cell">Event</th>
-                <th className="text-left px-4 py-2.5 font-medium text-muted-foreground hidden md:table-cell">Vet</th>
-                <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">Status</th>
+                <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">{t('demo.health.col.date')}</th>
+                <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">{t('demo.health.col.cow')}</th>
+                <th className="text-left px-4 py-2.5 font-medium text-muted-foreground hidden sm:table-cell">{t('demo.health.col.event')}</th>
+                <th className="text-left px-4 py-2.5 font-medium text-muted-foreground hidden md:table-cell">{t('demo.health.col.vet')}</th>
+                <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">{t('demo.health.col.status')}</th>
               </tr>
             </thead>
             <tbody>
@@ -545,16 +636,16 @@ function HealthView() {
                     <span className="font-mono font-medium">{e.tag}</span>
                     <span className="text-muted-foreground ml-1.5">{e.name}</span>
                   </td>
-                  <td className="px-4 py-2.5 hidden sm:table-cell">{e.event}</td>
+                  <td className="px-4 py-2.5 hidden sm:table-cell">{t(healthEventKeyMap[e.event] ?? e.event)}</td>
                   <td className="px-4 py-2.5 text-muted-foreground hidden md:table-cell">{e.vet}</td>
                   <td className="px-4 py-2.5">
                     {e.status === 'Active' ? (
-                      <Badge variant="destructive" className="text-xs">Active</Badge>
+                      <Badge variant="destructive" className="text-xs">{t('demo.health.statusActive')}</Badge>
                     ) : (
-                      <Badge variant="secondary" className="text-xs">{e.status}</Badge>
+                      <Badge variant="secondary" className="text-xs">{t(healthStatusKeyMap[e.status] ?? e.status)}</Badge>
                     )}
                     {e.withdrawal && e.status === 'Active' && (
-                      <span className="block text-xs text-destructive mt-0.5">Withdrawal: {e.withdrawal}</span>
+                      <span className="block text-xs text-destructive mt-0.5">{t('demo.health.withdrawalLabel', { date: e.withdrawal })}</span>
                     )}
                   </td>
                 </tr>
@@ -567,19 +658,19 @@ function HealthView() {
   );
 }
 
-function FinanceView() {
+function FinanceView({ t }: { t: TFn }) {
   return (
     <div className="space-y-4 animate-fade-in">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <StatCard label="Milk Income MTD" value="KSh 2.98M" icon={DollarSign} accent="success" trend="+2.4%" />
-        <StatCard label="Expenses MTD" value="KSh 1.85M" icon={Calculator} accent="destructive" trend="+3.1%" />
-        <StatCard label="Est. Profit" value="KSh 1.13M" icon={TrendingUp} accent="primary" trend="+8%" />
-        <StatCard label="Cost / Litre" value="KSh 31.40" sub="margin: 18.60" icon={Droplets} accent="warning" />
+        <StatCard label={t('demo.finance.milkIncomeMtd')} value="KSh 2.98M" icon={DollarSign} accent="success" trend="+2.4%" />
+        <StatCard label={t('demo.finance.expensesMtd')} value="KSh 1.85M" icon={Calculator} accent="destructive" trend="+3.1%" />
+        <StatCard label={t('demo.kpi.estProfit')} value="KSh 1.13M" icon={TrendingUp} accent="primary" trend="+8%" />
+        <StatCard label={t('demo.finance.costPerLitre')} value="KSh 31.40" sub={t('demo.finance.marginSub', { value: '18.60' })} icon={Droplets} accent="warning" />
       </div>
 
       <div className="grid lg:grid-cols-2 gap-4">
         <Card className="p-4">
-          <p className="text-xs font-medium text-muted-foreground mb-3">REVENUE vs EXPENSES (6 MONTHS)</p>
+          <p className="text-xs font-medium text-muted-foreground mb-3">{t('demo.finance.revenueVsExpenses')}</p>
           <div className="flex items-end gap-2 h-40">
             {revenueData.map((d) => {
               const max = Math.max(...revenueData.map((x) => Math.max(x.revenue, x.expenses)));
@@ -595,12 +686,12 @@ function FinanceView() {
             })}
           </div>
           <div className="mt-3 flex items-center gap-4 text-xs">
-            <span className="flex items-center gap-1.5"><div className="h-2.5 w-2.5 rounded bg-success/70" /> Revenue</span>
-            <span className="flex items-center gap-1.5"><div className="h-2.5 w-2.5 rounded bg-destructive/60" /> Expenses</span>
+            <span className="flex items-center gap-1.5"><div className="h-2.5 w-2.5 rounded bg-success/70" /> {t('demo.revenue')}</span>
+            <span className="flex items-center gap-1.5"><div className="h-2.5 w-2.5 rounded bg-destructive/60" /> {t('demo.finance.expenses')}</span>
           </div>
         </Card>
         <Card className="p-4">
-          <p className="text-xs font-medium text-muted-foreground mb-3">EXPENSE BREAKDOWN</p>
+          <p className="text-xs font-medium text-muted-foreground mb-3">{t('demo.finance.expenseBreakdown')}</p>
           <div className="space-y-2.5">
             {expenseBreakdown.map((e) => {
               const total = expenseBreakdown.reduce((s, x) => s + x.amount, 0);
@@ -608,7 +699,7 @@ function FinanceView() {
               return (
                 <div key={e.category}>
                   <div className="flex items-center justify-between text-xs mb-1">
-                    <span className="font-medium">{e.category}</span>
+                    <span className="font-medium">{t(expenseKeyMap[e.category] ?? e.category)}</span>
                     <span className="text-muted-foreground">KSh {e.amount.toLocaleString()}</span>
                   </div>
                   <div className="h-2 rounded-full bg-muted overflow-hidden">
@@ -622,22 +713,22 @@ function FinanceView() {
       </div>
 
       <Card className="p-4">
-        <p className="text-xs font-medium text-muted-foreground mb-3">KEY PROFITABILITY METRICS</p>
+        <p className="text-xs font-medium text-muted-foreground mb-3">{t('demo.finance.keyMetrics')}</p>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <div className="rounded-lg bg-muted/50 p-3">
-            <p className="text-xs text-muted-foreground">Revenue / Cow</p>
+            <p className="text-xs text-muted-foreground">{t('demo.finance.revenuePerCow')}</p>
             <p className="font-display text-lg font-bold mt-0.5">KSh 23.6k</p>
           </div>
           <div className="rounded-lg bg-muted/50 p-3">
-            <p className="text-xs text-muted-foreground">Profit / Cow</p>
+            <p className="text-xs text-muted-foreground">{t('demo.finance.profitPerCow')}</p>
             <p className="font-display text-lg font-bold mt-0.5 text-success">KSh 9.0k</p>
           </div>
           <div className="rounded-lg bg-muted/50 p-3">
-            <p className="text-xs text-muted-foreground">Feed Cost / L</p>
+            <p className="text-xs text-muted-foreground">{t('demo.finance.feedCostPerLitre')}</p>
             <p className="font-display text-lg font-bold mt-0.5">KSh 15.40</p>
           </div>
           <div className="rounded-lg bg-muted/50 p-3">
-            <p className="text-xs text-muted-foreground">Margin / L</p>
+            <p className="text-xs text-muted-foreground">{t('demo.finance.marginPerLitre')}</p>
             <p className="font-display text-lg font-bold mt-0.5 text-success">KSh 18.60</p>
           </div>
         </div>
@@ -646,15 +737,17 @@ function FinanceView() {
   );
 }
 
-function AIView() {
-  const [messages, setMessages] = useState(aiConversations);
+function AIView({ t }: { t: TFn }) {
+  const [messages, setMessages] = useState<{ role: string; text: string }[]>(() =>
+    aiConversations.map((msg, i) => ({ role: msg.role, text: t(chatKeys[i]) }))
+  );
   const [input, setInput] = useState('');
   const [thinking, setThinking] = useState(false);
 
   const quickQuestions = [
-    'Which cows are due for pregnancy checks?',
-    'How profitable was the farm last month?',
-    'Which cows have not been bred?',
+    t('demo.ai.q1'),
+    t('demo.ai.q2'),
+    t('demo.ai.q3'),
   ];
 
   const handleSend = (text?: string) => {
@@ -669,7 +762,7 @@ function AIView() {
         ...prev,
         {
           role: 'assistant',
-          text: getAIResponse(q),
+          text: getAIResponse(q, t),
         },
       ]);
     }, 1200);
@@ -683,8 +776,8 @@ function AIView() {
             <Bot className="h-5 w-5 text-accent-foreground" />
           </div>
           <div>
-            <p className="font-semibold">DairiQ AI — Your Farm Copilot</p>
-            <p className="text-sm text-muted-foreground mt-0.5">Ask me anything about your farm. I answer from your actual data — never guess.</p>
+            <p className="font-semibold">{t('demo.ai.copilotTitle')}</p>
+            <p className="text-sm text-muted-foreground mt-0.5">{t('demo.ai.copilotSubtitle')}</p>
           </div>
         </div>
       </Card>
@@ -740,7 +833,7 @@ function AIView() {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-          placeholder="Ask about your farm..."
+          placeholder={t('demo.ai.placeholder')}
           className="flex-1 rounded-lg border border-input bg-card px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-primary/20 transition-all"
         />
         <Button size="icon" onClick={() => handleSend()} className="shrink-0">
@@ -751,16 +844,16 @@ function AIView() {
   );
 }
 
-function getAIResponse(q: string): string {
+function getAIResponse(q: string, t: TFn): string {
   const lower = q.toLowerCase();
-  if (lower.includes('pregnancy') || lower.includes('pregnant')) {
-    return '5 cows are due for pregnancy checks within the next 7 days:\n\n• A108 (Daisy) — AI on 26 Sep, check recommended by 17 Oct\n• A134 (Honey) — AI on 12 Sep, check recommended by 3 Oct\n• A139 (Maple) — AI on 12 Sep, check recommended by 3 Oct\n• A112 (Clover) — AI on 26 Sep, check recommended by 17 Oct\n• A130 (Pepper) — Heat detected 28 Sep, AI recommended\n\nWould you like me to schedule these checks?';
+  if (lower.includes('pregnancy') || lower.includes('pregnant') || lower.includes('ujauzito')) {
+    return t('demo.aiResponse.pregnancy');
   }
-  if (lower.includes('profit') || lower.includes('profitable') || lower.includes('last month')) {
-    return 'Last month (August) your farm generated:\n\n**Revenue:** KSh 2,910,000\n**Expenses:** KSh 1,810,000\n**Net Profit:** KSh 1,100,000\n**Profit per cow:** KSh 8,730\n**Margin per litre:** KSh 17.90\n\nRevenue was up 1.6% vs July, but expenses rose 1.7% — mainly from a KSh 40,000 increase in feed costs. Your profit per cow improved by KSh 270.';
+  if (lower.includes('profit') || lower.includes('profitable') || lower.includes('last month') || lower.includes('faida')) {
+    return t('demo.aiResponse.profit');
   }
-  if (lower.includes('not been bred') || lower.includes('open') || lower.includes('bred')) {
-    return '12 lactating cows have not been bred in the current lactation:\n\n• A104 (Bella) — DIM 142, eligible for breeding\n• A115 (Buttercup) — DIM 210, should be bred ASAP\n• A139 (Maple) — DIM 175, eligible\n• A130 (Pepper) — DIM 120, eligible\n• A148 (Luna) — DIM 65, early but approaching eligibility\n\n7 others are at various stages. Would you like the full list?';
+  if (lower.includes('not been bred') || lower.includes('open') || lower.includes('bred') || lower.includes('pandishwa')) {
+    return t('demo.aiResponse.breeding');
   }
-  return 'I can help with that. Based on your farm data, I can analyze production, breeding, health, and financial trends. Try asking about specific cows, time periods, or metrics like cost per litre or conception rate.';
+  return t('demo.aiResponse.fallback');
 }

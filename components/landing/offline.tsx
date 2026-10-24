@@ -1,7 +1,12 @@
 import { WifiOff, Cloud, RefreshCw, ShieldCheck, Smartphone } from 'lucide-react';
 import { Card } from '@/components/ui/card';
+import { landingT } from '@/lib/i18n/landing/dictionary';
+import type { Language } from '@/lib/i18n/dictionary';
 
-export function OfflineSection() {
+type TFn = (key: string, params?: Record<string, string | string[] | number>) => string;
+
+export function OfflineSection({ lang }: { lang: Language }) {
+  const t: TFn = (key, params) => landingT(lang, key, params as any);
   return (
     <section id="offline" className="relative overflow-hidden bg-muted/30 py-20 lg:py-28">
       <div className="absolute inset-0 bg-dot-fade opacity-40" />
@@ -10,25 +15,23 @@ export function OfflineSection() {
           <div>
             <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/10 px-4 py-1.5 text-sm font-medium text-primary">
               <WifiOff className="h-4 w-4" />
-              Offline-first
+              {t('offline.badge')}
             </div>
             <h2 className="font-display text-3xl font-bold tracking-tight text-balance sm:text-4xl">
-              No signal? No problem.
+              {t('offline.title')}
             </h2>
             <p className="mt-4 text-lg text-muted-foreground text-pretty">
-              Farm workers can record milk, health, breeding, feeding, tasks, expenses, and inventory
-              with no internet connection. Everything syncs automatically when you're back online —
-              with conflict detection if two people edited the same record.
+              {t('offline.subtitle')}
             </p>
             <p className="mt-4 text-lg text-muted-foreground text-pretty">
-              No farm record ever disappears because connectivity was lost.
+              {t('offline.subtitle2')}
             </p>
 
             <div className="mt-8 grid gap-4 sm:grid-cols-2">
-              <OfflineFeature icon={Smartphone} title="Local saves in <1s" detail="Quick-entry on mobile, even offline" />
-              <OfflineFeature icon={RefreshCw} title="Auto-sync" detail="Conflicts detected and resolved" />
-              <OfflineFeature icon={ShieldCheck} title="Full audit trail" detail="Every change logged with user & device" />
-              <OfflineFeature icon={Cloud} title="Cloud backup" detail="Encrypted, automatic, recoverable" />
+              <OfflineFeature icon={Smartphone} title={t('offline.feature.local.title')} detail={t('offline.feature.local.detail')} />
+              <OfflineFeature icon={RefreshCw} title={t('offline.feature.sync.title')} detail={t('offline.feature.sync.detail')} />
+              <OfflineFeature icon={ShieldCheck} title={t('offline.feature.audit.title')} detail={t('offline.feature.audit.detail')} />
+              <OfflineFeature icon={Cloud} title={t('offline.feature.backup.title')} detail={t('offline.feature.backup.detail')} />
             </div>
           </div>
 
@@ -40,26 +43,26 @@ export function OfflineSection() {
                   <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
                     <WifiOff className="h-4 w-4" />
                   </div>
-                  <span className="font-semibold text-sm">Sync Status</span>
+                  <span className="font-semibold text-sm">{t('offline.syncStatus')}</span>
                 </div>
                 <span className="flex items-center gap-1.5 text-xs font-medium text-success">
                   <span className="h-2 w-2 rounded-full bg-success animate-pulse" />
-                  All synced
+                  {t('offline.allSynced')}
                 </span>
               </div>
 
               <div className="space-y-3">
-                <SyncItem title="Milk recording — 7:42 AM" status="synced" detail="Cow A104: 24.2L" />
-                <SyncItem title="Health event — 7:58 AM" status="synced" detail="A125: Mastitis treatment" />
-                <SyncItem title="Breeding — 8:15 AM" status="synced" detail="A112: AI performed" />
-                <SyncItem title="Feed consumption — 8:30 AM" status="syncing" detail="Milking herd: 340kg dairy meal" />
-                <SyncItem title="Expense — 8:45 AM" status="pending" detail="Fuel: KSh 3,500" />
+                <SyncItem title={t('offline.sync.milk')} status="synced" detail={t('offline.sync.milkDetail')} t={t} />
+                <SyncItem title={t('offline.sync.health')} status="synced" detail={t('offline.sync.healthDetail')} t={t} />
+                <SyncItem title={t('offline.sync.breeding')} status="synced" detail={t('offline.sync.breedingDetail')} t={t} />
+                <SyncItem title={t('offline.sync.feed')} status="syncing" detail={t('offline.sync.feedDetail')} t={t} />
+                <SyncItem title={t('offline.sync.expense')} status="pending" detail={t('offline.sync.expenseDetail')} t={t} />
               </div>
 
               <div className="mt-6 border-t border-border pt-4">
                 <div className="flex items-center justify-between text-xs text-muted-foreground">
-                  <span>12 records queued</span>
-                  <span>3 syncing · 2 pending</span>
+                  <span>{t('offline.queued')}</span>
+                  <span>{t('offline.syncSummary')}</span>
                 </div>
                 <div className="mt-2 h-2 rounded-full bg-muted overflow-hidden">
                   <div className="h-full rounded-full bg-primary" style={{ width: '83%' }} />
@@ -87,11 +90,11 @@ function OfflineFeature({ icon: Icon, title, detail }: { icon: React.ElementType
   );
 }
 
-function SyncItem({ title, status, detail }: { title: string; status: 'synced' | 'syncing' | 'pending'; detail: string }) {
+function SyncItem({ title, status, detail, t }: { title: string; status: 'synced' | 'syncing' | 'pending'; detail: string; t: TFn }) {
   const statusConfig = {
-    synced: { color: 'text-success', bg: 'bg-success/10', label: 'Synced' },
-    syncing: { color: 'text-primary', bg: 'bg-primary/10', label: 'Syncing...' },
-    pending: { color: 'text-muted-foreground', bg: 'bg-muted', label: 'Pending' },
+    synced: { color: 'text-success', bg: 'bg-success/10', label: t('offline.status.synced') },
+    syncing: { color: 'text-primary', bg: 'bg-primary/10', label: t('offline.status.syncing') },
+    pending: { color: 'text-muted-foreground', bg: 'bg-muted', label: t('offline.status.pending') },
   };
   const cfg = statusConfig[status];
   return (

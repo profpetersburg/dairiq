@@ -1,23 +1,25 @@
 import Link from 'next/link';
 import { FAQAccordion } from './faq-accordion';
+import type { Language } from '@/lib/i18n/dictionary';
+import { landingT } from '@/lib/i18n/landing/dictionary';
 
-export function FAQ() {
+export function FAQ({ lang }: { lang: Language }) {
   return (
     <section id="faq" className="py-20 lg:py-28">
       <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
         <div className="mb-12 text-center">
-          <p className="text-sm font-semibold uppercase tracking-wide text-primary">FAQ</p>
+          <p className="text-sm font-semibold uppercase tracking-wide text-primary">{landingT(lang, 'faq.eyebrow')}</p>
           <h2 className="mt-3 font-display text-3xl font-bold tracking-tight text-balance sm:text-4xl">
-            Questions? We have answers.
+            {landingT(lang, 'faq.title')}
           </h2>
         </div>
 
-        <FAQAccordion />
+        <FAQAccordion lang={lang} />
 
         <p className="mt-8 text-center text-sm text-muted-foreground">
-          Still have questions?{' '}
+          {landingT(lang, 'faq.stillQuestions')}{' '}
           <Link href="/contact" className="font-medium text-primary hover:underline">
-            Talk to our team
+            {landingT(lang, 'faq.talkToTeam')}
           </Link>
         </p>
       </div>

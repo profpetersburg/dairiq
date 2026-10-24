@@ -120,7 +120,11 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <head />
+      <head>
+        <link rel="alternate" hrefLang="en" href="https://dairiq.com/" />
+        <link rel="alternate" hrefLang="sw" href="https://dairiq.com/sw" />
+        <link rel="alternate" hrefLang="x-default" href="https://dairiq.com/" />
+      </head>
       <body className={`${inter.variable} ${sora.variable} font-sans antialiased`}>
         {children}
         <InstallPrompt />

@@ -3,6 +3,8 @@
 import { useState, useEffect } from 'react';
 import { X, Sparkles, ExternalLink } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import type { Language } from '@/lib/i18n/dictionary';
+import { landingT } from '@/lib/i18n/landing/dictionary';
 
 const STORAGE_KEY = 'dairiq-promo-dismissed';
 
@@ -15,7 +17,7 @@ type PromoSettings = {
   promo_end_at: string | null;
 };
 
-export function PromoBanner() {
+export function PromoBanner({ lang }: { lang: Language }) {
   const [visible, setVisible] = useState(false);
   const [settings, setSettings] = useState<PromoSettings | null>(null);
 
@@ -76,7 +78,7 @@ export function PromoBanner() {
           <button
             onClick={dismiss}
             className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1.5 transition-colors hover:bg-white/20"
-            aria-label="Dismiss banner"
+            aria-label={landingT(lang, 'promo.dismiss')}
           >
             <X className="h-4 w-4" />
           </button>

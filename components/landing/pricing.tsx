@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import { pricingPlans as fallbackPlans } from '@/lib/demo-data';
+import type { Language } from '@/lib/i18n/dictionary';
+import { landingT } from '@/lib/i18n/landing/dictionary';
 import { PricingPlans, type PricingCardData } from './pricing-plans';
 
 type Plan = {
@@ -14,7 +16,17 @@ type Plan = {
   entitlements: Record<string, any>;
 };
 
-export async function Pricing() {
+const FALLBACK_FEATURE_COUNTS: Record<string, number> = {
+  free: 6,
+  starter: 8,
+  growth: 9,
+  professional: 9,
+};
+
+export async function Pricing({ lang }: { lang: Language }) {
+  const t = (key: string, params?: Record<string, string | number>, fallback?: string) =>
+    landingT(lang, key, params, fallback);
+
   const { data } = await supabase
     .from('subscription_plans')
     .select('*')
@@ -22,6 +34,11 @@ export async function Pricing() {
     .order('monthly_price', { ascending: true });
 
   const plans: Plan[] = data && data.length > 0 ? data : [];
+
+  // The `unit` value and entitlement keys are database values, so they are
+  // resolved through a lookup with the raw value as fallback rather than
+  // stored translated.
+  const unitLabel = (raw: string) => t(`unit.${raw}`, undefined, raw);
 
   const getPlanFeatures = (plan: Plan): string[] => {
     const features: string[] = [];
@@ -32,12 +49,12 @@ export async function Pricing() {
 
       const displayKey = key.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
       const limit = val.limit;
-      const unit = val.unit || '';
+      const unit = val.unit ? unitLabel(val.unit) : '';
 
       if (limit === -1) {
-        features.push(unit ? `Unlimited ${unit}` : `Unlimited ${displayKey}`);
+        features.push(t('pricing.unlimited', { item: unit || displayKey }));
       } else if (limit > 0) {
-        features.push(unit ? `${limit} ${unit}` : `${displayKey} (${limit})`);
+        features.push(t('pricing.limited', { limit, item: unit || displayKey }));
       } else {
         features.push(displayKey);
       }
@@ -48,11 +65,16 @@ export async function Pricing() {
         p.name.toLowerCase() === plan.name.toLowerCase() ||
         (plan.monthly_price === 0 && p.price === '0')
     );
+
     if (matchingDemo && features.length < 3) {
-      return matchingDemo.features;
+      const slug = matchingDemo.name.toLowerCase();
+      const count = FALLBACK_FEATURE_COUNTS[slug] ?? matchingDemo.features.length;
+      return Array.from({ length: count }, (_, i) =>
+        t(`plan.${slug}.f${i + 1}`, undefined, matchingDemo.features[i])
+      ).filter(Boolean);
     }
 
-    return features.length > 0 ? features : [plan.description || 'DairiQ subscription plan'];
+    return features.length > 0 ? features : [plan.description || t('pricing.defaultFeature')];
   };
 
   const isHighlighted = (index: number) => {
@@ -81,16 +103,19 @@ export async function Pricing() {
       description: plan.description,
       currencyLabel,
       highlighted: isHighlighted(index),
-      cta: isFree ? 'Start Free' : 'Start 14-day Trial',
+      cta: t(isFree ? 'pricing.ctaFree' : 'pricing.ctaTrial'),
       features: getPlanFeatures(plan),
       monthlyPrice: plan.monthly_price,
       annualPrice: plan.annual_price,
       annualPerMonth,
-      monthlyUnit: isFree ? 'forever' : 'month',
-      annualUnit: 'month',
+      monthlyUnit: t(isFree ? 'pricing.forever' : 'pricing.month'),
+      annualUnit: t('pricing.month'),
       annualNote:
         !isFree && hasAnnual
-          ? `Billed ${currencyLabel} ${plan.annual_price.toLocaleString()} once a year`
+          ? t('pricing.billedYearly', {
+              currency: currencyLabel,
+              amount: plan.annual_price.toLocaleString(),
+            })
           : null,
     };
   });
@@ -99,27 +124,27 @@ export async function Pricing() {
     <section id="pricing" className="py-20 lg:py-28">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="mx-auto mb-12 max-w-2xl text-center">
-          <p className="text-sm font-semibold uppercase tracking-wide text-primary">Pricing</p>
+          <p className="text-sm font-semibold uppercase tracking-wide text-primary">{t('pricing.eyebrow')}</p>
           <h2 className="mt-3 font-display text-3xl font-bold tracking-tight text-balance sm:text-4xl">
-            Simple pricing that scales with your herd
+            {t('pricing.title')}
           </h2>
           <p className="mt-4 text-lg text-muted-foreground text-pretty">
-            Start free with 10 animals. Upgrade when you grow. Cancel anytime.
+            {t('pricing.subtitle')}
           </p>
         </div>
 
         {cards.length === 0 ? (
           <p className="py-12 text-center text-muted-foreground">
-            Pricing is being updated. Please check back shortly.
+            {t('pricing.empty')}
           </p>
         ) : (
-          <PricingPlans plans={cards} maxSavingsPercent={maxSavingsPercent} />
+          <PricingPlans plans={cards} maxSavingsPercent={maxSavingsPercent} lang={lang} />
         )}
 
         <p className="mt-8 text-center text-sm text-muted-foreground">
-          Need a custom plan?{' '}
+          {t('pricing.custom')}{' '}
           <Link href="/contact" className="font-medium text-primary hover:underline">
-            Contact us for Enterprise pricing
+            {t('pricing.customCta')}
           </Link>
         </p>
       </div>

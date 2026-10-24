@@ -1,27 +1,26 @@
 import { Sparkles, TrendingDown, AlertCircle, DollarSign, Send, Bot, ShieldCheck } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { landingT } from '@/lib/i18n/landing/dictionary';
+import type { Language } from '@/lib/i18n/dictionary';
 
 const insights = [
   {
     icon: TrendingDown,
     tone: 'warning' as const,
-    title: 'Production anomaly detected',
-    detail:
-      'Milk production is 6.8% below the 30-day average. 72% of the decline comes from 9 cows. Six have recent health or feeding events.',
+    titleKey: 'aiSpotlight.insight.anomaly.title',
+    detailKey: 'aiSpotlight.insight.anomaly.detail',
   },
   {
     icon: AlertCircle,
     tone: 'destructive' as const,
-    title: 'Withdrawal alert',
-    detail:
-      'Cow A125 (Willow) — milk must not enter the tank until 3 Oct. Estimated lost revenue: KSh 4,200.',
+    titleKey: 'aiSpotlight.insight.withdrawal.title',
+    detailKey: 'aiSpotlight.insight.withdrawal.detail',
   },
   {
     icon: DollarSign,
     tone: 'accent' as const,
-    title: 'Cost insight',
-    detail:
-      'Feed cost per litre increased 11% this month. Dairy meal prices rose from KSh 3,200 to KSh 3,650 per 50kg bag.',
+    titleKey: 'aiSpotlight.insight.cost.title',
+    detailKey: 'aiSpotlight.insight.cost.detail',
   },
 ];
 
@@ -31,7 +30,8 @@ const toneStyles = {
   accent: 'bg-accent/15 text-accent-foreground',
 };
 
-export function AISpotlight() {
+export function AISpotlight({ lang }: { lang: Language }) {
+  const t = (key: string, params?: Record<string, string | string[] | number>) => landingT(lang, key, params as any);
   return (
     <section id="ai" className="relative overflow-hidden py-20 lg:py-28">
       <div className="absolute inset-0 bg-aurora" />
@@ -45,16 +45,15 @@ export function AISpotlight() {
               DairiQ AI
             </span>
             <h2 className="mt-5 font-display text-3xl font-bold tracking-tight text-balance sm:text-4xl">
-              Your farm&apos;s AI copilot
+              {t('aiSpotlight.title')}
             </h2>
             <p className="mt-4 text-lg text-muted-foreground text-pretty">
-              Ask questions in plain language and get answers from your actual records — never invented.
-              Every morning, DairiQ delivers a briefing on exactly what needs your attention.
+              {t('aiSpotlight.subtitle')}
             </p>
 
             <div className="mt-8 space-y-4">
               {insights.map((insight) => (
-                <div key={insight.title} className="flex items-start gap-3.5">
+                <div key={insight.titleKey} className="flex items-start gap-3.5">
                   <div
                     className={cn(
                       'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl',
@@ -64,8 +63,8 @@ export function AISpotlight() {
                     <insight.icon className="h-4 w-4" />
                   </div>
                   <div>
-                    <p className="text-sm font-semibold">{insight.title}</p>
-                    <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{insight.detail}</p>
+                    <p className="text-sm font-semibold">{t(insight.titleKey)}</p>
+                    <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{t(insight.detailKey)}</p>
                   </div>
                 </div>
               ))}
@@ -74,11 +73,11 @@ export function AISpotlight() {
             <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-border pt-6 text-sm text-muted-foreground">
               <span className="flex items-center gap-1.5">
                 <ShieldCheck className="h-4 w-4 text-primary" />
-                Answers cite your data
+                {t('aiSpotlight.citeData')}
               </span>
               <span className="flex items-center gap-1.5">
                 <Bot className="h-4 w-4 text-primary" />
-                Never changes records without asking
+                {t('aiSpotlight.noChanges')}
               </span>
             </div>
           </div>
@@ -92,44 +91,41 @@ export function AISpotlight() {
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="font-semibold">DairiQ AI</p>
-                  <p className="text-xs text-muted-foreground">Farm Intelligence Assistant</p>
+                  <p className="text-xs text-muted-foreground">{t('aiSpotlight.assistantTitle')}</p>
                 </div>
                 <span className="flex items-center gap-1.5 rounded-full bg-success/10 px-2.5 py-1 text-[11px] font-medium text-success">
                   <span className="h-1.5 w-1.5 rounded-full bg-success animate-pulse" />
-                  Live
+                  {t('aiSpotlight.live')}
                 </span>
               </div>
 
               <div className="space-y-3.5 p-5">
                 <div className="flex justify-end">
                   <div className="max-w-[80%] rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-sm text-primary-foreground shadow-sm">
-                    How much milk did we produce this week?
+                    {t('aiSpotlight.chat.q1')}
                   </div>
                 </div>
                 <div className="flex justify-start">
                   <div className="max-w-[88%] rounded-2xl rounded-bl-md bg-muted px-4 py-2.5 text-sm leading-relaxed">
-                    This week your farm produced <strong>13,379 litres</strong> across 7 days. That&apos;s a{' '}
-                    <strong className="text-success">+4.2% increase</strong> vs the previous week (12,841
-                    litres). Sunday was your best day at 2,012 litres. Your top producer was Cow A104 (Bella)
-                    averaging 24.2L/day.
+                    {t('aiSpotlight.chat.a1.lead')}<strong>{t('aiSpotlight.chat.a1.strong1')}</strong>{t('aiSpotlight.chat.a1.mid')}{' '}
+                    <strong className="text-success">{t('aiSpotlight.chat.a1.strong2')}</strong>{t('aiSpotlight.chat.a1.tail')}
                   </div>
                 </div>
                 <div className="flex justify-end">
                   <div className="max-w-[80%] rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-sm text-primary-foreground shadow-sm">
-                    Which cows have dropped production?
+                    {t('aiSpotlight.chat.q2')}
                   </div>
                 </div>
                 <div className="flex justify-start">
                   <div className="max-w-[88%] rounded-2xl rounded-bl-md bg-muted px-4 py-2.5 text-sm leading-relaxed">
-                    6 cows have dropped production over the last 7 days. 72% of the total decline comes from 2
-                    cows — both with active health events. Would you like the full list?
+                    {t('aiSpotlight.chat.a2')}
                   </div>
                 </div>
               </div>
 
               <div className="flex items-center gap-2 border-t border-border px-5 py-4">
                 <div className="flex-1 rounded-full bg-muted px-4 py-2.5 text-sm text-muted-foreground">
-                  Ask about your farm...
+                  {t('aiSpotlight.askPlaceholder')}
                 </div>
                 <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary text-primary-foreground">
                   <Send className="h-4 w-4" />

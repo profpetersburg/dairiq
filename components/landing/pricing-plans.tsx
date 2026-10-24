@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { Check, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import type { Language } from '@/lib/i18n/dictionary';
+import { landingT } from '@/lib/i18n/landing/dictionary';
 import { cn } from '@/lib/utils';
 
 export type PricingCardData = {
@@ -26,10 +28,13 @@ export type PricingCardData = {
 export function PricingPlans({
   plans,
   maxSavingsPercent,
+  lang,
 }: {
   plans: PricingCardData[];
   maxSavingsPercent: number;
+  lang: Language;
 }) {
+  const t = (key: string, params?: Record<string, string | number>) => landingT(lang, key, params);
   const [cycle, setCycle] = useState<'monthly' | 'annual'>('monthly');
   const annual = cycle === 'annual';
   const showToggle = maxSavingsPercent > 0;
@@ -40,7 +45,7 @@ export function PricingPlans({
         <div className="mb-8 flex flex-col items-center gap-3">
           <div
             role="radiogroup"
-            aria-label="Billing period"
+            aria-label={t('pricing.billingCycle')}
             className="inline-flex items-center gap-1 rounded-full border border-border bg-card p-1 shadow-sm"
           >
             <button
@@ -54,7 +59,7 @@ export function PricingPlans({
                   : 'text-muted-foreground hover:text-foreground'
               )}
             >
-              Monthly
+              {t('pricing.monthly')}
             </button>
             <button
               role="radio"
@@ -67,19 +72,19 @@ export function PricingPlans({
                   : 'text-muted-foreground hover:text-foreground'
               )}
             >
-              Annual
+              {t('pricing.annual')}
               <span
                 className={cn(
                   'rounded-full px-2 py-0.5 text-[11px] font-semibold',
                   annual ? 'bg-primary-foreground/20 text-primary-foreground' : 'bg-success/10 text-success'
                 )}
               >
-                Save up to {maxSavingsPercent}%
+                {t('pricing.saveUpTo', { percent: maxSavingsPercent })}
               </span>
             </button>
           </div>
           <p className="text-sm text-muted-foreground">
-            {annual ? 'Billed once a year — two months free.' : 'Billed every month. Switch or cancel anytime.'}
+            {annual ? t('pricing.billedYearlyShort') : t('pricing.billedMonthly')}
           </p>
         </div>
       )}
@@ -105,7 +110,7 @@ export function PricingPlans({
                 <div className="absolute -top-3 left-1/2 -translate-x-1/2">
                   <div className="flex items-center gap-1 rounded-full bg-primary px-3 py-1 text-xs font-medium text-primary-foreground shadow-md">
                     <Sparkles className="h-3 w-3" />
-                    Most popular
+                    {t('pricing.mostPopular')}
                   </div>
                 </div>
               )}
@@ -126,7 +131,10 @@ export function PricingPlans({
                 {note && <p className="mt-1 text-xs text-muted-foreground">{note}</p>}
                 {note && annual && (
                   <p className="mt-1 text-xs text-success">
-                    Save {plan.currencyLabel} {(plan.monthlyPrice * 12 - plan.annualPrice).toLocaleString()} a year
+                    {t('pricing.saveAmountYearly', {
+                      currency: plan.currencyLabel,
+                      amount: (plan.monthlyPrice * 12 - plan.annualPrice).toLocaleString(),
+                    })}
                   </p>
                 )}
               </div>

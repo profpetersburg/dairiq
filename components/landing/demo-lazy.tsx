@@ -1,4 +1,6 @@
 import dynamic from 'next/dynamic';
+import type { ComponentType } from 'react';
+import type { Language } from '@/lib/i18n/dictionary';
 
 export const Demo = dynamic(
   () => import('./demo').then((mod) => ({ default: mod.Demo })),
@@ -11,4 +13,4 @@ export const Demo = dynamic(
       </section>
     ),
   }
-);
+) as ComponentType<{ lang: Language }>;

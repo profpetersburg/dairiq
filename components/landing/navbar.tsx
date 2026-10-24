@@ -8,28 +8,32 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Logo } from '@/components/brand/logo';
+import type { Language } from '@/lib/i18n/dictionary';
+import { landingT } from '@/lib/i18n/landing/dictionary';
+import { LandingLanguageSwitcher } from './language-switcher';
 import { cn } from '@/lib/utils';
 
 const navLinks = [
-  { label: 'Features', href: '#features' },
-  { label: 'AI Assistant', href: '#ai' },
-  { label: 'Offline', href: '#offline' },
-  { label: 'Pricing', href: '#pricing' },
-  { label: 'FAQ', href: '#faq' },
+  { key: 'nav.features', href: '#features' },
+  { key: 'nav.ai', href: '#ai' },
+  { key: 'nav.offline', href: '#offline' },
+  { key: 'nav.pricing', href: '#pricing' },
+  { key: 'nav.faq', href: '#faq' },
 ];
 
 const productLinks = [
-  { icon: Beef, label: 'Herd Management', desc: 'Individual animal records', href: '#demo' },
-  { icon: Milk, label: 'Milk Production', desc: 'Daily yields and trends', href: '#demo' },
-  { icon: Heart, label: 'Breeding & Pregnancy', desc: 'Calving and conception', href: '#demo' },
-  { icon: Stethoscope, label: 'Animal Health', desc: 'Treatments and withdrawals', href: '#demo' },
-  { icon: Wheat, label: 'Feed & Inventory', desc: 'Rations and stock levels', href: '#demo' },
-  { icon: Calculator, label: 'Farm Profitability', desc: 'Cost per litre, margins', href: '#demo' },
-  { icon: Bot, label: 'AI Assistant', desc: 'Ask your farm anything', href: '#demo' },
-  { icon: BarChart3, label: 'Analytics & Reports', desc: 'Exportable insights', href: '#demo' },
+  { icon: Beef, key: 'nav.product.herd', descKey: 'nav.product.herdDesc', href: '#demo' },
+  { icon: Milk, key: 'nav.product.milk', descKey: 'nav.product.milkDesc', href: '#demo' },
+  { icon: Heart, key: 'nav.product.breeding', descKey: 'nav.product.breedingDesc', href: '#demo' },
+  { icon: Stethoscope, key: 'nav.product.health', descKey: 'nav.product.healthDesc', href: '#demo' },
+  { icon: Wheat, key: 'nav.product.feed', descKey: 'nav.product.feedDesc', href: '#demo' },
+  { icon: Calculator, key: 'nav.product.finance', descKey: 'nav.product.financeDesc', href: '#demo' },
+  { icon: Bot, key: 'nav.product.ai', descKey: 'nav.product.aiDesc', href: '#demo' },
+  { icon: BarChart3, key: 'nav.product.analytics', descKey: 'nav.product.analyticsDesc', href: '#demo' },
 ];
 
-export function Navbar() {
+export function Navbar({ lang }: { lang: Language }) {
+  const t = (key: string) => landingT(lang, key);
   const [scrolled, setScrolled] = useState(false);
   const [progress, setProgress] = useState(0);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -82,7 +86,7 @@ export function Navbar() {
                 className="flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-medium text-foreground/75 hover:text-foreground hover:bg-muted/60 transition-colors"
                 aria-expanded={productsOpen}
               >
-                Product
+                {t('nav.product')}
                 <ChevronDown className={cn('h-4 w-4 transition-transform duration-200', productsOpen && 'rotate-180')} />
               </button>
               {productsOpen && (
@@ -91,7 +95,7 @@ export function Navbar() {
                     <div className="grid grid-cols-2 gap-1">
                       {productLinks.map((item) => (
                         <Link
-                          key={item.label}
+                          key={item.key}
                           href={item.href}
                           className="group/item flex items-start gap-3 rounded-xl p-3 transition-colors hover:bg-muted"
                         >
@@ -99,8 +103,8 @@ export function Navbar() {
                             <item.icon className="h-4 w-4" />
                           </div>
                           <span className="min-w-0">
-                            <span className="block text-sm font-medium leading-tight">{item.label}</span>
-                            <span className="mt-0.5 block text-xs text-muted-foreground">{item.desc}</span>
+                            <span className="block text-sm font-medium leading-tight">{t(item.key)}</span>
+                            <span className="mt-0.5 block text-xs text-muted-foreground">{t(item.descKey)}</span>
                           </span>
                         </Link>
                       ))}
@@ -111,7 +115,7 @@ export function Navbar() {
                     >
                       <span className="flex items-center gap-2">
                         <Sparkles className="h-4 w-4 text-accent" />
-                        See it all in the live demo
+                        {t('nav.seeDemo')}
                       </span>
                       <ArrowRight className="h-4 w-4" />
                     </Link>
@@ -121,22 +125,23 @@ export function Navbar() {
             </div>
             {navLinks.map((link) => (
               <Link
-                key={link.label}
+                key={link.key}
                 href={link.href}
                 className="rounded-lg px-3 py-2 text-sm font-medium text-foreground/75 hover:text-foreground hover:bg-muted/60 transition-colors"
               >
-                {link.label}
+                {t(link.key)}
               </Link>
             ))}
           </div>
 
           <div className="hidden lg:flex items-center gap-2">
+            <LandingLanguageSwitcher lang={lang} />
             <Button variant="ghost" size="sm" className="rounded-full" asChild>
-              <Link href="/signin">Sign In</Link>
+              <Link href="/signin">{t('nav.signIn')}</Link>
             </Button>
             <Button size="sm" className="group rounded-full shadow-md" asChild>
               <Link href="/signup">
-                Start Free
+                {t('nav.startFree')}
                 <ArrowRight className="ml-1.5 h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
               </Link>
             </Button>
@@ -145,7 +150,7 @@ export function Navbar() {
           <button
             className="lg:hidden flex h-10 w-10 items-center justify-center rounded-xl hover:bg-muted transition-colors"
             onClick={() => setMobileOpen((v) => !v)}
-            aria-label="Toggle menu"
+            aria-label={t('nav.toggleMenu')}
             aria-expanded={mobileOpen}
           >
             {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
@@ -168,20 +173,20 @@ export function Navbar() {
               onClick={() => setOpenGroup(openGroup === 'product' ? null : 'product')}
               aria-expanded={openGroup === 'product'}
             >
-              <span>Product</span>
+              <span>{t('nav.product')}</span>
               <ChevronDown className={cn('h-4 w-4 transition-transform', openGroup === 'product' && 'rotate-180')} />
             </button>
             {openGroup === 'product' && (
               <div className="mt-2 grid grid-cols-2 gap-1.5 animate-fade-in">
                 {productLinks.map((item) => (
                   <Link
-                    key={item.label}
+                    key={item.key}
                     href={item.href}
                     className="flex items-center gap-2.5 rounded-lg bg-muted/50 p-2.5"
                     onClick={() => setMobileOpen(false)}
                   >
                     <item.icon className="h-4 w-4 shrink-0 text-primary" />
-                    <span className="text-xs font-medium leading-tight">{item.label}</span>
+                    <span className="text-xs font-medium leading-tight">{t(item.key)}</span>
                   </Link>
                 ))}
               </div>
@@ -190,29 +195,33 @@ export function Navbar() {
             <div className="mt-3 flex flex-col">
               {navLinks.map((link) => (
                 <Link
-                  key={link.label}
+                  key={link.key}
                   href={link.href}
                   className="rounded-lg px-4 py-3 text-sm font-medium text-foreground/80 hover:bg-muted transition-colors"
                   onClick={() => setMobileOpen(false)}
                 >
-                  {link.label}
+                  {t(link.key)}
                 </Link>
               ))}
+            </div>
+
+            <div className="mt-3 border-t border-border pt-3">
+              <LandingLanguageSwitcher lang={lang} variant="full" />
             </div>
 
             <div className="mt-4 flex flex-col gap-2 border-t border-border pt-4">
               <Button className="w-full rounded-full" asChild>
                 <Link href="/signup" onClick={() => setMobileOpen(false)}>
-                  Start Free
+                  {t('nav.startFree')}
                   <ArrowRight className="ml-1.5 h-4 w-4" />
                 </Link>
               </Button>
               <div className="flex gap-2">
                 <Button variant="outline" className="flex-1 rounded-full" asChild>
-                  <Link href="#demo" onClick={() => setMobileOpen(false)}>Live Demo</Link>
+                  <Link href="#demo" onClick={() => setMobileOpen(false)}>{t('nav.liveDemo')}</Link>
                 </Button>
                 <Button variant="outline" className="flex-1 rounded-full" asChild>
-                  <Link href="/signin" onClick={() => setMobileOpen(false)}>Sign In</Link>
+                  <Link href="/signin" onClick={() => setMobileOpen(false)}>{t('nav.signIn')}</Link>
                 </Button>
               </div>
             </div>
