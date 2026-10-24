@@ -29,6 +29,7 @@ import { cn } from '@/lib/utils';
 import { validateMilk, logAudit, ValidationIssue } from '@/lib/validation';
 import { toast } from 'sonner';
 import { ValidationConfirmDialog } from '@/components/validation-confirm-dialog';
+import { usePreferences } from '@/lib/preferences-context';
 
 type Animal = { id: string; tag: string; name: string; today_milk: number; avg_milk: number; status: string };
 type MilkRecord = { id: string; date: string; session: string; litres: number; notes: string; animals: { tag: string; name: string }[] | null };
@@ -66,6 +67,7 @@ function getLast6Months(): { key: string; label: string }[] {
 }
 
 export default function MilkPage() {
+  const { t } = usePreferences();
   const { farm } = useFarm();
   const { isOnline } = useOffline();
   const [animals, setAnimals] = useState<Animal[]>([]);
@@ -122,7 +124,7 @@ export default function MilkPage() {
     return (
       <div className="flex flex-col items-center justify-center py-20 text-center">
         <Droplets className="h-12 w-12 text-muted-foreground mb-4" />
-        <p className="text-muted-foreground">Create a farm to start recording milk.</p>
+        <p className="text-muted-foreground">{t('milk.noFarmBody')}</p>
       </div>
     );
   }
@@ -137,12 +139,12 @@ export default function MilkPage() {
     <div className="space-y-4 max-w-7xl mx-auto">
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h1 className="font-display text-2xl font-bold">Milk Production</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">Record and track daily production</p>
+          <h1 className="font-display text-2xl font-bold">{t('milk.title')}</h1>
+          <p className="text-sm text-muted-foreground mt-0.5">{t('milk.subtitle')}</p>
         </div>
         <Dialog open={addOpen} onOpenChange={setAddOpen}>
           <DialogTrigger asChild>
-            <Button><Plus className="h-4 w-4 mr-1.5" />Record Milk</Button>
+            <Button><Plus className="h-4 w-4 mr-1.5" />{t('milk.recordMilk')}</Button>
           </DialogTrigger>
           <AddMilkDialog farmId={farm.id} animals={animals} onAdded={() => { setAddOpen(false); fetchAll(); }} />
         </Dialog>
@@ -151,34 +153,34 @@ export default function MilkPage() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Card className="p-4">
           <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-muted-foreground">Today</p>
+            <p className="text-xs font-medium text-muted-foreground">{t('common.today')}</p>
             <Droplets className="h-3.5 w-3.5 text-accent-foreground/60" />
           </div>
           <p className="mt-1 font-display text-2xl font-bold">{stats.today.toFixed(1)}L</p>
-          <p className="mt-0.5 text-xs text-muted-foreground">from today&apos;s records</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">{t('milk.todayFrom')}</p>
         </Card>
         <Card className="p-4">
           <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-muted-foreground">This Week</p>
+            <p className="text-xs font-medium text-muted-foreground">{t('milk.statWeek')}</p>
             <TrendingUp className="h-3.5 w-3.5 text-primary/60" />
           </div>
           <p className="mt-1 font-display text-2xl font-bold">{stats.week.toFixed(1)}L</p>
-          <p className="mt-0.5 text-xs text-muted-foreground">last 7 days</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">{t('milk.last7Days')}</p>
         </Card>
         <Card className="p-4">
           <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-muted-foreground">This Month</p>
+            <p className="text-xs font-medium text-muted-foreground">{t('milk.statMonth')}</p>
             <Calendar className="h-3.5 w-3.5 text-warning/60" />
           </div>
           <p className="mt-1 font-display text-2xl font-bold">{stats.month.toFixed(1)}L</p>
-          <p className="mt-0.5 text-xs text-muted-foreground">month to date</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">{t('milk.monthToDate')}</p>
         </Card>
         <Card className="p-4">
           <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-muted-foreground">Lactating</p>
+            <p className="text-xs font-medium text-muted-foreground">{t('milk.statLactating')}</p>
           </div>
           <p className="mt-1 font-display text-2xl font-bold">{lactating.length}</p>
-          <p className="mt-0.5 text-xs text-muted-foreground">{lactating.length > 0 ? `${(stats.today / lactating.length).toFixed(1)}L avg/cow` : 'no cows'}</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">{lactating.length > 0 ? t('milk.avgPerCow', { value: (stats.today / lactating.length).toFixed(1) }) : t('milk.noCows')}</p>
         </Card>
       </div>
 
@@ -188,7 +190,7 @@ export default function MilkPage() {
       <div className="grid lg:grid-cols-2 gap-4">
         <Card>
           <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-medium text-muted-foreground">TOP PRODUCERS</CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground">{t('milk.topProducers')}</CardTitle>
           </CardHeader>
           <CardContent>
             {topProducers.length > 0 ? (
@@ -222,14 +224,14 @@ export default function MilkPage() {
                 ))}
               </div>
             ) : (
-              <p className="text-sm text-muted-foreground py-4 text-center">No lactating cows yet</p>
+              <p className="text-sm text-muted-foreground py-4 text-center">{t('milk.noLactating')}</p>
             )}
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-medium text-muted-foreground">RECENT RECORDS</CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground">{t('milk.recentRecords')}</CardTitle>
           </CardHeader>
           <CardContent>
             {records.length > 0 ? (
@@ -239,7 +241,7 @@ export default function MilkPage() {
                     <div className="flex-1 min-w-0">
                       <p className="font-medium">{Number(r.litres).toFixed(1)}L</p>
                       <p className="text-xs text-muted-foreground">
-                        {(() => { const a = Array.isArray(r.animals) ? r.animals[0] : r.animals; return a ? `${a.tag} · ${a.name}` : 'Bulk'; })()} · {r.session} · {r.date}
+                        {(() => { const a = Array.isArray(r.animals) ? r.animals[0] : r.animals; return a ? `${a.tag} · ${a.name}` : t('milk.bulkShort'); })()} · {r.session} · {r.date}
                       </p>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
@@ -255,7 +257,7 @@ export default function MilkPage() {
                 ))}
               </div>
             ) : (
-              <p className="text-sm text-muted-foreground py-4 text-center">No milk records yet</p>
+              <p className="text-sm text-muted-foreground py-4 text-center">{t('milk.noRecords')}</p>
             )}
           </CardContent>
         </Card>
@@ -264,7 +266,7 @@ export default function MilkPage() {
       {/* Edit Milk Record Dialog */}
       <Dialog open={!!editRecord} onOpenChange={(open) => !open && setEditRecord(null)}>
         <DialogContent>
-          <DialogHeader><DialogTitle>Edit Milk Record</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>{t('milk.editTitle')}</DialogTitle></DialogHeader>
           {editRecord && <EditMilkDialog record={editRecord} animals={animals} farmId={farm.id} onSaved={() => { setEditRecord(null); fetchAll(); }} />}
         </DialogContent>
       </Dialog>
@@ -272,22 +274,26 @@ export default function MilkPage() {
       {/* Delete Milk Record Confirmation */}
       <Dialog open={!!deleteRecord} onOpenChange={(open) => !open && setDeleteRecord(null)}>
         <DialogContent>
-          <DialogHeader><DialogTitle>Delete Milk Record</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>{t('milk.deleteTitle')}</DialogTitle></DialogHeader>
           <p className="text-sm text-muted-foreground">
-            Delete the record of {Number(deleteRecord?.litres || 0).toFixed(1)}L ({deleteRecord?.session}, {deleteRecord?.date})? This cannot be undone.
+            {t('milk.deleteBody', {
+              litres: Number(deleteRecord?.litres || 0).toFixed(1),
+              session: deleteRecord?.session ?? '',
+              date: deleteRecord?.date ?? '',
+            })}
           </p>
           <div className="flex justify-end gap-2 pt-2">
-            <Button variant="outline" onClick={() => setDeleteRecord(null)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setDeleteRecord(null)}>{t('common.cancel')}</Button>
             <Button variant="destructive" onClick={async () => {
               if (!deleteRecord || !farm) return;
               const { queued, error } = await deleteRecordFromDB('milk_records', deleteRecord.id, farm.id);
               if (error) { toast.error(error); return; }
-              if (queued) toast.info('Milk record deletion queued — will sync when online.');
+              if (queued) toast.info(t('milk.deleteQueued'));
               await logAudit({ farmId: farm.id, tableName: 'milk_records', recordId: deleteRecord.id, action: 'DELETE', previousValue: { ...deleteRecord } });
               setDeleteRecord(null);
               fetchAll();
             }}>
-              <Trash2 className="h-4 w-4 mr-1.5" /> Delete
+              <Trash2 className="h-4 w-4 mr-1.5" /> {t('common.delete')}
             </Button>
           </div>
         </DialogContent>
@@ -297,6 +303,7 @@ export default function MilkPage() {
 }
 
 function CowTrendChart({ farmId, animals, selectedCow, onSelectCow }: { farmId: string; animals: Animal[]; selectedCow: string; onSelectCow: (v: string) => void }) {
+  const { t } = usePreferences();
   const [trendRange, setTrendRange] = useState<TrendRange>('7d');
   const [trendData, setTrendData] = useState<{ label: string; litres: number; isToday?: boolean }[]>([]);
   const [loadingTrend, setLoadingTrend] = useState(true);
@@ -377,7 +384,7 @@ function CowTrendChart({ farmId, animals, selectedCow, onSelectCow }: { farmId: 
   const avg = trendData.length > 0 ? total / trendData.length : 0;
   const selectedAnimal = selectedCow !== 'all' ? animals.find((a) => a.id === selectedCow) : null;
 
-  const rangeLabel = trendRange === '7d' ? '7-DAY' : trendRange === '30d' ? '30-DAY' : '6-MONTH';
+  const rangeLabel = trendRange === '7d' ? t('milk.range7d') : trendRange === '30d' ? t('milk.range30d') : t('milk.range6m');
 
   return (
     <Card>
@@ -385,7 +392,7 @@ function CowTrendChart({ farmId, animals, selectedCow, onSelectCow }: { farmId: 
         <div className="flex items-center justify-between flex-wrap gap-3">
           <CardTitle className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
             <BarChart3 className="h-4 w-4" />
-            {rangeLabel} PRODUCTION TREND
+            {t('milk.productionTrend', { range: rangeLabel })}
           </CardTitle>
           <div className="flex items-center gap-2">
             <Select value={trendRange} onValueChange={(v) => setTrendRange(v as TrendRange)}>
@@ -393,17 +400,17 @@ function CowTrendChart({ farmId, animals, selectedCow, onSelectCow }: { farmId: 
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="7d">Last 7 days</SelectItem>
-                <SelectItem value="30d">Last 30 days</SelectItem>
-                <SelectItem value="monthly">Monthly</SelectItem>
+                <SelectItem value="7d">{t('milk.range7dOption')}</SelectItem>
+                <SelectItem value="30d">{t('common.last30Days')}</SelectItem>
+                <SelectItem value="monthly">{t('milk.rangeMonthly')}</SelectItem>
               </SelectContent>
             </Select>
             <Select value={selectedCow} onValueChange={onSelectCow}>
               <SelectTrigger className="w-[200px] h-8 text-xs">
-                <SelectValue placeholder="All cows" />
+                <SelectValue placeholder={t('milk.allCowsPlaceholder')} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All Cows (Herd Total)</SelectItem>
+                <SelectItem value="all">{t('milk.allCows')}</SelectItem>
                 {animals.filter((a) => a.status === 'Lactating' || a.status === 'Dry' || a.status === 'Sick').map((a) => (
                   <SelectItem key={a.id} value={a.id}>{a.tag} — {a.name}</SelectItem>
                 ))}
@@ -446,11 +453,11 @@ function CowTrendChart({ farmId, animals, selectedCow, onSelectCow }: { farmId: 
             </div>
             <div className="flex items-center justify-between text-xs text-muted-foreground border-t border-border pt-3">
               <span>
-                {selectedCow === 'all' ? 'Herd total' : `${selectedAnimal?.tag || ''} · ${selectedAnimal?.name || ''}`}
+                {selectedCow === 'all' ? t('milk.herdTotal') : `${selectedAnimal?.tag || ''} · ${selectedAnimal?.name || ''}`}
               </span>
               <div className="flex items-center gap-4">
-                <span>Total: <span className="font-semibold text-foreground">{total.toFixed(1)}L</span></span>
-                <span>Avg: <span className="font-semibold text-foreground">{avg.toFixed(1)}L</span></span>
+                <span>{t('common.total')}: <span className="font-semibold text-foreground">{total.toFixed(1)}L</span></span>
+                <span>{t('milk.avgLabel')}: <span className="font-semibold text-foreground">{avg.toFixed(1)}L</span></span>
               </div>
             </div>
           </>
@@ -461,6 +468,7 @@ function CowTrendChart({ farmId, animals, selectedCow, onSelectCow }: { farmId: 
 }
 
 function AddMilkDialog({ farmId, animals, onAdded }: { farmId: string; animals: Animal[]; onAdded: () => void }) {
+  const { t } = usePreferences();
   const [animalId, setAnimalId] = useState('');
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [session, setSession] = useState('Morning');
@@ -489,7 +497,7 @@ function AddMilkDialog({ farmId, animals, onAdded }: { farmId: string; animals: 
       setLoading(false);
       return;
     }
-    if (queued) toast.info('Milk record saved offline — will sync when you reconnect.');
+    if (queued) toast.info(t('milk.savedOffline'));
 
     if (animalId) {
       const animal = animals.find((a) => a.id === animalId);
@@ -509,7 +517,7 @@ function AddMilkDialog({ farmId, animals, onAdded }: { farmId: string; animals: 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!litres || parseFloat(litres) <= 0) {
-      setError('Enter litres greater than 0');
+      setError(t('milk.enterLitres'));
       return;
     }
     setLoading(true);
@@ -538,13 +546,13 @@ function AddMilkDialog({ farmId, animals, onAdded }: { farmId: string; animals: 
   return (
     <DialogContent>
       <DialogHeader>
-        <DialogTitle>Record Milk</DialogTitle>
+        <DialogTitle>{t('milk.recordMilk')}</DialogTitle>
       </DialogHeader>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="space-y-2">
-          <Label htmlFor="animal">Animal</Label>
+          <Label htmlFor="animal">{t('milk.label.animal')}</Label>
           <Select value={animalId} onValueChange={setAnimalId}>
-            <SelectTrigger><SelectValue placeholder="Select cow (or leave blank for bulk)" /></SelectTrigger>
+            <SelectTrigger><SelectValue placeholder={t('milk.selectCow')} /></SelectTrigger>
             <SelectContent>
               {animals.filter((a) => a.status === 'Lactating' || a.status === 'Sick').map((a) => (
                 <SelectItem key={a.id} value={a.id}>{a.tag} — {a.name}</SelectItem>
@@ -554,32 +562,32 @@ function AddMilkDialog({ farmId, animals, onAdded }: { farmId: string; animals: 
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-2">
-            <Label htmlFor="date">Date</Label>
+            <Label htmlFor="date">{t('common.date')}</Label>
             <Input id="date" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="session">Session</Label>
+            <Label htmlFor="session">{t('milk.label.session')}</Label>
             <Select value={session} onValueChange={setSession}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="Morning">Morning</SelectItem>
-                <SelectItem value="Afternoon">Afternoon</SelectItem>
-                <SelectItem value="Evening">Evening</SelectItem>
+                <SelectItem value="Morning">{t('milk.session.Morning')}</SelectItem>
+                <SelectItem value="Afternoon">{t('milk.session.Afternoon')}</SelectItem>
+                <SelectItem value="Evening">{t('milk.session.Evening')}</SelectItem>
               </SelectContent>
             </Select>
           </div>
         </div>
         <div className="space-y-2">
-          <Label htmlFor="litres">Litres *</Label>
+          <Label htmlFor="litres">{t('milk.label.litresRequired')}</Label>
           <Input id="litres" type="number" step="0.1" value={litres} onChange={(e) => setLitres(e.target.value)} placeholder="24.2" required />
         </div>
         <div className="space-y-2">
-          <Label htmlFor="notes">Notes</Label>
-          <Input id="notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional" />
+          <Label htmlFor="notes">{t('common.notes')}</Label>
+          <Input id="notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={t('milk.notesPlaceholder')} />
         </div>
         {error && <p className="text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2">{error}</p>}
         <Button type="submit" className="w-full" disabled={loading}>
-          {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save Record'}
+          {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : t('milk.saveRecord')}
         </Button>
       </form>
       <ValidationConfirmDialog
@@ -588,13 +596,14 @@ function AddMilkDialog({ farmId, animals, onAdded }: { farmId: string; animals: 
         onConfirm={handleConfirm}
         onCancel={() => setPendingIssues([])}
         loading={loading}
-        title="Review Milk Record"
+        title={t('milk.reviewTitle')}
       />
     </DialogContent>
   );
 }
 
 function EditMilkDialog({ record, animals, farmId, onSaved }: { record: MilkRecord; animals: Animal[]; farmId: string; onSaved: () => void }) {
+  const { t } = usePreferences();
   const [animalId, setAnimalId] = useState(record.animals ? (Array.isArray(record.animals) ? '' : '') : '');
   const [date, setDate] = useState(record.date);
   const [session, setSession] = useState(record.session);
@@ -605,7 +614,7 @@ function EditMilkDialog({ record, animals, farmId, onSaved }: { record: MilkReco
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!litres || parseFloat(litres) <= 0) { setError('Enter litres greater than 0'); return; }
+    if (!litres || parseFloat(litres) <= 0) { setError(t('milk.enterLitres')); return; }
     setLoading(true);
     setError('');
     const prev = { ...record };
@@ -626,7 +635,7 @@ function EditMilkDialog({ record, animals, farmId, onSaved }: { record: MilkReco
       setLoading(false);
       return;
     }
-    if (queued) toast.info('Milk record updated offline — will sync when you reconnect.');
+    if (queued) toast.info(t('milk.updatedOffline'));
     await logAudit({ farmId, tableName: 'milk_records', recordId: record.id, action: 'UPDATE', previousValue: prev, newValue: { date, session, litres, animalId } });
     setLoading(false);
     onSaved();
@@ -635,11 +644,11 @@ function EditMilkDialog({ record, animals, farmId, onSaved }: { record: MilkReco
   return (
     <form onSubmit={handleSave} className="space-y-4">
       <div className="space-y-2">
-        <Label htmlFor="edit-animal">Animal</Label>
+        <Label htmlFor="edit-animal">{t('milk.label.animal')}</Label>
         <Select value={animalId} onValueChange={setAnimalId}>
-          <SelectTrigger><SelectValue placeholder="Select cow (or leave blank for bulk)" /></SelectTrigger>
+          <SelectTrigger><SelectValue placeholder={t('milk.selectCow')} /></SelectTrigger>
           <SelectContent>
-            <SelectItem value="">Bulk (no specific cow)</SelectItem>
+            <SelectItem value="">{t('milk.bulkOption')}</SelectItem>
             {animals.filter((a) => a.status === 'Lactating' || a.status === 'Sick').map((a) => (
               <SelectItem key={a.id} value={a.id}>{a.tag} — {a.name}</SelectItem>
             ))}
@@ -648,33 +657,33 @@ function EditMilkDialog({ record, animals, farmId, onSaved }: { record: MilkReco
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-2">
-          <Label htmlFor="edit-milk-date">Date</Label>
+          <Label htmlFor="edit-milk-date">{t('common.date')}</Label>
           <Input id="edit-milk-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
         </div>
         <div className="space-y-2">
-          <Label htmlFor="edit-session">Session</Label>
+          <Label htmlFor="edit-session">{t('milk.label.session')}</Label>
           <Select value={session} onValueChange={setSession}>
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
-              <SelectItem value="Morning">Morning</SelectItem>
-              <SelectItem value="Afternoon">Afternoon</SelectItem>
-              <SelectItem value="Evening">Evening</SelectItem>
+              <SelectItem value="Morning">{t('milk.session.Morning')}</SelectItem>
+              <SelectItem value="Afternoon">{t('milk.session.Afternoon')}</SelectItem>
+              <SelectItem value="Evening">{t('milk.session.Evening')}</SelectItem>
             </SelectContent>
           </Select>
         </div>
       </div>
       <div className="space-y-2">
-        <Label htmlFor="edit-litres">Litres</Label>
+        <Label htmlFor="edit-litres">{t('milk.label.litres')}</Label>
         <Input id="edit-litres" type="number" step="0.1" value={litres} onChange={(e) => setLitres(e.target.value)} required />
       </div>
       <div className="space-y-2">
-        <Label htmlFor="edit-notes">Notes</Label>
+        <Label htmlFor="edit-notes">{t('common.notes')}</Label>
         <Input id="edit-notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
       </div>
       {error && <p className="text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2">{error}</p>}
       <Button type="submit" className="w-full" disabled={loading}>
         {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4 mr-1.5" />}
-        Save Changes
+        {t('milk.saveChanges')}
       </Button>
     </form>
   );

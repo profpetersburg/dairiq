@@ -30,6 +30,7 @@ import { validateHealth, logAudit, ValidationIssue } from '@/lib/validation';
 import { sendFarmAlert } from '@/lib/alerts';
 import { ValidationConfirmDialog } from '@/components/validation-confirm-dialog';
 import { toast } from 'sonner';
+import { usePreferences } from '@/lib/preferences-context';
 
 type Animal = { id: string; tag: string; name: string };
 type HealthEvent = {
@@ -48,6 +49,7 @@ const eventTypes = ['Treatment', 'Vaccination', 'Deworming', 'Routine Check', 'S
 const statusOptions = ['Active', 'Complete', 'Cleared'];
 
 export default function HealthPage() {
+  const { t } = usePreferences();
   const { farm } = useFarm();
   const { isOnline } = useOffline();
   const [animals, setAnimals] = useState<Animal[]>([]);
@@ -73,7 +75,7 @@ export default function HealthPage() {
     return (
       <div className="flex flex-col items-center justify-center py-20 text-center">
         <Stethoscope className="h-12 w-12 text-muted-foreground mb-4" />
-        <p className="text-muted-foreground">Create a farm to manage health records.</p>
+        <p className="text-muted-foreground">{t('health.noFarmBody')}</p>
       </div>
     );
   }
@@ -85,12 +87,12 @@ export default function HealthPage() {
     <div className="space-y-4 max-w-7xl mx-auto">
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h1 className="font-display text-2xl font-bold">Animal Health</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">Track treatments, vaccinations, and withdrawals</p>
+          <h1 className="font-display text-2xl font-bold">{t('health.title')}</h1>
+          <p className="text-sm text-muted-foreground mt-0.5">{t('health.subtitle')}</p>
         </div>
         <Dialog open={addOpen} onOpenChange={setAddOpen}>
           <DialogTrigger asChild>
-            <Button><Plus className="h-4 w-4 mr-1.5" />Add Health Event</Button>
+            <Button><Plus className="h-4 w-4 mr-1.5" />{t('health.addEvent')}</Button>
           </DialogTrigger>
           <AddHealthDialog farmId={farm.id} animals={animals} onAdded={() => { setAddOpen(false); fetchAll(); }} />
         </Dialog>
@@ -101,13 +103,13 @@ export default function HealthPage() {
           <CardContent className="pt-4">
             <div className="flex items-center gap-3 mb-3">
               <Droplets className="h-5 w-5 text-destructive" />
-              <p className="font-semibold text-destructive">DO NOT SELL MILK</p>
+              <p className="font-semibold text-destructive">{t('health.doNotSell')}</p>
             </div>
             <div className="space-y-2">
               {activeWithdrawals.map((e) => (
                 <div key={e.id} className="flex items-center justify-between text-sm">
-                  <span>{(() => { const a = Array.isArray(e.animals) ? e.animals[0] : e.animals; return a ? `${a.tag} — ${a.name}` : 'Unknown'; })()} · {e.event_type}</span>
-                  <span className="text-destructive font-medium">Until {e.withdrawal_end}</span>
+                  <span>{(() => { const a = Array.isArray(e.animals) ? e.animals[0] : e.animals; return a ? `${a.tag} — ${a.name}` : t('health.unknown'); })()} · {e.event_type}</span>
+                  <span className="text-destructive font-medium">{t('health.until', { date: e.withdrawal_end ?? '' })}</span>
                 </div>
               ))}
             </div>
@@ -117,19 +119,19 @@ export default function HealthPage() {
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Card className="p-4">
-          <p className="text-xs font-medium text-muted-foreground">Active Treatments</p>
+          <p className="text-xs font-medium text-muted-foreground">{t('health.statActive')}</p>
           <p className="mt-1 font-display text-2xl font-bold">{activeTreatments.length}</p>
         </Card>
         <Card className="p-4">
-          <p className="text-xs font-medium text-muted-foreground">Milk Withdrawals</p>
+          <p className="text-xs font-medium text-muted-foreground">{t('health.statWithdrawals')}</p>
           <p className="mt-1 font-display text-2xl font-bold text-destructive">{activeWithdrawals.length}</p>
         </Card>
         <Card className="p-4">
-          <p className="text-xs font-medium text-muted-foreground">Total Events</p>
+          <p className="text-xs font-medium text-muted-foreground">{t('health.statTotalEvents')}</p>
           <p className="mt-1 font-display text-2xl font-bold">{events.length}</p>
         </Card>
         <Card className="p-4">
-          <p className="text-xs font-medium text-muted-foreground">Animals</p>
+          <p className="text-xs font-medium text-muted-foreground">{t('health.statAnimals')}</p>
           <p className="mt-1 font-display text-2xl font-bold">{animals.length}</p>
         </Card>
       </div>
@@ -143,19 +145,19 @@ export default function HealthPage() {
           ) : events.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 text-center">
               <Stethoscope className="h-12 w-12 text-muted-foreground mb-4" />
-              <p className="text-muted-foreground mb-4">No health events recorded yet.</p>
-              <Button onClick={() => setAddOpen(true)}><Plus className="h-4 w-4 mr-1.5" />Add Health Event</Button>
+              <p className="text-muted-foreground mb-4">{t('health.empty')}</p>
+              <Button onClick={() => setAddOpen(true)}><Plus className="h-4 w-4 mr-1.5" />{t('health.addEvent')}</Button>
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-border bg-muted/50">
-                    <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">Date</th>
-                    <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">Cow</th>
-                    <th className="text-left px-4 py-2.5 font-medium text-muted-foreground hidden sm:table-cell">Event</th>
-                    <th className="text-left px-4 py-2.5 font-medium text-muted-foreground hidden md:table-cell">Vet</th>
-                    <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">Status</th>
+                    <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">{t('common.date')}</th>
+                    <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">{t('health.col.cow')}</th>
+                    <th className="text-left px-4 py-2.5 font-medium text-muted-foreground hidden sm:table-cell">{t('health.col.event')}</th>
+                    <th className="text-left px-4 py-2.5 font-medium text-muted-foreground hidden md:table-cell">{t('health.col.vet')}</th>
+                    <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">{t('common.status')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -167,17 +169,17 @@ export default function HealthPage() {
                           <span><span className="font-mono font-medium">{a.tag}</span> <span className="text-muted-foreground ml-1">{a.name}</span></span>
                         ) : '—'; })()}
                       </td>
-                      <td className="px-4 py-2.5 hidden sm:table-cell">{e.event_type}</td>
+                      <td className="px-4 py-2.5 hidden sm:table-cell">{t(`health.eventType.${e.event_type}`, e.event_type)}</td>
                       <td className="px-4 py-2.5 text-muted-foreground hidden md:table-cell">{e.vet || '—'}</td>
                       <td className="px-4 py-2.5">
                         <div className="flex flex-col gap-1">
                           {e.status === 'Active' ? (
-                            <Badge variant="destructive" className="text-xs w-fit">Active</Badge>
+                            <Badge variant="destructive" className="text-xs w-fit">{t('health.status.Active')}</Badge>
                           ) : (
-                            <Badge variant="secondary" className="text-xs w-fit">{e.status}</Badge>
+                            <Badge variant="secondary" className="text-xs w-fit">{t(`health.status.${e.status}`, e.status)}</Badge>
                           )}
                           {e.withdrawal_end && e.status === 'Active' && (
-                            <span className="text-xs text-destructive">Until {e.withdrawal_end}</span>
+                            <span className="text-xs text-destructive">{t('health.until', { date: e.withdrawal_end })}</span>
                           )}
                           {e.status === 'Active' && (
                             <Button
@@ -186,7 +188,7 @@ export default function HealthPage() {
                               className="text-xs h-6 px-2"
                               onClick={async () => {
                                 const { queued } = await updateRecord('health_events', e.id, { status: 'Complete' });
-                                if (queued) toast.info('Health event update saved offline — will sync when you reconnect.');
+                                if (queued) toast.info(t('health.statusUpdatedOffline'));
                                 if (e.animal_id) {
                                   const { data: otherActive } = await supabase.from('health_events')
                                     .select('id').eq('animal_id', e.animal_id).eq('status', 'Active').neq('id', e.id).maybeSingle();
@@ -197,7 +199,7 @@ export default function HealthPage() {
                                 fetchAll();
                               }}
                             >
-                              Mark Complete
+                              {t('health.markComplete')}
                             </Button>
                           )}
                         </div>
@@ -215,6 +217,7 @@ export default function HealthPage() {
 }
 
 function AddHealthDialog({ farmId, animals, onAdded }: { farmId: string; animals: Animal[]; onAdded: () => void }) {
+  const { t } = usePreferences();
   const [animalId, setAnimalId] = useState('');
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [eventType, setEventType] = useState('Treatment');
@@ -249,7 +252,7 @@ function AddHealthDialog({ farmId, animals, onAdded }: { farmId: string; animals
       setLoading(false);
       return;
     }
-    if (queued) toast.info('Health event saved offline — will sync when you reconnect.');
+    if (queued) toast.info(t('health.savedOffline'));
     await logAudit({ farmId, tableName: 'health_events', recordId: insertedId, action: 'INSERT', newValue: { animalId, date, eventType, status, withdrawalEnd } });
     if (eventType === 'Treatment' && status === 'Active') {
       const cow = animals.find((a) => a.id === animalId);
@@ -287,13 +290,13 @@ function AddHealthDialog({ farmId, animals, onAdded }: { farmId: string; animals
   return (
     <DialogContent className="max-w-lg">
       <DialogHeader>
-        <DialogTitle>Add Health Event</DialogTitle>
+        <DialogTitle>{t('health.addEvent')}</DialogTitle>
       </DialogHeader>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="space-y-2">
-          <Label htmlFor="animal">Animal</Label>
+          <Label htmlFor="animal">{t('health.label.animal')}</Label>
           <Select value={animalId} onValueChange={setAnimalId}>
-            <SelectTrigger><SelectValue placeholder="Select cow" /></SelectTrigger>
+            <SelectTrigger><SelectValue placeholder={t('health.selectCow')} /></SelectTrigger>
             <SelectContent>
               {animals.map((a) => <SelectItem key={a.id} value={a.id}>{a.tag} — {a.name}</SelectItem>)}
             </SelectContent>
@@ -301,48 +304,48 @@ function AddHealthDialog({ farmId, animals, onAdded }: { farmId: string; animals
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-2">
-            <Label htmlFor="date">Date</Label>
+            <Label htmlFor="date">{t('common.date')}</Label>
             <Input id="date" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="eventType">Event Type</Label>
+            <Label htmlFor="eventType">{t('health.label.eventType')}</Label>
             <Select value={eventType} onValueChange={setEventType}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
-                {eventTypes.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+                {eventTypes.map((type) => <SelectItem key={type} value={type}>{t(`health.eventType.${type === 'Routine Check' ? 'RoutineCheck' : type}`, type)}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
         </div>
         <div className="space-y-2">
-          <Label htmlFor="description">Description</Label>
-          <Input id="description" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Mastitis treatment, left quarter" />
+          <Label htmlFor="description">{t('health.label.description')}</Label>
+          <Input id="description" value={description} onChange={(e) => setDescription(e.target.value)} placeholder={t('health.descriptionPlaceholder')} />
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-2">
-            <Label htmlFor="vet">Vet</Label>
+            <Label htmlFor="vet">{t('health.label.vet')}</Label>
             <Input id="vet" value={vet} onChange={(e) => setVet(e.target.value)} placeholder="Dr. Kamau" />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="status">Status</Label>
+            <Label htmlFor="status">{t('common.status')}</Label>
             <Select value={status} onValueChange={setStatus}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
-                {statusOptions.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                {statusOptions.map((s) => <SelectItem key={s} value={s}>{t(`health.status.${s}`, s)}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
         </div>
         {status === 'Active' && (
           <div className="space-y-2">
-            <Label htmlFor="withdrawal">Milk Withdrawal End Date</Label>
+            <Label htmlFor="withdrawal">{t('health.label.withdrawalEnd')}</Label>
             <Input id="withdrawal" type="date" value={withdrawalEnd} onChange={(e) => setWithdrawalEnd(e.target.value)} />
-            <p className="text-xs text-destructive">Milk from this cow must not enter the tank until this date.</p>
+            <p className="text-xs text-destructive">{t('health.withdrawalHint')}</p>
           </div>
         )}
         {error && <p className="text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2">{error}</p>}
         <Button type="submit" className="w-full" disabled={loading}>
-          {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save Event'}
+          {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : t('health.saveEvent')}
         </Button>
       </form>
       <ValidationConfirmDialog
@@ -351,7 +354,7 @@ function AddHealthDialog({ farmId, animals, onAdded }: { farmId: string; animals
         onConfirm={handleConfirm}
         onCancel={() => setPendingIssues([])}
         loading={loading}
-        title="Review Health Event"
+        title={t('health.reviewTitle')}
       />
     </DialogContent>
   );

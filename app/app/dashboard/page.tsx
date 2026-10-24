@@ -12,29 +12,31 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { useFarm } from '@/lib/farm-context';
 import { useDashboardData } from '@/lib/use-dashboard-data';
+import { usePreferences } from '@/lib/preferences-context';
 import { cn } from '@/lib/utils';
 
 const quickActions = [
-  { href: '/app/milk', label: 'Record Milk', icon: Droplets },
-  { href: '/app/health', label: 'Health Event', icon: Stethoscope },
-  { href: '/app/breeding', label: 'Record Breeding', icon: Heart },
-  { href: '/app/food', label: 'Feed Stock', icon: Wheat },
-  { href: '/app/herd', label: 'Add Animal', icon: Beef },
+  { href: '/app/milk', labelKey: 'dashboard.recordMilk', icon: Droplets },
+  { href: '/app/health', labelKey: 'dashboard.healthEvent', icon: Stethoscope },
+  { href: '/app/breeding', labelKey: 'dashboard.recordBreeding', icon: Heart },
+  { href: '/app/food', labelKey: 'dashboard.feedStock', icon: Wheat },
+  { href: '/app/herd', labelKey: 'dashboard.addAnimal', icon: Beef },
 ];
 
-function greetingForHour(hour: number) {
-  if (hour < 12) return 'Good morning';
-  if (hour < 17) return 'Good afternoon';
-  return 'Good evening';
+function greetingKey(hour: number) {
+  if (hour < 12) return 'dashboard.goodMorning';
+  if (hour < 17) return 'dashboard.goodAfternoon';
+  return 'dashboard.goodEvening';
 }
 
 export default function DashboardPage() {
+  const { language, t } = usePreferences();
   const { farm, canAccessFinance, subscription } = useFarm();
   const { data, loading } = useDashboardData();
-  const [greeting, setGreeting] = useState('Welcome back');
+  const [greetingKeyState, setGreetingKeyState] = useState('dashboard.welcomeBack');
 
   useEffect(() => {
-    setGreeting(greetingForHour(new Date().getHours()));
+    setGreetingKeyState(greetingKey(new Date().getHours()));
   }, []);
 
   const trialDaysLeft = subscription?.trial_ends_at
@@ -45,10 +47,10 @@ export default function DashboardPage() {
     return (
       <div className="flex flex-col items-center justify-center py-20 text-center">
         <Beef className="mb-4 h-12 w-12 text-muted-foreground" />
-        <h2 className="mb-2 font-display text-xl font-semibold">No farm yet</h2>
-        <p className="mb-6 text-muted-foreground">Create your first farm to get started.</p>
+        <h2 className="mb-2 font-display text-xl font-semibold">{t('dashboard.noFarmTitle')}</h2>
+        <p className="mb-6 text-muted-foreground">{t('dashboard.noFarmBody')}</p>
         <Button className="rounded-full" asChild>
-          <Link href="/app/settings">Create Farm</Link>
+          <Link href="/app/settings">{t('dashboard.createFarm')}</Link>
         </Button>
       </div>
     );
@@ -87,12 +89,14 @@ export default function DashboardPage() {
               <div className="flex items-center gap-2">
                 <Clock className={cn('h-4 w-4', trialDaysLeft <= 3 ? 'text-destructive' : 'text-warning')} />
                 <span className="text-sm font-medium">
-                  Trial: {trialDaysLeft} day{trialDaysLeft !== 1 ? 's' : ''} left
+                  {t('dashboard.trialLeft', { days: trialDaysLeft })}
                 </span>
-                <span className="hidden text-xs text-muted-foreground sm:inline">{subscription.plan_name} plan</span>
+                <span className="hidden text-xs text-muted-foreground sm:inline">
+                  {t('dashboard.planName', { plan: subscription.plan_name })}
+                </span>
               </div>
               <Button size="sm" variant="outline" className="rounded-full" asChild>
-                <Link href="/app/settings">Subscribe</Link>
+                <Link href="/app/settings">{t('dashboard.subscribe')}</Link>
               </Button>
             </div>
           )}
@@ -100,13 +104,13 @@ export default function DashboardPage() {
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3">
               <div className="flex items-center gap-2">
                 <AlertTriangle className="h-4 w-4 text-destructive" />
-                <span className="text-sm font-medium">Subscription expired</span>
+                <span className="text-sm font-medium">{t('dashboard.subExpired')}</span>
                 <span className="hidden text-xs text-muted-foreground sm:inline">
-                  Reactivate to keep full access
+                  {t('dashboard.reactivate')}
                 </span>
               </div>
               <Button size="sm" variant="outline" className="rounded-full" asChild>
-                <Link href="/app/settings">Renew</Link>
+                <Link href="/app/settings">{t('dashboard.renew')}</Link>
               </Button>
             </div>
           )}
@@ -114,10 +118,10 @@ export default function DashboardPage() {
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/50 px-4 py-3">
               <div className="flex items-center gap-2">
                 <CreditCard className="h-4 w-4 text-muted-foreground" />
-                <span className="text-sm font-medium">Subscription cancelled</span>
+                <span className="text-sm font-medium">{t('dashboard.subCancelled')}</span>
               </div>
               <Button size="sm" variant="outline" className="rounded-full" asChild>
-                <Link href="/app/settings">Resubscribe</Link>
+                <Link href="/app/settings">{t('dashboard.resubscribe')}</Link>
               </Button>
             </div>
           )}
@@ -130,25 +134,25 @@ export default function DashboardPage() {
 
         <div className="relative flex flex-wrap items-end justify-between gap-6">
           <div>
-            <p className="text-sm text-primary-foreground/70">{greeting}</p>
+            <p className="text-sm text-primary-foreground/70">{t(greetingKeyState)}</p>
             <p className="mt-1 font-display text-2xl font-bold lg:text-3xl">{farm.name}</p>
           </div>
 
           <div className="flex flex-wrap items-end gap-x-8 gap-y-3">
             <div>
-              <p className="text-xs uppercase tracking-wide text-primary-foreground/60">Today&apos;s milk</p>
+              <p className="text-xs uppercase tracking-wide text-primary-foreground/60">{t('dashboard.todaysMilk')}</p>
               <p className="font-display text-2xl font-bold tabular-nums">{d.todayMilkTotal.toFixed(1)}L</p>
             </div>
             <div className="h-10 w-px bg-primary-foreground/20" />
             <div>
-              <p className="text-xs uppercase tracking-wide text-primary-foreground/60">This week</p>
+              <p className="text-xs uppercase tracking-wide text-primary-foreground/60">{t('dashboard.thisWeek')}</p>
               <p className="font-display text-2xl font-bold tabular-nums">{d.weekMilkTotal.toFixed(0)}L</p>
             </div>
             {canAccessFinance && (
               <>
                 <div className="h-10 w-px bg-primary-foreground/20" />
                 <div>
-                  <p className="text-xs uppercase tracking-wide text-primary-foreground/60">Est. profit (MTD)</p>
+                  <p className="text-xs uppercase tracking-wide text-primary-foreground/60">{t('dashboard.estProfitMtd')}</p>
                   <p className="font-display text-2xl font-bold tabular-nums">
                     {farm.currency} {d.estimatedProfit.toLocaleString()}
                   </p>
@@ -161,7 +165,7 @@ export default function DashboardPage() {
 
       <section>
         <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-          Quick actions
+          {t('dashboard.quickActions')}
         </h2>
         <div className="flex flex-wrap gap-2">
           {quickActions.map((action) => (
@@ -173,7 +177,7 @@ export default function DashboardPage() {
               <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
                 <action.icon className="h-3.5 w-3.5" />
               </span>
-              {action.label}
+              {t(action.labelKey)}
             </Link>
           ))}
           {canAccessFinance && (
@@ -184,47 +188,46 @@ export default function DashboardPage() {
               <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
                 <DollarSign className="h-3.5 w-3.5" />
               </span>
-              Add Expense
-            </Link>
-          )}
+              {t('dashboard.addExpense')}
+            </Link>          )}
         </div>
       </section>
 
       <section>
         <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-          Milk production
+          {t('dashboard.milkProduction')}
         </h2>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatCard label="Total herd" value={String(d.animalCount)} sub={`${d.lactatingCount} lactating`} icon={Beef} accent="primary" />
-          <StatCard label="Today" value={`${d.todayMilkTotal.toFixed(1)}L`} sub="from today's records" icon={Droplets} accent="accent" />
-          <StatCard label="This week" value={`${d.weekMilkTotal.toFixed(1)}L`} sub="last 7 days" icon={TrendingUp} accent="primary" />
-          <StatCard label="This month" value={`${d.monthMilkTotal.toFixed(1)}L`} sub="month to date" icon={Calendar} accent="warning" />
+          <StatCard label={t('dashboard.totalHerd')} value={String(d.animalCount)} sub={t('dashboard.lactatingCount', { count: d.lactatingCount })} icon={Beef} accent="primary" />
+          <StatCard label={t('dashboard.today')} value={`${d.todayMilkTotal.toFixed(1)}L`} sub={t('dashboard.fromTodayRecords')} icon={Droplets} accent="accent" />
+          <StatCard label={t('dashboard.thisWeek')} value={`${d.weekMilkTotal.toFixed(1)}L`} sub={t('dashboard.last7Days')} icon={TrendingUp} accent="primary" />
+          <StatCard label={t('dashboard.thisMonth')} value={`${d.monthMilkTotal.toFixed(1)}L`} sub={t('dashboard.monthToDate')} icon={Calendar} accent="warning" />
         </div>
       </section>
 
       <section>
         <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-          Herd & finances
+          {t('dashboard.herdAndFinances')}
         </h2>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatCard label="Pregnant" value={String(d.pregnantCount)} sub="cows" icon={Heart} accent="warning" />
-          <StatCard label="Sick" value={String(d.sickCount)} sub="need attention" icon={AlertCircle} accent="destructive" />
+          <StatCard label={t('dashboard.pregnant')} value={String(d.pregnantCount)} sub={t('dashboard.cows')} icon={Heart} accent="warning" />
+          <StatCard label={t('dashboard.sick')} value={String(d.sickCount)} sub={t('dashboard.needAttention')} icon={AlertCircle} accent="destructive" />
           {canAccessFinance ? (
             <StatCard
-              label="Income (MTD)"
+              label={t('dashboard.incomeMtd')}
               value={`${farm.currency} ${d.mtdIncome.toLocaleString()}`}
-              sub={`Exp: ${farm.currency} ${d.mtdExpenses.toLocaleString()}`}
+              sub={t('dashboard.expenses', { amount: `${farm.currency} ${d.mtdExpenses.toLocaleString()}` })}
               icon={DollarSign}
               accent="primary"
             />
           ) : (
-            <StatCard label="Lactating" value={String(d.lactatingCount)} sub="in milk" icon={Droplets} accent="accent" />
+            <StatCard label={t('dashboard.lactating')} value={String(d.lactatingCount)} sub={t('dashboard.inMilk')} icon={Droplets} accent="accent" />
           )}
           {canAccessFinance && (
             <StatCard
-              label="Est. profit"
+              label={t('dashboard.estProfit')}
               value={`${farm.currency} ${d.estimatedProfit.toLocaleString()}`}
-              sub={d.estimatedProfit >= 0 ? 'profit' : 'loss'}
+              sub={d.estimatedProfit >= 0 ? t('dashboard.profit') : t('dashboard.loss')}
               icon={TrendingUp}
               accent={d.estimatedProfit >= 0 ? 'primary' : 'destructive'}
             />
@@ -237,7 +240,7 @@ export default function DashboardPage() {
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-sm font-semibold">
               <Droplets className="h-4 w-4 text-primary" />
-              Recent milk production
+              {t('dashboard.recentMilk')}
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -246,7 +249,7 @@ export default function DashboardPage() {
                 {d.recentMilk.map((r, i) => {
                   const max = Math.max(...d.recentMilk.map((x) => x.litres), 1);
                   const h = (r.litres / max) * 100;
-                  const dayName = new Date(r.date + 'T00:00:00').toLocaleDateString('en', { weekday: 'short' });
+                  const dayName = new Date(r.date + 'T00:00:00').toLocaleDateString(language === 'sw' ? 'sw-KE' : 'en', { weekday: 'short' });
                   const isLast = i === d.recentMilk.length - 1;
                   return (
                     <div key={i} className="flex h-full flex-1 flex-col">
@@ -271,7 +274,7 @@ export default function DashboardPage() {
                 })}
               </div>
             ) : (
-              <EmptyState text="No milk records yet" href="/app/milk" cta="Record milk" />
+              <EmptyState text={t('dashboard.noMilkRecords')} href="/app/milk" cta={t('dashboard.recordMilkCta')} />
             )}
           </CardContent>
         </Card>
@@ -280,7 +283,7 @@ export default function DashboardPage() {
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-sm font-semibold">
               <AlertCircle className="h-4 w-4 text-warning" />
-              Alerts &amp; attention
+              {t('dashboard.alertsAttention')}
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -305,7 +308,7 @@ export default function DashboardPage() {
             ) : (
               <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
                 <CheckCircle className="h-4 w-4 text-success" />
-                All clear — no alerts right now
+                {t('dashboard.allClear')}
               </div>
             )}
           </CardContent>
@@ -315,7 +318,7 @@ export default function DashboardPage() {
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-sm font-semibold">
               <TrendingUp className="h-4 w-4 text-primary" />
-              Top producers
+              {t('dashboard.topProducers')}
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -346,7 +349,7 @@ export default function DashboardPage() {
                 ))}
               </div>
             ) : (
-              <EmptyState text="No milk data yet" href="/app/milk" cta="Record milk" />
+              <EmptyState text={t('dashboard.noMilkData')} href="/app/milk" cta={t('dashboard.recordMilkCta')} />
             )}
           </CardContent>
         </Card>
@@ -355,7 +358,7 @@ export default function DashboardPage() {
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-sm font-semibold">
               <Stethoscope className="h-4 w-4 text-primary" />
-              Recent health events
+              {t('dashboard.recentHealth')}
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -375,7 +378,7 @@ export default function DashboardPage() {
                     <div className="flex items-center gap-2">
                       {e.status === 'Active' ? (
                         <Badge variant="destructive" className="text-xs">
-                          Active
+                          {t('dashboard.active')}
                         </Badge>
                       ) : (
                         <Badge variant="secondary" className="text-xs">
@@ -383,14 +386,14 @@ export default function DashboardPage() {
                         </Badge>
                       )}
                       {e.withdrawal_end && e.status === 'Active' && (
-                        <span className="text-xs text-destructive">Until {e.withdrawal_end}</span>
+                        <span className="text-xs text-destructive">{t('dashboard.until', { date: e.withdrawal_end })}</span>
                       )}
                     </div>
                   </div>
                 ))}
               </div>
             ) : (
-              <EmptyState text="No health events yet" href="/app/health" cta="Add event" />
+              <EmptyState text={t('dashboard.noHealthEvents')} href="/app/health" cta={t('dashboard.addEvent')} />
             )}
           </CardContent>
         </Card>
@@ -401,7 +404,7 @@ export default function DashboardPage() {
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-sm font-semibold">
               <Sparkles className="h-4 w-4 text-accent" />
-              Recent tasks
+              {t('dashboard.recentTasks')}
             </CardTitle>
           </CardHeader>
           <CardContent>

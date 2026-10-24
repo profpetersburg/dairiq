@@ -14,15 +14,16 @@ import { useFarm } from '@/lib/farm-context';
 import { useAuth } from '@/lib/auth-context';
 import { cn } from '@/lib/utils';
 import { sendFarmAlert, type AlertType } from '@/lib/alerts';
+import { usePreferences } from '@/lib/preferences-context';
 
 const ALERT_TYPES: { type: AlertType; label: string; description: string; icon: typeof Bell }[] = [
-  { type: 'low_feed', label: 'Low Feed Stock', description: 'When feed inventory drops below a threshold', icon: Bell },
-  { type: 'pregnancy_confirmed', label: 'Pregnancy Confirmed', description: 'When a pregnancy check comes back positive', icon: Bell },
-  { type: 'calving_recorded', label: 'Calving Recorded', description: 'When a calving event is logged and a calf is added', icon: Bell },
-  { type: 'expected_calving_near', label: 'Expected Calving Near', description: 'When a cow is due to calve within 7 days', icon: Bell },
-  { type: 'health_treatment', label: 'Health Treatment', description: 'When a health treatment is recorded', icon: Bell },
-  { type: 'low_milk_production', label: 'Low Milk Production', description: 'When daily milk output drops significantly', icon: Bell },
-  { type: 'animal_status_change', label: 'Animal Status Change', description: 'When an animal status changes to Sick, Sold, or Dry', icon: Bell },
+  { type: 'low_feed', label: 'alerts.type.low_feed.label', description: 'alerts.type.low_feed.description', icon: Bell },
+  { type: 'pregnancy_confirmed', label: 'alerts.type.pregnancy_confirmed.label', description: 'alerts.type.pregnancy_confirmed.description', icon: Bell },
+  { type: 'calving_recorded', label: 'alerts.type.calving_recorded.label', description: 'alerts.type.calving_recorded.description', icon: Bell },
+  { type: 'expected_calving_near', label: 'alerts.type.expected_calving_near.label', description: 'alerts.type.expected_calving_near.description', icon: Bell },
+  { type: 'health_treatment', label: 'alerts.type.health_treatment.label', description: 'alerts.type.health_treatment.description', icon: Bell },
+  { type: 'low_milk_production', label: 'alerts.type.low_milk_production.label', description: 'alerts.type.low_milk_production.description', icon: Bell },
+  { type: 'animal_status_change', label: 'alerts.type.animal_status_change.label', description: 'alerts.type.animal_status_change.description', icon: Bell },
 ];
 
 type Member = {
@@ -36,6 +37,7 @@ type RecipientState = Record<string, Record<string, boolean>>;
 // recipientState[alertType][userId] = enabled
 
 export default function AlertsPage() {
+  const { t } = usePreferences();
   const { farm, isAdmin } = useFarm();
   const { user } = useAuth();
   const [prefs, setPrefs] = useState<Record<string, boolean>>({});
@@ -112,7 +114,7 @@ export default function AlertsPage() {
     return (
       <div className="flex flex-col items-center justify-center py-20 text-center">
         <Bell className="h-12 w-12 text-muted-foreground mb-4" />
-        <p className="text-muted-foreground">Create a farm to manage alerts.</p>
+        <p className="text-muted-foreground">{t('alerts.noFarm')}</p>
       </div>
     );
   }
@@ -121,8 +123,8 @@ export default function AlertsPage() {
     return (
       <div className="flex flex-col items-center justify-center py-20 text-center">
         <AlertTriangle className="h-12 w-12 text-destructive mb-4" />
-        <h2 className="font-display text-xl font-semibold mb-2">Access Restricted</h2>
-        <p className="text-muted-foreground">You need Farm Owner or Farm Admin access to manage alerts.</p>
+        <h2 className="font-display text-xl font-semibold mb-2">{t('alerts.accessRestricted')}</h2>
+        <p className="text-muted-foreground">{t('alerts.accessBody')}</p>
       </div>
     );
   }
@@ -231,10 +233,10 @@ export default function AlertsPage() {
       <div>
         <h1 className="font-display text-2xl font-bold flex items-center gap-2">
           <Bell className="h-6 w-6 text-primary" />
-          Alerts & Notifications
+          {t('alerts.title')}
         </h1>
         <p className="text-sm text-muted-foreground mt-0.5">
-          Manage email alert preferences and recipients for {farm.name}
+          {t('alerts.subtitle', { farm: farm.name })}
         </p>
       </div>
 
@@ -248,10 +250,10 @@ export default function AlertsPage() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Bell className="h-5 w-5 text-primary" />
-                Email Alert Preferences
+                {t('alerts.prefTitle')}
               </CardTitle>
               <CardDescription>
-                Toggle which events trigger alerts, then tap a row to choose who receives them
+                {t('alerts.prefDesc')}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
@@ -267,8 +269,8 @@ export default function AlertsPage() {
                           <a.icon className="h-4 w-4 text-primary" />
                         </div>
                         <div className="min-w-0">
-                          <p className="text-sm font-medium">{a.label}</p>
-                          <p className="text-xs text-muted-foreground">{a.description}</p>
+                          <p className="text-sm font-medium">{t(a.label)}</p>
+                          <p className="text-xs text-muted-foreground">{t(a.description)}</p>
                         </div>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
@@ -278,7 +280,7 @@ export default function AlertsPage() {
                             className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
                           >
                             <Users className="h-3.5 w-3.5" />
-                            <span>{isConfigured ? `${recipCount} recipient${recipCount !== 1 ? 's' : ''}` : 'All members'}</span>
+                            <span>{isConfigured ? (recipCount === 1 ? t('alerts.recipientsCountOne', { count: recipCount }) : t('alerts.recipientsCountMany', { count: recipCount })) : t('alerts.allMembers')}</span>
                             {isExpanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
                           </button>
                         )}
@@ -294,7 +296,7 @@ export default function AlertsPage() {
                       <div className="border-t border-border px-3 pb-3 pt-2 space-y-2">
                         <div className="flex items-center justify-between">
                           <p className="text-xs font-medium text-muted-foreground">
-                            Recipients {!isConfigured && '(defaults to all active members)'}
+                            {t('alerts.recipientsTitle')} {!isConfigured && t('alerts.recipientsDefault')}
                           </p>
                           <div className="flex gap-1">
                             <Button
@@ -304,7 +306,7 @@ export default function AlertsPage() {
                               onClick={() => handleSetAllRecipients(a.type, true)}
                               disabled={saving === `${a.type}:all`}
                             >
-                              Enable All
+                              {t('alerts.enableAll')}
                             </Button>
                             <Button
                               variant="ghost"
@@ -313,7 +315,7 @@ export default function AlertsPage() {
                               onClick={() => handleSetAllRecipients(a.type, false)}
                               disabled={saving === `${a.type}:all`}
                             >
-                              Disable All
+                              {t('alerts.disableAll')}
                             </Button>
                           </div>
                         </div>
@@ -326,7 +328,7 @@ export default function AlertsPage() {
                               <div className="min-w-0">
                                 <p className="text-sm truncate">
                                   {m.email}
-                                  {m.user_id === user?.id && <span className="text-muted-foreground text-xs ml-2">(You)</span>}
+                                  {m.user_id === user?.id && <span className="text-muted-foreground text-xs ml-2">{t('alerts.you')}</span>}
                                 </p>
                                 <p className="text-xs text-muted-foreground">{m.role}</p>
                               </div>
@@ -339,7 +341,7 @@ export default function AlertsPage() {
                           );
                         })}
                         {members.length === 0 && (
-                          <p className="text-xs text-muted-foreground text-center py-2">No active farm members.</p>
+                          <p className="text-xs text-muted-foreground text-center py-2">{t('alerts.noMembers')}</p>
                         )}
                       </div>
                     )}
@@ -349,12 +351,12 @@ export default function AlertsPage() {
 
               <div className="pt-3 border-t border-border flex items-center justify-between">
                 <div>
-                  <p className="text-sm font-medium">Send Test Alert</p>
-                  <p className="text-xs text-muted-foreground">Sends to all enabled recipients of the "Animal Status Change" alert</p>
+                  <p className="text-sm font-medium">{t('alerts.sendTestTitle')}</p>
+                  <p className="text-xs text-muted-foreground">{t('alerts.sendTestDesc')}</p>
                 </div>
                 <Button variant="outline" size="sm" onClick={handleTestAlert} disabled={testLoading}>
                   {testLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4 mr-1.5" />}
-                  Send Test
+                  {t('alerts.sendTest')}
                 </Button>
               </div>
 
@@ -372,10 +374,10 @@ export default function AlertsPage() {
                   )}
                   <p className={cn('text-sm', testResult.sent ? 'text-success' : 'text-destructive')}>
                     {testResult.sent
-                      ? 'Test alert sent successfully. Check your inbox.'
+                      ? t('alerts.testSent')
                       : testResult.error
-                        ? `Failed to send: ${testResult.error}`
-                        : 'Email sending is not configured. The alert was logged but no email was sent.'}
+                        ? t('alerts.testFailed', { error: testResult.error })
+                        : t('alerts.testNotConfigured')}
                   </p>
                 </div>
               )}
@@ -387,9 +389,9 @@ export default function AlertsPage() {
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                   <Mail className="h-5 w-5 text-primary" />
-                  Recent Alert History
+                  {t('alerts.historyTitle')}
                 </CardTitle>
-                <CardDescription>Last 10 alerts sent from this farm</CardDescription>
+                <CardDescription>{t('alerts.historyDesc')}</CardDescription>
               </CardHeader>
               <CardContent className="space-y-2">
                 {recentAlerts.map((a) => (

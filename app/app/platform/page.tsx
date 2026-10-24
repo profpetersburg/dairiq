@@ -26,6 +26,7 @@ import { useFarm } from '@/lib/farm-context';
 import { useAuth } from '@/lib/auth-context';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
+import { usePreferences } from '@/lib/preferences-context';
 
 type OrgRow = {
   id: string;
@@ -116,15 +117,24 @@ type FarmMemberRow = {
   two_factor_required: boolean;
 };
 
-const platformRoleLabels: Record<string, string> = {
-  SUPER_ADMIN: 'Super Admin',
-  PLATFORM_SUPPORT: 'Support',
-  PLATFORM_BILLING: 'Billing',
-  PLATFORM_OPERATIONS: 'Operations',
-  PLATFORM_ANALYST: 'Analyst',
+const platformRoleKeys: Record<string, string> = {
+  SUPER_ADMIN: 'platform.role.superAdmin',
+  PLATFORM_SUPPORT: 'platform.role.support',
+  PLATFORM_BILLING: 'platform.role.billing',
+  PLATFORM_OPERATIONS: 'platform.role.operations',
+  PLATFORM_ANALYST: 'platform.role.analyst',
+};
+
+const paymentFilterLabels: Record<string, string> = {
+  ALL: 'common.all',
+  COMPLETED: 'platform.paymentStatus.completed',
+  PENDING: 'platform.paymentStatus.pending',
+  FAILED: 'platform.paymentStatus.failed',
+  CANCELLED: 'platform.paymentStatus.cancelled',
 };
 
 export default function PlatformAdminPage() {
+  const { t } = usePreferences();
   const { isPlatformAdmin, platformRole, setFarm, refreshFarms } = useFarm();
   const { user } = useAuth();
   const router = useRouter();
@@ -218,8 +228,8 @@ export default function PlatformAdminPage() {
     return (
       <div className="flex flex-col items-center justify-center py-20 text-center">
         <Shield className="h-12 w-12 text-muted-foreground mb-4" />
-        <h2 className="font-display text-xl font-semibold mb-2">Platform Access Required</h2>
-        <p className="text-muted-foreground">This area is restricted to Dairiq platform administrators.</p>
+        <h2 className="font-display text-xl font-semibold mb-2">{t('platform.accessRequired')}</h2>
+        <p className="text-muted-foreground">{t('platform.accessRestricted')}</p>
       </div>
     );
   }
@@ -270,7 +280,7 @@ export default function PlatformAdminPage() {
     setEditPlanError('');
 
     if (!editPlan.name.trim()) {
-      setEditPlanError('Plan name is required.');
+      setEditPlanError(t('platform.planNameRequired'));
       setEditPlanLoading(false);
       return;
     }
@@ -313,7 +323,7 @@ export default function PlatformAdminPage() {
     setDeletePlanLoading(true);
     const { error } = await supabase.from('subscription_plans').delete().eq('id', deletePlan.id);
     if (error) {
-      toast.error('Failed to delete plan: ' + error.message);
+      toast.error(t('platform.toast.deletePlanFailed', { error: error.message }));
       setDeletePlanLoading(false);
       return;
     }
@@ -324,7 +334,7 @@ export default function PlatformAdminPage() {
       entity_id: deletePlan.id,
       reason: `Deleted plan "${deletePlan.name}"`,
     });
-    toast.success(`Plan "${deletePlan.name}" deleted`);
+    toast.success(t('platform.toast.planDeleted', { name: deletePlan.name }));
     setDeletePlan(null);
     setDeletePlanLoading(false);
     fetchAll();
@@ -369,10 +379,10 @@ export default function PlatformAdminPage() {
       <div>
         <h1 className="font-display text-2xl font-bold flex items-center gap-2">
           <Globe className="h-6 w-6 text-primary" />
-          Platform Administration
+          {t('platform.title')}
         </h1>
         <p className="text-sm text-muted-foreground mt-0.5">
-          Dairiq platform control centre — {platformRoleLabels[platformRole || ''] || platformRole}
+          {t('platform.subtitle', { role: platformRole ? t(platformRoleKeys[platformRole], platformRole) : '' })}
         </p>
       </div>
 
@@ -381,42 +391,42 @@ export default function PlatformAdminPage() {
         <Card className="p-4">
           <div className="flex items-center gap-2">
             <Building2 className="h-4 w-4 text-muted-foreground" />
-            <p className="text-xs font-medium text-muted-foreground">Organisations</p>
+            <p className="text-xs font-medium text-muted-foreground">{t('platform.stat.organisations')}</p>
           </div>
           <p className="mt-1 font-display text-2xl font-bold">{statsLoading ? '—' : stats.totalOrgs}</p>
         </Card>
         <Card className="p-4">
           <div className="flex items-center gap-2">
             <Beef className="h-4 w-4 text-muted-foreground" />
-            <p className="text-xs font-medium text-muted-foreground">Farms</p>
+            <p className="text-xs font-medium text-muted-foreground">{t('platform.stat.farms')}</p>
           </div>
           <p className="mt-1 font-display text-2xl font-bold">{statsLoading ? '—' : stats.totalFarms}</p>
         </Card>
         <Card className="p-4">
           <div className="flex items-center gap-2">
             <CheckCircle2 className="h-4 w-4 text-success" />
-            <p className="text-xs font-medium text-muted-foreground">Active Subs</p>
+            <p className="text-xs font-medium text-muted-foreground">{t('platform.stat.activeSubs')}</p>
           </div>
           <p className="mt-1 font-display text-2xl font-bold">{statsLoading ? '—' : stats.activeSubs}</p>
         </Card>
         <Card className="p-4">
           <div className="flex items-center gap-2">
             <Clock className="h-4 w-4 text-warning" />
-            <p className="text-xs font-medium text-muted-foreground">Trials</p>
+            <p className="text-xs font-medium text-muted-foreground">{t('platform.stat.trials')}</p>
           </div>
           <p className="mt-1 font-display text-2xl font-bold">{statsLoading ? '—' : stats.trialSubs}</p>
         </Card>
         <Card className="p-4">
           <div className="flex items-center gap-2">
             <Users className="h-4 w-4 text-muted-foreground" />
-            <p className="text-xs font-medium text-muted-foreground">Users</p>
+            <p className="text-xs font-medium text-muted-foreground">{t('platform.stat.users')}</p>
           </div>
           <p className="mt-1 font-display text-2xl font-bold">{statsLoading ? '—' : stats.totalUsers}</p>
         </Card>
         <Card className="p-4">
           <div className="flex items-center gap-2">
             <CreditCard className="h-4 w-4 text-muted-foreground" />
-            <p className="text-xs font-medium text-muted-foreground">Revenue</p>
+            <p className="text-xs font-medium text-muted-foreground">{t('platform.stat.revenue')}</p>
           </div>
           <p className="mt-1 font-display text-2xl font-bold">{statsLoading ? '—' : `KES ${stats.totalRevenue.toLocaleString()}`}</p>
         </Card>
@@ -424,14 +434,14 @@ export default function PlatformAdminPage() {
 
       <Tabs defaultValue="organisations">
         <TabsList>
-          <TabsTrigger value="organisations">Organisations</TabsTrigger>
-          <TabsTrigger value="subscriptions">Subscriptions</TabsTrigger>
-          <TabsTrigger value="plans">Plans</TabsTrigger>
-          <TabsTrigger value="payments">Payments</TabsTrigger>
-          <TabsTrigger value="superusers">Super Users</TabsTrigger>
-          <TabsTrigger value="security">Security</TabsTrigger>
-          <TabsTrigger value="site-settings">Site Settings</TabsTrigger>
-          <TabsTrigger value="audit">Audit</TabsTrigger>
+          <TabsTrigger value="organisations">{t('platform.tab.organisations')}</TabsTrigger>
+          <TabsTrigger value="subscriptions">{t('platform.tab.subscriptions')}</TabsTrigger>
+          <TabsTrigger value="plans">{t('platform.tab.plans')}</TabsTrigger>
+          <TabsTrigger value="payments">{t('platform.tab.payments')}</TabsTrigger>
+          <TabsTrigger value="superusers">{t('platform.tab.superUsers')}</TabsTrigger>
+          <TabsTrigger value="security">{t('platform.tab.security')}</TabsTrigger>
+          <TabsTrigger value="site-settings">{t('platform.tab.siteSettings')}</TabsTrigger>
+          <TabsTrigger value="audit">{t('platform.tab.audit')}</TabsTrigger>
         </TabsList>
 
         {/* Organisations */}
@@ -439,7 +449,7 @@ export default function PlatformAdminPage() {
           <div className="flex items-center gap-2">
             <Search className="h-4 w-4 text-muted-foreground" />
             <Input
-              placeholder="Search organisations..."
+              placeholder={t('platform.searchOrgs')}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="max-w-xs"
@@ -451,7 +461,7 @@ export default function PlatformAdminPage() {
               {[...Array(3)].map((_, i) => <div key={i} className="h-16 rounded-lg bg-muted animate-pulse" />)}
             </div>
           ) : filteredOrgs.length === 0 ? (
-            <Card><CardContent className="py-12 text-center text-muted-foreground">No organisations found.</CardContent></Card>
+            <Card><CardContent className="py-12 text-center text-muted-foreground">{t('platform.noOrgs')}</CardContent></Card>
           ) : (
             filteredOrgs.map((org) => (
               <Card key={org.id} className="p-4">
@@ -467,7 +477,7 @@ export default function PlatformAdminPage() {
                       </Badge>
                       <span className="text-xs text-muted-foreground">{org.country || '—'}</span>
                       <span className="text-xs text-muted-foreground">
-                        Created {new Date(org.created_at).toLocaleDateString()}
+                        {t('platform.createdOn', { date: new Date(org.created_at).toLocaleDateString() })}
                       </span>
                     </div>
                   </div>
@@ -478,7 +488,7 @@ export default function PlatformAdminPage() {
                       onClick={() => { setSupportOrg(org); setSupportOpen(true); }}
                     >
                       <Eye className="h-3.5 w-3.5 mr-1" />
-                      Support
+                      {t('platform.support')}
                     </Button>
                     <Button
                       variant="ghost"
@@ -486,9 +496,9 @@ export default function PlatformAdminPage() {
                       onClick={() => handleSuspendOrg(org.id, org.status)}
                     >
                       {org.status === 'ACTIVE' ? (
-                        <><Ban className="h-3.5 w-3.5 mr-1" />Suspend</>
+                        <><Ban className="h-3.5 w-3.5 mr-1" />{t('platform.suspend')}</>
                       ) : (
-                        <><CheckCircle2 className="h-3.5 w-3.5 mr-1" />Reactivate</>
+                        <><CheckCircle2 className="h-3.5 w-3.5 mr-1" />{t('platform.reactivate')}</>
                       )}
                     </Button>
                   </div>
@@ -505,7 +515,7 @@ export default function PlatformAdminPage() {
               {[...Array(3)].map((_, i) => <div key={i} className="h-20 rounded-lg bg-muted animate-pulse" />)}
             </div>
           ) : subscriptions.length === 0 ? (
-            <Card><CardContent className="py-12 text-center text-muted-foreground">No subscriptions yet.</CardContent></Card>
+            <Card><CardContent className="py-12 text-center text-muted-foreground">{t('platform.noSubscriptions')}</CardContent></Card>
           ) : (
             subscriptions.map((sub) => {
               const pendingPlan = plans.find((p) => p.id === sub.pending_plan_id);
@@ -514,7 +524,7 @@ export default function PlatformAdminPage() {
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     <p className="font-medium truncate">
-                      {sub.organisations?.name || 'Unknown org'}
+                      {sub.organisations?.name || t('platform.unknownOrg')}
                     </p>
                     <div className="flex items-center gap-2 mt-0.5 flex-wrap">
                       <Badge
@@ -524,28 +534,28 @@ export default function PlatformAdminPage() {
                         {sub.status}
                       </Badge>
                       <Badge variant="outline" className="text-xs">
-                        {sub.subscription_plans?.name || 'No plan'}
+                        {sub.subscription_plans?.name || t('platform.noPlan')}
                       </Badge>
                       <span className="text-xs text-muted-foreground capitalize">{sub.billing_cycle}</span>
                       {sub.subscription_plans && (
                         <span className="text-xs text-muted-foreground">
-                          {sub.subscription_plans.currency} {sub.subscription_plans.monthly_price.toLocaleString()}/mo
+                          {sub.subscription_plans.currency} {sub.subscription_plans.monthly_price.toLocaleString()}{t('platform.perMonth')}
                         </span>
                       )}
                       {sub.trial_ends_at && sub.status === 'TRIAL' && (
                         <span className="text-xs text-muted-foreground">
-                          Trial ends {new Date(sub.trial_ends_at).toLocaleDateString()}
+                          {t('platform.trialEnds', { date: new Date(sub.trial_ends_at).toLocaleDateString() })}
                         </span>
                       )}
                       {sub.renews_at && sub.status === 'ACTIVE' && (
                         <span className="text-xs text-muted-foreground">
-                          Renews {new Date(sub.renews_at).toLocaleDateString()}
+                          {t('platform.renews', { date: new Date(sub.renews_at).toLocaleDateString() })}
                         </span>
                       )}
                       {sub.pending_plan_id && (
                         <Badge variant="outline" className="text-xs text-warning border-warning/30">
                           <ArrowUp className="h-3 w-3 mr-0.5" />
-                          Pending: {pendingPlan?.name || 'Plan change'}
+                          {t('platform.pendingPlan', { name: pendingPlan?.name || t('platform.planChange') })}
                         </Badge>
                       )}
                     </div>
@@ -559,7 +569,7 @@ export default function PlatformAdminPage() {
                           const { error } = await supabase.from('org_subscriptions').update({
                             trial_ends_at: new Date(Date.now() + 14 * 86400000).toISOString(),
                           }).eq('id', sub.id);
-                          if (error) { toast.error('Failed to extend trial: ' + error.message); return; }
+                          if (error) { toast.error(t('platform.toast.extendTrialFailed', { error: error.message })); return; }
                           await supabase.from('platform_audit_log').insert({
                             user_id: user?.id,
                             action: 'TRIAL_EXTENDED',
@@ -567,11 +577,11 @@ export default function PlatformAdminPage() {
                             entity_id: sub.id,
                             reason: `Extended trial by 14 days for ${sub.organisations?.name || 'org'}`,
                           });
-                          toast.success('Trial extended by 14 days');
+                          toast.success(t('platform.toast.trialExtended'));
                           fetchAll();
                         }}
                       >
-                        Extend Trial
+                        {t('platform.extendTrial')}
                       </Button>
                     )}
                     {sub.status === 'EXPIRED' && (
@@ -583,7 +593,7 @@ export default function PlatformAdminPage() {
                             status: 'TRIAL',
                             trial_ends_at: new Date(Date.now() + 7 * 86400000).toISOString(),
                           }).eq('id', sub.id);
-                          if (error) { toast.error('Failed to grant extension: ' + error.message); return; }
+                          if (error) { toast.error(t('platform.toast.grantFailed', { error: error.message })); return; }
                           await supabase.from('platform_audit_log').insert({
                             user_id: user?.id,
                             action: 'TRIAL_GRANTED',
@@ -591,11 +601,11 @@ export default function PlatformAdminPage() {
                             entity_id: sub.id,
                             reason: `Granted 7-day extension for ${sub.organisations?.name || 'org'}`,
                           });
-                          toast.success('7-day extension granted');
+                          toast.success(t('platform.toast.extensionGranted'));
                           fetchAll();
                         }}
                       >
-                        Grant 7-day Extension
+                        {t('platform.grantExtension')}
                       </Button>
                     )}
                     {sub.pending_plan_id && (
@@ -609,7 +619,7 @@ export default function PlatformAdminPage() {
                             pending_billing_cycle: null,
                             pending_change_requested_at: null,
                           }).eq('id', sub.id);
-                          if (error) { toast.error('Failed to clear pending change: ' + error.message); return; }
+                          if (error) { toast.error(t('platform.toast.clearPendingFailed', { error: error.message })); return; }
                           await supabase.from('platform_audit_log').insert({
                             user_id: user?.id,
                             action: 'PENDING_CHANGE_CLEARED',
@@ -617,11 +627,11 @@ export default function PlatformAdminPage() {
                             entity_id: sub.id,
                             reason: `Cleared pending plan change for ${sub.organisations?.name || 'org'}`,
                           });
-                          toast.success('Pending change cleared');
+                          toast.success(t('platform.toast.pendingCleared'));
                           fetchAll();
                         }}
                       >
-                        Clear Pending
+                        {t('platform.clearPending')}
                       </Button>
                     )}
                     {(sub.status === 'CANCELLED' || sub.status === 'EXPIRED') && (
@@ -632,7 +642,7 @@ export default function PlatformAdminPage() {
                         onClick={() => { setReinstateSub(sub); setReinstateReason(''); }}
                       >
                         <RotateCcw className="h-3.5 w-3.5 mr-1" />
-                        Reinstate
+                        {t('platform.reinstate')}
                       </Button>
                     )}
                     {sub.status !== 'CANCELLED' && (
@@ -645,7 +655,7 @@ export default function PlatformAdminPage() {
                             status: 'CANCELLED',
                             cancelled_at: new Date().toISOString(),
                           }).eq('id', sub.id);
-                          if (error) { toast.error('Failed to cancel subscription: ' + error.message); return; }
+                          if (error) { toast.error(t('platform.toast.cancelFailed', { error: error.message })); return; }
                           await supabase.from('platform_audit_log').insert({
                             user_id: user?.id,
                             action: 'SUBSCRIPTION_CANCELLED',
@@ -653,11 +663,11 @@ export default function PlatformAdminPage() {
                             entity_id: sub.id,
                             reason: `Cancelled subscription for ${sub.organisations?.name || 'org'}`,
                           });
-                          toast.success('Subscription cancelled');
+                          toast.success(t('platform.toast.subCancelled'));
                           fetchAll();
                         }}
                       >
-                        Cancel
+                        {t('common.cancel')}
                       </Button>
                     )}
                   </div>
@@ -673,7 +683,7 @@ export default function PlatformAdminPage() {
           <div className="flex justify-end">
             <Button size="sm" onClick={() => { setEditPlan({ id: '', name: '', description: '', monthly_price: 0, annual_price: 0, currency: 'KES', is_active: true, entitlements: {} } as PlanRow); setEditPlanError(''); }}>
               <Pencil className="h-4 w-4 mr-1.5" />
-              New Plan
+              {t('platform.newPlan')}
             </Button>
           </div>
           {plans.map((plan) => (
@@ -683,13 +693,13 @@ export default function PlatformAdminPage() {
                   <div className="flex items-center gap-2">
                     <p className="font-medium">{plan.name}</p>
                     <Badge variant={plan.is_active ? 'default' : 'secondary'} className="text-xs">
-                      {plan.is_active ? 'Active' : 'Inactive'}
+                      {plan.is_active ? t('platform.planActive') : t('platform.planInactive')}
                     </Badge>
                   </div>
                   <p className="text-sm text-muted-foreground mt-0.5">{plan.description}</p>
                   <div className="flex items-center gap-4 mt-2">
-                    <span className="text-sm font-medium">{plan.currency} {plan.monthly_price.toLocaleString()}/mo</span>
-                    <span className="text-sm text-muted-foreground">{plan.currency} {plan.annual_price.toLocaleString()}/yr</span>
+                    <span className="text-sm font-medium">{plan.currency} {plan.monthly_price.toLocaleString()}{t('platform.perMonth')}</span>
+                    <span className="text-sm text-muted-foreground">{plan.currency} {plan.annual_price.toLocaleString()}{t('platform.perYear')}</span>
                   </div>
                 </div>
                 <div className="flex flex-col items-end gap-2">
@@ -700,7 +710,7 @@ export default function PlatformAdminPage() {
                       onClick={() => { setEditPlan({ ...plan }); setEditPlanError(''); }}
                     >
                       <Pencil className="h-3.5 w-3.5 mr-1" />
-                      Edit Plan
+                      {t('platform.editPlan')}
                     </Button>
                     <Button
                       variant="ghost"
@@ -712,11 +722,11 @@ export default function PlatformAdminPage() {
                     </Button>
                   </div>
                   <div className="text-right">
-                    <p className="text-xs font-medium text-muted-foreground mb-1">ENTITLEMENTS</p>
+                    <p className="text-xs font-medium text-muted-foreground mb-1">{t('platform.entitlements')}</p>
                     <div className="space-y-0.5">
                       {Object.entries(plan.entitlements || {}).map(([key, val]: [string, any]) => (
                         <p key={key} className="text-xs text-muted-foreground">
-                          {key}: {val.enabled ? '✓' : '✕'} {val.limit > 0 ? `(${val.limit} ${val.unit})` : val.limit === -1 ? '(unlimited)' : ''}
+                          {key}: {val.enabled ? '✓' : '✕'} {val.limit > 0 ? `(${val.limit} ${val.unit})` : val.limit === -1 ? t('platform.unlimited') : ''}
                         </p>
                       ))}
                     </div>
@@ -737,21 +747,21 @@ export default function PlatformAdminPage() {
                 variant={paymentFilter === f ? 'default' : 'outline'}
                 onClick={() => setPaymentFilter(f)}
               >
-                {f === 'ALL' ? 'All' : f.charAt(0) + f.slice(1).toLowerCase()}
+                {t(paymentFilterLabels[f], f.charAt(0) + f.slice(1).toLowerCase())}
               </Button>
             ))}
           </div>
           {(() => {
             const filtered = paymentFilter === 'ALL' ? payments : payments.filter((p) => p.status === paymentFilter);
             if (filtered.length === 0) {
-              return <Card><CardContent className="py-12 text-center text-muted-foreground">No {paymentFilter !== 'ALL' ? paymentFilter.toLowerCase() : ''} payments found.</CardContent></Card>;
+              return <Card><CardContent className="py-12 text-center text-muted-foreground">{paymentFilter === 'ALL' ? t('platform.payments.noneAll') : t('platform.payments.noneFiltered', { status: t(paymentFilterLabels[paymentFilter], paymentFilter).toLowerCase() })}</CardContent></Card>;
             }
             return filtered.map((pay) => (
               <Card key={pay.id} className="p-4">
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <p className="font-medium truncate">
-                      {pay.organisations?.name || 'Unknown org'}
+                      {pay.organisations?.name || t('platform.unknownOrg')}
                     </p>
                     <div className="flex items-center gap-2 mt-0.5 flex-wrap">
                       <Badge
@@ -769,14 +779,14 @@ export default function PlatformAdminPage() {
                         <span className="text-xs text-muted-foreground">{pay.phone}</span>
                       )}
                       {pay.mpesa_receipt_number && (
-                        <span className="text-xs text-muted-foreground">Receipt: {pay.mpesa_receipt_number}</span>
+                        <span className="text-xs text-muted-foreground">{t('platform.payments.receipt', { receipt: pay.mpesa_receipt_number })}</span>
                       )}
                       <span className="text-xs text-muted-foreground">
                         {new Date(pay.created_at).toLocaleDateString()}
                       </span>
                     </div>
                     {pay.checkout_request_id && (
-                      <p className="text-xs text-muted-foreground mt-1">Checkout: {pay.checkout_request_id}</p>
+                      <p className="text-xs text-muted-foreground mt-1">{t('platform.payments.checkout', { id: pay.checkout_request_id })}</p>
                     )}
                   </div>
                   <p className="font-display font-bold text-sm shrink-0">
@@ -792,17 +802,17 @@ export default function PlatformAdminPage() {
         <TabsContent value="superusers" className="space-y-3">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm text-muted-foreground">Manage platform administrators. Only Super Admins can add or remove other admins.</p>
+              <p className="text-sm text-muted-foreground">{t('platform.superUsers.desc')}</p>
             </div>
             {platformRole === 'SUPER_ADMIN' && (
               <Button size="sm" onClick={() => { setAddPlatformUserOpen(true); setNewPlatformEmail(''); setNewPlatformRole('PLATFORM_SUPPORT'); setPlatformUserError(''); }}>
                 <UserPlus className="h-4 w-4 mr-1.5" />
-                Add Platform User
+                {t('platform.addUser.title')}
               </Button>
             )}
           </div>
           {platformUsers.length === 0 ? (
-            <Card><CardContent className="py-12 text-center text-muted-foreground">No platform users found.</CardContent></Card>
+            <Card><CardContent className="py-12 text-center text-muted-foreground">{t('platform.noPlatformUsers')}</CardContent></Card>
           ) : (
             platformUsers.map((pu) => (
               <Card key={pu.id} className="p-4">
@@ -816,19 +826,19 @@ export default function PlatformAdminPage() {
                       )}
                     </div>
                     <div className="min-w-0">
-                      <p className="font-medium truncate">{pu.email || `User ${pu.user_id.slice(0, 8)}`}</p>
+                      <p className="font-medium truncate">{pu.email || t('platform.userFallback', { id: pu.user_id.slice(0, 8) })}</p>
                       <div className="flex items-center gap-2 mt-0.5">
                         <Badge
                           variant={pu.platform_role === 'SUPER_ADMIN' ? 'default' : 'secondary'}
                           className="text-xs"
                         >
-                          {platformRoleLabels[pu.platform_role] || pu.platform_role}
+                          {t(platformRoleKeys[pu.platform_role], pu.platform_role)}
                         </Badge>
                         {pu.user_id === user?.id && (
-                          <Badge variant="outline" className="text-xs">You</Badge>
+                          <Badge variant="outline" className="text-xs">{t('platform.you')}</Badge>
                         )}
                         <span className="text-xs text-muted-foreground">
-                          Added {new Date(pu.created_at).toLocaleDateString()}
+                          {t('platform.addedOn', { date: new Date(pu.created_at).toLocaleDateString() })}
                         </span>
                       </div>
                     </div>
@@ -856,7 +866,7 @@ export default function PlatformAdminPage() {
                       }}
                     >
                       <Trash2 className="h-3.5 w-3.5 mr-1" />
-                      Remove
+                      {t('platform.remove')}
                     </Button>
                   )}
                 </div>
@@ -893,7 +903,7 @@ export default function PlatformAdminPage() {
             <Card>
               <CardContent className="flex flex-col items-center justify-center py-12 text-center">
                 <ClipboardList className="h-10 w-10 text-muted-foreground mb-3" />
-                <p className="font-medium">No platform audit entries yet</p>
+                <p className="font-medium">{t('platform.noAudit')}</p>
               </CardContent>
             </Card>
           ) : (
@@ -926,15 +936,15 @@ export default function PlatformAdminPage() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <UserPlus className="h-5 w-5 text-primary" />
-              Add Platform User
+              {t('platform.addUser.title')}
             </DialogTitle>
             <DialogDescription>
-              Grant platform access to an existing user. The user must have a DairiQ account with this email.
+              {t('platform.addUser.desc')}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="platform-email">User Email</Label>
+              <Label htmlFor="platform-email">{t('platform.addUser.email')}</Label>
               <Input
                 id="platform-email"
                 type="email"
@@ -944,17 +954,17 @@ export default function PlatformAdminPage() {
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="platform-role">Platform Role</Label>
+              <Label htmlFor="platform-role">{t('platform.addUser.role')}</Label>
               <Select value={newPlatformRole} onValueChange={setNewPlatformRole}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="PLATFORM_SUPPORT">Support — view orgs, start support sessions</SelectItem>
-                  <SelectItem value="PLATFORM_BILLING">Billing — manage plans & subscriptions</SelectItem>
-                  <SelectItem value="PLATFORM_OPERATIONS">Operations — manage orgs & farms</SelectItem>
-                  <SelectItem value="PLATFORM_ANALYST">Analyst — view-only access to all data</SelectItem>
+                  <SelectItem value="PLATFORM_SUPPORT">{t('platform.addUser.roleSupport')}</SelectItem>
+                  <SelectItem value="PLATFORM_BILLING">{t('platform.addUser.roleBilling')}</SelectItem>
+                  <SelectItem value="PLATFORM_OPERATIONS">{t('platform.addUser.roleOperations')}</SelectItem>
+                  <SelectItem value="PLATFORM_ANALYST">{t('platform.addUser.roleAnalyst')}</SelectItem>
                 </SelectContent>
               </Select>
-              <p className="text-xs text-muted-foreground">Super Admin role cannot be assigned here. Only the existing Super Admin can promote users.</p>
+              <p className="text-xs text-muted-foreground">{t('platform.addUser.roleHint')}</p>
             </div>
             {platformUserError && (
               <div className="flex items-center gap-2 rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2">
@@ -964,7 +974,7 @@ export default function PlatformAdminPage() {
             )}
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setAddPlatformUserOpen(false)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setAddPlatformUserOpen(false)}>{t('common.cancel')}</Button>
             <Button
               onClick={async () => {
                 if (!newPlatformEmail.trim() || !user) return;
@@ -972,7 +982,7 @@ export default function PlatformAdminPage() {
                 setPlatformUserError('');
                 const { data: userId, error: rpcErr } = await supabase.rpc('get_user_id_by_email', { user_email: newPlatformEmail.trim().toLowerCase() });
                 if (rpcErr || !userId) {
-                  setPlatformUserError('No user found with that email. The person must create a DairiQ account first.');
+                  setPlatformUserError(t('platform.addUser.noUser'));
                   setPlatformUserLoading(false);
                   return;
                 }
@@ -999,7 +1009,7 @@ export default function PlatformAdminPage() {
               disabled={platformUserLoading || !newPlatformEmail.trim()}
             >
               {platformUserLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4 mr-1.5" />}
-              Add User
+              {t('platform.addUser.action')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1011,35 +1021,35 @@ export default function PlatformAdminPage() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <RotateCcw className="h-5 w-5 text-success" />
-              Reinstate Subscription
+              {t('platform.reinstate.title')}
             </DialogTitle>
             <DialogDescription>
-              Reinstate the subscription for {reinstateSub?.organisations?.name || 'this organisation'}. The subscription will be set to ACTIVE with a 30-day renewal period.
+              {t('platform.reinstate.desc', { org: reinstateSub?.organisations?.name || t('platform.reinstate.thisOrg') })}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
             <div className="rounded-lg bg-success/5 border border-success/20 p-3">
               <div className="flex items-center gap-2 text-sm">
                 <CheckCircle2 className="h-4 w-4 text-success" />
-                <span>Current status: <Badge variant="destructive" className="text-xs ml-1">{reinstateSub?.status}</Badge></span>
+                <span>{t('platform.reinstate.currentStatus')} <Badge variant="destructive" className="text-xs ml-1">{reinstateSub?.status}</Badge></span>
               </div>
-              <p className="text-xs text-muted-foreground mt-2">After reinstating, the subscription will be ACTIVE and will renew in 30 days.</p>
+              <p className="text-xs text-muted-foreground mt-2">{t('platform.reinstate.after')}</p>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="reinstate-reason">Reason for reinstatement</Label>
+              <Label htmlFor="reinstate-reason">{t('platform.reinstate.reasonLabel')}</Label>
               <Input
                 id="reinstate-reason"
                 value={reinstateReason}
                 onChange={(e) => setReinstateReason(e.target.value)}
-                placeholder="Customer requested reinstatement after payment..."
+                placeholder={t('platform.reinstate.reasonPlaceholder')}
               />
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setReinstateSub(null)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setReinstateSub(null)}>{t('common.cancel')}</Button>
             <Button onClick={handleReinstateSubscription} disabled={reinstateLoading}>
               {reinstateLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4 mr-1.5" />}
-              Reinstate Subscription
+              {t('platform.reinstate.action')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1051,26 +1061,26 @@ export default function PlatformAdminPage() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Pencil className="h-5 w-5 text-primary" />
-              {editPlan?.id ? `Edit Plan — ${editPlan.name}` : 'Create New Plan'}
+              {editPlan?.id ? t('platform.editPlan.titleEdit', { name: editPlan.name }) : t('platform.editPlan.titleNew')}
             </DialogTitle>
             <DialogDescription>
-              Edit the plan name, pricing, description, and feature entitlements. Changes appear on the pricing page immediately.
+              {t('platform.editPlan.desc')}
             </DialogDescription>
           </DialogHeader>
           {editPlan && (
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-2">
-                  <Label htmlFor="plan-name">Plan Name</Label>
+                  <Label htmlFor="plan-name">{t('platform.planName')}</Label>
                   <Input
                     id="plan-name"
                     value={editPlan.name}
                     onChange={(e) => setEditPlan({ ...editPlan, name: e.target.value })}
-                    placeholder="Professional"
+                    placeholder={t('platform.planNamePlaceholder')}
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="plan-currency">Currency</Label>
+                  <Label htmlFor="plan-currency">{t('platform.currency')}</Label>
                   <Select
                     value={editPlan.currency || 'KES'}
                     onValueChange={(val) => setEditPlan({ ...editPlan, currency: val })}
@@ -1088,17 +1098,17 @@ export default function PlatformAdminPage() {
                 </div>
               </div>
               <div className="space-y-2">
-                <Label htmlFor="plan-desc">Description</Label>
+                <Label htmlFor="plan-desc">{t('platform.description')}</Label>
                 <Input
                   id="plan-desc"
                   value={editPlan.description}
                   onChange={(e) => setEditPlan({ ...editPlan, description: e.target.value })}
-                  placeholder="For growing dairy operations"
+                  placeholder={t('platform.planDescPlaceholder')}
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-2">
-                  <Label htmlFor="plan-monthly">Monthly Price</Label>
+                  <Label htmlFor="plan-monthly">{t('platform.monthlyPrice')}</Label>
                   <Input
                     id="plan-monthly"
                     type="number"
@@ -1108,7 +1118,7 @@ export default function PlatformAdminPage() {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="plan-annual">Annual Price</Label>
+                  <Label htmlFor="plan-annual">{t('platform.annualPrice')}</Label>
                   <Input
                     id="plan-annual"
                     type="number"
@@ -1126,13 +1136,13 @@ export default function PlatformAdminPage() {
                   onChange={(e) => setEditPlan({ ...editPlan, is_active: e.target.checked })}
                   className="h-4 w-4"
                 />
-                <Label htmlFor="plan-active" className="cursor-pointer">Plan is active (visible on pricing page)</Label>
+                <Label htmlFor="plan-active" className="cursor-pointer">{t('platform.planIsActive')}</Label>
               </div>
 
               {/* Entitlements Editor */}
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <Label>Plan Features (Entitlements)</Label>
+                  <Label>{t('platform.planFeatures')}</Label>
                   <Button
                     variant="outline"
                     size="sm"
@@ -1148,11 +1158,11 @@ export default function PlatformAdminPage() {
                     }}
                   >
                     <Plus className="h-3.5 w-3.5 mr-1" />
-                    Add Feature
+                    {t('platform.addFeature')}
                   </Button>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  These features appear as bullet points on the pricing page. Set limit to -1 for unlimited, 0 for no limit display.
+                  {t('platform.featuresHint')}
                 </p>
                 <div className="space-y-2">
                   {Object.entries(editPlan.entitlements || {}).map(([key, val]: [string, any]) => (
@@ -1168,7 +1178,7 @@ export default function PlatformAdminPage() {
                               updated[newKey] = val;
                               setEditPlan({ ...editPlan, entitlements: updated });
                             }}
-                            placeholder="Feature name"
+                            placeholder={t('platform.featureName')}
                             className="text-sm"
                           />
                           <label className="flex items-center gap-1 text-xs text-muted-foreground shrink-0">
@@ -1186,7 +1196,7 @@ export default function PlatformAdminPage() {
                               }}
                               className="h-3.5 w-3.5"
                             />
-                            On
+                            {t('platform.on')}
                           </label>
                         </div>
                         <div className="flex items-center gap-2">
@@ -1202,7 +1212,7 @@ export default function PlatformAdminPage() {
                                 },
                               });
                             }}
-                            placeholder="Limit (-1 = unlimited)"
+                            placeholder={t('platform.limitPlaceholder')}
                             className="text-sm w-40"
                           />
                           <Input
@@ -1216,7 +1226,7 @@ export default function PlatformAdminPage() {
                                 },
                               });
                             }}
-                            placeholder="Unit (e.g. animals, farms, requests)"
+                            placeholder={t('platform.unitPlaceholder')}
                             className="text-sm flex-1"
                           />
                         </div>
@@ -1237,7 +1247,7 @@ export default function PlatformAdminPage() {
                   ))}
                   {Object.keys(editPlan.entitlements || {}).length === 0 && (
                     <p className="text-xs text-muted-foreground text-center py-4 border border-dashed border-border rounded-lg">
-                      No features yet. Click "Add Feature" to create one.
+                      {t('platform.noFeaturesYet')}
                     </p>
                   )}
                 </div>
@@ -1252,10 +1262,10 @@ export default function PlatformAdminPage() {
             </div>
           )}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setEditPlan(null)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setEditPlan(null)}>{t('common.cancel')}</Button>
             <Button onClick={handleSavePlan} disabled={editPlanLoading || !editPlan?.name}>
               {editPlanLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4 mr-1.5" />}
-              {editPlan?.id ? 'Save Changes' : 'Create Plan'}
+              {editPlan?.id ? t('platform.saveChanges') : t('platform.createPlan')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1267,18 +1277,17 @@ export default function PlatformAdminPage() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Trash2 className="h-5 w-5 text-destructive" />
-              Delete Plan
+              {t('platform.deletePlan')}
             </DialogTitle>
             <DialogDescription>
-              Are you sure you want to delete the <strong>{deletePlan?.name}</strong> plan? This cannot be undone.
-              Existing subscriptions on this plan will remain active but cannot be changed to this plan again.
+              {t('platform.deletePlan.bodyA')}<strong>{deletePlan?.name}</strong>{t('platform.deletePlan.bodyB')}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setDeletePlan(null)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setDeletePlan(null)}>{t('common.cancel')}</Button>
             <Button variant="destructive" onClick={handleDeletePlan} disabled={deletePlanLoading}>
               {deletePlanLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4 mr-1.5" />}
-              Delete Plan
+              {t('platform.deletePlan')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1290,33 +1299,33 @@ export default function PlatformAdminPage() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <AlertTriangle className="h-5 w-5 text-warning" />
-              Start Support Session
+              {t('platform.support.title')}
             </DialogTitle>
             <DialogDescription>
-              You are about to enter {supportOrg?.name} in Support Mode. This will be time-limited to 1 hour and fully audited.
+              {t('platform.support.desc', { org: supportOrg?.name ?? '' })}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
             <div className="space-y-2">
-              <Label htmlFor="support-reason">Reason for support access *</Label>
+              <Label htmlFor="support-reason">{t('platform.support.reasonLabel')}</Label>
               <Input
                 id="support-reason"
                 value={supportReason}
                 onChange={(e) => setSupportReason(e.target.value)}
-                placeholder="Investigating sync issue..."
+                placeholder={t('platform.support.reasonPlaceholder')}
                 required
               />
             </div>
             <div className="rounded-lg bg-warning/5 border border-warning/20 p-3">
               <p className="text-xs text-muted-foreground">
-                A persistent banner will be shown during the support session. All actions will be recorded in the platform audit log. The session will automatically expire after 1 hour.
+                {t('platform.support.notice')}
               </p>
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setSupportOpen(false)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setSupportOpen(false)}>{t('common.cancel')}</Button>
             <Button onClick={handleStartSupport} disabled={!supportReason.trim()}>
-              Start Support Session
+              {t('platform.support.start')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1326,6 +1335,7 @@ export default function PlatformAdminPage() {
 }
 
 function ContactSettings() {
+  const { t } = usePreferences();
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
@@ -1426,18 +1436,18 @@ function ContactSettings() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Sparkles className="h-5 w-5 text-primary" />
-            Promo Banner
+            {t('platform.promo.title')}
           </CardTitle>
           <CardDescription>
-            Configure the promotional banner shown at the top of the landing page. Visitors can dismiss it per browser session.
+            {t('platform.promo.desc')}
           </CardDescription>
         </CardHeader>
         <CardContent>
           <div className="space-y-4">
             <div className="flex items-center justify-between rounded-lg border border-border p-3">
               <div>
-                <p className="font-medium text-sm">Show banner on landing page</p>
-                <p className="text-xs text-muted-foreground mt-0.5">When enabled, the banner appears for all visitors.</p>
+                <p className="font-medium text-sm">{t('platform.promo.showLabel')}</p>
+                <p className="text-xs text-muted-foreground mt-0.5">{t('platform.promo.showHint')}</p>
               </div>
               <button
                 type="button"
@@ -1459,26 +1469,26 @@ function ContactSettings() {
             {promoEnabled && (
               <div className="space-y-4">
                 <div className="space-y-2">
-                  <Label htmlFor="promo-text">Banner message</Label>
+                  <Label htmlFor="promo-text">{t('platform.promo.messageLabel')}</Label>
                   <Input
                     id="promo-text"
                     value={promoText}
                     onChange={(e) => setPromoText(e.target.value)}
-                    placeholder="Coming Soon: Feed & Inventory Management with automatic low-stock alerts"
+                    placeholder={t('platform.promo.messagePlaceholder')}
                   />
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-2">
-                    <Label htmlFor="promo-link-label">Link button text (optional)</Label>
+                    <Label htmlFor="promo-link-label">{t('platform.promo.linkTextLabel')}</Label>
                     <Input
                       id="promo-link-label"
                       value={promoLinkLabel}
                       onChange={(e) => setPromoLinkLabel(e.target.value)}
-                      placeholder="Learn more"
+                      placeholder={t('platform.promo.linkTextPlaceholder')}
                     />
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="promo-link-url">Link URL (optional)</Label>
+                    <Label htmlFor="promo-link-url">{t('platform.promo.linkUrlLabel')}</Label>
                     <Input
                       id="promo-link-url"
                       value={promoLinkUrl}
@@ -1490,13 +1500,13 @@ function ContactSettings() {
 
                 {/* Schedule */}
                 <div className="space-y-2">
-                  <Label>Schedule (optional)</Label>
+                  <Label>{t('platform.promo.scheduleLabel')}</Label>
                   <p className="text-xs text-muted-foreground">
-                    Set when the banner should appear and disappear. Leave both blank for it to show whenever the banner is enabled.
+                    {t('platform.promo.scheduleHint')}
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1">
-                      <Label htmlFor="promo-start" className="text-xs text-muted-foreground">Start date &amp; time</Label>
+                      <Label htmlFor="promo-start" className="text-xs text-muted-foreground">{t('platform.promo.startLabel')}</Label>
                       <Input
                         id="promo-start"
                         type="datetime-local"
@@ -1505,7 +1515,7 @@ function ContactSettings() {
                       />
                     </div>
                     <div className="space-y-1">
-                      <Label htmlFor="promo-end" className="text-xs text-muted-foreground">End date &amp; time</Label>
+                      <Label htmlFor="promo-end" className="text-xs text-muted-foreground">{t('platform.promo.endLabel')}</Label>
                       <Input
                         id="promo-end"
                         type="datetime-local"
@@ -1515,14 +1525,14 @@ function ContactSettings() {
                     </div>
                   </div>
                   {promoStartAt && promoEndAt && new Date(promoEndAt) <= new Date(promoStartAt) && (
-                    <p className="text-xs text-destructive">End date must be after the start date.</p>
+                    <p className="text-xs text-destructive">{t('platform.promo.endBeforeStart')}</p>
                   )}
                 </div>
 
                 {/* Live preview */}
                 {promoText && (
                   <div className="space-y-1">
-                    <Label>Preview</Label>
+                    <Label>{t('platform.promo.preview')}</Label>
                     <div className="relative bg-gradient-to-r from-primary to-primary/80 text-primary-foreground rounded-lg overflow-hidden">
                       <div className="mx-auto max-w-7xl px-4">
                         <div className="flex items-center justify-center gap-3 py-2.5 text-center">
@@ -1550,15 +1560,15 @@ function ContactSettings() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Clock className="h-5 w-5 text-primary" />
-            Auto-Logout
+            {t('platform.autoLogout.title')}
           </CardTitle>
           <CardDescription>
-            Set an idle timeout that automatically signs users out after a period of inactivity. Set to 0 to disable.
+            {t('platform.autoLogout.desc')}
           </CardDescription>
         </CardHeader>
         <CardContent>
           <div className="space-y-2">
-            <Label htmlFor="auto-logout">Idle timeout (minutes)</Label>
+            <Label htmlFor="auto-logout">{t('platform.autoLogout.label')}</Label>
             <Input
               id="auto-logout"
               type="number"
@@ -1569,8 +1579,8 @@ function ContactSettings() {
             />
             <p className="text-xs text-muted-foreground">
               {autoLogoutMinutes === 0
-                ? 'Auto-logout is currently disabled. Users stay signed in until their session expires.'
-                : `Users will be signed out after ${autoLogoutMinutes} minute${autoLogoutMinutes === 1 ? '' : 's'} of inactivity.`}
+                ? t('platform.autoLogout.disabled')
+                : t(autoLogoutMinutes === 1 ? 'platform.autoLogout.one' : 'platform.autoLogout.many', { minutes: autoLogoutMinutes })}
             </p>
           </div>
         </CardContent>
@@ -1581,10 +1591,10 @@ function ContactSettings() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Mail className="h-5 w-5 text-primary" />
-            Contact Page Settings
+            {t('platform.contact.title')}
           </CardTitle>
           <CardDescription>
-            These details appear on the public Contact Us page and control invitation email sending.
+            {t('platform.contact.desc')}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -1592,7 +1602,7 @@ function ContactSettings() {
             <div className="space-y-2">
               <Label htmlFor="contact-email" className="flex items-center gap-2">
                 <Mail className="h-3.5 w-3.5 text-muted-foreground" />
-                Contact Email
+                {t('platform.contact.emailLabel')}
               </Label>
               <Input
                 id="contact-email"
@@ -1602,13 +1612,13 @@ function ContactSettings() {
                 placeholder="hello@dairiq.com"
                 required
               />
-              <p className="text-xs text-muted-foreground">The email address shown on the Contact Us page.</p>
+              <p className="text-xs text-muted-foreground">{t('platform.contact.emailHint')}</p>
             </div>
 
             <div className="space-y-2">
               <Label htmlFor="contact-phone" className="flex items-center gap-2">
                 <Phone className="h-3.5 w-3.5 text-muted-foreground" />
-                Contact Phone
+                {t('platform.contact.phoneLabel')}
               </Label>
               <Input
                 id="contact-phone"
@@ -1618,13 +1628,13 @@ function ContactSettings() {
                 placeholder="+254 700 000 000"
                 required
               />
-              <p className="text-xs text-muted-foreground">Include the country code (e.g. +254 for Kenya).</p>
+              <p className="text-xs text-muted-foreground">{t('platform.contact.phoneHint')}</p>
             </div>
 
             <div className="space-y-2">
               <Label htmlFor="office-address" className="flex items-center gap-2">
                 <MapPin className="h-3.5 w-3.5 text-muted-foreground" />
-                Office Address
+                {t('platform.contact.addressLabel')}
               </Label>
               <Textarea
                 id="office-address"
@@ -1634,11 +1644,11 @@ function ContactSettings() {
                 placeholder={'Nairobi, Kenya\nNgong Lane Plaza\nNgong Road'}
                 required
               />
-              <p className="text-xs text-muted-foreground">Use line breaks to separate address lines.</p>
+              <p className="text-xs text-muted-foreground">{t('platform.contact.addressHint')}</p>
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="help-url">Help Centre URL</Label>
+              <Label htmlFor="help-url">{t('platform.contact.helpUrlLabel')}</Label>
               <Input
                 id="help-url"
                 type="text"
@@ -1647,13 +1657,13 @@ function ContactSettings() {
                 placeholder="/help"
                 required
               />
-              <p className="text-xs text-muted-foreground">The link shown for the Help Centre card on the Contact Us page.</p>
+              <p className="text-xs text-muted-foreground">{t('platform.contact.helpUrlHint')}</p>
             </div>
 
             <div className="space-y-2">
               <Label htmlFor="from-email" className="flex items-center gap-2">
                 <Mail className="h-3.5 w-3.5 text-muted-foreground" />
-                From Email (for sending invitations)
+                {t('platform.contact.fromEmailLabel')}
               </Label>
               <Input
                 id="from-email"
@@ -1664,9 +1674,7 @@ function ContactSettings() {
                 required
               />
               <p className="text-xs text-muted-foreground">
-                This is the sender address used when emailing invitations. The domain must be verified in your Resend account —
-                if emails are not arriving, change this to an address on a verified domain (e.g. a Gmail address for testing,
-                or your own domain added to Resend).
+                {t('platform.contact.fromEmailHint')}
               </p>
             </div>
 
@@ -1680,13 +1688,13 @@ function ContactSettings() {
             {saved && (
               <div className="flex items-center gap-2 rounded-lg border border-success/20 bg-success/5 px-3 py-2">
                 <CheckCircle2 className="h-4 w-4 text-success shrink-0" />
-                <p className="text-sm text-success">Settings saved successfully.</p>
+                <p className="text-sm text-success">{t('platform.contact.saved')}</p>
               </div>
             )}
 
             <Button type="submit" disabled={saving}>
               {saving ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : <Save className="h-4 w-4 mr-1.5" />}
-              Save All Settings
+              {t('platform.contact.saveAll')}
             </Button>
           </form>
         </CardContent>
@@ -1702,6 +1710,7 @@ function PlatformSecurityTab({ platformUsers, orgMembers, farmMembers, platformR
   platformRole: string | null;
   onRefresh: () => void;
 }) {
+  const { t } = usePreferences();
   const { user } = useAuth();
   const [loading, setLoading] = useState<string | null>(null);
   const [bulkLoading, setBulkLoading] = useState(false);
@@ -1728,7 +1737,7 @@ function PlatformSecurityTab({ platformUsers, orgMembers, farmMembers, platformR
     if (rpcError) {
       setError(rpcError.message);
     } else {
-      toast.success(!currentRequired ? `Mandatory 2FA enabled for all ${role} users` : `Mandatory 2FA cleared for all ${role} users`);
+      toast.success(!currentRequired ? t('platform.toast.roleRuleOn', { role: t(platformRoleKeys[role], role) }) : t('platform.toast.roleRuleOff', { role: t(platformRoleKeys[role], role) }));
       const { data } = await supabase.rpc('get_role_2fa_requirements');
       if (data) setRoleRules(data);
       onRefresh();
@@ -1749,7 +1758,7 @@ function PlatformSecurityTab({ platformUsers, orgMembers, farmMembers, platformR
     if (rpcError) {
       setError(rpcError.message);
     } else {
-      toast.success(!currentRequired ? 'Mandatory 2FA enabled for this admin' : 'Mandatory 2FA cleared for this admin');
+      toast.success(!currentRequired ? t('platform.toast.adminOn') : t('platform.toast.adminOff'));
       onRefresh();
     }
     setLoading(null);
@@ -1766,7 +1775,7 @@ function PlatformSecurityTab({ platformUsers, orgMembers, farmMembers, platformR
     if (rpcError) {
       setError(rpcError.message);
     } else {
-      toast.success(!currentRequired ? 'Mandatory 2FA enabled for this org member' : 'Mandatory 2FA cleared for this org member');
+      toast.success(!currentRequired ? t('platform.toast.orgMemberOn') : t('platform.toast.orgMemberOff'));
       onRefresh();
     }
     setLoading(null);
@@ -1783,7 +1792,7 @@ function PlatformSecurityTab({ platformUsers, orgMembers, farmMembers, platformR
     if (rpcError) {
       setError(rpcError.message);
     } else {
-      toast.success(!currentRequired ? 'Mandatory 2FA enabled for this farm member' : 'Mandatory 2FA cleared for this farm member');
+      toast.success(!currentRequired ? t('platform.toast.farmMemberOn') : t('platform.toast.farmMemberOff'));
       onRefresh();
     }
     setLoading(null);
@@ -1798,12 +1807,12 @@ function PlatformSecurityTab({ platformUsers, orgMembers, farmMembers, platformR
     if (rpcError) {
       setError(rpcError.message);
     } else if (data?.success === false) {
-      setError(data.error || 'Failed to update 2FA settings');
+      setError(data.error || t('platform.toast.bulkFailed'));
     } else {
       toast.success(
-        required
-          ? `Mandatory 2FA enabled for ${data?.affected_count ?? 'all'} platform admins`
-          : `Mandatory 2FA cleared for ${data?.affected_count ?? 'all'} platform admins`
+        t(required ? 'platform.toast.bulkOn' : 'platform.toast.bulkOff', {
+          count: data?.affected_count ?? t('platform.allCount'),
+        })
       );
       onRefresh();
     }
@@ -1815,18 +1824,18 @@ function PlatformSecurityTab({ platformUsers, orgMembers, farmMembers, platformR
   const allRequired = otherUsers.length > 0 && otherUsers.every((pu) => pu.two_factor_required);
   const noneRequired = otherUsers.every((pu) => !pu.two_factor_required);
 
-  const orgRoleLabels: Record<string, string> = {
-    ORG_OWNER: 'Org Owner',
-    ORG_ADMIN: 'Org Admin',
+  const orgRoleKeys: Record<string, string> = {
+    ORG_OWNER: 'platform.role.orgOwner',
+    ORG_ADMIN: 'platform.role.orgAdmin',
   };
 
-  const farmRoleLabels: Record<string, string> = {
-    FARM_OWNER: 'Farm Owner',
-    FARM_ADMIN: 'Farm Admin',
-    FARM_MANAGER: 'Farm Manager',
-    STAFF: 'Staff',
-    VETERINARIAN: 'Veterinarian',
-    ACCOUNTANT: 'Accountant',
+  const farmRoleKeys: Record<string, string> = {
+    FARM_OWNER: 'platform.role.farmOwner',
+    FARM_ADMIN: 'platform.role.farmAdmin',
+    FARM_MANAGER: 'platform.role.farmManager',
+    STAFF: 'platform.role.staff',
+    VETERINARIAN: 'platform.role.veterinarian',
+    ACCOUNTANT: 'platform.role.accountant',
   };
 
   return (
@@ -1836,9 +1845,9 @@ function PlatformSecurityTab({ platformUsers, orgMembers, farmMembers, platformR
           <div className="flex items-start gap-3">
             <ShieldCheck className="h-5 w-5 text-primary shrink-0 mt-0.5" />
             <div>
-              <p className="font-medium text-sm">Mandatory Two-Factor Authentication</p>
+              <p className="font-medium text-sm">{t('platform.security.mandatoryTitle')}</p>
               <p className="text-xs text-muted-foreground mt-1">
-                When mandatory 2FA is enabled for a user, they must complete a verification code challenge on every login before accessing any Dairiq resources — even if they haven&apos;t enabled 2FA themselves. Super Admins can enforce 2FA across all three role layers: platform, organisation, and farm.
+                {t('platform.security.mandatoryDesc')}
               </p>
             </div>
           </div>
@@ -1859,9 +1868,9 @@ function PlatformSecurityTab({ platformUsers, orgMembers, farmMembers, platformR
             <div className="flex items-start gap-3">
               <ShieldCheck className="h-5 w-5 text-primary shrink-0 mt-0.5" />
               <div className="flex-1">
-                <p className="font-medium text-sm">2FA by Role Type</p>
+                <p className="font-medium text-sm">{t('platform.security.byRoleTitle')}</p>
                 <p className="text-xs text-muted-foreground mt-1">
-                  Toggle mandatory 2FA for everyone holding a specific role. When enabled, any user with that role must complete 2FA on login — regardless of their individual setting.
+                  {t('platform.security.byRoleDesc')}
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 mt-3">
                   {/* Platform roles */}
@@ -1871,8 +1880,8 @@ function PlatformSecurityTab({ platformUsers, orgMembers, farmMembers, platformR
                     return (
                       <div key={key} className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
                         <div className="min-w-0">
-                          <p className="text-sm font-medium truncate">{platformRoleLabels[role] || role}</p>
-                          <p className="text-xs text-muted-foreground">Platform</p>
+                          <p className="text-sm font-medium truncate">{t(platformRoleKeys[role], role)}</p>
+                          <p className="text-xs text-muted-foreground">{t('platform.security.layer.platform')}</p>
                         </div>
                         <button
                           type="button"
@@ -1899,8 +1908,8 @@ function PlatformSecurityTab({ platformUsers, orgMembers, farmMembers, platformR
                     return (
                       <div key={key} className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
                         <div className="min-w-0">
-                          <p className="text-sm font-medium truncate">{orgRoleLabels[role] || role}</p>
-                          <p className="text-xs text-muted-foreground">Organisation</p>
+                          <p className="text-sm font-medium truncate">{t(orgRoleKeys[role], role)}</p>
+                          <p className="text-xs text-muted-foreground">{t('platform.security.layer.organisation')}</p>
                         </div>
                         <button
                           type="button"
@@ -1927,8 +1936,8 @@ function PlatformSecurityTab({ platformUsers, orgMembers, farmMembers, platformR
                     return (
                       <div key={key} className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
                         <div className="min-w-0">
-                          <p className="text-sm font-medium truncate">{farmRoleLabels[role] || role}</p>
-                          <p className="text-xs text-muted-foreground">Farm</p>
+                          <p className="text-sm font-medium truncate">{t(farmRoleKeys[role], role)}</p>
+                          <p className="text-xs text-muted-foreground">{t('platform.security.layer.farm')}</p>
                         </div>
                         <button
                           type="button"
@@ -1956,21 +1965,21 @@ function PlatformSecurityTab({ platformUsers, orgMembers, farmMembers, platformR
       )}
 
       {/* Per-User 2FA Management */}
-      <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Per-User Enforcement</p>
+      <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">{t('platform.security.perUser')}</p>
 
       <Tabs value={activeSection} onValueChange={(v) => setActiveSection(v as 'platform' | 'organisation' | 'farm')}>
         <TabsList className="w-full">
           <TabsTrigger value="platform" className="flex-1">
             <Shield className="h-3.5 w-3.5 mr-1.5" />
-            Platform ({platformUsers.length})
+            {t('platform.security.tab.platform', { count: platformUsers.length })}
           </TabsTrigger>
           <TabsTrigger value="organisation" className="flex-1">
             <Building2 className="h-3.5 w-3.5 mr-1.5" />
-            Organisation ({orgMembers.length})
+            {t('platform.security.tab.organisation', { count: orgMembers.length })}
           </TabsTrigger>
           <TabsTrigger value="farm" className="flex-1">
             <Beef className="h-3.5 w-3.5 mr-1.5" />
-            Farm ({farmMembers.length})
+            {t('platform.security.tab.farm', { count: farmMembers.length })}
           </TabsTrigger>
         </TabsList>
 
@@ -1981,9 +1990,9 @@ function PlatformSecurityTab({ platformUsers, orgMembers, farmMembers, platformR
               <CardContent className="pt-4 pb-4">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
-                    <p className="font-medium text-sm">Bulk Actions</p>
+                    <p className="font-medium text-sm">{t('platform.security.bulkTitle')}</p>
                     <p className="text-xs text-muted-foreground mt-0.5">
-                      Enforce or clear mandatory 2FA for all platform admins at once (excludes yourself).
+                      {t('platform.security.bulkDesc')}
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -1994,7 +2003,7 @@ function PlatformSecurityTab({ platformUsers, orgMembers, farmMembers, platformR
                       onClick={() => handleBulkToggle(true)}
                     >
                       {bulkLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ShieldCheck className="h-3.5 w-3.5 mr-1.5" />}
-                      Enable 2FA for All
+                      {t('platform.security.enableAll')}
                     </Button>
                     <Button
                       variant="outline"
@@ -2003,19 +2012,19 @@ function PlatformSecurityTab({ platformUsers, orgMembers, farmMembers, platformR
                       onClick={() => handleBulkToggle(false)}
                     >
                       {bulkLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Lock className="h-3.5 w-3.5 mr-1.5" />}
-                      Clear 2FA for All
+                      {t('platform.security.clearAll')}
                     </Button>
                   </div>
                 </div>
                 {otherUsers.length === 0 && (
-                  <p className="text-xs text-muted-foreground mt-2">No other platform admins to manage.</p>
+                  <p className="text-xs text-muted-foreground mt-2">{t('platform.security.noOtherAdmins')}</p>
                 )}
               </CardContent>
             </Card>
           )}
 
           {platformUsers.length === 0 ? (
-            <Card><CardContent className="py-12 text-center text-muted-foreground">No platform users found.</CardContent></Card>
+            <Card><CardContent className="py-12 text-center text-muted-foreground">{t('platform.noPlatformUsers')}</CardContent></Card>
           ) : (
             platformUsers.map((pu) => (
               <Card key={pu.id} className="p-4">
@@ -2029,16 +2038,16 @@ function PlatformSecurityTab({ platformUsers, orgMembers, farmMembers, platformR
                       )}
                     </div>
                     <div className="min-w-0">
-                      <p className="font-medium truncate">{pu.email || `User ${pu.user_id.slice(0, 8)}`}</p>
+                      <p className="font-medium truncate">{pu.email || t('platform.userFallback', { id: pu.user_id.slice(0, 8) })}</p>
                       <div className="flex items-center gap-2 mt-0.5">
                         <Badge
                           variant={pu.platform_role === 'SUPER_ADMIN' ? 'default' : 'secondary'}
                           className="text-xs"
                         >
-                          {platformRoleLabels[pu.platform_role] || pu.platform_role}
+                          {t(platformRoleKeys[pu.platform_role], pu.platform_role)}
                         </Badge>
                         {pu.user_id === user?.id && (
-                          <Badge variant="outline" className="text-xs">You</Badge>
+                          <Badge variant="outline" className="text-xs">{t('platform.you')}</Badge>
                         )}
                       </div>
                     </div>
@@ -2054,18 +2063,18 @@ function PlatformSecurityTab({ platformUsers, orgMembers, farmMembers, platformR
                         {loading === pu.user_id ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
                         ) : pu.two_factor_required ? (
-                          <><Lock className="h-3.5 w-3.5 mr-1" /> 2FA Required</>
+                          <><Lock className="h-3.5 w-3.5 mr-1" /> {t('platform.security.required')}</>
                         ) : (
-                          <><ShieldCheck className="h-3.5 w-3.5 mr-1" /> Enforce 2FA</>
+                          <><ShieldCheck className="h-3.5 w-3.5 mr-1" /> {t('platform.security.enforce')}</>
                         )}
                       </Button>
                     ) : pu.two_factor_required ? (
                       <Badge variant="default" className="text-xs">
                         <Lock className="h-3 w-3 mr-1" />
-                        2FA Required
+                        {t('platform.security.required')}
                       </Badge>
                     ) : (
-                      <Badge variant="secondary" className="text-xs">2FA Optional</Badge>
+                      <Badge variant="secondary" className="text-xs">{t('platform.security.optional')}</Badge>
                     )}
                   </div>
                 </div>
@@ -2075,7 +2084,7 @@ function PlatformSecurityTab({ platformUsers, orgMembers, farmMembers, platformR
 
           {!isSuperAdmin && (
             <p className="text-xs text-muted-foreground text-center">
-              Only Super Admins can manage mandatory 2FA settings for platform users.
+              {t('platform.security.onlySuperAdminsPlatform')}
             </p>
           )}
         </TabsContent>
@@ -2083,7 +2092,7 @@ function PlatformSecurityTab({ platformUsers, orgMembers, farmMembers, platformR
         {/* Organisation Members */}
         <TabsContent value="organisation" className="space-y-3 mt-3">
           {orgMembers.length === 0 ? (
-            <Card><CardContent className="py-12 text-center text-muted-foreground">No organisation members found.</CardContent></Card>
+            <Card><CardContent className="py-12 text-center text-muted-foreground">{t('platform.security.noOrgMembers')}</CardContent></Card>
           ) : (
             orgMembers.map((om) => (
               <Card key={`${om.org_id}:${om.user_id}`} className="p-4">
@@ -2093,10 +2102,10 @@ function PlatformSecurityTab({ platformUsers, orgMembers, farmMembers, platformR
                       <Building2 className="h-5 w-5 text-primary" />
                     </div>
                     <div className="min-w-0">
-                      <p className="font-medium truncate">{om.email || `User ${om.user_id.slice(0, 8)}`}</p>
+                      <p className="font-medium truncate">{om.email || t('platform.userFallback', { id: om.user_id.slice(0, 8) })}</p>
                       <div className="flex items-center gap-2 mt-0.5">
                         <Badge variant={om.role === 'ORG_OWNER' ? 'default' : 'secondary'} className="text-xs">
-                          {orgRoleLabels[om.role] || om.role}
+                          {t(orgRoleKeys[om.role], om.role)}
                         </Badge>
                         <span className="text-xs text-muted-foreground truncate">{om.org_name}</span>
                       </div>
@@ -2113,18 +2122,18 @@ function PlatformSecurityTab({ platformUsers, orgMembers, farmMembers, platformR
                         {loading === `${om.org_id}:${om.user_id}` ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
                         ) : om.two_factor_required ? (
-                          <><Lock className="h-3.5 w-3.5 mr-1" /> 2FA Required</>
+                          <><Lock className="h-3.5 w-3.5 mr-1" /> {t('platform.security.required')}</>
                         ) : (
-                          <><ShieldCheck className="h-3.5 w-3.5 mr-1" /> Enforce 2FA</>
+                          <><ShieldCheck className="h-3.5 w-3.5 mr-1" /> {t('platform.security.enforce')}</>
                         )}
                       </Button>
                     ) : om.two_factor_required ? (
                       <Badge variant="default" className="text-xs">
                         <Lock className="h-3 w-3 mr-1" />
-                        2FA Required
+                        {t('platform.security.required')}
                       </Badge>
                     ) : (
-                      <Badge variant="secondary" className="text-xs">2FA Optional</Badge>
+                      <Badge variant="secondary" className="text-xs">{t('platform.security.optional')}</Badge>
                     )}
                   </div>
                 </div>
@@ -2133,7 +2142,7 @@ function PlatformSecurityTab({ platformUsers, orgMembers, farmMembers, platformR
           )}
           {!isSuperAdmin && (
             <p className="text-xs text-muted-foreground text-center">
-              Only Super Admins can manage mandatory 2FA settings for organisation members.
+              {t('platform.security.onlySuperAdminsOrg')}
             </p>
           )}
         </TabsContent>
@@ -2141,7 +2150,7 @@ function PlatformSecurityTab({ platformUsers, orgMembers, farmMembers, platformR
         {/* Farm Members */}
         <TabsContent value="farm" className="space-y-3 mt-3">
           {farmMembers.length === 0 ? (
-            <Card><CardContent className="py-12 text-center text-muted-foreground">No farm members found.</CardContent></Card>
+            <Card><CardContent className="py-12 text-center text-muted-foreground">{t('platform.security.noFarmMembers')}</CardContent></Card>
           ) : (
             farmMembers.map((fm) => (
               <Card key={`${fm.farm_id}:${fm.user_id}`} className="p-4">
@@ -2151,10 +2160,10 @@ function PlatformSecurityTab({ platformUsers, orgMembers, farmMembers, platformR
                       <Beef className="h-5 w-5 text-primary" />
                     </div>
                     <div className="min-w-0">
-                      <p className="font-medium truncate">{fm.email || `User ${fm.user_id.slice(0, 8)}`}</p>
+                      <p className="font-medium truncate">{fm.email || t('platform.userFallback', { id: fm.user_id.slice(0, 8) })}</p>
                       <div className="flex items-center gap-2 mt-0.5">
                         <Badge variant={fm.role === 'FARM_OWNER' ? 'default' : 'secondary'} className="text-xs">
-                          {farmRoleLabels[fm.role] || fm.role}
+                          {t(farmRoleKeys[fm.role], fm.role)}
                         </Badge>
                         <span className="text-xs text-muted-foreground truncate">{fm.farm_name}</span>
                       </div>
@@ -2171,18 +2180,18 @@ function PlatformSecurityTab({ platformUsers, orgMembers, farmMembers, platformR
                         {loading === `${fm.farm_id}:${fm.user_id}` ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
                         ) : fm.two_factor_required ? (
-                          <><Lock className="h-3.5 w-3.5 mr-1" /> 2FA Required</>
+                          <><Lock className="h-3.5 w-3.5 mr-1" /> {t('platform.security.required')}</>
                         ) : (
-                          <><ShieldCheck className="h-3.5 w-3.5 mr-1" /> Enforce 2FA</>
+                          <><ShieldCheck className="h-3.5 w-3.5 mr-1" /> {t('platform.security.enforce')}</>
                         )}
                       </Button>
                     ) : fm.two_factor_required ? (
                       <Badge variant="default" className="text-xs">
                         <Lock className="h-3 w-3 mr-1" />
-                        2FA Required
+                        {t('platform.security.required')}
                       </Badge>
                     ) : (
-                      <Badge variant="secondary" className="text-xs">2FA Optional</Badge>
+                      <Badge variant="secondary" className="text-xs">{t('platform.security.optional')}</Badge>
                     )}
                   </div>
                 </div>
@@ -2191,7 +2200,7 @@ function PlatformSecurityTab({ platformUsers, orgMembers, farmMembers, platformR
           )}
           {!isSuperAdmin && (
             <p className="text-xs text-muted-foreground text-center">
-              Only Super Admins can manage mandatory 2FA settings for farm members.
+              {t('platform.security.onlySuperAdminsFarm')}
             </p>
           )}
         </TabsContent>

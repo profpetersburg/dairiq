@@ -13,6 +13,7 @@ import { supabase } from '@/lib/supabase';
 import { useFarm } from '@/lib/farm-context';
 import { useAuth } from '@/lib/auth-context';
 import { cn } from '@/lib/utils';
+import { usePreferences } from '@/lib/preferences-context';
 
 type FarmSummary = {
   id: string;
@@ -64,6 +65,7 @@ function localDateStr(d: Date): string {
 export default function OrganisationPage() {
   const { organisation, isOrgOwner, farm, farms } = useFarm();
   const { user } = useAuth();
+  const { t } = usePreferences();
   const [farmSummaries, setFarmSummaries] = useState<FarmSummary[]>([]);
   const [members, setMembers] = useState<OrgMember[]>([]);
   const [subscription, setSubscription] = useState<Subscription | null>(null);
@@ -139,7 +141,7 @@ export default function OrganisationPage() {
     return (
       <div className="flex flex-col items-center justify-center py-20 text-center">
         <Building2 className="h-12 w-12 text-muted-foreground mb-4" />
-        <p className="text-muted-foreground">No organisation available.</p>
+        <p className="text-muted-foreground">{t('organisation.noOrg')}</p>
       </div>
     );
   }
@@ -148,8 +150,8 @@ export default function OrganisationPage() {
     return (
       <div className="flex flex-col items-center justify-center py-20 text-center">
         <Building2 className="h-12 w-12 text-muted-foreground mb-4" />
-        <h2 className="font-display text-xl font-semibold mb-2">Access Restricted</h2>
-        <p className="text-muted-foreground">You need Organisation Owner access to view this page.</p>
+        <h2 className="font-display text-xl font-semibold mb-2">{t('organisation.accessRestricted')}</h2>
+        <p className="text-muted-foreground">{t('organisation.ownerOnly')}</p>
       </div>
     );
   }
@@ -168,7 +170,7 @@ export default function OrganisationPage() {
           {organisation.name}
         </h1>
         <p className="text-sm text-muted-foreground mt-0.5">
-          Organisation overview across all your farms
+          {t('organisation.overview')}
         </p>
       </div>
 
@@ -176,28 +178,28 @@ export default function OrganisationPage() {
         <Card className="p-4">
           <div className="flex items-center gap-2">
             <Building2 className="h-4 w-4 text-muted-foreground" />
-            <p className="text-xs font-medium text-muted-foreground">Farms</p>
+            <p className="text-xs font-medium text-muted-foreground">{t('organisation.stat.farms')}</p>
           </div>
           <p className="mt-1 font-display text-2xl font-bold">{farmSummaries.length}</p>
         </Card>
         <Card className="p-4">
           <div className="flex items-center gap-2">
             <Beef className="h-4 w-4 text-muted-foreground" />
-            <p className="text-xs font-medium text-muted-foreground">Total Animals</p>
+            <p className="text-xs font-medium text-muted-foreground">{t('organisation.stat.animals')}</p>
           </div>
           <p className="mt-1 font-display text-2xl font-bold">{totalAnimals}</p>
         </Card>
         <Card className="p-4">
           <div className="flex items-center gap-2">
             <Droplets className="h-4 w-4 text-muted-foreground" />
-            <p className="text-xs font-medium text-muted-foreground">Today's Milk</p>
+            <p className="text-xs font-medium text-muted-foreground">{t('organisation.stat.todayMilk')}</p>
           </div>
           <p className="mt-1 font-display text-2xl font-bold">{totalMilk.toFixed(1)}L</p>
         </Card>
         <Card className="p-4">
           <div className="flex items-center gap-2">
             <TrendingUp className="h-4 w-4 text-muted-foreground" />
-            <p className="text-xs font-medium text-muted-foreground">MTD Profit</p>
+            <p className="text-xs font-medium text-muted-foreground">{t('organisation.stat.mtdProfit')}</p>
           </div>
           <p className={cn('mt-1 font-display text-2xl font-bold', totalProfit >= 0 ? 'text-success' : 'text-destructive')}>
             {totalProfit >= 0 ? '' : '-'}{Math.abs(totalProfit).toLocaleString()}
@@ -207,9 +209,9 @@ export default function OrganisationPage() {
 
       <Tabs defaultValue="farms">
         <TabsList>
-          <TabsTrigger value="farms">Farm Comparison</TabsTrigger>
-          <TabsTrigger value="members">Members</TabsTrigger>
-          <TabsTrigger value="subscription">Subscription</TabsTrigger>
+          <TabsTrigger value="farms">{t('organisation.tab.farms')}</TabsTrigger>
+          <TabsTrigger value="members">{t('organisation.tab.members')}</TabsTrigger>
+          <TabsTrigger value="subscription">{t('organisation.tab.subscription')}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="farms" className="space-y-3">
@@ -218,7 +220,7 @@ export default function OrganisationPage() {
               {[...Array(2)].map((_, i) => <div key={i} className="h-20 rounded-lg bg-muted animate-pulse" />)}
             </div>
           ) : farmSummaries.length === 0 ? (
-            <Card><CardContent className="py-12 text-center text-muted-foreground">No farms in this organisation.</CardContent></Card>
+            <Card><CardContent className="py-12 text-center text-muted-foreground">{t('organisation.noFarms')}</CardContent></Card>
           ) : (
             farmSummaries.map((f) => (
               <Card key={f.id} className="p-4">
@@ -226,8 +228,8 @@ export default function OrganisationPage() {
                   <div>
                     <p className="font-medium">{f.name}</p>
                     <div className="flex items-center gap-4 mt-1 text-sm">
-                      <span className="text-muted-foreground">{f.animal_count} animals</span>
-                      <span className="text-muted-foreground">{f.today_milk.toFixed(1)}L today</span>
+                      <span className="text-muted-foreground">{t('organisation.farm.animals', { count: f.animal_count })}</span>
+                      <span className="text-muted-foreground">{t('organisation.farm.todayMilk', { litres: f.today_milk.toFixed(1) })}</span>
                     </div>
                   </div>
                   <div className="text-right">
@@ -251,7 +253,7 @@ export default function OrganisationPage() {
                   <div>
                     <p className="font-medium">{m.email}</p>
                     <Badge variant="outline" className="text-xs mt-0.5">
-                      {m.role === 'ORG_OWNER' ? 'Organisation Owner' : 'Organisation Admin'}
+                      {m.role === 'ORG_OWNER' ? t('organisation.role.owner') : t('organisation.role.admin')}
                     </Badge>
                   </div>
                 </div>
@@ -275,8 +277,8 @@ export default function OrganisationPage() {
             <Card>
               <CardContent className="flex flex-col items-center justify-center py-12 text-center">
                 <CreditCard className="h-10 w-10 text-muted-foreground mb-3" />
-                <p className="font-medium">No active subscription</p>
-                <p className="text-sm text-muted-foreground mt-1">Your organisation is on the default trial plan.</p>
+                <p className="font-medium">{t('organisation.noSubscription')}</p>
+                <p className="text-sm text-muted-foreground mt-1">{t('organisation.trialPlan')}</p>
               </CardContent>
             </Card>
           )}
@@ -302,6 +304,7 @@ function SubscriptionManager({
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const { t } = usePreferences();
 
   const currentPlan = subscription.subscription_plans;
   const pendingPlan = plans.find((p) => p.id === subscription.pending_plan_id) || null;
@@ -331,12 +334,12 @@ function SubscriptionManager({
     }
 
     if (result && result.success === false) {
-      setError(result.error || 'Failed to schedule plan change.');
+      setError(result.error || t('organisation.scheduleFailed'));
       setLoading(false);
       return;
     }
 
-    setMessage(result?.message || 'Plan change scheduled successfully.');
+    setMessage(result?.message || t('organisation.scheduleSuccess'));
     setSelectedPlan('');
     setLoading(false);
     onUpdate();
@@ -358,12 +361,12 @@ function SubscriptionManager({
     }
 
     if (result && result.success === false) {
-      setError(result.error || 'Failed to cancel plan change.');
+      setError(result.error || t('organisation.cancelFailed'));
       setLoading(false);
       return;
     }
 
-    setMessage(result?.message || 'Pending plan change cancelled.');
+    setMessage(result?.message || t('organisation.cancelSuccess'));
     setLoading(false);
     onUpdate();
   };
@@ -378,27 +381,27 @@ function SubscriptionManager({
         <CardHeader className="pb-3">
           <CardTitle className="flex items-center gap-2">
             <CreditCard className="h-5 w-5 text-primary" />
-            Current Subscription
+            {t('organisation.currentSubscription')}
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <p className="text-xs text-muted-foreground">Plan</p>
+              <p className="text-xs text-muted-foreground">{t('organisation.plan')}</p>
               <p className="font-medium">{currentPlan?.name || '—'}</p>
             </div>
             <div>
-              <p className="text-xs text-muted-foreground">Status</p>
+              <p className="text-xs text-muted-foreground">{t('common.status')}</p>
               <Badge variant={subscription.status === 'ACTIVE' ? 'default' : 'secondary'}>
                 {subscription.status}
               </Badge>
             </div>
             <div>
-              <p className="text-xs text-muted-foreground">Billing Cycle</p>
+              <p className="text-xs text-muted-foreground">{t('organisation.billingCycle')}</p>
               <p className="font-medium capitalize">{subscription.billing_cycle}</p>
             </div>
             <div>
-              <p className="text-xs text-muted-foreground">Started</p>
+              <p className="text-xs text-muted-foreground">{t('organisation.started')}</p>
               <p className="font-medium">{new Date(subscription.started_at).toLocaleDateString()}</p>
             </div>
           </div>
@@ -407,10 +410,10 @@ function SubscriptionManager({
             <div className="flex items-center gap-2 rounded-lg bg-muted/50 p-3 mt-2">
               <Calendar className="h-4 w-4 text-muted-foreground shrink-0" />
               <div className="text-sm">
-                <span className="text-muted-foreground">Renews on </span>
+                <span className="text-muted-foreground">{t('organisation.renewsOn')} </span>
                 <span className="font-medium">{renewsDate.toLocaleDateString()}</span>
                 {daysUntilRenewal !== null && (
-                  <span className="text-muted-foreground"> ({daysUntilRenewal} day{daysUntilRenewal !== 1 ? 's' : ''} left)</span>
+                  <span className="text-muted-foreground"> {daysUntilRenewal === 1 ? t('organisation.daysLeft.one', { days: daysUntilRenewal }) : t('organisation.daysLeft.other', { days: daysUntilRenewal })}</span>
                 )}
               </div>
             </div>
@@ -429,18 +432,22 @@ function SubscriptionManager({
                 </div>
                 <div>
                   <p className="font-medium text-sm">
-                    {isUpgrade ? 'Upgrade' : 'Downgrade'} scheduled to <span className="font-semibold">{pendingPlan.name}</span>
+                    {isUpgrade ? t('organisation.upgrade') : t('organisation.downgrade')} {t('organisation.scheduledTo')} <span className="font-semibold">{pendingPlan.name}</span>
                   </p>
                   <p className="text-xs text-muted-foreground mt-0.5">
-                    Takes effect on {renewsDate?.toLocaleDateString()}. Billing cycle: <span className="capitalize">{subscription.pending_billing_cycle || billingCycle}</span>.
+                    {t('organisation.takesEffect', { date: renewsDate?.toLocaleDateString() ?? '' })} <span className="capitalize">{subscription.pending_billing_cycle || billingCycle}</span>.
                   </p>
                   <p className="text-xs text-muted-foreground mt-1">
-                    New price: {pendingPlan.currency} {(subscription.pending_billing_cycle === 'annual' ? pendingPlan.annual_price : pendingPlan.monthly_price).toLocaleString()}/{subscription.pending_billing_cycle === 'annual' ? 'yr' : 'mo'}
+                    {t('organisation.newPrice', {
+                      currency: pendingPlan.currency,
+                      price: (subscription.pending_billing_cycle === 'annual' ? pendingPlan.annual_price : pendingPlan.monthly_price).toLocaleString(),
+                      period: subscription.pending_billing_cycle === 'annual' ? t('organisation.period.year') : t('organisation.period.month'),
+                    })}
                   </p>
                 </div>
               </div>
               <Button variant="outline" size="sm" onClick={handleCancelPending} disabled={loading}>
-                <X className="h-3.5 w-3.5 mr-1" />Cancel
+                <X className="h-3.5 w-3.5 mr-1" />{t('common.cancel')}
               </Button>
             </div>
           </CardContent>
@@ -452,12 +459,12 @@ function SubscriptionManager({
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-medium text-muted-foreground">
-              CHANGE PLAN
+              {t('organisation.changePlan')}
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <p className="text-sm text-muted-foreground">
-              Upgrade or downgrade your plan. Changes take effect at your next renewal date — you keep your current plan until then.
+              {t('organisation.changePlanHint')}
             </p>
 
             {/* Plan grid */}
@@ -479,31 +486,35 @@ function SubscriptionManager({
                     )}
                   >
                     {isCurrent && (
-                      <Badge variant="default" className="absolute top-2 right-2 text-[10px]">Current</Badge>
+                      <Badge variant="default" className="absolute top-2 right-2 text-[10px]">{t('organisation.current')}</Badge>
                     )}
                     <p className="font-medium text-sm pr-12">{plan.name}</p>
                     <p className="text-xs text-muted-foreground mt-0.5">{plan.description}</p>
                     <p className="text-sm font-medium mt-1">
-                      {price === 0 ? 'Free' : `${plan.currency} ${price.toLocaleString()}`}
-                      <span className="text-xs text-muted-foreground">/{billingCycle === 'annual' ? 'yr' : 'mo'}</span>
+                      {price === 0 ? t('organisation.free') : `${plan.currency} ${price.toLocaleString()}`}
+                      <span className="text-xs text-muted-foreground">/{billingCycle === 'annual' ? t('organisation.period.year') : t('organisation.period.month')}</span>
                     </p>
                     <div className="mt-2 space-y-0.5">
                       {plan.entitlements?.max_animals && (
                         <p className="text-[11px] text-muted-foreground flex items-center gap-1">
                           <Check className="h-3 w-3 text-success" />
-                          {plan.entitlements.max_animals.limit === -1 ? 'Unlimited' : `Up to ${plan.entitlements.max_animals.limit}`} animals
+                          {plan.entitlements.max_animals.limit === -1
+                            ? t('organisation.unlimitedAnimals')
+                            : t('organisation.upToAnimals', { limit: plan.entitlements.max_animals.limit })}
                         </p>
                       )}
                       {plan.entitlements?.ai_assistant && (
                         <p className="text-[11px] text-muted-foreground flex items-center gap-1">
                           <Check className="h-3 w-3 text-success" />
-                          {plan.entitlements.ai_assistant.limit === -1 ? 'Unlimited' : plan.entitlements.ai_assistant.limit} AI queries
+                          {plan.entitlements.ai_assistant.limit === -1
+                            ? t('organisation.unlimitedAiQueries')
+                            : t('organisation.aiQueries', { count: plan.entitlements.ai_assistant.limit })}
                         </p>
                       )}
                       {plan.entitlements?.multi_farm && (
                         <p className="text-[11px] text-muted-foreground flex items-center gap-1">
                           <Check className="h-3 w-3 text-success" />
-                          Multi-farm support
+                          {t('organisation.multiFarm')}
                         </p>
                       )}
                     </div>
@@ -516,21 +527,21 @@ function SubscriptionManager({
             {selectedPlan && (
               <>
                 <div className="space-y-2">
-                  <p className="text-sm font-medium">Billing Cycle</p>
+                  <p className="text-sm font-medium">{t('organisation.billingCycle')}</p>
                   <div className="flex gap-2">
                     <Button
                       size="sm"
                       variant={billingCycle === 'monthly' ? 'default' : 'outline'}
                       onClick={() => setBillingCycle('monthly')}
                     >
-                      Monthly
+                      {t('organisation.monthly')}
                     </Button>
                     <Button
                       size="sm"
                       variant={billingCycle === 'annual' ? 'default' : 'outline'}
                       onClick={() => setBillingCycle('annual')}
                     >
-                      Annual
+                      {t('organisation.annual')}
                     </Button>
                   </div>
                 </div>
@@ -547,12 +558,16 @@ function SubscriptionManager({
                       <div className="flex items-center gap-2">
                         {isUp ? <ArrowUp className="h-4 w-4 text-success" /> : <ArrowDown className="h-4 w-4 text-warning" />}
                         <p className="text-sm font-medium">
-                          {isUp ? 'Upgrade' : 'Downgrade'}: {currentPlan.name} → {newPlan.name}
+                          {t('organisation.changeSummary', { action: isUp ? t('organisation.upgrade') : t('organisation.downgrade'), from: currentPlan.name, to: newPlan.name })}
                         </p>
                       </div>
                       <p className="text-xs text-muted-foreground mt-1">
-                        New price: {newPlan.currency} {newPrice.toLocaleString()}/{billingCycle === 'annual' ? 'yr' : 'mo'}.
-                        Effective {renewsDate?.toLocaleDateString() || 'next renewal'}.
+                        {t('organisation.newPriceEffective', {
+                          currency: newPlan.currency,
+                          price: newPrice.toLocaleString(),
+                          period: billingCycle === 'annual' ? t('organisation.period.year') : t('organisation.period.month'),
+                          date: renewsDate?.toLocaleDateString() || t('organisation.nextRenewal'),
+                        })}
                       </p>
                     </div>
                   );
@@ -563,7 +578,7 @@ function SubscriptionManager({
 
                 <Button onClick={handleScheduleChange} disabled={loading || !selectedPlan} className="w-full">
                   {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Zap className="h-4 w-4 mr-1.5" />}
-                  Schedule Plan Change
+                  {t('organisation.scheduleChange')}
                 </Button>
               </>
             )}
@@ -577,8 +592,8 @@ function SubscriptionManager({
           <CardContent className="pt-4">
             <p className="text-sm">
               {subscription.status === 'TRIAL'
-                ? 'Your trial is active. Visit Settings to choose a paid plan when ready.'
-                : 'Your trial has expired. Visit Settings to choose a plan and reactivate your subscription.'}
+                ? t('organisation.trialActive')
+                : t('organisation.trialExpired')}
             </p>
           </CardContent>
         </Card>

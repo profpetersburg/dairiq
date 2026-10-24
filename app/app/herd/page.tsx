@@ -41,6 +41,7 @@ import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { validateAnimal, logAudit, logOverride, ValidationIssue } from '@/lib/validation';
 import { ValidationConfirmDialog } from '@/components/validation-confirm-dialog';
+import { usePreferences } from '@/lib/preferences-context';
 
 type Animal = {
   id: string;
@@ -67,6 +68,7 @@ const statusOptions = ['Lactating', 'Dry', 'Heifer', 'Calf', 'Pregnant', 'Sick',
 const breedOptions = ['Holstein Friesian', 'Jersey', 'Ayrshire', 'Guernsey', 'Friesian', 'Crossbreed', 'Other'];
 
 export default function HerdPage() {
+  const { t } = usePreferences();
   const { farm, isAdmin } = useFarm();
   const { isOnline } = useOffline();
   const [animals, setAnimals] = useState<Animal[]>([]);
@@ -84,7 +86,7 @@ export default function HerdPage() {
     setAnimals(data || []);
     setLoading(false);
     if (fromCache) {
-      toast.info('Showing offline data — changes will sync when you reconnect.');
+      toast.info(t('herd.offlineData'));
     }
   }, [farm]);
 
@@ -105,7 +107,7 @@ export default function HerdPage() {
       setDeleteAnimal(null);
       return;
     }
-    if (queued) toast.info('Animal deletion queued — will sync when online.');
+    if (queued) toast.info(t('herd.deleteQueued'));
     await logAudit({ farmId: farm.id, tableName: 'animals', recordId: deleteAnimal.id, action: 'DELETE', previousValue: { tag: deleteAnimal.tag, name: deleteAnimal.name } });
     setAnimals((prev) => prev.filter((a) => a.id !== deleteAnimal.id));
     setDeleteAnimal(null);
@@ -118,12 +120,17 @@ export default function HerdPage() {
     <div className="space-y-4 max-w-7xl mx-auto">
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h1 className="font-display text-2xl font-bold">Herd Management</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">{animals.length} animals · {animals.filter(a => a.status === 'Lactating').length} lactating</p>
+          <h1 className="font-display text-2xl font-bold">{t('herd.title')}</h1>
+          <p className="text-sm text-muted-foreground mt-0.5">
+            {t('herd.summary', {
+              animals: animals.length,
+              lactating: animals.filter((a) => a.status === 'Lactating').length,
+            })}
+          </p>
         </div>
         <Dialog open={addOpen} onOpenChange={setAddOpen}>
           <DialogTrigger asChild>
-            <Button><Plus className="h-4 w-4 mr-1.5" />Add Animal</Button>
+            <Button><Plus className="h-4 w-4 mr-1.5" />{t('herd.addAnimal')}</Button>
           </DialogTrigger>
           <AddAnimalDialog farmId={farm.id} onAdded={() => { setAddOpen(false); fetchAnimals(); }} />
         </Dialog>
@@ -132,7 +139,7 @@ export default function HerdPage() {
       <div className="relative">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
         <Input
-          placeholder="Search by tag, name, breed, or status..."
+          placeholder={t('herd.searchPlaceholder')}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="pl-10"
@@ -147,9 +154,9 @@ export default function HerdPage() {
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-16 text-center">
             <Beef className="h-12 w-12 text-muted-foreground mb-4" />
-            <p className="text-muted-foreground mb-4">{animals.length === 0 ? 'No animals yet. Add your first cow to get started.' : 'No animals match your search.'}</p>
+            <p className="text-muted-foreground mb-4">{animals.length === 0 ? t('herd.empty') : t('herd.noMatch')}</p>
             {animals.length === 0 && (
-              <Button onClick={() => setAddOpen(true)}><Plus className="h-4 w-4 mr-1.5" />Add Animal</Button>
+              <Button onClick={() => setAddOpen(true)}><Plus className="h-4 w-4 mr-1.5" />{t('herd.addAnimal')}</Button>
             )}
           </CardContent>
         </Card>
@@ -159,13 +166,13 @@ export default function HerdPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border bg-muted/50">
-                  <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">Tag</th>
-                  <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">Name</th>
-                  <th className="text-left px-4 py-2.5 font-medium text-muted-foreground hidden sm:table-cell">Breed</th>
-                  <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">Status</th>
-                  <th className="text-right px-4 py-2.5 font-medium text-muted-foreground hidden sm:table-cell">Milk/L</th>
-                  <th className="text-left px-4 py-2.5 font-medium text-muted-foreground hidden md:table-cell">Group</th>
-                  {isAdmin && <th className="text-right px-4 py-2.5 font-medium text-muted-foreground">Actions</th>}
+                  <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">{t('herd.col.tag')}</th>
+                  <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">{t('herd.col.name')}</th>
+                  <th className="text-left px-4 py-2.5 font-medium text-muted-foreground hidden sm:table-cell">{t('herd.col.breed')}</th>
+                  <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">{t('herd.col.status')}</th>
+                  <th className="text-right px-4 py-2.5 font-medium text-muted-foreground hidden sm:table-cell">{t('herd.col.milk')}</th>
+                  <th className="text-left px-4 py-2.5 font-medium text-muted-foreground hidden md:table-cell">{t('herd.col.group')}</th>
+                  {isAdmin && <th className="text-right px-4 py-2.5 font-medium text-muted-foreground">{t('herd.col.actions')}</th>}
                 </tr>
               </thead>
               <tbody>
@@ -230,15 +237,18 @@ export default function HerdPage() {
       <AlertDialog open={!!deleteAnimal} onOpenChange={(open) => !open && setDeleteAnimal(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete Animal</AlertDialogTitle>
+            <AlertDialogTitle>{t('herd.deleteTitle')}</AlertDialogTitle>
             <AlertDialogDescription>
-              Are you sure you want to delete {deleteAnimal?.name || 'Unnamed'} (#{deleteAnimal?.tag})? This action cannot be undone.
+              {t('herd.deleteBody', {
+                name: deleteAnimal?.name || t('herd.unnamed'),
+                tag: deleteAnimal?.tag ?? '',
+              })}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
             <AlertDialogAction onClick={handleDelete} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
-              Delete
+              {t('common.delete')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -248,6 +258,7 @@ export default function HerdPage() {
 }
 
 function AddAnimalDialog({ farmId, onAdded }: { farmId: string; onAdded: () => void }) {
+  const { t } = usePreferences();
   const [tag, setTag] = useState('');
   const [name, setName] = useState('');
   const [breed, setBreed] = useState('Holstein Friesian');
@@ -284,7 +295,7 @@ function AddAnimalDialog({ farmId, onAdded }: { farmId: string; onAdded: () => v
       setLoading(false);
       return;
     }
-    if (queued) toast.info('Animal saved offline — will sync when you reconnect.');
+    if (queued) toast.info(t('herd.savedOffline'));
     await logAudit({ farmId, tableName: 'animals', recordId: id, action: 'INSERT', newValue: { tag, name, breed, sex, status, birthDate, weight, rfid } });
     if (reason) {
       await logOverride({ farmId, tableName: 'animals', recordId: id, validationType: 'CONFIRM', ruleName: 'override', reason });
@@ -296,18 +307,18 @@ function AddAnimalDialog({ farmId, onAdded }: { farmId: string; onAdded: () => v
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const missing: string[] = [];
-    if (!tag.trim()) missing.push('Tag Number');
-    if (!name.trim()) missing.push('Name');
-    if (!breed.trim()) missing.push('Breed');
-    if (!sex) missing.push('Sex');
-    if (!status) missing.push('Status');
-    if (!birthDate) missing.push('Birth Date');
-    if (!weight) missing.push('Weight');
-    if (!group.trim()) missing.push('Group');
-    if (!dam.trim()) missing.push('Dam');
-    if (!sire.trim()) missing.push('Sire');
+    if (!tag.trim()) missing.push(t('herd.field.tag'));
+    if (!name.trim()) missing.push(t('herd.field.name'));
+    if (!breed.trim()) missing.push(t('herd.field.breed'));
+    if (!sex) missing.push(t('herd.field.sex'));
+    if (!status) missing.push(t('herd.field.status'));
+    if (!birthDate) missing.push(t('herd.field.birthDate'));
+    if (!weight) missing.push(t('herd.field.weight'));
+    if (!group.trim()) missing.push(t('herd.field.group'));
+    if (!dam.trim()) missing.push(t('herd.field.dam'));
+    if (!sire.trim()) missing.push(t('herd.field.sire'));
     if (missing.length > 0) {
-      setError('Please fill in all required fields: ' + missing.join(', '));
+      setError(t('herd.fillRequired', { fields: missing.join(', ') }));
       return;
     }
     setLoading(true);
@@ -335,20 +346,20 @@ function AddAnimalDialog({ farmId, onAdded }: { farmId: string; onAdded: () => v
   return (
     <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
       <DialogHeader>
-        <DialogTitle>Add Animal</DialogTitle>
+        <DialogTitle>{t('herd.addAnimal')}</DialogTitle>
       </DialogHeader>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-2">
-            <Label htmlFor="tag">Tag Number *</Label>
+            <Label htmlFor="tag">{t('herd.label.tagNumber')}</Label>
             <Input id="tag" value={tag} onChange={(e) => setTag(e.target.value)} placeholder="A104" required />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="name">Name *</Label>
+            <Label htmlFor="name">{t('herd.label.name')}</Label>
             <Input id="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Bella" required />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="breed">Breed *</Label>
+            <Label htmlFor="breed">{t('herd.label.breed')}</Label>
             <Select value={breed} onValueChange={setBreed}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
@@ -357,53 +368,53 @@ function AddAnimalDialog({ farmId, onAdded }: { farmId: string; onAdded: () => v
             </Select>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="sex">Sex *</Label>
+            <Label htmlFor="sex">{t('herd.label.sex')}</Label>
             <Select value={sex} onValueChange={setSex}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="F">Female</SelectItem>
-                <SelectItem value="M">Male</SelectItem>
+                <SelectItem value="F">{t('herd.female')}</SelectItem>
+                <SelectItem value="M">{t('herd.male')}</SelectItem>
               </SelectContent>
             </Select>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="status">Status *</Label>
+            <Label htmlFor="status">{t('herd.label.status')}</Label>
             <Select value={status} onValueChange={setStatus}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
-                {statusOptions.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                {statusOptions.map((s) => <SelectItem key={s} value={s}>{t(`herd.status.${s}`, s)}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="weight">Weight (kg) *</Label>
+            <Label htmlFor="weight">{t('herd.label.weight')}</Label>
             <Input id="weight" type="number" value={weight} onChange={(e) => setWeight(e.target.value)} placeholder="580" required />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="birthDate">Birth Date *</Label>
+            <Label htmlFor="birthDate">{t('herd.label.birthDate')}</Label>
             <Input id="birthDate" type="date" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} required />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="group">Group *</Label>
+            <Label htmlFor="group">{t('herd.label.group')}</Label>
             <Input id="group" value={group} onChange={(e) => setGroup(e.target.value)} placeholder="Milking Herd" required />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="dam">Dam (Mother Tag) *</Label>
+            <Label htmlFor="dam">{t('herd.label.dam')}</Label>
             <Input id="dam" value={dam} onChange={(e) => setDam(e.target.value)} placeholder="A089" required />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="sire">Sire (Father) *</Label>
+            <Label htmlFor="sire">{t('herd.label.sire')}</Label>
             <Input id="sire" value={sire} onChange={(e) => setSire(e.target.value)} placeholder="HF-2201" required />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="rfid">RFID (optional)</Label>
+            <Label htmlFor="rfid">{t('herd.label.rfid')}</Label>
             <Input id="rfid" value={rfid} onChange={(e) => setRfid(e.target.value)} placeholder="985-121-0034" />
           </div>
         </div>
         {error && <p className="text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2">{error}</p>}
         <div className="flex gap-2 justify-end">
           <Button type="submit" disabled={loading}>
-            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Add Animal'}
+            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : t('herd.addAnimal')}
           </Button>
         </div>
       </form>
@@ -413,13 +424,14 @@ function AddAnimalDialog({ farmId, onAdded }: { farmId: string; onAdded: () => v
         onConfirm={handleConfirm}
         onCancel={() => setPendingIssues([])}
         loading={loading}
-        title="Review Animal Details"
+        title={t('herd.reviewTitle')}
       />
     </DialogContent>
   );
 }
 
 function EditAnimalDialog({ animal, farmId, onClose, onSaved }: { animal: Animal; farmId: string; onClose: () => void; onSaved: (updated: Partial<Animal>) => void }) {
+  const { t } = usePreferences();
   const [tag, setTag] = useState(animal.tag);
   const [name, setName] = useState(animal.name);
   const [breed, setBreed] = useState(animal.breed);
@@ -457,7 +469,7 @@ function EditAnimalDialog({ animal, farmId, onClose, onSaved }: { animal: Animal
       setLoading(false);
       return;
     }
-    if (queued) toast.info('Changes saved offline — will sync when you reconnect.');
+    if (queued) toast.info(t('herd.changesSavedOffline'));
     await logAudit({ farmId, tableName: 'animals', recordId: animal.id, action: 'UPDATE', previousValue: animal, newValue: updates });
     setLoading(false);
     onSaved(data || updates);
@@ -467,21 +479,21 @@ function EditAnimalDialog({ animal, farmId, onClose, onSaved }: { animal: Animal
     <Dialog open onOpenChange={onClose}>
       <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Edit Animal</DialogTitle>
-          <DialogDescription>Update details for {animal.name || 'Unnamed'} (#{animal.tag})</DialogDescription>
+          <DialogTitle>{t('herd.editTitle')}</DialogTitle>
+          <DialogDescription>{t('herd.editDesc', { name: animal.name || t('herd.unnamed'), tag: animal.tag })}</DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSave} className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-2">
-              <Label htmlFor="edit-tag">Tag Number *</Label>
+              <Label htmlFor="edit-tag">{t('herd.label.tagNumber')}</Label>
               <Input id="edit-tag" value={tag} onChange={(e) => setTag(e.target.value)} required />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="edit-name">Name *</Label>
+              <Label htmlFor="edit-name">{t('herd.label.name')}</Label>
               <Input id="edit-name" value={name} onChange={(e) => setName(e.target.value)} required />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="edit-breed">Breed *</Label>
+              <Label htmlFor="edit-breed">{t('herd.label.breed')}</Label>
               <Select value={breed} onValueChange={setBreed}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -490,55 +502,55 @@ function EditAnimalDialog({ animal, farmId, onClose, onSaved }: { animal: Animal
               </Select>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="edit-sex">Sex *</Label>
+              <Label htmlFor="edit-sex">{t('herd.label.sex')}</Label>
               <Select value={sex} onValueChange={setSex}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="F">Female</SelectItem>
-                  <SelectItem value="M">Male</SelectItem>
+                  <SelectItem value="F">{t('herd.female')}</SelectItem>
+                  <SelectItem value="M">{t('herd.male')}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="edit-status">Status *</Label>
+              <Label htmlFor="edit-status">{t('herd.label.status')}</Label>
               <Select value={status} onValueChange={setStatus}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  {statusOptions.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                  {statusOptions.map((s) => <SelectItem key={s} value={s}>{t(`herd.status.${s}`, s)}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="edit-weight">Weight (kg) *</Label>
+              <Label htmlFor="edit-weight">{t('herd.label.weight')}</Label>
               <Input id="edit-weight" type="number" value={weight} onChange={(e) => setWeight(e.target.value)} required />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="edit-birthDate">Birth Date *</Label>
+              <Label htmlFor="edit-birthDate">{t('herd.label.birthDate')}</Label>
               <Input id="edit-birthDate" type="date" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} required />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="edit-group">Group *</Label>
+              <Label htmlFor="edit-group">{t('herd.label.group')}</Label>
               <Input id="edit-group" value={group} onChange={(e) => setGroup(e.target.value)} required />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="edit-dam">Dam (Mother Tag) *</Label>
+              <Label htmlFor="edit-dam">{t('herd.label.dam')}</Label>
               <Input id="edit-dam" value={dam} onChange={(e) => setDam(e.target.value)} required />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="edit-sire">Sire (Father) *</Label>
+              <Label htmlFor="edit-sire">{t('herd.label.sire')}</Label>
               <Input id="edit-sire" value={sire} onChange={(e) => setSire(e.target.value)} required />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="edit-rfid">RFID (optional)</Label>
+              <Label htmlFor="edit-rfid">{t('herd.label.rfid')}</Label>
               <Input id="edit-rfid" value={rfid} onChange={(e) => setRfid(e.target.value)} />
             </div>
           </div>
           {error && <p className="text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2">{error}</p>}
           <div className="flex gap-2 justify-end">
-            <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+            <Button type="button" variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
             <Button type="submit" disabled={loading}>
               {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4 mr-1.5" />}
-              Save Changes
+              {t('herd.saveChanges')}
             </Button>
           </div>
         </form>
@@ -555,6 +567,7 @@ function AnimalDetailDialog({ animal, onClose, onStatusChange, canEdit, onEdit, 
   onEdit: () => void;
   onDelete: () => void;
 }) {
+  const { t } = usePreferences();
   const [editStatus, setEditStatus] = useState(false);
   const [newStatus, setNewStatus] = useState(animal.status);
   const [saving, setSaving] = useState(false);
@@ -563,7 +576,7 @@ function AnimalDetailDialog({ animal, onClose, onStatusChange, canEdit, onEdit, 
     if (newStatus === animal.status) { setEditStatus(false); return; }
     setSaving(true);
     const { queued } = await updateRecord('animals', animal.id, { status: newStatus });
-    if (queued) toast.info('Status change saved offline — will sync when you reconnect.');
+    if (queued) toast.info(t('herd.statusSavedOffline'));
     setSaving(false);
     setEditStatus(false);
     onStatusChange(animal.id, newStatus);
@@ -574,7 +587,7 @@ function AnimalDetailDialog({ animal, onClose, onStatusChange, canEdit, onEdit, 
       <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-3">
-            {animal.name || 'Unnamed'}
+            {animal.name || t('herd.unnamed')}
             <span className="font-mono text-sm text-muted-foreground">#{animal.tag}</span>
           </DialogTitle>
         </DialogHeader>
@@ -585,12 +598,12 @@ function AnimalDetailDialog({ animal, onClose, onStatusChange, canEdit, onEdit, 
                 <Select value={newStatus} onValueChange={setNewStatus}>
                   <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {statusOptions.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                    {statusOptions.map((s) => <SelectItem key={s} value={s}>{t(`herd.status.${s}`, s)}</SelectItem>)}
                   </SelectContent>
                 </Select>
                 <Button size="sm" onClick={handleSave} disabled={saving}>
                   {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-3.5 w-3.5 mr-1" />}
-                  Save
+                  {t('common.save')}
                 </Button>
                 <Button size="sm" variant="ghost" onClick={() => { setEditStatus(false); setNewStatus(animal.status); }}>
                   <X className="h-3.5 w-3.5" />
@@ -601,38 +614,38 @@ function AnimalDetailDialog({ animal, onClose, onStatusChange, canEdit, onEdit, 
                 <StatusBadge status={animal.status} />
                 {canEdit && (
                   <Button size="sm" variant="ghost" onClick={() => setEditStatus(true)}>
-                    <Edit3 className="h-3.5 w-3.5 mr-1" />Update Status
+                    <Edit3 className="h-3.5 w-3.5 mr-1" />{t('herd.updateStatus')}
                   </Button>
                 )}
               </>
             )}
             <Badge variant="outline">{animal.breed}</Badge>
-            <Badge variant="outline">{animal.sex === 'F' ? 'Female' : 'Male'}</Badge>
+            <Badge variant="outline">{animal.sex === 'F' ? t('herd.female') : t('herd.male')}</Badge>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            <InfoBox label="Lactation" value={animal.lactation ? `#${animal.lactation}` : '—'} />
-            <InfoBox label="Days in Milk" value={animal.days_in_milk ? String(animal.days_in_milk) : '—'} />
-            <InfoBox label="Today's Milk" value={Number(animal.today_milk) > 0 ? `${Number(animal.today_milk).toFixed(1)}L` : '—'} />
-            <InfoBox label="Avg Milk" value={Number(animal.avg_milk) > 0 ? `${Number(animal.avg_milk).toFixed(1)}L` : '—'} />
-            <InfoBox label="Weight" value={animal.weight ? `${Number(animal.weight)}kg` : '—'} />
-            <InfoBox label="Birth Date" value={animal.birth_date || '—'} />
-            <InfoBox label="Group" value={animal.group_name || '—'} />
-            <InfoBox label="Dam" value={animal.dam || '—'} />
-            <InfoBox label="Sire" value={animal.sire || '—'} />
+            <InfoBox label={t('herd.info.lactation')} value={animal.lactation ? `#${animal.lactation}` : '—'} />
+            <InfoBox label={t('herd.info.daysInMilk')} value={animal.days_in_milk ? String(animal.days_in_milk) : '—'} />
+            <InfoBox label={t('herd.info.todaysMilk')} value={Number(animal.today_milk) > 0 ? `${Number(animal.today_milk).toFixed(1)}L` : '—'} />
+            <InfoBox label={t('herd.info.avgMilk')} value={Number(animal.avg_milk) > 0 ? `${Number(animal.avg_milk).toFixed(1)}L` : '—'} />
+            <InfoBox label={t('herd.info.weight')} value={animal.weight ? `${Number(animal.weight)}kg` : '—'} />
+            <InfoBox label={t('herd.info.birthDate')} value={animal.birth_date || '—'} />
+            <InfoBox label={t('herd.info.group')} value={animal.group_name || '—'} />
+            <InfoBox label={t('herd.info.dam')} value={animal.dam || '—'} />
+            <InfoBox label={t('herd.info.sire')} value={animal.sire || '—'} />
           </div>
           {animal.pregnant && animal.expected_calving && (
             <div className="rounded-lg bg-accent/10 p-3">
-              <p className="text-xs text-muted-foreground">Expected Calving</p>
+              <p className="text-xs text-muted-foreground">{t('herd.expectedCalving')}</p>
               <p className="font-semibold mt-0.5">{animal.expected_calving}</p>
             </div>
           )}
           {canEdit && (
             <div className="flex gap-2 pt-2 border-t border-border">
               <Button variant="outline" size="sm" onClick={onEdit}>
-                <Edit3 className="h-4 w-4 mr-1.5" />Edit Details
+                <Edit3 className="h-4 w-4 mr-1.5" />{t('herd.editDetails')}
               </Button>
               <Button variant="outline" size="sm" className="text-destructive hover:text-destructive" onClick={onDelete}>
-                <Trash2 className="h-4 w-4 mr-1.5" />Delete
+                <Trash2 className="h-4 w-4 mr-1.5" />{t('common.delete')}
               </Button>
             </div>
           )}
@@ -652,6 +665,7 @@ function InfoBox({ label, value }: { label: string; value: string }) {
 }
 
 function StatusBadge({ status }: { status: string }) {
+  const { t } = usePreferences();
   const styles: Record<string, string> = {
     Lactating: 'bg-success/10 text-success border-success/20',
     Dry: 'bg-muted text-muted-foreground border-border',
@@ -663,17 +677,18 @@ function StatusBadge({ status }: { status: string }) {
   };
   return (
     <span className={cn('inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium', styles[status] || styles.Dry)}>
-      {status}
+      {t(`herd.status.${status}`, status)}
     </span>
   );
 }
 
 function NoFarm() {
+  const { t } = usePreferences();
   return (
     <div className="flex flex-col items-center justify-center py-20 text-center">
       <Beef className="h-12 w-12 text-muted-foreground mb-4" />
-      <h2 className="font-display text-xl font-semibold mb-2">No farm yet</h2>
-      <p className="text-muted-foreground">Create a farm in settings to start managing your herd.</p>
+      <h2 className="font-display text-xl font-semibold mb-2">{t('dashboard.noFarmTitle')}</h2>
+      <p className="text-muted-foreground">{t('herd.noFarmBody')}</p>
     </div>
   );
 }

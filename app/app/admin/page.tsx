@@ -26,6 +26,7 @@ import { supabase } from '@/lib/supabase';
 import { useFarm } from '@/lib/farm-context';
 import { useAuth } from '@/lib/auth-context';
 import { cn } from '@/lib/utils';
+import { usePreferences } from '@/lib/preferences-context';
 
 type Membership = {
   id: string;
@@ -70,6 +71,7 @@ const roleOptions = ['FARM_ADMIN', 'FARM_MANAGER', 'STAFF', 'VETERINARIAN', 'ACC
 export default function AdminPage() {
   const { farm, isAdmin, isOwner, refreshFarms } = useFarm();
   const { user } = useAuth();
+  const { t } = usePreferences();
   const [members, setMembers] = useState<Membership[]>([]);
   const [auditLog, setAuditLog] = useState<AuditEntry[]>([]);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
@@ -138,7 +140,7 @@ export default function AdminPage() {
     return (
       <div className="flex flex-col items-center justify-center py-20 text-center">
         <Shield className="h-12 w-12 text-muted-foreground mb-4" />
-        <p className="text-muted-foreground">Create a farm to access admin settings.</p>
+        <p className="text-muted-foreground">{t('admin.noFarm')}</p>
       </div>
     );
   }
@@ -147,8 +149,8 @@ export default function AdminPage() {
     return (
       <div className="flex flex-col items-center justify-center py-20 text-center">
         <Ban className="h-12 w-12 text-destructive mb-4" />
-        <h2 className="font-display text-xl font-semibold mb-2">Access Restricted</h2>
-        <p className="text-muted-foreground">You need Farm Owner or Farm Admin access to view this page.</p>
+        <h2 className="font-display text-xl font-semibold mb-2">{t('admin.accessRestricted')}</h2>
+        <p className="text-muted-foreground">{t('admin.adminOnly')}</p>
       </div>
     );
   }
@@ -241,15 +243,15 @@ export default function AdminPage() {
         <div>
           <h1 className="font-display text-2xl font-bold flex items-center gap-2">
             <Shield className="h-6 w-6 text-primary" />
-            Admin Centre
+            {t('admin.title')}
           </h1>
           <p className="text-sm text-muted-foreground mt-0.5">
-            Manage users, roles, and farm configuration for {farm.name}
+            {t('admin.subtitle', { farm: farm.name })}
           </p>
         </div>
         <Button onClick={() => setInviteOpen(true)}>
           <Mail className="h-4 w-4 mr-1.5" />
-          Invite User
+          {t('admin.inviteUser')}
         </Button>
       </div>
 
@@ -258,28 +260,28 @@ export default function AdminPage() {
         <Card className="p-4">
           <div className="flex items-center gap-2">
             <Users className="h-4 w-4 text-muted-foreground" />
-            <p className="text-xs font-medium text-muted-foreground">Active Users</p>
+            <p className="text-xs font-medium text-muted-foreground">{t('admin.stat.activeUsers')}</p>
           </div>
           <p className="mt-1 font-display text-2xl font-bold">{stats.activeUsers}</p>
         </Card>
         <Card className="p-4">
           <div className="flex items-center gap-2">
             <Mail className="h-4 w-4 text-muted-foreground" />
-            <p className="text-xs font-medium text-muted-foreground">Pending Invites</p>
+            <p className="text-xs font-medium text-muted-foreground">{t('admin.stat.pendingInvites')}</p>
           </div>
           <p className="mt-1 font-display text-2xl font-bold">{stats.pendingInvites}</p>
         </Card>
         <Card className="p-4">
           <div className="flex items-center gap-2">
             <ClipboardList className="h-4 w-4 text-muted-foreground" />
-            <p className="text-xs font-medium text-muted-foreground">Audit Entries</p>
+            <p className="text-xs font-medium text-muted-foreground">{t('admin.stat.auditEntries')}</p>
           </div>
           <p className="mt-1 font-display text-2xl font-bold">{stats.auditEntries}</p>
         </Card>
         <Card className="p-4">
           <div className="flex items-center gap-2">
             <Shield className="h-4 w-4 text-muted-foreground" />
-            <p className="text-xs font-medium text-muted-foreground">Total Animals</p>
+            <p className="text-xs font-medium text-muted-foreground">{t('admin.stat.totalAnimals')}</p>
           </div>
           <p className="mt-1 font-display text-2xl font-bold">{stats.totalAnimals}</p>
         </Card>
@@ -287,11 +289,11 @@ export default function AdminPage() {
 
       <Tabs defaultValue="users">
         <TabsList>
-          <TabsTrigger value="users">Users & Access</TabsTrigger>
-          <TabsTrigger value="permissions">Permissions</TabsTrigger>
-          <TabsTrigger value="invitations">Invitations</TabsTrigger>
-          <TabsTrigger value="audit">Audit Log</TabsTrigger>
-          {isOwner && <TabsTrigger value="settings">Farm Settings</TabsTrigger>}
+          <TabsTrigger value="users">{t('admin.tab.users')}</TabsTrigger>
+          <TabsTrigger value="permissions">{t('admin.tab.permissions')}</TabsTrigger>
+          <TabsTrigger value="invitations">{t('admin.tab.invitations')}</TabsTrigger>
+          <TabsTrigger value="audit">{t('admin.tab.audit')}</TabsTrigger>
+          {isOwner && <TabsTrigger value="settings">{t('admin.tab.settings')}</TabsTrigger>}
         </TabsList>
 
         {/* Users Tab */}
@@ -315,10 +317,10 @@ export default function AdminPage() {
                       <div className="min-w-0">
                         <p className="font-medium truncate">
                           {m.email}
-                          {isCurrentUser && <span className="text-muted-foreground text-xs ml-2">(You)</span>}
+                          {isCurrentUser && <span className="text-muted-foreground text-xs ml-2">{t('admin.you')}</span>}
                         </p>
                         <div className="flex items-center gap-2 mt-0.5">
-                          <Badge variant="outline" className="text-xs">{config.label}</Badge>
+                          <Badge variant="outline" className="text-xs">{t('admin.role.' + m.role, config.label)}</Badge>
                           <Badge
                             variant={m.status === 'ACTIVE' ? 'default' : m.status === 'SUSPENDED' ? 'destructive' : 'secondary'}
                             className="text-xs"
@@ -336,18 +338,18 @@ export default function AdminPage() {
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
-                          <DropdownMenuLabel>Change Role</DropdownMenuLabel>
+                          <DropdownMenuLabel>{t('admin.changeRole')}</DropdownMenuLabel>
                           {roleOptions.map((r) => (
                             <DropdownMenuItem key={r} onClick={() => handleRoleChange(m.id, r)}>
-                              {roleConfig[r]?.label || r}
+                              {t('admin.role.' + r, roleConfig[r]?.label || r)}
                             </DropdownMenuItem>
                           ))}
                           <DropdownMenuSeparator />
                           <DropdownMenuItem onClick={() => handleSuspend(m.id, m.status)}>
                             {m.status === 'ACTIVE' ? (
-                              <><Ban className="h-4 w-4 mr-2" /> Suspend</>
+                              <><Ban className="h-4 w-4 mr-2" /> {t('admin.suspend')}</>
                             ) : (
-                              <><CheckCircle2 className="h-4 w-4 mr-2" /> Reactivate</>
+                              <><CheckCircle2 className="h-4 w-4 mr-2" /> {t('admin.reactivate')}</>
                             )}
                           </DropdownMenuItem>
                         </DropdownMenuContent>
@@ -371,8 +373,8 @@ export default function AdminPage() {
             <Card>
               <CardContent className="flex flex-col items-center justify-center py-12 text-center">
                 <Mail className="h-10 w-10 text-muted-foreground mb-3" />
-                <p className="font-medium">No invitations yet</p>
-                <p className="text-sm text-muted-foreground mt-1">Invite staff to help manage your farm.</p>
+                <p className="font-medium">{t('admin.noInvitations')}</p>
+                <p className="text-sm text-muted-foreground mt-1">{t('admin.invitationsHint')}</p>
               </CardContent>
             </Card>
           ) : (
@@ -383,7 +385,7 @@ export default function AdminPage() {
                     <p className="font-medium truncate">{inv.email}</p>
                     <div className="flex items-center gap-2 mt-0.5">
                       <Badge variant="outline" className="text-xs">
-                        {roleConfig[inv.role]?.label || inv.role}
+                        {t('admin.role.' + inv.role, roleConfig[inv.role]?.label || inv.role)}
                       </Badge>
                       <Badge
                         variant={inv.status === 'PENDING' ? 'secondary' : inv.status === 'ACCEPTED' ? 'default' : 'destructive'}
@@ -392,7 +394,7 @@ export default function AdminPage() {
                         {inv.status}
                       </Badge>
                       <span className="text-xs text-muted-foreground">
-                        Expires {new Date(inv.expires_at).toLocaleDateString()}
+                        {t('admin.invitesExpire', { date: new Date(inv.expires_at).toLocaleDateString() })}
                       </span>
                     </div>
                   </div>
@@ -408,11 +410,11 @@ export default function AdminPage() {
                           }}
                         >
                           <Copy className="h-3.5 w-3.5 mr-1" />
-                          Copy Link
+                          {t('admin.copyLink')}
                         </Button>
                         <Button variant="ghost" size="sm" onClick={() => handleCancelInvite(inv.id)}>
                           <XCircle className="h-4 w-4 mr-1" />
-                          Cancel
+                          {t('common.cancel')}
                         </Button>
                       </>
                     )}
@@ -429,8 +431,8 @@ export default function AdminPage() {
             <Card>
               <CardContent className="flex flex-col items-center justify-center py-12 text-center">
                 <ClipboardList className="h-10 w-10 text-muted-foreground mb-3" />
-                <p className="font-medium">No audit entries yet</p>
-                <p className="text-sm text-muted-foreground mt-1">Changes to farm data will appear here.</p>
+                <p className="font-medium">{t('admin.noAudit')}</p>
+                <p className="text-sm text-muted-foreground mt-1">{t('admin.auditHint')}</p>
               </CardContent>
             </Card>
           ) : (
@@ -446,7 +448,7 @@ export default function AdminPage() {
                       <Badge variant="secondary" className="text-xs">{entry.table_name}</Badge>
                     </div>
                     {entry.reason && (
-                      <p className="text-sm text-muted-foreground mt-1">Reason: {entry.reason}</p>
+                      <p className="text-sm text-muted-foreground mt-1">{t('admin.reason', { reason: entry.reason })}</p>
                     )}
                     <p className="text-xs text-muted-foreground mt-1">
                       {new Date(entry.created_at).toLocaleString()}
@@ -467,18 +469,18 @@ export default function AdminPage() {
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                   <AlertTriangle className="h-5 w-5 text-warning" />
-                  Danger Zone
+                  {t('admin.dangerZone')}
                 </CardTitle>
-                <CardDescription>Irreversible actions</CardDescription>
+                <CardDescription>{t('admin.irreversible')}</CardDescription>
               </CardHeader>
               <CardContent>
                 <div className="rounded-lg border border-destructive/20 bg-destructive/5 p-4">
-                  <p className="text-sm font-medium">Transfer Ownership</p>
+                  <p className="text-sm font-medium">{t('admin.transferOwnership')}</p>
                   <p className="text-xs text-muted-foreground mt-1">
-                    Transfer this farm to another member. You will become a Farm Admin after transfer.
+                    {t('admin.transferBody')}
                   </p>
                   <p className="text-xs text-muted-foreground mt-2">
-                    This feature requires re-authentication and confirmation.
+                    {t('admin.transferReauth')}
                   </p>
                 </div>
               </CardContent>
@@ -494,12 +496,12 @@ export default function AdminPage() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <CheckCircle2 className="h-5 w-5 text-success" />
-              Invitation Sent
+              {t('admin.invitationSent')}
             </DialogTitle>
             <DialogDescription>
               {inviteResult?.emailSent
-                ? 'An email invitation has been sent. The invitee will receive a link to join your farm.'
-                : 'The invitation has been created. Share this link with the person you want to invite:'}
+                ? t('admin.invitationSentEmail')
+                : t('admin.invitationShare')}
             </DialogDescription>
           </DialogHeader>
           {inviteResult && !inviteResult.emailSent && (
@@ -508,9 +510,9 @@ export default function AdminPage() {
                 <div className="flex items-start gap-2 rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2">
                   <AlertTriangle className="h-4 w-4 text-destructive shrink-0 mt-0.5" />
                   <div>
-                    <p className="text-sm font-medium text-destructive">Email delivery failed</p>
+                    <p className="text-sm font-medium text-destructive">{t('admin.emailFailed')}</p>
                     <p className="text-xs text-muted-foreground mt-1">{inviteResult.emailError}</p>
-                    <p className="text-xs text-muted-foreground mt-1">If the error mentions an unverified domain, go to Contact Settings and change the From Email to an address on a domain you have verified in Resend.</p>
+                    <p className="text-xs text-muted-foreground mt-1">{t('admin.emailFailedHint')}</p>
                   </div>
                 </div>
               )}
@@ -529,18 +531,18 @@ export default function AdminPage() {
                   }}
                 >
                   <Copy className="h-3.5 w-3.5 mr-1" />
-                  Copy
+                  {t('admin.copy')}
                 </Button>
               </div>
               <p className="text-xs text-muted-foreground">
                 {inviteResult.emailError
-                  ? 'The invitation was created but the email could not be delivered. Share the link below directly with the person you invited.'
-                  : 'Email delivery is not configured yet. You can share this link directly with the person you invited.'}
+                  ? t('admin.linkFallbackError')
+                  : t('admin.linkFallbackNoEmail')}
               </p>
             </div>
           )}
           <DialogFooter>
-            <Button onClick={() => setInviteResult(null)}>Done</Button>
+            <Button onClick={() => setInviteResult(null)}>{t('admin.done')}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -549,14 +551,14 @@ export default function AdminPage() {
       <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Invite User</DialogTitle>
+            <DialogTitle>{t('admin.inviteUser')}</DialogTitle>
             <DialogDescription>
-              Invite a team member to {farm.name}. They will receive an email invitation.
+              {t('admin.inviteDesc', { farm: farm.name })}
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleInvite} className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="invite-email">Email Address *</Label>
+              <Label htmlFor="invite-email">{t('admin.field.email')}</Label>
               <Input
                 id="invite-email"
                 type="email"
@@ -567,28 +569,28 @@ export default function AdminPage() {
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="invite-role">Role *</Label>
+              <Label htmlFor="invite-role">{t('admin.field.role')}</Label>
               <Select value={inviteRole} onValueChange={setInviteRole}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {roleOptions.map((r) => (
-                    <SelectItem key={r} value={r}>{roleConfig[r]?.label || r}</SelectItem>
+                    <SelectItem key={r} value={r}>{t('admin.role.' + r, roleConfig[r]?.label || r)}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
               <p className="text-xs text-muted-foreground">
-                {inviteRole === 'FARM_ADMIN' && 'Full admin access except ownership transfer and billing.'}
-                {inviteRole === 'FARM_MANAGER' && 'Operational management — herd, milk, health, breeding, reports.'}
-                {inviteRole === 'STAFF' && 'Day-to-day operations — record milk, health, breeding. No finance or admin access.'}
-                {inviteRole === 'VETERINARIAN' && 'Health, treatments, medications, breeding, and medical history.'}
-                {inviteRole === 'ACCOUNTANT' && 'Income, expenses, sales, and financial reports only.'}
+                {inviteRole === 'FARM_ADMIN' && t('admin.roleDesc.FARM_ADMIN')}
+                {inviteRole === 'FARM_MANAGER' && t('admin.roleDesc.FARM_MANAGER')}
+                {inviteRole === 'STAFF' && t('admin.roleDesc.STAFF')}
+                {inviteRole === 'VETERINARIAN' && t('admin.roleDesc.VETERINARIAN')}
+                {inviteRole === 'ACCOUNTANT' && t('admin.roleDesc.ACCOUNTANT')}
               </p>
             </div>
             {inviteError && <p className="text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2">{inviteError}</p>}
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setInviteOpen(false)}>Cancel</Button>
+              <Button type="button" variant="outline" onClick={() => setInviteOpen(false)}>{t('common.cancel')}</Button>
               <Button type="submit" disabled={inviteLoading}>
-                {inviteLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Send Invitation'}
+                {inviteLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : t('admin.sendInvitation')}
               </Button>
             </DialogFooter>
           </form>
@@ -599,24 +601,25 @@ export default function AdminPage() {
 }
 
 function PermissionsMatrix() {
+  const { t } = usePreferences();
   const roles = ['FARM_OWNER', 'FARM_ADMIN', 'FARM_MANAGER', 'STAFF', 'VETERINARIAN', 'ACCOUNTANT'];
   const permissions = [
-    { label: 'View herd & animals', roles: { FARM_OWNER: true, FARM_ADMIN: true, FARM_MANAGER: true, STAFF: true, VETERINARIAN: true, ACCOUNTANT: false } },
-    { label: 'Add & edit animals', roles: { FARM_OWNER: true, FARM_ADMIN: true, FARM_MANAGER: true, STAFF: true, VETERINARIAN: false, ACCOUNTANT: false } },
-    { label: 'Update animal status', roles: { FARM_OWNER: true, FARM_ADMIN: true, FARM_MANAGER: true, STAFF: false, VETERINARIAN: true, ACCOUNTANT: false } },
-    { label: 'Delete animals', roles: { FARM_OWNER: true, FARM_ADMIN: true, FARM_MANAGER: false, STAFF: false, VETERINARIAN: false, ACCOUNTANT: false } },
-    { label: 'Record milk production', roles: { FARM_OWNER: true, FARM_ADMIN: true, FARM_MANAGER: true, STAFF: true, VETERINARIAN: false, ACCOUNTANT: false } },
-    { label: 'Health & treatments', roles: { FARM_OWNER: true, FARM_ADMIN: true, FARM_MANAGER: true, STAFF: true, VETERINARIAN: true, ACCOUNTANT: false } },
-    { label: 'Breeding records', roles: { FARM_OWNER: true, FARM_ADMIN: true, FARM_MANAGER: true, STAFF: true, VETERINARIAN: true, ACCOUNTANT: false } },
-    { label: 'Finance & revenue', roles: { FARM_OWNER: true, FARM_ADMIN: true, FARM_MANAGER: false, STAFF: false, VETERINARIAN: false, ACCOUNTANT: true } },
-    { label: 'View reports', roles: { FARM_OWNER: true, FARM_ADMIN: true, FARM_MANAGER: true, STAFF: false, VETERINARIAN: false, ACCOUNTANT: true } },
-    { label: 'Invite & manage users', roles: { FARM_OWNER: true, FARM_ADMIN: true, FARM_MANAGER: false, STAFF: false, VETERINARIAN: false, ACCOUNTANT: false } },
-    { label: 'Change user roles', roles: { FARM_OWNER: true, FARM_ADMIN: true, FARM_MANAGER: false, STAFF: false, VETERINARIAN: false, ACCOUNTANT: false } },
-    { label: 'Data quality & validation', roles: { FARM_OWNER: true, FARM_ADMIN: true, FARM_MANAGER: false, STAFF: false, VETERINARIAN: false, ACCOUNTANT: false } },
-    { label: 'View audit log', roles: { FARM_OWNER: true, FARM_ADMIN: true, FARM_MANAGER: false, STAFF: false, VETERINARIAN: false, ACCOUNTANT: false } },
-    { label: 'Farm settings', roles: { FARM_OWNER: true, FARM_ADMIN: false, FARM_MANAGER: false, STAFF: false, VETERINARIAN: false, ACCOUNTANT: false } },
-    { label: 'Transfer ownership', roles: { FARM_OWNER: true, FARM_ADMIN: false, FARM_MANAGER: false, STAFF: false, VETERINARIAN: false, ACCOUNTANT: false } },
-    { label: 'AI insights', roles: { FARM_OWNER: true, FARM_ADMIN: true, FARM_MANAGER: true, STAFF: false, VETERINARIAN: false, ACCOUNTANT: false } },
+    { label: 'admin.perm.viewHerd', roles: { FARM_OWNER: true, FARM_ADMIN: true, FARM_MANAGER: true, STAFF: true, VETERINARIAN: true, ACCOUNTANT: false } },
+    { label: 'admin.perm.addEditAnimals', roles: { FARM_OWNER: true, FARM_ADMIN: true, FARM_MANAGER: true, STAFF: true, VETERINARIAN: false, ACCOUNTANT: false } },
+    { label: 'admin.perm.updateStatus', roles: { FARM_OWNER: true, FARM_ADMIN: true, FARM_MANAGER: true, STAFF: false, VETERINARIAN: true, ACCOUNTANT: false } },
+    { label: 'admin.perm.deleteAnimals', roles: { FARM_OWNER: true, FARM_ADMIN: true, FARM_MANAGER: false, STAFF: false, VETERINARIAN: false, ACCOUNTANT: false } },
+    { label: 'admin.perm.recordMilk', roles: { FARM_OWNER: true, FARM_ADMIN: true, FARM_MANAGER: true, STAFF: true, VETERINARIAN: false, ACCOUNTANT: false } },
+    { label: 'admin.perm.health', roles: { FARM_OWNER: true, FARM_ADMIN: true, FARM_MANAGER: true, STAFF: true, VETERINARIAN: true, ACCOUNTANT: false } },
+    { label: 'admin.perm.breeding', roles: { FARM_OWNER: true, FARM_ADMIN: true, FARM_MANAGER: true, STAFF: true, VETERINARIAN: true, ACCOUNTANT: false } },
+    { label: 'admin.perm.finance', roles: { FARM_OWNER: true, FARM_ADMIN: true, FARM_MANAGER: false, STAFF: false, VETERINARIAN: false, ACCOUNTANT: true } },
+    { label: 'admin.perm.viewReports', roles: { FARM_OWNER: true, FARM_ADMIN: true, FARM_MANAGER: true, STAFF: false, VETERINARIAN: false, ACCOUNTANT: true } },
+    { label: 'admin.perm.inviteUsers', roles: { FARM_OWNER: true, FARM_ADMIN: true, FARM_MANAGER: false, STAFF: false, VETERINARIAN: false, ACCOUNTANT: false } },
+    { label: 'admin.perm.changeRoles', roles: { FARM_OWNER: true, FARM_ADMIN: true, FARM_MANAGER: false, STAFF: false, VETERINARIAN: false, ACCOUNTANT: false } },
+    { label: 'admin.perm.dataQuality', roles: { FARM_OWNER: true, FARM_ADMIN: true, FARM_MANAGER: false, STAFF: false, VETERINARIAN: false, ACCOUNTANT: false } },
+    { label: 'admin.perm.viewAudit', roles: { FARM_OWNER: true, FARM_ADMIN: true, FARM_MANAGER: false, STAFF: false, VETERINARIAN: false, ACCOUNTANT: false } },
+    { label: 'admin.perm.farmSettings', roles: { FARM_OWNER: true, FARM_ADMIN: false, FARM_MANAGER: false, STAFF: false, VETERINARIAN: false, ACCOUNTANT: false } },
+    { label: 'admin.perm.transferOwnership', roles: { FARM_OWNER: true, FARM_ADMIN: false, FARM_MANAGER: false, STAFF: false, VETERINARIAN: false, ACCOUNTANT: false } },
+    { label: 'admin.perm.aiInsights', roles: { FARM_OWNER: true, FARM_ADMIN: true, FARM_MANAGER: true, STAFF: false, VETERINARIAN: false, ACCOUNTANT: false } },
   ];
 
   return (
@@ -624,16 +627,16 @@ function PermissionsMatrix() {
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Shield className="h-5 w-5 text-primary" />
-          Role Permissions Matrix
+          {t('admin.perm.title')}
         </CardTitle>
-        <CardDescription>What each role can do on your farm</CardDescription>
+        <CardDescription>{t('admin.perm.subtitle')}</CardDescription>
       </CardHeader>
       <CardContent>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border">
-                <th className="text-left px-3 py-2.5 font-medium text-muted-foreground sticky left-0 bg-card">Permission</th>
+                <th className="text-left px-3 py-2.5 font-medium text-muted-foreground sticky left-0 bg-card">{t('admin.perm.permission')}</th>
                 {roles.map((r) => {
                   const config = roleConfig[r];
                   const Icon = config.icon;
@@ -641,7 +644,7 @@ function PermissionsMatrix() {
                     <th key={r} className="px-3 py-2.5 text-center min-w-[80px]">
                       <div className="flex flex-col items-center gap-1">
                         <Icon className={cn('h-4 w-4', config.color)} />
-                        <span className="text-xs font-medium">{config.label}</span>
+                        <span className="text-xs font-medium">{t('admin.role.' + r, config.label)}</span>
                       </div>
                     </th>
                   );
@@ -651,7 +654,7 @@ function PermissionsMatrix() {
             <tbody>
               {permissions.map((perm, i) => (
                 <tr key={i} className="border-b border-border/50 hover:bg-muted/30">
-                  <td className="px-3 py-2.5 text-left sticky left-0 bg-card">{perm.label}</td>
+                  <td className="px-3 py-2.5 text-left sticky left-0 bg-card">{t(perm.label)}</td>
                   {roles.map((r) => (
                     <td key={r} className="px-3 py-2.5 text-center">
                       {perm.roles[r as keyof typeof perm.roles] ? (
@@ -672,6 +675,7 @@ function PermissionsMatrix() {
 }
 
 function FarmSettingsCard({ farm, onSaved }: { farm: { id: string; name: string; location: string; country: string; currency: string }; onSaved: () => Promise<void> }) {
+  const { t } = usePreferences();
   const [name, setName] = useState(farm.name);
   const [location, setLocation] = useState(farm.location || '');
   const [country, setCountry] = useState(farm.country || '');
@@ -711,15 +715,15 @@ function FarmSettingsCard({ farm, onSaved }: { farm: { id: string; name: string;
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Settings className="h-5 w-5 text-primary" />
-          Farm Details
+          {t('admin.farmDetails')}
         </CardTitle>
-        <CardDescription>Update your farm information</CardDescription>
+        <CardDescription>{t('admin.farmDetailsHint')}</CardDescription>
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSave} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label htmlFor="farm-name">Farm Name</Label>
+              <Label htmlFor="farm-name">{t('admin.field.farmName')}</Label>
               <Input
                 id="farm-name"
                 value={name}
@@ -729,7 +733,7 @@ function FarmSettingsCard({ farm, onSaved }: { farm: { id: string; name: string;
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="farm-location">Location</Label>
+              <Label htmlFor="farm-location">{t('admin.field.location')}</Label>
               <Input
                 id="farm-location"
                 value={location}
@@ -738,7 +742,7 @@ function FarmSettingsCard({ farm, onSaved }: { farm: { id: string; name: string;
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="farm-country">Country</Label>
+              <Label htmlFor="farm-country">{t('admin.field.country')}</Label>
               <Input
                 id="farm-country"
                 value={country}
@@ -748,19 +752,19 @@ function FarmSettingsCard({ farm, onSaved }: { farm: { id: string; name: string;
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="farm-currency">Currency</Label>
+              <Label htmlFor="farm-currency">{t('admin.field.currency')}</Label>
               <Select value={currency} onValueChange={setCurrency}>
                 <SelectTrigger id="farm-currency"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="KES">KES — Kenyan Shilling</SelectItem>
-                  <SelectItem value="USD">USD — US Dollar</SelectItem>
-                  <SelectItem value="EUR">EUR — Euro</SelectItem>
-                  <SelectItem value="GBP">GBP — British Pound</SelectItem>
-                  <SelectItem value="UGX">UGX — Ugandan Shilling</SelectItem>
-                  <SelectItem value="TZS">TZS — Tanzanian Shilling</SelectItem>
-                  <SelectItem value="RWF">RWF — Rwandan Franc</SelectItem>
-                  <SelectItem value="NGN">NGN — Nigerian Naira</SelectItem>
-                  <SelectItem value="ZAR">ZAR — South African Rand</SelectItem>
+                  <SelectItem value="KES">{t('admin.currency.KES')}</SelectItem>
+                  <SelectItem value="USD">{t('admin.currency.USD')}</SelectItem>
+                  <SelectItem value="EUR">{t('admin.currency.EUR')}</SelectItem>
+                  <SelectItem value="GBP">{t('admin.currency.GBP')}</SelectItem>
+                  <SelectItem value="UGX">{t('admin.currency.UGX')}</SelectItem>
+                  <SelectItem value="TZS">{t('admin.currency.TZS')}</SelectItem>
+                  <SelectItem value="RWF">{t('admin.currency.RWF')}</SelectItem>
+                  <SelectItem value="NGN">{t('admin.currency.NGN')}</SelectItem>
+                  <SelectItem value="ZAR">{t('admin.currency.ZAR')}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -776,13 +780,13 @@ function FarmSettingsCard({ farm, onSaved }: { farm: { id: string; name: string;
           {saved && (
             <div className="flex items-center gap-2 rounded-lg border border-success/20 bg-success/5 px-3 py-2">
               <CheckCircle2 className="h-4 w-4 text-success shrink-0" />
-              <p className="text-sm text-success">Farm details saved successfully.</p>
+              <p className="text-sm text-success">{t('admin.savedSuccess')}</p>
             </div>
           )}
 
           <Button type="submit" disabled={saving}>
             {saving ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : <Save className="h-4 w-4 mr-1.5" />}
-            Save Changes
+            {t('admin.saveChanges')}
           </Button>
         </form>
       </CardContent>

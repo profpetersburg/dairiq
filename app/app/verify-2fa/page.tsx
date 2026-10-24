@@ -10,10 +10,12 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth-context';
+import { usePreferences } from '@/lib/preferences-context';
 
 export default function Verify2FAPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { t } = usePreferences();
   const { refreshTwoFactorStatus } = useAuth();
   const userId = searchParams.get('uid') || '';
   const method = searchParams.get('method') || 'email';
@@ -90,11 +92,11 @@ export default function Verify2FAPage() {
       } else {
         setChallengeId(result.challengeId);
         setCurrentMethod(result.channel || channel || currentMethod);
-        setMessage(result.message || `Verification code sent via ${result.channel || channel}.`);
+        setMessage(result.message || t('verify2fa.codeSentVia', { channel: result.channel || channel || '' }));
         setResendSeconds(60);
       }
     } catch (e: any) {
-      setError(e.message || 'Failed to send verification code');
+      setError(e.message || t('verify2fa.sendFailed'));
     }
     setSending(false);
   };
@@ -129,10 +131,10 @@ export default function Verify2FAPage() {
         await refreshTwoFactorStatus();
         router.push('/app/dashboard');
       } else {
-        setError('Verification failed. Please try again.');
+        setError(t('verify2fa.verifyFailed'));
       }
     } catch (e: any) {
-      setError(e.message || 'Verification failed');
+      setError(e.message || t('verify2fa.verifyFailedShort'));
     }
     setLoading(false);
   };
@@ -167,10 +169,10 @@ export default function Verify2FAPage() {
         await refreshTwoFactorStatus();
         router.push('/app/dashboard');
       } else {
-        setRecoveryError('Recovery code verification failed.');
+        setRecoveryError(t('verify2fa.recoveryFailed'));
       }
     } catch (e: any) {
-      setRecoveryError(e.message || 'Recovery code verification failed');
+      setRecoveryError(e.message || t('verify2fa.recoveryFailedShort'));
     }
     setRecoveryLoading(false);
   };
@@ -204,16 +206,16 @@ export default function Verify2FAPage() {
                 <ShieldCheck className="h-6 w-6 text-primary" />
               </div>
             </div>
-            <CardTitle className="font-display text-2xl">Two-factor authentication</CardTitle>
+            <CardTitle className="font-display text-2xl">{t('verify2fa.title')}</CardTitle>
             <CardDescription>
-              Enter the 6-digit code sent to your {currentMethod === 'sms' ? 'phone' : 'email'}.
+              {currentMethod === 'sms' ? t('verify2fa.enterCodePhone') : t('verify2fa.enterCodeEmail')}
             </CardDescription>
           </CardHeader>
           <CardContent>
             {!showRecovery ? (
               <form onSubmit={handleVerify} className="space-y-4">
                 <div className="space-y-2">
-                  <Label htmlFor="otp">Verification code</Label>
+                  <Label htmlFor="otp">{t('verify2fa.codeLabel')}</Label>
                   <Input
                     id="otp"
                     type="text"
@@ -241,7 +243,7 @@ export default function Verify2FAPage() {
                 )}
 
                 <Button type="submit" className="w-full" disabled={loading || otp.length !== 6}>
-                  {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Verify'}
+                  {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : t('verify2fa.verify')}
                 </Button>
 
                 <div className="flex items-center justify-between text-sm">
@@ -252,11 +254,11 @@ export default function Verify2FAPage() {
                     className="text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50"
                   >
                     {sending ? (
-                      <span className="flex items-center gap-1.5"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Sending...</span>
+                      <span className="flex items-center gap-1.5"><Loader2 className="h-3.5 w-3.5 animate-spin" /> {t('verify2fa.sending')}</span>
                     ) : resendSeconds > 0 ? (
-                      `Resend in ${resendSeconds}s`
+                      t('verify2fa.resendIn', { seconds: resendSeconds })
                     ) : (
-                      <span className="flex items-center gap-1.5"><RefreshCw className="h-3.5 w-3.5" /> Resend code</span>
+                      <span className="flex items-center gap-1.5"><RefreshCw className="h-3.5 w-3.5" /> {t('verify2fa.resendCode')}</span>
                     )}
                   </button>
                   <button
@@ -264,7 +266,7 @@ export default function Verify2FAPage() {
                     onClick={handleSwitchMethod}
                     className="text-muted-foreground hover:text-foreground transition-colors"
                   >
-                    Use {currentMethod === 'sms' ? 'email' : 'SMS'} instead
+                    {currentMethod === 'sms' ? t('verify2fa.useEmailInstead') : t('verify2fa.useSmsInstead')}
                   </button>
                 </div>
 
@@ -275,14 +277,14 @@ export default function Verify2FAPage() {
                     className="w-full text-sm text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-1.5"
                   >
                     <KeyRound className="h-3.5 w-3.5" />
-                    Use a recovery code
+                    {t('verify2fa.useRecovery')}
                   </button>
                 </div>
               </form>
             ) : (
               <form onSubmit={handleRecovery} className="space-y-4">
                 <div className="space-y-2">
-                  <Label htmlFor="recovery">Recovery code</Label>
+                  <Label htmlFor="recovery">{t('verify2fa.recoveryLabel')}</Label>
                   <Input
                     id="recovery"
                     type="text"
@@ -294,7 +296,7 @@ export default function Verify2FAPage() {
                     className="text-center text-lg tracking-wider font-mono"
                   />
                   <p className="text-xs text-muted-foreground">
-                    Enter one of your 10 recovery codes. Each code can only be used once.
+                    {t('verify2fa.recoveryHint')}
                   </p>
                 </div>
 
@@ -306,7 +308,7 @@ export default function Verify2FAPage() {
                 )}
 
                 <Button type="submit" className="w-full" disabled={recoveryLoading || !recoveryCode.trim()}>
-                  {recoveryLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Verify recovery code'}
+                  {recoveryLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : t('verify2fa.verifyRecovery')}
                 </Button>
 
                 <button
@@ -314,7 +316,7 @@ export default function Verify2FAPage() {
                   onClick={() => { setShowRecovery(false); setRecoveryError(''); }}
                   className="w-full text-sm text-muted-foreground hover:text-foreground transition-colors"
                 >
-                  Back to verification code
+                  {t('verify2fa.backToCode')}
                 </button>
               </form>
             )}
@@ -327,7 +329,7 @@ export default function Verify2FAPage() {
             className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            Back to sign in
+            {t('verify2fa.backToSignIn')}
           </button>
         </div>
       </div>

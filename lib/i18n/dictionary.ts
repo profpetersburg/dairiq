@@ -1,13 +1,32 @@
+import { adminMessages } from './pages/admin';
+import { aiMessages } from './pages/ai';
+import { alertsMessages } from './pages/alerts';
+import { breedingMessages } from './pages/breeding';
+import { dashboardMessages } from './pages/dashboard';
+import { dataQualityMessages } from './pages/data-quality';
+import { financeMessages } from './pages/finance';
+import { foodMessages } from './pages/food';
+import { healthMessages } from './pages/health';
+import { herdMessages } from './pages/herd';
+import { milkMessages } from './pages/milk';
+import { organisationMessages } from './pages/organisation';
+import { platformMessages } from './pages/platform';
+import { settingsMessages } from './pages/settings';
+import { verify2faMessages } from './pages/verify-2fa';
+
 export type Language = 'en' | 'sw';
+
+export type Dictionary = Record<string, string>;
+
+/** A page's translations, keyed by namespace prefix so pages never collide. */
+export type PageMessages = { en: Dictionary; sw: Dictionary };
 
 export const LANGUAGES: { code: Language; label: string; native: string }[] = [
   { code: 'en', label: 'English', native: 'English' },
   { code: 'sw', label: 'Swahili', native: 'Kiswahili' },
 ];
 
-type Dictionary = Record<string, string>;
-
-const en: Dictionary = {
+const coreEn: Dictionary = {
   // Navigation groups
   'nav.group.overview': 'Overview',
   'nav.group.herd': 'Herd operations',
@@ -124,9 +143,38 @@ const en: Dictionary = {
   'prefs.tour': 'Guided tour',
   'prefs.tourHint': 'Replay the walkthrough that points out the main parts of the dashboard.',
   'prefs.restartTour': 'Start the tour again',
+
+  // Shared across pages
+  'common.save': 'Save',
+  'common.saving': 'Saving...',
+  'common.cancel': 'Cancel',
+  'common.delete': 'Delete',
+  'common.edit': 'Edit',
+  'common.add': 'Add',
+  'common.close': 'Close',
+  'common.search': 'Search',
+  'common.filter': 'Filter',
+  'common.all': 'All',
+  'common.none': 'None',
+  'common.loading': 'Loading...',
+  'common.noData': 'No data yet',
+  'common.notes': 'Notes',
+  'common.date': 'Date',
+  'common.status': 'Status',
+  'common.actions': 'Actions',
+  'common.total': 'Total',
+  'common.retry': 'Try again',
+  'common.confirm': 'Confirm',
+  'common.optional': 'optional',
+  'common.required': 'required',
+  'common.today': 'Today',
+  'common.yesterday': 'Yesterday',
+  'common.thisWeek': 'This week',
+  'common.thisMonth': 'This month',
+  'common.last30Days': 'Last 30 days',
 };
 
-const sw: Dictionary = {
+const coreSw: Dictionary = {
   // Navigation groups
   'nav.group.overview': 'Muhtasari',
   'nav.group.herd': 'Shughuli za mifugo',
@@ -243,10 +291,89 @@ const sw: Dictionary = {
   'prefs.tour': 'Ziara ya mwongozo',
   'prefs.tourHint': 'Rudia ziara inayokuonyesha sehemu kuu za dashibodi.',
   'prefs.restartTour': 'Anza ziara tena',
+
+  // Shared across pages
+  'common.save': 'Hifadhi',
+  'common.saving': 'Inahifadhi...',
+  'common.cancel': 'Ghairi',
+  'common.delete': 'Futa',
+  'common.edit': 'Badilisha',
+  'common.add': 'Ongeza',
+  'common.close': 'Funga',
+  'common.search': 'Tafuta',
+  'common.filter': 'Chuja',
+  'common.all': 'Zote',
+  'common.none': 'Hakuna',
+  'common.loading': 'Inapakia...',
+  'common.noData': 'Hakuna data bado',
+  'common.notes': 'Maelezo',
+  'common.date': 'Tarehe',
+  'common.status': 'Hali',
+  'common.actions': 'Vitendo',
+  'common.total': 'Jumla',
+  'common.retry': 'Jaribu tena',
+  'common.confirm': 'Thibitisha',
+  'common.optional': 'si lazima',
+  'common.required': 'lazima',
+  'common.today': 'Leo',
+  'common.yesterday': 'Jana',
+  'common.thisWeek': 'Wiki hii',
+  'common.thisMonth': 'Mwezi huu',
+  'common.last30Days': 'Siku 30 zilizopita',
 };
 
-export const dictionaries: Record<Language, Dictionary> = { en, sw };
+const pageMessages: PageMessages[] = [
+  dashboardMessages,
+  aiMessages,
+  herdMessages,
+  milkMessages,
+  breedingMessages,
+  healthMessages,
+  foodMessages,
+  financeMessages,
+  alertsMessages,
+  dataQualityMessages,
+  adminMessages,
+  organisationMessages,
+  platformMessages,
+  settingsMessages,
+  verify2faMessages,
+];
 
-export function translate(language: Language, key: string, fallback?: string): string {
-  return dictionaries[language]?.[key] ?? dictionaries.en[key] ?? fallback ?? key;
+function buildDictionary(core: Dictionary, language: Language): Dictionary {
+  const merged: Dictionary = { ...core };
+  for (const messages of pageMessages) {
+    Object.assign(merged, messages[language]);
+  }
+  return merged;
+}
+
+export const dictionaries: Record<Language, Dictionary> = {
+  en: buildDictionary(coreEn, 'en'),
+  sw: buildDictionary(coreSw, 'sw'),
+};
+
+/**
+ * Look up a translation. The second argument may be a params object for `{name}`
+ * placeholders, or a plain string fallback for backwards compatibility.
+ */
+export function translate(
+  language: Language,
+  key: string,
+  params?: Record<string, string | number> | string,
+  fallback?: string
+): string {
+  const template =
+    dictionaries[language]?.[key] ??
+    dictionaries.en[key] ??
+    (typeof params === 'string' ? params : fallback) ??
+    key;
+
+  if (params && typeof params === 'object') {
+    return template.replace(/\{(\w+)\}/g, (match, name) =>
+      name in params ? String(params[name]) : match
+    );
+  }
+
+  return template;
 }

@@ -24,6 +24,7 @@ import { sendFarmAlert } from '@/lib/alerts';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { Switch } from '@/components/ui/switch';
+import { usePreferences } from '@/lib/preferences-context';
 
 type FeedItem = {
   id: string;
@@ -74,6 +75,7 @@ const feedUnits = ['kg', 'bags', 'bales', 'litres', 'tons'];
 const targetGroups = ['Lactating', 'Dry', 'Heifer', 'Calf', 'All'];
 
 export default function FoodPage() {
+  const { t } = usePreferences();
   const { farm } = useFarm();
   const [feedItems, setFeedItems] = useState<FeedItem[]>([]);
   const [transactions, setTransactions] = useState<FeedTransaction[]>([]);
@@ -119,7 +121,7 @@ export default function FoodPage() {
     return (
       <div className="flex flex-col items-center justify-center py-20 text-center">
         <Wheat className="h-12 w-12 text-muted-foreground mb-4" />
-        <p className="text-muted-foreground">Create a farm to manage feed.</p>
+        <p className="text-muted-foreground">{t('food.noFarmBody')}</p>
       </div>
     );
   }
@@ -135,7 +137,7 @@ export default function FoodPage() {
         const feed = feedItems.find((f) => f.id === c.feed_inventory_id);
         return {
           ...c,
-          feed_name: feed?.name || 'Unknown',
+          feed_name: feed?.name || t('food.unknown'),
           feed_category: feed?.category || '',
           cost_per_unit: feed?.cost_per_unit || 0,
         };
@@ -145,17 +147,17 @@ export default function FoodPage() {
     <div className="space-y-4 max-w-7xl mx-auto">
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h1 className="font-display text-2xl font-bold">Feed & Rations</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">Track feed inventory, create ration plans, and calculate costs</p>
+          <h1 className="font-display text-2xl font-bold">{t('food.title')}</h1>
+          <p className="text-sm text-muted-foreground mt-0.5">{t('food.subtitle')}</p>
         </div>
         {tab === 'inventory' && (
           <Button onClick={() => setAddFeedOpen(true)}>
-            <Plus className="h-4 w-4 mr-1.5" />Add Feed
+            <Plus className="h-4 w-4 mr-1.5" />{t('food.addFeed')}
           </Button>
         )}
         {tab === 'rations' && (
           <Button onClick={() => setAddPlanOpen(true)}>
-            <Plus className="h-4 w-4 mr-1.5" />New Ration Plan
+            <Plus className="h-4 w-4 mr-1.5" />{t('food.newPlan')}
           </Button>
         )}
       </div>
@@ -165,12 +167,12 @@ export default function FoodPage() {
         <div className="rounded-lg border border-warning/30 bg-warning/5 p-4 space-y-2">
           <div className="flex items-center gap-2 text-warning font-medium text-sm">
             <AlertTriangle className="h-4 w-4" />
-            {lowStockItems.length} feed{lowStockItems.length > 1 ? 's' : ''} running low
+            {t('food.lowStockAlert', { count: lowStockItems.length })}
           </div>
           <div className="flex flex-wrap gap-2">
             {lowStockItems.map((f) => (
               <Badge key={f.id} variant="outline" className="text-warning border-warning/30">
-                {f.name}: {Number(f.current_stock).toFixed(1)} {f.unit} left (reorder at {f.reorder_level})
+                {t('food.lowStockBadge', { name: f.name, stock: Number(f.current_stock).toFixed(1), unit: f.unit, reorder: f.reorder_level })}
               </Badge>
             ))}
           </div>
@@ -181,28 +183,28 @@ export default function FoodPage() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Card className="p-4">
           <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-muted-foreground">Feed Types</p>
+            <p className="text-xs font-medium text-muted-foreground">{t('food.stat.feedTypes')}</p>
             <Package className="h-3.5 w-3.5 text-muted-foreground" />
           </div>
           <p className="mt-1 font-display text-2xl font-bold">{feedItems.length}</p>
         </Card>
         <Card className="p-4">
           <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-muted-foreground">Low Stock</p>
+            <p className="text-xs font-medium text-muted-foreground">{t('food.stat.lowStock')}</p>
             <TrendingDown className="h-3.5 w-3.5 text-destructive" />
           </div>
           <p className="mt-1 font-display text-2xl font-bold text-destructive">{lowStockItems.length}</p>
         </Card>
         <Card className="p-4">
           <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-muted-foreground">Inventory Value</p>
+            <p className="text-xs font-medium text-muted-foreground">{t('food.stat.inventoryValue')}</p>
             <Wheat className="h-3.5 w-3.5 text-muted-foreground" />
           </div>
           <p className="mt-1 font-display text-2xl font-bold">{cur} {totalFeedValue.toLocaleString()}</p>
         </Card>
         <Card className="p-4">
           <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-muted-foreground">Ration Plans</p>
+            <p className="text-xs font-medium text-muted-foreground">{t('food.stat.rationPlans')}</p>
             <ClipboardList className="h-3.5 w-3.5 text-muted-foreground" />
           </div>
           <p className="mt-1 font-display text-2xl font-bold">{rationPlans.length}</p>
@@ -211,16 +213,16 @@ export default function FoodPage() {
 
       {/* Tabs */}
       <div className="flex gap-1 border-b border-border">
-        {(['inventory', 'transactions', 'rations'] as const).map((t) => (
+        {(['inventory', 'transactions', 'rations'] as const).map((tabKey) => (
           <button
-            key={t}
-            onClick={() => setTab(t)}
+            key={tabKey}
+            onClick={() => setTab(tabKey)}
             className={cn(
               'px-4 py-2 text-sm font-medium capitalize transition-colors border-b-2',
-              tab === t ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'
+              tab === tabKey ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'
             )}
           >
-            {t}
+            {t(`food.tab.${tabKey}`)}
           </button>
         ))}
       </div>
@@ -234,7 +236,7 @@ export default function FoodPage() {
           ) : feedItems.length === 0 ? (
             <Card><CardContent className="py-12 text-center text-muted-foreground">
               <Wheat className="h-10 w-10 mx-auto mb-3 text-muted-foreground" />
-              No feed items yet. Click "Add Feed" to start tracking.
+              {t('food.emptyInventory')}
             </CardContent></Card>
           ) : (
             feedItems.map((f) => {
@@ -248,10 +250,10 @@ export default function FoodPage() {
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <p className="font-medium">{f.name}</p>
-                        <Badge variant="secondary" className="text-xs">{f.category}</Badge>
+                        <Badge variant="secondary" className="text-xs">{t(`food.category.${f.category}`, f.category)}</Badge>
                         {isLow && (
                           <Badge variant="outline" className="text-xs text-warning border-warning/30">
-                            <AlertTriangle className="h-3 w-3 mr-0.5" />Low Stock
+                            <AlertTriangle className="h-3 w-3 mr-0.5" />{t('food.badge.lowStock')}
                           </Badge>
                         )}
                       </div>
@@ -260,7 +262,7 @@ export default function FoodPage() {
                           <span className="font-semibold">{Number(f.current_stock).toFixed(1)}</span> {f.unit}
                         </span>
                         {f.reorder_level > 0 && (
-                          <span className="text-xs text-muted-foreground">Reorder at {f.reorder_level} {f.unit}</span>
+                          <span className="text-xs text-muted-foreground">{t('food.reorderAt', { level: f.reorder_level, unit: f.unit })}</span>
                         )}
                         {f.cost_per_unit > 0 && (
                           <span className="text-xs text-muted-foreground">{cur} {Number(f.cost_per_unit).toFixed(0)}/{f.unit}</span>
@@ -277,10 +279,10 @@ export default function FoodPage() {
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
                       <Button variant="outline" size="sm" onClick={() => setRestockFeed(f)}>
-                        <ArrowUpCircle className="h-3.5 w-3.5 mr-1" />Restock
+                        <ArrowUpCircle className="h-3.5 w-3.5 mr-1" />{t('food.restock')}
                       </Button>
                       <Button variant="outline" size="sm" onClick={() => setConsumeFeed(f)}>
-                        <ArrowDownCircle className="h-3.5 w-3.5 mr-1" />Feed
+                        <ArrowDownCircle className="h-3.5 w-3.5 mr-1" />{t('food.consume')}
                       </Button>
                       <button onClick={() => setEditFeed(f)} className="text-muted-foreground hover:text-primary transition-colors p-1.5">
                         <Pencil className="h-3.5 w-3.5" />
@@ -307,42 +309,42 @@ export default function FoodPage() {
             ) : transactions.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-16 text-center">
                 <Wheat className="h-12 w-12 text-muted-foreground mb-4" />
-                <p className="text-muted-foreground">No feed transactions yet.</p>
+                <p className="text-muted-foreground">{t('food.emptyTransactions')}</p>
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-border bg-muted/50">
-                      <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">Date</th>
-                      <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">Feed</th>
-                      <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">Type</th>
-                      <th className="text-right px-4 py-2.5 font-medium text-muted-foreground">Quantity</th>
-                      <th className="text-left px-4 py-2.5 font-medium text-muted-foreground hidden sm:table-cell">Notes</th>
+                      <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">{t('common.date')}</th>
+                      <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">{t('food.col.feed')}</th>
+                      <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">{t('food.col.type')}</th>
+                      <th className="text-right px-4 py-2.5 font-medium text-muted-foreground">{t('food.col.quantity')}</th>
+                      <th className="text-left px-4 py-2.5 font-medium text-muted-foreground hidden sm:table-cell">{t('common.notes')}</th>
                       <th className="px-4 py-2.5"></th>
                     </tr>
                   </thead>
                   <tbody>
-                    {transactions.map((t) => {
-                      const feedName = feedItems.find((f) => f.id === t.feed_inventory_id)?.name || 'Unknown';
+                    {transactions.map((txn) => {
+                      const feedName = feedItems.find((f) => f.id === txn.feed_inventory_id)?.name || t('food.unknown');
                       return (
-                        <tr key={t.id} className="border-b border-border/50 hover:bg-muted/30">
-                          <td className="px-4 py-2.5 text-muted-foreground">{t.date}</td>
+                        <tr key={txn.id} className="border-b border-border/50 hover:bg-muted/30">
+                          <td className="px-4 py-2.5 text-muted-foreground">{txn.date}</td>
                           <td className="px-4 py-2.5 font-medium">{feedName}</td>
                           <td className="px-4 py-2.5">
-                            <Badge variant={t.type === 'RESTOCK' ? 'default' : 'secondary'} className="text-xs">
-                              {t.type === 'RESTOCK' ? 'Restock' : 'Consumed'}
+                            <Badge variant={txn.type === 'RESTOCK' ? 'default' : 'secondary'} className="text-xs">
+                              {txn.type === 'RESTOCK' ? t('food.txn.restock') : t('food.txn.consumed')}
                             </Badge>
                           </td>
                           <td className="px-4 py-2.5 text-right font-semibold">
-                            {t.type === 'RESTOCK' ? '+' : '-'}{Number(t.quantity).toFixed(1)}
+                            {txn.type === 'RESTOCK' ? '+' : '-'}{Number(txn.quantity).toFixed(1)}
                           </td>
-                          <td className="px-4 py-2.5 text-muted-foreground hidden sm:table-cell">{t.notes || '—'}</td>
+                          <td className="px-4 py-2.5 text-muted-foreground hidden sm:table-cell">{txn.notes || '—'}</td>
                           <td className="px-4 py-2.5 text-right whitespace-nowrap">
-                            <button onClick={() => setEditTxn(t)} className="text-muted-foreground hover:text-primary transition-colors p-1">
+                            <button onClick={() => setEditTxn(txn)} className="text-muted-foreground hover:text-primary transition-colors p-1">
                               <Pencil className="h-3.5 w-3.5" />
                             </button>
-                            <button onClick={() => setDeleteTxn(t)} className="text-muted-foreground hover:text-destructive transition-colors p-1">
+                            <button onClick={() => setDeleteTxn(txn)} className="text-muted-foreground hover:text-destructive transition-colors p-1">
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
                           </td>
@@ -366,7 +368,7 @@ export default function FoodPage() {
           ) : rationPlans.length === 0 ? (
             <Card><CardContent className="py-12 text-center text-muted-foreground">
               <ClipboardList className="h-10 w-10 mx-auto mb-3 text-muted-foreground" />
-              No ration plans yet. Create a plan to calculate cost per cow and cost per litre.
+              {t('food.emptyRations')}
             </CardContent></Card>
           ) : (
             rationPlans.map((plan) => {
@@ -378,9 +380,9 @@ export default function FoodPage() {
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <p className="font-medium">{plan.name}</p>
-                        <Badge variant="secondary" className="text-xs">{plan.target_group}</Badge>
+                        <Badge variant="secondary" className="text-xs">{t(`food.group.${plan.target_group}`, plan.target_group)}</Badge>
                         {!plan.is_active && (
-                          <Badge variant="outline" className="text-xs text-muted-foreground">Inactive</Badge>
+                          <Badge variant="outline" className="text-xs text-muted-foreground">{t('food.inactive')}</Badge>
                         )}
                       </div>
                       {plan.description && (
@@ -388,11 +390,11 @@ export default function FoodPage() {
                       )}
                       <div className="flex items-center gap-4 mt-2">
                         <span className="text-sm">
-                          <span className="text-muted-foreground">Cost/cow/day: </span>
+                          <span className="text-muted-foreground">{t('food.costPerCowDay')}</span>
                           <span className="font-semibold">{cur} {dailyCost.toFixed(2)}</span>
                         </span>
                         <span className="text-sm">
-                          <span className="text-muted-foreground">Components: </span>
+                          <span className="text-muted-foreground">{t('food.components')}</span>
                           <span className="font-semibold">{components.length}</span>
                         </span>
                       </div>
@@ -401,7 +403,7 @@ export default function FoodPage() {
                           {components.map((c) => (
                             <div key={c.id} className="flex items-center justify-between text-xs text-muted-foreground bg-muted/40 rounded-md px-3 py-1.5">
                               <span>{c.feed_name}</span>
-                              <span>{Number(c.quantity_per_day).toFixed(1)} {c.unit} × {cur} {Number(c.cost_per_unit || 0).toFixed(0)} = {cur} {(Number(c.quantity_per_day) * Number(c.cost_per_unit || 0)).toFixed(2)}</span>
+                              <span>{t('food.componentLine', { qty: Number(c.quantity_per_day).toFixed(1), unit: c.unit, currency: cur, cost: Number(c.cost_per_unit || 0).toFixed(0), lineCost: (Number(c.quantity_per_day) * Number(c.cost_per_unit || 0)).toFixed(2) })}</span>
                             </div>
                           ))}
                         </div>
@@ -409,7 +411,7 @@ export default function FoodPage() {
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
                       <Button variant="outline" size="sm" onClick={() => setManagePlan(plan)}>
-                        <Beaker className="h-3.5 w-3.5 mr-1" />Components
+                        <Beaker className="h-3.5 w-3.5 mr-1" />{t('food.componentsBtn')}
                       </Button>
                       <button onClick={() => setEditPlan(plan)} className="text-muted-foreground hover:text-primary transition-colors p-1.5">
                         <Pencil className="h-3.5 w-3.5" />
@@ -429,7 +431,7 @@ export default function FoodPage() {
       {/* Add Feed Dialog */}
       <Dialog open={addFeedOpen} onOpenChange={setAddFeedOpen}>
         <DialogContent>
-          <DialogHeader><DialogTitle>Add Feed Item</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>{t('food.addFeedTitle')}</DialogTitle></DialogHeader>
           <AddFeedDialog farmId={farm.id} onAdded={() => { setAddFeedOpen(false); fetchAll(); }} />
         </DialogContent>
       </Dialog>
@@ -437,7 +439,7 @@ export default function FoodPage() {
       {/* Edit Feed Dialog */}
       <Dialog open={!!editFeed} onOpenChange={(open) => !open && setEditFeed(null)}>
         <DialogContent>
-          <DialogHeader><DialogTitle>Edit Feed Item</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>{t('food.editFeedTitle')}</DialogTitle></DialogHeader>
           {editFeed && <EditFeedDialog feed={editFeed} farmId={farm.id} onSaved={() => { setEditFeed(null); fetchAll(); }} />}
         </DialogContent>
       </Dialog>
@@ -445,7 +447,7 @@ export default function FoodPage() {
       {/* Restock Dialog */}
       <Dialog open={!!restockFeed} onOpenChange={(open) => !open && setRestockFeed(null)}>
         <DialogContent>
-          <DialogHeader><DialogTitle>Restock {restockFeed?.name}</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>{t('food.restockTitle', { name: restockFeed?.name ?? '' })}</DialogTitle></DialogHeader>
           {restockFeed && (
             <TransactionDialog
               feed={restockFeed} farmId={farm.id} type="RESTOCK"
@@ -458,7 +460,7 @@ export default function FoodPage() {
       {/* Consume Dialog */}
       <Dialog open={!!consumeFeed} onOpenChange={(open) => !open && setConsumeFeed(null)}>
         <DialogContent>
-          <DialogHeader><DialogTitle>Record Feed Usage — {consumeFeed?.name}</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>{t('food.consumeTitle', { name: consumeFeed?.name ?? '' })}</DialogTitle></DialogHeader>
           {consumeFeed && (
             <TransactionDialog
               feed={consumeFeed} farmId={farm.id} type="CONSUME"
@@ -471,21 +473,21 @@ export default function FoodPage() {
       {/* Delete Feed Confirmation */}
       <Dialog open={!!deleteFeed} onOpenChange={(open) => !open && setDeleteFeed(null)}>
         <DialogContent>
-          <DialogHeader><DialogTitle>Delete Feed Item</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>{t('food.deleteFeedTitle')}</DialogTitle></DialogHeader>
           <p className="text-sm text-muted-foreground">
-            Delete "{deleteFeed?.name}" and all its transactions? This cannot be undone.
+            {t('food.deleteFeedBody', { name: deleteFeed?.name ?? '' })}
           </p>
           <div className="flex justify-end gap-2 pt-2">
-            <Button variant="outline" onClick={() => setDeleteFeed(null)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setDeleteFeed(null)}>{t('common.cancel')}</Button>
             <Button variant="destructive" onClick={async () => {
               if (!deleteFeed) return;
               const { error } = await supabase.from('feed_inventory').delete().eq('id', deleteFeed.id);
-              if (error) { toast.error('Failed to delete: ' + error.message); return; }
+              if (error) { toast.error(t('food.deleteFailed', { message: error.message })); return; }
               await logAudit({ farmId: farm.id, tableName: 'feed_inventory', recordId: deleteFeed.id, action: 'DELETE', previousValue: { ...deleteFeed } });
               setDeleteFeed(null);
               fetchAll();
             }}>
-              <Trash2 className="h-4 w-4 mr-1.5" /> Delete
+              <Trash2 className="h-4 w-4 mr-1.5" /> {t('common.delete')}
             </Button>
           </div>
         </DialogContent>
@@ -494,7 +496,7 @@ export default function FoodPage() {
       {/* Edit Transaction Dialog */}
       <Dialog open={!!editTxn} onOpenChange={(open) => !open && setEditTxn(null)}>
         <DialogContent>
-          <DialogHeader><DialogTitle>Edit Transaction</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>{t('food.editTxnTitle')}</DialogTitle></DialogHeader>
           {editTxn && (
             <EditTxnDialog
               txn={editTxn} feedItems={feedItems} farmId={farm.id}
@@ -507,21 +509,21 @@ export default function FoodPage() {
       {/* Delete Transaction Confirmation */}
       <Dialog open={!!deleteTxn} onOpenChange={(open) => !open && setDeleteTxn(null)}>
         <DialogContent>
-          <DialogHeader><DialogTitle>Delete Transaction</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>{t('food.deleteTxnTitle')}</DialogTitle></DialogHeader>
           <p className="text-sm text-muted-foreground">
-            Delete this {deleteTxn?.type === 'RESTOCK' ? 'restock' : 'consumption'} record? Stock levels will be adjusted back. This cannot be undone.
+            {t('food.deleteTxnBody', { type: deleteTxn?.type === 'RESTOCK' ? t('food.txn.restockLower') : t('food.txn.consumptionLower') })}
           </p>
           <div className="flex justify-end gap-2 pt-2">
-            <Button variant="outline" onClick={() => setDeleteTxn(null)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setDeleteTxn(null)}>{t('common.cancel')}</Button>
             <Button variant="destructive" onClick={async () => {
               if (!deleteTxn) return;
               const { error } = await supabase.from('feed_transactions').delete().eq('id', deleteTxn.id);
-              if (error) { toast.error('Failed to delete: ' + error.message); return; }
+              if (error) { toast.error(t('food.deleteFailed', { message: error.message })); return; }
               await logAudit({ farmId: farm.id, tableName: 'feed_transactions', recordId: deleteTxn.id, action: 'DELETE', previousValue: { ...deleteTxn } });
               setDeleteTxn(null);
               fetchAll();
             }}>
-              <Trash2 className="h-4 w-4 mr-1.5" /> Delete
+              <Trash2 className="h-4 w-4 mr-1.5" /> {t('common.delete')}
             </Button>
           </div>
         </DialogContent>
@@ -530,7 +532,7 @@ export default function FoodPage() {
       {/* Add Ration Plan Dialog */}
       <Dialog open={addPlanOpen} onOpenChange={setAddPlanOpen}>
         <DialogContent>
-          <DialogHeader><DialogTitle>New Ration Plan</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>{t('food.newPlanTitle')}</DialogTitle></DialogHeader>
           <AddPlanDialog farmId={farm.id} onAdded={() => { setAddPlanOpen(false); fetchAll(); }} />
         </DialogContent>
       </Dialog>
@@ -538,7 +540,7 @@ export default function FoodPage() {
       {/* Edit Ration Plan Dialog */}
       <Dialog open={!!editPlan} onOpenChange={(open) => !open && setEditPlan(null)}>
         <DialogContent>
-          <DialogHeader><DialogTitle>Edit Ration Plan</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>{t('food.editPlanTitle')}</DialogTitle></DialogHeader>
           {editPlan && <EditPlanDialog plan={editPlan} farmId={farm.id} onSaved={() => { setEditPlan(null); fetchAll(); }} />}
         </DialogContent>
       </Dialog>
@@ -546,21 +548,21 @@ export default function FoodPage() {
       {/* Delete Ration Plan Confirmation */}
       <Dialog open={!!deletePlan} onOpenChange={(open) => !open && setDeletePlan(null)}>
         <DialogContent>
-          <DialogHeader><DialogTitle>Delete Ration Plan</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>{t('food.deletePlanTitle')}</DialogTitle></DialogHeader>
           <p className="text-sm text-muted-foreground">
-            Delete "{deletePlan?.name}" and all its components? This cannot be undone.
+            {t('food.deletePlanBody', { name: deletePlan?.name ?? '' })}
           </p>
           <div className="flex justify-end gap-2 pt-2">
-            <Button variant="outline" onClick={() => setDeletePlan(null)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setDeletePlan(null)}>{t('common.cancel')}</Button>
             <Button variant="destructive" onClick={async () => {
               if (!deletePlan) return;
               const { error } = await supabase.from('ration_plans').delete().eq('id', deletePlan.id);
-              if (error) { toast.error('Failed to delete: ' + error.message); return; }
+              if (error) { toast.error(t('food.deleteFailed', { message: error.message })); return; }
               await logAudit({ farmId: farm.id, tableName: 'ration_plans', recordId: deletePlan.id, action: 'DELETE', previousValue: { ...deletePlan } });
               setDeletePlan(null);
               fetchAll();
             }}>
-              <Trash2 className="h-4 w-4 mr-1.5" /> Delete
+              <Trash2 className="h-4 w-4 mr-1.5" /> {t('common.delete')}
             </Button>
           </div>
         </DialogContent>
@@ -569,7 +571,7 @@ export default function FoodPage() {
       {/* Manage Components Dialog */}
       <Dialog open={!!managePlan} onOpenChange={(open) => !open && setManagePlan(null)}>
         <DialogContent className="max-w-2xl">
-          <DialogHeader><DialogTitle>Components — {managePlan?.name}</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>{t('food.componentsTitle', { name: managePlan?.name ?? '' })}</DialogTitle></DialogHeader>
           {managePlan && (
             <ManageComponentsDialog
               plan={managePlan}
@@ -587,6 +589,7 @@ export default function FoodPage() {
 }
 
 function AddFeedDialog({ farmId, onAdded }: { farmId: string; onAdded: () => void }) {
+  const { t } = usePreferences();
   const [name, setName] = useState('');
   const [category, setCategory] = useState('Concentrate');
   const [unit, setUnit] = useState('kg');
@@ -599,7 +602,7 @@ function AddFeedDialog({ farmId, onAdded }: { farmId: string; onAdded: () => voi
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) { setError('Feed name is required'); return; }
+    if (!name.trim()) { setError(t('food.err.feedName')); return; }
     setLoading(true);
     setError('');
     const { data: inserted, error: insertError } = await supabase.from('feed_inventory').insert({
@@ -637,11 +640,11 @@ function AddFeedDialog({ farmId, onAdded }: { farmId: string; onAdded: () => voi
     <form onSubmit={handleSubmit} className="space-y-4">
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-2">
-          <Label htmlFor="feed-name">Feed Name *</Label>
+          <Label htmlFor="feed-name">{t('food.label.feedName')}</Label>
           <Input id="feed-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Dairy Meal" required />
         </div>
         <div className="space-y-2">
-          <Label htmlFor="feed-category">Category</Label>
+          <Label htmlFor="feed-category">{t('food.label.category')}</Label>
           <Select value={category} onValueChange={setCategory}>
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
@@ -652,7 +655,7 @@ function AddFeedDialog({ farmId, onAdded }: { farmId: string; onAdded: () => voi
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-2">
-          <Label htmlFor="feed-unit">Unit</Label>
+          <Label htmlFor="feed-unit">{t('food.label.unit')}</Label>
           <Select value={unit} onValueChange={setUnit}>
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
@@ -661,33 +664,34 @@ function AddFeedDialog({ farmId, onAdded }: { farmId: string; onAdded: () => voi
           </Select>
         </div>
         <div className="space-y-2">
-          <Label htmlFor="feed-stock">Current Stock</Label>
+          <Label htmlFor="feed-stock">{t('food.label.currentStock')}</Label>
           <Input id="feed-stock" type="number" step="0.1" value={currentStock} onChange={(e) => setCurrentStock(e.target.value)} placeholder="0" />
         </div>
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-2">
-          <Label htmlFor="feed-reorder">Reorder Level</Label>
+          <Label htmlFor="feed-reorder">{t('food.label.reorderLevel')}</Label>
           <Input id="feed-reorder" type="number" step="0.1" value={reorderLevel} onChange={(e) => setReorderLevel(e.target.value)} placeholder="0" />
         </div>
         <div className="space-y-2">
-          <Label htmlFor="feed-cost">Cost per Unit</Label>
+          <Label htmlFor="feed-cost">{t('food.label.costPerUnit')}</Label>
           <Input id="feed-cost" type="number" step="0.01" value={costPerUnit} onChange={(e) => setCostPerUnit(e.target.value)} placeholder="0" />
         </div>
       </div>
       <div className="space-y-2">
-        <Label htmlFor="feed-notes">Notes</Label>
-        <Input id="feed-notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional" />
+        <Label htmlFor="feed-notes">{t('common.notes')}</Label>
+        <Input id="feed-notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={t('common.optional')} />
       </div>
       {error && <p className="text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2">{error}</p>}
       <Button type="submit" className="w-full" disabled={loading}>
-        {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Add Feed'}
+        {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : t('food.addFeed')}
       </Button>
     </form>
   );
 }
 
 function EditFeedDialog({ feed, farmId, onSaved }: { feed: FeedItem; farmId: string; onSaved: () => void }) {
+  const { t } = usePreferences();
   const [name, setName] = useState(feed.name);
   const [category, setCategory] = useState(feed.category);
   const [unit, setUnit] = useState(feed.unit);
@@ -699,7 +703,7 @@ function EditFeedDialog({ feed, farmId, onSaved }: { feed: FeedItem; farmId: str
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) { setError('Feed name is required'); return; }
+    if (!name.trim()) { setError(t('food.err.feedName')); return; }
     setLoading(true);
     setError('');
     const prev = { ...feed };
@@ -725,11 +729,11 @@ function EditFeedDialog({ feed, farmId, onSaved }: { feed: FeedItem; farmId: str
     <form onSubmit={handleSave} className="space-y-4">
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-2">
-          <Label>Feed Name</Label>
+          <Label>{t('food.label.feedNamePlain')}</Label>
           <Input value={name} onChange={(e) => setName(e.target.value)} required />
         </div>
         <div className="space-y-2">
-          <Label>Category</Label>
+          <Label>{t('food.label.category')}</Label>
           <Select value={category} onValueChange={setCategory}>
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
@@ -740,7 +744,7 @@ function EditFeedDialog({ feed, farmId, onSaved }: { feed: FeedItem; farmId: str
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-2">
-          <Label>Unit</Label>
+          <Label>{t('food.label.unit')}</Label>
           <Select value={unit} onValueChange={setUnit}>
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
@@ -749,22 +753,22 @@ function EditFeedDialog({ feed, farmId, onSaved }: { feed: FeedItem; farmId: str
           </Select>
         </div>
         <div className="space-y-2">
-          <Label>Reorder Level</Label>
+          <Label>{t('food.label.reorderLevel')}</Label>
           <Input type="number" step="0.1" value={reorderLevel} onChange={(e) => setReorderLevel(e.target.value)} />
         </div>
       </div>
       <div className="space-y-2">
-        <Label>Cost per Unit</Label>
+        <Label>{t('food.label.costPerUnit')}</Label>
         <Input type="number" step="0.01" value={costPerUnit} onChange={(e) => setCostPerUnit(e.target.value)} />
       </div>
       <div className="space-y-2">
-        <Label>Notes</Label>
+        <Label>{t('common.notes')}</Label>
         <Input value={notes} onChange={(e) => setNotes(e.target.value)} />
       </div>
       {error && <p className="text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2">{error}</p>}
       <Button type="submit" className="w-full" disabled={loading}>
         {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4 mr-1.5" />}
-        Save Changes
+        {t('food.saveChanges')}
       </Button>
     </form>
   );
@@ -773,6 +777,7 @@ function EditFeedDialog({ feed, farmId, onSaved }: { feed: FeedItem; farmId: str
 function TransactionDialog({ feed, farmId, type, onSaved }: {
   feed: FeedItem; farmId: string; type: string; onSaved: () => void;
 }) {
+  const { t } = usePreferences();
   const [quantity, setQuantity] = useState('');
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [notes, setNotes] = useState('');
@@ -782,9 +787,9 @@ function TransactionDialog({ feed, farmId, type, onSaved }: {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     const qty = parseFloat(quantity);
-    if (isNaN(qty) || qty <= 0) { setError('Enter a valid quantity'); return; }
+    if (isNaN(qty) || qty <= 0) { setError(t('food.err.quantity')); return; }
     if (type === 'CONSUME' && qty > Number(feed.current_stock)) {
-      setError(`Cannot consume more than current stock (${Number(feed.current_stock)} ${feed.unit})`);
+      setError(t('food.err.exceedsStock', { stock: Number(feed.current_stock), unit: feed.unit }));
       return;
     }
     setLoading(true);
@@ -816,26 +821,26 @@ function TransactionDialog({ feed, farmId, type, onSaved }: {
   return (
     <form onSubmit={handleSave} className="space-y-4">
       <div className="rounded-lg bg-muted/50 p-3 flex items-center justify-between">
-        <span className="text-sm text-muted-foreground">Current Stock</span>
+        <span className="text-sm text-muted-foreground">{t('food.label.currentStock')}</span>
         <span className="font-display text-lg font-bold">{Number(feed.current_stock).toFixed(1)} {feed.unit}</span>
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-2">
-          <Label>Quantity ({feed.unit}) *</Label>
+          <Label>{t('food.label.quantityUnit', { unit: feed.unit })}</Label>
           <Input type="number" step="0.1" value={quantity} onChange={(e) => setQuantity(e.target.value)} placeholder="0" required />
         </div>
         <div className="space-y-2">
-          <Label>Date</Label>
+          <Label>{t('common.date')}</Label>
           <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
         </div>
       </div>
       <div className="space-y-2">
-        <Label>Notes</Label>
-        <Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional" />
+        <Label>{t('common.notes')}</Label>
+        <Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={t('common.optional')} />
       </div>
       {error && <p className="text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2">{error}</p>}
       <Button type="submit" className="w-full" disabled={loading}>
-        {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : type === 'RESTOCK' ? 'Record Restock' : 'Record Consumption'}
+        {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : type === 'RESTOCK' ? t('food.recordRestock') : t('food.recordConsumption')}
       </Button>
     </form>
   );
@@ -844,17 +849,18 @@ function TransactionDialog({ feed, farmId, type, onSaved }: {
 function EditTxnDialog({ txn, feedItems, farmId, onSaved }: {
   txn: FeedTransaction; feedItems: FeedItem[]; farmId: string; onSaved: () => void;
 }) {
+  const { t } = usePreferences();
   const [quantity, setQuantity] = useState(String(txn.quantity));
   const [date, setDate] = useState(txn.date);
   const [notes, setNotes] = useState(txn.notes || '');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const feedName = feedItems.find((f) => f.id === txn.feed_inventory_id)?.name || 'Unknown';
+  const feedName = feedItems.find((f) => f.id === txn.feed_inventory_id)?.name || t('food.unknown');
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     const qty = parseFloat(quantity);
-    if (isNaN(qty) || qty <= 0) { setError('Enter a valid quantity'); return; }
+    if (isNaN(qty) || qty <= 0) { setError(t('food.err.quantity')); return; }
     setLoading(true);
     setError('');
     const prev = { ...txn };
@@ -879,34 +885,35 @@ function EditTxnDialog({ txn, feedItems, farmId, onSaved }: {
         <div className="flex items-center justify-between">
           <span className="text-sm text-muted-foreground">{feedName}</span>
           <Badge variant={txn.type === 'RESTOCK' ? 'default' : 'secondary'} className="text-xs">
-            {txn.type === 'RESTOCK' ? 'Restock' : 'Consumed'}
+            {txn.type === 'RESTOCK' ? t('food.txn.restock') : t('food.txn.consumed')}
           </Badge>
         </div>
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-2">
-          <Label>Quantity</Label>
+          <Label>{t('food.label.quantity')}</Label>
           <Input type="number" step="0.1" value={quantity} onChange={(e) => setQuantity(e.target.value)} required />
         </div>
         <div className="space-y-2">
-          <Label>Date</Label>
+          <Label>{t('common.date')}</Label>
           <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
         </div>
       </div>
       <div className="space-y-2">
-        <Label>Notes</Label>
+        <Label>{t('common.notes')}</Label>
         <Input value={notes} onChange={(e) => setNotes(e.target.value)} />
       </div>
       {error && <p className="text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2">{error}</p>}
       <Button type="submit" className="w-full" disabled={loading}>
         {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4 mr-1.5" />}
-        Save Changes
+        {t('food.saveChanges')}
       </Button>
     </form>
   );
 }
 
 function AddPlanDialog({ farmId, onAdded }: { farmId: string; onAdded: () => void }) {
+  const { t } = usePreferences();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [targetGroup, setTargetGroup] = useState('Lactating');
@@ -915,7 +922,7 @@ function AddPlanDialog({ farmId, onAdded }: { farmId: string; onAdded: () => voi
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) { setError('Plan name is required'); return; }
+    if (!name.trim()) { setError(t('food.err.planName')); return; }
     setLoading(true);
     setError('');
     const { data: inserted, error: insertError } = await supabase.from('ration_plans').insert({
@@ -937,11 +944,11 @@ function AddPlanDialog({ farmId, onAdded }: { farmId: string; onAdded: () => voi
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <div className="space-y-2">
-        <Label>Plan Name *</Label>
+        <Label>{t('food.label.planName')}</Label>
         <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Lactating Cow Diet" required />
       </div>
       <div className="space-y-2">
-        <Label>Target Group</Label>
+        <Label>{t('food.label.targetGroup')}</Label>
         <Select value={targetGroup} onValueChange={setTargetGroup}>
           <SelectTrigger><SelectValue /></SelectTrigger>
           <SelectContent>
@@ -950,18 +957,19 @@ function AddPlanDialog({ farmId, onAdded }: { farmId: string; onAdded: () => voi
         </Select>
       </div>
       <div className="space-y-2">
-        <Label>Description</Label>
-        <Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Optional notes about this ration" />
+        <Label>{t('food.label.description')}</Label>
+        <Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder={t('food.placeholder.description')} />
       </div>
       {error && <p className="text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2">{error}</p>}
       <Button type="submit" className="w-full" disabled={loading}>
-        {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Create Plan'}
+        {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : t('food.createPlan')}
       </Button>
     </form>
   );
 }
 
 function EditPlanDialog({ plan, farmId, onSaved }: { plan: RationPlan; farmId: string; onSaved: () => void }) {
+  const { t } = usePreferences();
   const [name, setName] = useState(plan.name);
   const [description, setDescription] = useState(plan.description || '');
   const [targetGroup, setTargetGroup] = useState(plan.target_group);
@@ -971,7 +979,7 @@ function EditPlanDialog({ plan, farmId, onSaved }: { plan: RationPlan; farmId: s
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) { setError('Plan name is required'); return; }
+    if (!name.trim()) { setError(t('food.err.planName')); return; }
     setLoading(true);
     setError('');
     const prev = { ...plan };
@@ -995,11 +1003,11 @@ function EditPlanDialog({ plan, farmId, onSaved }: { plan: RationPlan; farmId: s
   return (
     <form onSubmit={handleSave} className="space-y-4">
       <div className="space-y-2">
-        <Label>Plan Name</Label>
+        <Label>{t('food.label.planNamePlain')}</Label>
         <Input value={name} onChange={(e) => setName(e.target.value)} required />
       </div>
       <div className="space-y-2">
-        <Label>Target Group</Label>
+        <Label>{t('food.label.targetGroup')}</Label>
         <Select value={targetGroup} onValueChange={setTargetGroup}>
           <SelectTrigger><SelectValue /></SelectTrigger>
           <SelectContent>
@@ -1008,17 +1016,17 @@ function EditPlanDialog({ plan, farmId, onSaved }: { plan: RationPlan; farmId: s
         </Select>
       </div>
       <div className="space-y-2">
-        <Label>Description</Label>
+        <Label>{t('food.label.description')}</Label>
         <Input value={description} onChange={(e) => setDescription(e.target.value)} />
       </div>
       <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2.5">
-        <span className="text-sm font-medium">Active</span>
+        <span className="text-sm font-medium">{t('food.label.active')}</span>
         <Switch checked={isActive} onCheckedChange={setIsActive} />
       </div>
       {error && <p className="text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2">{error}</p>}
       <Button type="submit" className="w-full" disabled={loading}>
         {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4 mr-1.5" />}
-        Save Changes
+        {t('food.saveChanges')}
       </Button>
     </form>
   );
@@ -1032,6 +1040,7 @@ function ManageComponentsDialog({ plan, feedItems, existingComponents, farmId, c
   currency: string;
   onSaved: () => void;
 }) {
+  const { t } = usePreferences();
   const [components, setComponents] = useState<RationComponent[]>(existingComponents);
   const [selectedFeed, setSelectedFeed] = useState('');
   const [qtyPerDay, setQtyPerDay] = useState('');
@@ -1041,9 +1050,9 @@ function ManageComponentsDialog({ plan, feedItems, existingComponents, farmId, c
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     const feed = feedItems.find((f) => f.id === selectedFeed);
-    if (!feed) { setError('Select a feed item'); return; }
+    if (!feed) { setError(t('food.err.selectFeed')); return; }
     const qty = parseFloat(qtyPerDay);
-    if (isNaN(qty) || qty <= 0) { setError('Enter a valid quantity'); return; }
+    if (isNaN(qty) || qty <= 0) { setError(t('food.err.quantity')); return; }
     setLoading(true);
     setError('');
     const { data: inserted, error: insertError } = await supabase.from('ration_components').insert({
@@ -1076,7 +1085,7 @@ function ManageComponentsDialog({ plan, feedItems, existingComponents, farmId, c
 
   const handleDelete = async (comp: RationComponent) => {
     const { error } = await supabase.from('ration_components').delete().eq('id', comp.id);
-    if (error) { toast.error('Failed to remove: ' + error.message); return; }
+    if (error) { toast.error(t('food.removeFailed', { message: error.message })); return; }
     setComponents(components.filter((c) => c.id !== comp.id));
     onSaved();
   };
@@ -1085,7 +1094,7 @@ function ManageComponentsDialog({ plan, feedItems, existingComponents, farmId, c
     const qty = parseFloat(newQty);
     if (isNaN(qty) || qty <= 0) return;
     const { error } = await supabase.from('ration_components').update({ quantity_per_day: qty }).eq('id', comp.id);
-    if (error) { toast.error('Failed to update: ' + error.message); return; }
+    if (error) { toast.error(t('food.updateFailed', { message: error.message })); return; }
     setComponents(components.map((c) => c.id === comp.id ? { ...c, quantity_per_day: qty } : c));
     onSaved();
   };
@@ -1099,29 +1108,29 @@ function ManageComponentsDialog({ plan, feedItems, existingComponents, farmId, c
     <div className="space-y-4">
       {/* Add component form */}
       {feedItems.length === 0 ? (
-        <p className="text-sm text-muted-foreground text-center py-4">Add feed items first, then add them to this ration plan.</p>
+        <p className="text-sm text-muted-foreground text-center py-4">{t('food.addFeedsFirst')}</p>
       ) : (
         <form onSubmit={handleAdd} className="space-y-3 rounded-lg border border-border p-3">
-          <p className="text-sm font-medium">Add Feed Component</p>
+          <p className="text-sm font-medium">{t('food.addComponentTitle')}</p>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-2">
-              <Label>Feed Item</Label>
+              <Label>{t('food.label.feedItem')}</Label>
               <Select value={selectedFeed} onValueChange={setSelectedFeed}>
-                <SelectTrigger><SelectValue placeholder="Select feed" /></SelectTrigger>
+                <SelectTrigger><SelectValue placeholder={t('food.selectFeedPlaceholder')} /></SelectTrigger>
                 <SelectContent>
                   {feedItems.map((f) => <SelectItem key={f.id} value={f.id}>{f.name}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
             <div className="space-y-2">
-              <Label>Qty / cow / day</Label>
+              <Label>{t('food.label.qtyPerCowDay')}</Label>
               <Input type="number" step="0.1" value={qtyPerDay} onChange={(e) => setQtyPerDay(e.target.value)} placeholder="0" required />
             </div>
           </div>
           {error && <p className="text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2">{error}</p>}
           <Button type="submit" size="sm" disabled={loading}>
             {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4 mr-1" />}
-            Add Component
+            {t('food.addComponent')}
           </Button>
         </form>
       )}
@@ -1136,11 +1145,11 @@ function ManageComponentsDialog({ plan, feedItems, existingComponents, farmId, c
               <div key={c.id} className="flex items-center justify-between rounded-lg border border-border p-3">
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
-                    <p className="text-sm font-medium">{feed?.name || c.feed_name || 'Unknown'}</p>
-                    {feed?.category && <Badge variant="secondary" className="text-xs">{feed.category}</Badge>}
+                    <p className="text-sm font-medium">{feed?.name || c.feed_name || t('food.unknown')}</p>
+                    {feed?.category && <Badge variant="secondary" className="text-xs">{t(`food.category.${feed.category}`, feed.category)}</Badge>}
                   </div>
                   <p className="text-xs text-muted-foreground mt-0.5">
-                    {Number(c.quantity_per_day).toFixed(1)} {c.unit}/cow/day × {currency} {feed?.cost_per_unit?.toFixed(0) || 0} = {currency} {lineCost.toFixed(2)}
+                    {t('food.componentLinePerCow', { qty: Number(c.quantity_per_day).toFixed(1), unit: c.unit, currency, cost: feed?.cost_per_unit?.toFixed(0) || 0, lineCost: lineCost.toFixed(2) })}
                   </p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
@@ -1159,7 +1168,7 @@ function ManageComponentsDialog({ plan, feedItems, existingComponents, farmId, c
             );
           })}
           <div className="flex items-center justify-between rounded-lg bg-primary/5 border border-primary/20 px-3 py-2.5">
-            <span className="text-sm font-medium">Total Cost / Cow / Day</span>
+            <span className="text-sm font-medium">{t('food.totalCostPerCowDay')}</span>
             <span className="font-display text-lg font-bold text-primary">{currency} {totalDailyCost.toFixed(2)}</span>
           </div>
         </div>

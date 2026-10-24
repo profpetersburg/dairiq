@@ -156,11 +156,11 @@ export default function SettingsPage() {
         return false;
       }
       setTwoFAChallengeId(result.challengeId);
-      setTwoFAMessage(result.message || 'Verification code sent.');
+      setTwoFAMessage(result.message || t('settings.err.codeSent'));
       setTwoFAResendSeconds(60);
       return true;
     } catch (e: any) {
-      setTwoFAError(e.message || 'Failed to send verification code');
+      setTwoFAError(e.message || t('settings.err.sendFailed'));
       return false;
     }
   };
@@ -177,7 +177,7 @@ export default function SettingsPage() {
   // 2FA: send OTP for enrollment
   const handleSendEnrollOtp = async () => {
     if (twoFAMethod === 'sms' && !twoFAPhone.trim()) {
-      setTwoFAError('Please enter your phone number');
+      setTwoFAError(t('settings.err.enterPhone'));
       return;
     }
     const sent = await requestTwoFAOtp('enable', twoFAMethod, twoFAPhone, user?.email);
@@ -214,11 +214,11 @@ export default function SettingsPage() {
       } else if (result.success) {
         setTwoFARecoveryCodes(result.recoveryCodes || []);
         setTwoFAStep('recovery');
-        setTwoFAMessage('Two-factor authentication enabled!');
+        setTwoFAMessage(t('settings.err.enabled'));
         await fetchTwoFactorStatus();
       }
     } catch (e: any) {
-      setTwoFAError(e.message || 'Verification failed');
+      setTwoFAError(e.message || t('settings.err.verifyFailed'));
     }
     setTwoFALoading(false);
   };
@@ -260,11 +260,11 @@ export default function SettingsPage() {
         setTwoFAError(result.error);
       } else if (result.success) {
         setTwoFAStep(null);
-        setTwoFAMessage('Two-factor authentication has been disabled.');
+        setTwoFAMessage(t('settings.err.disabledMsg'));
         await fetchTwoFactorStatus();
       }
     } catch (e: any) {
-      setTwoFAError(e.message || 'Failed to disable 2FA');
+      setTwoFAError(e.message || t('settings.err.disableFailed'));
     }
     setTwoFALoading(false);
   };
@@ -285,7 +285,7 @@ export default function SettingsPage() {
     e.preventDefault();
     if (!twoFAChallengeId || !twoFAOtp) return;
     if (twoFAChangeNewMethod === 'sms' && !twoFAChangePhone.trim()) {
-      setTwoFAError('Please enter a phone number for the new method');
+      setTwoFAError(t('settings.err.enterNewPhone'));
       return;
     }
     setTwoFALoading(true);
@@ -313,11 +313,11 @@ export default function SettingsPage() {
         setTwoFAError(result.error);
       } else if (result.success) {
         setTwoFAStep(null);
-        setTwoFAMessage(result.message || 'Two-factor method changed.');
+        setTwoFAMessage(result.message || t('settings.err.methodChanged'));
         await fetchTwoFactorStatus();
       }
     } catch (e: any) {
-      setTwoFAError(e.message || 'Failed to change method');
+      setTwoFAError(e.message || t('settings.err.changeFailed'));
     }
     setTwoFALoading(false);
   };
@@ -346,7 +346,7 @@ export default function SettingsPage() {
         await fetchTwoFactorStatus();
       }
     } catch (e: any) {
-      setTwoFAError(e.message || 'Failed to regenerate recovery codes');
+      setTwoFAError(e.message || t('settings.err.regenFailed'));
     }
     setTwoFALoading(false);
   };
@@ -379,16 +379,16 @@ export default function SettingsPage() {
     const paymentStatus = searchParams.get('payment');
     const cardAdded = searchParams.get('card_added');
     if (cardAdded === 'success') {
-      setCardMessage('Card added successfully.');
+      setCardMessage(t('settings.err.cardAdded'));
       fetchSavedCards();
       router.replace('/app/settings');
     } else if (cardAdded === 'cancelled') {
-      setCardError('Card addition was cancelled.');
+      setCardError(t('settings.err.cardCancelled'));
       router.replace('/app/settings');
     }
     if (paymentStatus === 'success') {
       setPayStatus('success');
-      setPayMessage('Payment successful. Your subscription is now active.');
+      setPayMessage(t('settings.err.paymentSuccess'));
       // Refresh subscription data
       const orgId = organisation?.id || farm?.org_id;
       if (orgId) {
@@ -404,7 +404,7 @@ export default function SettingsPage() {
       router.replace('/app/settings');
     } else if (paymentStatus === 'cancelled') {
       setPayStatus('failed');
-      setPayError('Payment was cancelled. You can try again anytime.');
+      setPayError(t('settings.err.paymentCancelled'));
       router.replace('/app/settings');
     }
   }, [searchParams, organisation, farm, fetchPaymentHistory, fetchSavedCards, router]);
@@ -446,7 +446,7 @@ export default function SettingsPage() {
       if (!payment) return;
       if (payment.status === 'COMPLETED') {
         setPayStatus('success');
-        setPayMessage('Payment successful. Your subscription is now active.');
+        setPayMessage(t('settings.err.paymentSuccess'));
         setActivePaymentId(null);
         const orgId = organisation?.id || farm?.org_id;
         if (orgId) {
@@ -456,7 +456,7 @@ export default function SettingsPage() {
         await fetchPaymentHistory();
       } else if (payment.status === 'FAILED' || payment.status === 'CANCELLED') {
         setPayStatus('failed');
-        setPayError(payment.failure_reason || 'Payment was not completed. Please try again.');
+        setPayError(payment.failure_reason || t('settings.err.paymentNotCompleted'));
         setActivePaymentId(null);
         await fetchPaymentHistory();
       }
@@ -520,7 +520,7 @@ export default function SettingsPage() {
         window.location.href = result.url;
       }
     } catch (e: any) {
-      setCardError(e.message || 'Failed to add card');
+      setCardError(e.message || t('settings.err.addCardFailed'));
     }
     setCardActionLoading(false);
   };
@@ -546,11 +546,11 @@ export default function SettingsPage() {
       if (result.error) {
         setCardError(result.error);
       } else {
-        setCardMessage('Card removed.');
+        setCardMessage(t('settings.err.cardRemoved'));
         await fetchSavedCards();
       }
     } catch (e: any) {
-      setCardError(e.message || 'Failed to remove card');
+      setCardError(e.message || t('settings.err.removeCardFailed'));
     }
     setCardActionLoading(false);
   };
@@ -576,11 +576,11 @@ export default function SettingsPage() {
       if (result.error) {
         setCardError(result.error);
       } else {
-        setCardMessage('Default card updated.');
+        setCardMessage(t('settings.err.defaultCardUpdated'));
         await fetchSavedCards();
       }
     } catch (e: any) {
-      setCardError(e.message || 'Failed to set default card');
+      setCardError(e.message || t('settings.err.setDefaultFailed'));
     }
     setCardActionLoading(false);
   };
@@ -617,7 +617,7 @@ export default function SettingsPage() {
       if (error) {
         setPayError(error.message);
       } else {
-        setPayMessage('Your free plan is now active!');
+        setPayMessage(t('settings.err.freePlanActive'));
         setPayStatus('success');
         const { data } = await supabase.from('org_subscriptions').select('*, subscription_plans!org_subscriptions_plan_id_fkey(*)').eq('org_id', orgId).maybeSingle();
         if (data) setSubscription(data);
@@ -628,7 +628,7 @@ export default function SettingsPage() {
     }
 
     if (paymentMethod === 'mpesa' && !phone.trim()) {
-      setPayError('Please enter your M-Pesa phone number');
+      setPayError(t('settings.err.enterMpesaPhone'));
       setPayLoading(false);
       return;
     }
@@ -652,14 +652,14 @@ export default function SettingsPage() {
           setPayStatus('failed');
         } else if (result.url) {
           setPayStatus('pending');
-          setPayMessage('Redirecting to Stripe checkout...');
+          setPayMessage(t('settings.err.redirectingStripe'));
           window.location.href = result.url;
         } else {
-          setPayError('Failed to start card payment. Please try again.');
+          setPayError(t('settings.err.cardStartFailed'));
           setPayStatus('failed');
         }
       } catch (e: any) {
-        setPayError(e.message || 'Card payment failed');
+        setPayError(e.message || t('settings.err.cardFailed'));
         setPayStatus('failed');
       }
       setPayLoading(false);
@@ -693,13 +693,13 @@ export default function SettingsPage() {
         setActivePaymentId(result.paymentId);
       } else if (result.status === 'FAILED') {
         setPayStatus('failed');
-        setPayError(result.message || 'Payment failed');
+        setPayError(result.message || t('settings.err.paymentFailed'));
       } else {
-        setPayError(result.message || 'Payment failed');
+        setPayError(result.message || t('settings.err.paymentFailed'));
         setPayStatus('failed');
       }
     } catch (e: any) {
-      setPayError(e.message || 'Payment failed');
+      setPayError(e.message || t('settings.err.paymentFailed'));
       setPayStatus('failed');
     }
     setPayLoading(false);
@@ -708,8 +708,8 @@ export default function SettingsPage() {
   return (
     <div className="max-w-3xl mx-auto space-y-6">
       <div>
-        <h1 className="font-display text-2xl font-bold">Settings</h1>
-        <p className="text-sm text-muted-foreground mt-0.5">Manage your farms and account</p>
+        <h1 className="font-display text-2xl font-bold">{t('settings.title')}</h1>
+        <p className="text-sm text-muted-foreground mt-0.5">{t('settings.subtitle')}</p>
       </div>
 
       {/* Preferences */}
@@ -741,13 +741,13 @@ export default function SettingsPage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <MapPin className="h-5 w-5 text-primary" />
-            Your Farms
+            {t('settings.farms.title')}
           </CardTitle>
-          <CardDescription>Switch between farms or add new ones</CardDescription>
+          <CardDescription>{t('settings.farms.subtitle')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           {farms.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No farms yet. Create one below.</p>
+            <p className="text-sm text-muted-foreground">{t('settings.farms.empty')}</p>
           ) : (
             <div className="space-y-2">
               {farms.map((f) => (
@@ -762,7 +762,7 @@ export default function SettingsPage() {
                     <p className="font-medium">{f.name}</p>
                     <p className="text-xs text-muted-foreground">{f.location || f.country} · {f.currency}</p>
                   </div>
-                  {farm?.id === f.id && <Badge variant="default">Active</Badge>}
+                  {farm?.id === f.id && <Badge variant="default">{t('settings.farms.active')}</Badge>}
                 </div>
               ))}
             </div>
@@ -771,19 +771,19 @@ export default function SettingsPage() {
           <form onSubmit={handleAddFarm} className="space-y-3 pt-3 border-t border-border">
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-2">
-                <Label htmlFor="farmName">Farm Name</Label>
+                <Label htmlFor="farmName">{t('settings.label.farmName')}</Label>
                 <Input id="farmName" value={farmName} onChange={(e) => setFarmName(e.target.value)} placeholder="North Farm" required />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="location">Location</Label>
+                <Label htmlFor="location">{t('settings.label.location')}</Label>
                 <Input id="location" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Eldoret" />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="country">Country</Label>
+                <Label htmlFor="country">{t('settings.label.country')}</Label>
                 <Input id="country" value={country} onChange={(e) => setCountry(e.target.value)} placeholder="Kenya" />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="currency">Currency</Label>
+                <Label htmlFor="currency">{t('settings.label.currency')}</Label>
                 <Select value={currency} onValueChange={setCurrency}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -795,7 +795,7 @@ export default function SettingsPage() {
             {error && <p className="text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2">{error}</p>}
             <Button type="submit" disabled={loading || !farmName.trim()}>
               {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4 mr-1.5" />}
-              Add Farm
+              {t('settings.farms.addFarm')}
             </Button>
           </form>
         </CardContent>
@@ -806,16 +806,16 @@ export default function SettingsPage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Users className="h-5 w-5 text-primary" />
-            Your Roles & Access
+            {t('settings.roles.title')}
           </CardTitle>
-          <CardDescription>Your access level across the platform, organisation, and farm</CardDescription>
+          <CardDescription>{t('settings.roles.subtitle')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           {/* Platform Role */}
           <div className="flex items-center justify-between rounded-lg border border-border p-3">
             <div className="flex items-center gap-2">
               <Globe className="h-4 w-4 text-muted-foreground" />
-              <span className="text-sm font-medium">Platform</span>
+              <span className="text-sm font-medium">{t('settings.roles.platform')}</span>
             </div>
             {platformRole ? (
               <Badge className="text-xs">
@@ -823,7 +823,7 @@ export default function SettingsPage() {
                 {platformRole}
               </Badge>
             ) : (
-              <span className="text-xs text-muted-foreground">No platform access</span>
+              <span className="text-xs text-muted-foreground">{t('settings.roles.noPlatform')}</span>
             )}
           </div>
 
@@ -831,15 +831,15 @@ export default function SettingsPage() {
           <div className="flex items-center justify-between rounded-lg border border-border p-3">
             <div className="flex items-center gap-2">
               <Building2 className="h-4 w-4 text-muted-foreground" />
-              <span className="text-sm font-medium">Organisation</span>
+              <span className="text-sm font-medium">{t('settings.roles.organisation')}</span>
             </div>
             {isOrgOwner ? (
               <Badge className="text-xs bg-warning/10 text-warning border-warning/20">
                 <Crown className="h-3 w-3 mr-1" />
-                Organisation Owner
+                {t('settings.roles.orgOwner')}
               </Badge>
             ) : (
-              <span className="text-xs text-muted-foreground">No organisation role</span>
+              <span className="text-xs text-muted-foreground">{t('settings.roles.noOrg')}</span>
             )}
           </div>
 
@@ -847,46 +847,46 @@ export default function SettingsPage() {
           <div className="flex items-center justify-between rounded-lg border border-border p-3">
             <div className="flex items-center gap-2">
               <Shield className="h-4 w-4 text-muted-foreground" />
-              <span className="text-sm font-medium">{farm?.name || 'Farm'}</span>
+              <span className="text-sm font-medium">{farm?.name || t('settings.roles.farmFallback')}</span>
             </div>
             {role ? (
               <Badge variant="outline" className="text-xs">{role}</Badge>
             ) : (
-              <span className="text-xs text-muted-foreground">No farm role</span>
+              <span className="text-xs text-muted-foreground">{t('settings.roles.noFarm')}</span>
             )}
           </div>
 
           {/* Role descriptions */}
           <div className="pt-2 border-t border-border space-y-1.5">
             {platformRole === 'SUPER_ADMIN' && (
-              <p className="text-xs text-muted-foreground">Super Admin: Full platform control — all organisations, farms, subscriptions, and configuration.</p>
+              <p className="text-xs text-muted-foreground">{t('settings.roles.desc.superAdmin')}</p>
             )}
             {platformRole === 'PLATFORM_SUPPORT' && (
-              <p className="text-xs text-muted-foreground">Platform Support: View organisations, use support mode, view support-related info.</p>
+              <p className="text-xs text-muted-foreground">{t('settings.roles.desc.platformSupport')}</p>
             )}
             {platformRole === 'PLATFORM_BILLING' && (
-              <p className="text-xs text-muted-foreground">Platform Billing: Manage subscriptions, payments, credits, and plans.</p>
+              <p className="text-xs text-muted-foreground">{t('settings.roles.desc.platformBilling')}</p>
             )}
             {isOrgOwner && (
-              <p className="text-xs text-muted-foreground">Organisation Owner: Manage org settings, members, farms, subscription, and billing.</p>
+              <p className="text-xs text-muted-foreground">{t('settings.roles.desc.orgOwner')}</p>
             )}
             {role === 'FARM_OWNER' && (
-              <p className="text-xs text-muted-foreground">Farm Owner: Full farm control — users, settings, animals, data quality, and audit.</p>
+              <p className="text-xs text-muted-foreground">{t('settings.roles.desc.farmOwner')}</p>
             )}
             {role === 'FARM_ADMIN' && (
-              <p className="text-xs text-muted-foreground">Farm Admin: Manage users, data quality, validation, and operations. Cannot transfer ownership or change billing.</p>
+              <p className="text-xs text-muted-foreground">{t('settings.roles.desc.farmAdmin')}</p>
             )}
             {role === 'FARM_MANAGER' && (
-              <p className="text-xs text-muted-foreground">Farm Manager: Operational management — herd, milk, health, breeding, and reports.</p>
+              <p className="text-xs text-muted-foreground">{t('settings.roles.desc.farmManager')}</p>
             )}
             {role === 'STAFF' && (
-              <p className="text-xs text-muted-foreground">Staff: Record milk, health, breeding observations. No finance or admin access.</p>
+              <p className="text-xs text-muted-foreground">{t('settings.roles.desc.staff')}</p>
             )}
             {role === 'VETERINARIAN' && (
-              <p className="text-xs text-muted-foreground">Veterinarian: Health, treatments, medications, vaccinations, and medical history.</p>
+              <p className="text-xs text-muted-foreground">{t('settings.roles.desc.vet')}</p>
             )}
             {role === 'ACCOUNTANT' && (
-              <p className="text-xs text-muted-foreground">Accountant: Income, expenses, sales, and financial reports only.</p>
+              <p className="text-xs text-muted-foreground">{t('settings.roles.desc.accountant')}</p>
             )}
           </div>
         </CardContent>
@@ -897,9 +897,9 @@ export default function SettingsPage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <CreditCard className="h-5 w-5 text-primary" />
-            Subscription
+            {t('settings.sub.title')}
           </CardTitle>
-          <CardDescription>Manage your Dairiq plan and billing</CardDescription>
+          <CardDescription>{t('settings.sub.subtitle')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           {subscription ? (
@@ -919,63 +919,63 @@ export default function SettingsPage() {
                   )}
                   <div>
                     <p className="font-medium">
-                      {subscription.subscription_plans?.name || 'No plan'}
+                      {subscription.subscription_plans?.name || t('settings.sub.noPlan')}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      Status: <span className={cn(
+                      {t('settings.sub.statusLabel')} <span className={cn(
                         'font-medium',
                         subscription.status === 'TRIAL' && 'text-warning',
                         subscription.status === 'ACTIVE' && 'text-success',
                         subscription.status === 'CANCELLED' && 'text-warning',
                         subscription.status === 'EXPIRED' && 'text-destructive',
-                      )}>{subscription.status === 'CANCELLED' ? 'Cancelled' : subscription.status}</span>
+                      )}>{subscription.status === 'CANCELLED' ? t('settings.sub.status.cancelled') : subscription.status === 'ACTIVE' ? t('settings.sub.status.active') : subscription.status === 'TRIAL' ? t('settings.sub.status.trial') : subscription.status === 'EXPIRED' ? t('settings.sub.status.expired') : subscription.status}</span>
                     </p>
                   </div>
                 </div>
                 {subscription.status === 'TRIAL' && subscription.trial_ends_at && (
                   <div className="text-right">
-                    <p className="text-xs text-muted-foreground">Trial ends</p>
+                    <p className="text-xs text-muted-foreground">{t('settings.sub.trialEnds')}</p>
                     <p className="text-sm font-medium">
                       {new Date(subscription.trial_ends_at).toLocaleDateString()}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      {Math.max(0, Math.ceil((new Date(subscription.trial_ends_at).getTime() - Date.now()) / 86400000))} days left
+                      {t('settings.sub.daysLeft', { days: Math.max(0, Math.ceil((new Date(subscription.trial_ends_at).getTime() - Date.now()) / 86400000)) })}
                     </p>
                   </div>
                 )}
                 {subscription.status === 'ACTIVE' && subscription.renews_at && (
                   <div className="text-right">
-                    <p className="text-xs text-muted-foreground">Renews</p>
+                    <p className="text-xs text-muted-foreground">{t('settings.sub.renews')}</p>
                     <p className="text-sm font-medium">
                       {new Date(subscription.renews_at).toLocaleDateString()}
                     </p>
-                    <p className="text-xs text-muted-foreground capitalize">{subscription.billing_cycle}</p>
+                    <p className="text-xs text-muted-foreground capitalize">{subscription.billing_cycle === 'annual' ? t('settings.sub.cycle.annual') : t('settings.sub.cycle.monthly')}</p>
                   </div>
                 )}
                 {subscription.status === 'CANCELLED' && subscription.renews_at && (
                   <div className="text-right">
-                    <p className="text-xs text-muted-foreground">Access until</p>
+                    <p className="text-xs text-muted-foreground">{t('settings.sub.accessUntil')}</p>
                     <p className="text-sm font-medium">
                       {new Date(subscription.renews_at).toLocaleDateString()}
                     </p>
-                    <p className="text-xs text-muted-foreground capitalize">{subscription.billing_cycle}</p>
+                    <p className="text-xs text-muted-foreground capitalize">{subscription.billing_cycle === 'annual' ? t('settings.sub.cycle.annual') : t('settings.sub.cycle.monthly')}</p>
                   </div>
                 )}
               </div>
 
               {subscription.status === 'CANCELLED' && (
                 <div className="rounded-lg bg-warning/5 border border-warning/20 p-3">
-                  <p className="text-sm font-medium text-warning">Subscription cancelled</p>
+                  <p className="text-sm font-medium text-warning">{t('settings.sub.cancelledTitle')}</p>
                   <p className="text-xs text-muted-foreground mt-1">
-                    You have access until {subscription.renews_at ? new Date(subscription.renews_at).toLocaleDateString() : 'the end of your billing period'}. Resubscribe anytime by choosing a plan below.
+                    {t('settings.sub.cancelledBody', { date: subscription.renews_at ? new Date(subscription.renews_at).toLocaleDateString() : t('settings.sub.endOfPeriod') })}
                   </p>
                 </div>
               )}
 
               {subscription.status === 'EXPIRED' && (
                 <div className="rounded-lg bg-destructive/5 border border-destructive/20 p-3">
-                  <p className="text-sm font-medium text-destructive">Your subscription has expired</p>
-                  <p className="text-xs text-muted-foreground mt-1">Choose a plan below to continue using Dairiq without interruption.</p>
+                  <p className="text-sm font-medium text-destructive">{t('settings.sub.expiredTitle')}</p>
+                  <p className="text-xs text-muted-foreground mt-1">{t('settings.sub.expiredBody')}</p>
                 </div>
               )}
 
@@ -987,7 +987,7 @@ export default function SettingsPage() {
                   className="text-destructive hover:text-destructive hover:border-destructive/30 w-full"
                 >
                   <Ban className="h-4 w-4 mr-1.5" />
-                  Cancel Subscription
+                  {t('settings.sub.cancel')}
                 </Button>
               )}
 
@@ -999,9 +999,9 @@ export default function SettingsPage() {
                   <div className="flex items-start gap-2">
                     <AlertTriangle className="h-5 w-5 text-destructive shrink-0 mt-0.5" />
                     <div>
-                      <p className="text-sm font-medium text-destructive">Cancel subscription?</p>
+                      <p className="text-sm font-medium text-destructive">{t('settings.sub.cancelConfirmTitle')}</p>
                       <p className="text-xs text-muted-foreground mt-1">
-                        Your subscription will remain active until {subscription.renews_at ? new Date(subscription.renews_at).toLocaleDateString() : 'the end of your billing period'}, after which it will expire. You can resubscribe at any time.
+                        {t('settings.sub.cancelConfirmBody', { date: subscription.renews_at ? new Date(subscription.renews_at).toLocaleDateString() : t('settings.sub.endOfPeriod') })}
                       </p>
                     </div>
                   </div>
@@ -1021,19 +1021,19 @@ export default function SettingsPage() {
                             setCancelError(error.message);
                           } else {
                             setCancelConfirmOpen(false);
-                            setCancelMessage('Subscription cancelled. You will keep access until the end of your billing period.');
+                            setCancelMessage(t('settings.err.cancelSuccess'));
                             const { data } = await supabase.from('org_subscriptions').select('*, subscription_plans!org_subscriptions_plan_id_fkey(*)').eq('org_id', orgId).maybeSingle();
                             if (data) setSubscription(data);
                           }
                         } catch (e: any) {
-                          setCancelError(e.message || 'Failed to cancel subscription');
+                          setCancelError(e.message || t('settings.err.cancelFailed'));
                         }
                         setCancelLoading(false);
                       }}
                       disabled={cancelLoading}
                     >
                       {cancelLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Ban className="h-4 w-4 mr-1.5" />}
-                      Yes, cancel subscription
+                      {t('settings.sub.yesCancel')}
                     </Button>
                     <Button
                       size="sm"
@@ -1041,7 +1041,7 @@ export default function SettingsPage() {
                       onClick={() => setCancelConfirmOpen(false)}
                       disabled={cancelLoading}
                     >
-                      Keep subscription
+                      {t('settings.sub.keep')}
                     </Button>
                   </div>
                 </div>
@@ -1050,7 +1050,7 @@ export default function SettingsPage() {
               {(subscription.status === 'TRIAL' || subscription.status === 'EXPIRED' || subscription.status === 'CANCELLED') && (
                 <div className="space-y-3">
                   <div className="space-y-2">
-                    <Label>Choose a Plan</Label>
+                    <Label>{t('settings.sub.choosePlan')}</Label>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                       {plans.map((plan) => (
                         <button
@@ -1064,10 +1064,10 @@ export default function SettingsPage() {
                           <p className="font-medium text-sm">{plan.name}</p>
                           <p className="text-xs text-muted-foreground mt-0.5">{plan.description}</p>
                           <p className="text-sm font-medium mt-1">
-                            {plan.currency} {plan.monthly_price.toLocaleString()}/mo
+                            {plan.currency} {plan.monthly_price.toLocaleString()}{t('settings.sub.perMo')}
                           </p>
                           <p className="text-xs text-muted-foreground">
-                            {plan.currency} {plan.annual_price.toLocaleString()}/yr
+                            {plan.currency} {plan.annual_price.toLocaleString()}{t('settings.sub.perYr')}
                           </p>
                         </button>
                       ))}
@@ -1077,21 +1077,21 @@ export default function SettingsPage() {
                   {selectedPlan && (
                     <>
                       <div className="space-y-2">
-                        <Label>Billing Cycle</Label>
+                        <Label>{t('settings.sub.billingCycle')}</Label>
                         <div className="flex gap-2">
                           <Button
                             size="sm"
                             variant={billingCycle === 'monthly' ? 'default' : 'outline'}
                             onClick={() => setBillingCycle('monthly')}
                           >
-                            Monthly
+                            {t('settings.sub.monthly')}
                           </Button>
                           <Button
                             size="sm"
                             variant={billingCycle === 'annual' ? 'default' : 'outline'}
                             onClick={() => setBillingCycle('annual')}
                           >
-                            Annual <span className="text-xs ml-1 opacity-70">(Save ~17%)</span>
+                            {t('settings.sub.annual')} <span className="text-xs ml-1 opacity-70">{t('settings.sub.annualSave')}</span>
                           </Button>
                         </div>
                       </div>
@@ -1103,28 +1103,28 @@ export default function SettingsPage() {
                         return (
                           <>
                             <div className="space-y-2">
-                              <Label>Payment Method</Label>
+                              <Label>{t('settings.sub.paymentMethod')}</Label>
                               <div className="flex gap-2">
                                 <Button
                                   size="sm"
                                   variant={paymentMethod === 'mpesa' ? 'default' : 'outline'}
                                   onClick={() => setPaymentMethod('mpesa')}
                                 >
-                                  <Smartphone className="h-4 w-4 mr-1.5" />M-Pesa
+                                  <Smartphone className="h-4 w-4 mr-1.5" />{t('settings.sub.mpesa')}
                                 </Button>
                                 <Button
                                   size="sm"
                                   variant={paymentMethod === 'card' ? 'default' : 'outline'}
                                   onClick={() => setPaymentMethod('card')}
                                 >
-                                  <CreditCard className="h-4 w-4 mr-1.5" />Card
+                                  <CreditCard className="h-4 w-4 mr-1.5" />{t('settings.sub.card')}
                                 </Button>
                               </div>
                             </div>
 
                             {paymentMethod === 'mpesa' && (
                               <div className="space-y-2">
-                                <Label htmlFor="phone">M-Pesa Phone Number</Label>
+                                <Label htmlFor="phone">{t('settings.sub.mpesaPhone')}</Label>
                                 <Input
                                   id="phone"
                                   value={phone}
@@ -1135,7 +1135,7 @@ export default function SettingsPage() {
                             )}
 
                             <div className="rounded-lg bg-muted/50 p-3 flex items-center justify-between">
-                              <span className="text-sm text-muted-foreground">Amount due</span>
+                              <span className="text-sm text-muted-foreground">{t('settings.sub.amountDue')}</span>
                               <span className="font-display text-lg font-bold">
                                 {plan?.currency} {amount?.toLocaleString()}
                               </span>
@@ -1150,12 +1150,12 @@ export default function SettingsPage() {
                           <Loader2 className="h-5 w-5 text-warning animate-spin shrink-0" />
                           <div>
                             <p className="text-sm font-medium text-warning">
-                              {paymentMethod === 'card' ? 'Redirecting to secure checkout...' : 'Waiting for M-Pesa payment...'}
+                              {paymentMethod === 'card' ? t('settings.sub.redirectingCheckout') : t('settings.sub.waitingMpesa')}
                             </p>
                             <p className="text-xs text-muted-foreground mt-0.5">
                               {paymentMethod === 'card'
-                                ? 'You will be redirected to Stripe to complete your card payment.'
-                                : 'Check your phone and enter your M-Pesa PIN to complete the payment.'}
+                                ? t('settings.sub.cardRedirectHint')
+                                : t('settings.sub.mpesaPinHint')}
                             </p>
                           </div>
                         </div>
@@ -1164,7 +1164,7 @@ export default function SettingsPage() {
                         <div className="flex items-center gap-3 rounded-lg border border-success/20 bg-success/5 p-3">
                           <CheckCircle2 className="h-5 w-5 text-success shrink-0" />
                           <div>
-                            <p className="text-sm font-medium text-success">Payment successful. Your subscription is now active.</p>
+                            <p className="text-sm font-medium text-success">{t('settings.sub.paymentSuccess')}</p>
                           </div>
                         </div>
                       )}
@@ -1172,7 +1172,7 @@ export default function SettingsPage() {
                         <div className="flex items-center gap-3 rounded-lg border border-destructive/20 bg-destructive/5 p-3">
                           <XCircle className="h-5 w-5 text-destructive shrink-0" />
                           <div className="flex-1">
-                            <p className="text-sm font-medium text-destructive">Payment was not completed.</p>
+                            <p className="text-sm font-medium text-destructive">{t('settings.sub.paymentNotCompleted')}</p>
                             {payError && <p className="text-xs text-muted-foreground mt-0.5">{payError}</p>}
                           </div>
                           <Button
@@ -1180,7 +1180,7 @@ export default function SettingsPage() {
                             variant="outline"
                             onClick={() => { setPayStatus('idle'); setPayError(''); setPayMessage(''); }}
                           >
-                            <RefreshCw className="h-3.5 w-3.5 mr-1" /> Retry
+                            <RefreshCw className="h-3.5 w-3.5 mr-1" /> {t('common.retry')}
                           </Button>
                         </div>
                       )}
@@ -1199,8 +1199,8 @@ export default function SettingsPage() {
                         {(() => {
                           const plan = plans.find((p) => p.id === selectedPlan);
                           const amount = billingCycle === 'annual' ? plan?.annual_price : plan?.monthly_price;
-                          if (amount === 0) return 'Activate Free Plan';
-                          return paymentMethod === 'card' ? 'Pay with Card' : 'Pay with M-Pesa';
+                          if (amount === 0) return t('settings.sub.activateFree');
+                          return paymentMethod === 'card' ? t('settings.sub.payWithCard') : t('settings.sub.payWithMpesa');
                         })()}
                       </Button>
                     </>
@@ -1209,7 +1209,7 @@ export default function SettingsPage() {
               )}
             </>
           ) : (
-            <p className="text-sm text-muted-foreground">Loading subscription details...</p>
+            <p className="text-sm text-muted-foreground">{t('settings.sub.loading')}</p>
           )}
         </CardContent>
       </Card>
@@ -1219,9 +1219,9 @@ export default function SettingsPage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <CreditCard className="h-5 w-5 text-primary" />
-            Saved Cards
+            {t('settings.cards.title')}
           </CardTitle>
-          <CardDescription>Manage your saved payment cards for faster checkout</CardDescription>
+          <CardDescription>{t('settings.cards.subtitle')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           {cardMessage && <p className="text-sm text-success bg-success/10 rounded-lg px-3 py-2">{cardMessage}</p>}
@@ -1229,10 +1229,10 @@ export default function SettingsPage() {
 
           {cardsLoading ? (
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Loader2 className="h-4 w-4 animate-spin" /> Loading saved cards...
+              <Loader2 className="h-4 w-4 animate-spin" /> {t('settings.cards.loading')}
             </div>
           ) : savedCards.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No saved cards yet. Add a card for faster checkout.</p>
+            <p className="text-sm text-muted-foreground">{t('settings.cards.empty')}</p>
           ) : (
             <div className="space-y-2">
               {savedCards.map((card) => (
@@ -1248,11 +1248,11 @@ export default function SettingsPage() {
                   </div>
                   <div className="flex items-center gap-1">
                     {card.isDefault && (
-                      <Badge className="text-xs mr-1"><Star className="h-3 w-3 mr-0.5" />Default</Badge>
+                      <Badge className="text-xs mr-1"><Star className="h-3 w-3 mr-0.5" />{t('settings.cards.default')}</Badge>
                     )}
                     {!card.isDefault && (
                       <Button size="sm" variant="ghost" onClick={() => handleSetDefaultCard(card.id)} disabled={cardActionLoading} className="text-xs">
-                        Set default
+                        {t('settings.cards.setDefault')}
                       </Button>
                     )}
                     <Button size="sm" variant="ghost" onClick={() => handleRemoveCard(card.id)} disabled={cardActionLoading} className="text-destructive hover:text-destructive">
@@ -1266,7 +1266,7 @@ export default function SettingsPage() {
 
           <Button variant="outline" onClick={handleAddCard} disabled={cardActionLoading} className="w-full">
             {cardActionLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4 mr-1.5" />}
-            Add Card
+            {t('settings.cards.add')}
           </Button>
         </CardContent>
       </Card>
@@ -1277,23 +1277,23 @@ export default function SettingsPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <History className="h-5 w-5 text-primary" />
-              Payment History
+              {t('settings.payments.title')}
             </CardTitle>
-            <CardDescription>Your recent payment transactions</CardDescription>
+            <CardDescription>{t('settings.payments.subtitle')}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2">
             {paymentHistory.map((p) => (
               <div key={p.id} className="flex items-center justify-between rounded-lg border border-border p-3">
                 <div className="min-w-0">
                   <p className="text-sm font-medium truncate">
-                    {p.subscription_plans?.name || 'Unknown plan'}
+                    {p.subscription_plans?.name || t('settings.payments.unknownPlan')}
                   </p>
                   <div className="flex items-center gap-2 mt-0.5">
                     <span className="text-xs text-muted-foreground">
                       {new Date(p.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
                     </span>
                     {p.mpesa_receipt_number && (
-                      <span className="text-xs text-muted-foreground">Receipt: {p.mpesa_receipt_number}</span>
+                      <span className="text-xs text-muted-foreground">{t('settings.payments.receipt', { number: p.mpesa_receipt_number })}</span>
                     )}
                   </div>
                 </div>
@@ -1317,34 +1317,34 @@ export default function SettingsPage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Shield className="h-5 w-5 text-primary" />
-            Administration
+            {t('settings.admin.title')}
           </CardTitle>
-          <CardDescription>Access your admin areas based on your roles</CardDescription>
+          <CardDescription>{t('settings.admin.subtitle')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-2">
           {isAdmin && farm && (
             <Button variant="outline" asChild className="w-full justify-start">
-              <Link href="/app/admin"><Shield className="h-4 w-4 mr-2" />Farm Admin Centre</Link>
+              <Link href="/app/admin"><Shield className="h-4 w-4 mr-2" />{t('settings.admin.farmCentre')}</Link>
             </Button>
           )}
           {isOrgOwner && (
             <Button variant="outline" asChild className="w-full justify-start">
-              <Link href="/app/organisation"><Building2 className="h-4 w-4 mr-2" />Organisation Admin</Link>
+              <Link href="/app/organisation"><Building2 className="h-4 w-4 mr-2" />{t('settings.admin.orgAdmin')}</Link>
             </Button>
           )}
           {isPlatformAdmin && (
             <Button variant="outline" asChild className="w-full justify-start">
-              <Link href="/app/platform"><Globe className="h-4 w-4 mr-2" />Platform Administration</Link>
+              <Link href="/app/platform"><Globe className="h-4 w-4 mr-2" />{t('settings.admin.platformAdmin')}</Link>
             </Button>
           )}
           {!isAdmin && !isOrgOwner && !isPlatformAdmin && (
-            <p className="text-sm text-muted-foreground">You don't have admin access to any area. Ask your farm owner or organisation owner to invite you.</p>
+            <p className="text-sm text-muted-foreground">{t('settings.admin.noAccess')}</p>
           )}
           {platformRole && (
             <div className="pt-2 border-t border-border">
               <Badge variant="outline" className="text-xs">
                 <Crown className="h-3 w-3 mr-1" />
-                Platform Role: {platformRole}
+                {t('settings.admin.platformRole', { role: platformRole })}
               </Badge>
             </div>
           )}
@@ -1356,9 +1356,9 @@ export default function SettingsPage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <ShieldCheck className="h-5 w-5 text-primary" />
-            Two-Factor Authentication
+            {t('settings.twofa.title')}
           </CardTitle>
-          <CardDescription>Add an extra layer of security to your account</CardDescription>
+          <CardDescription>{t('settings.twofa.subtitle')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           {twoFAError && (
@@ -1379,9 +1379,9 @@ export default function SettingsPage() {
                 <div className="flex items-start gap-3 rounded-lg border border-warning/30 bg-warning/5 p-3">
                   <ShieldCheck className="h-5 w-5 text-warning shrink-0 mt-0.5" />
                   <div>
-                    <p className="text-sm font-medium text-warning">2FA Required by Your Administrator</p>
+                    <p className="text-sm font-medium text-warning">{t('settings.twofa.requiredTitle')}</p>
                     <p className="text-xs text-muted-foreground mt-1">
-                      An administrator has made two-factor authentication mandatory for your account. You&apos;ll be prompted for a verification code on every login. Enrolling here lets you choose your preferred delivery method (SMS or email) and generates recovery codes for backup access.
+                      {t('settings.twofa.requiredBody')}
                     </p>
                   </div>
                 </div>
@@ -1395,18 +1395,18 @@ export default function SettingsPage() {
                     <XCircle className="h-5 w-5 text-muted-foreground" />
                   )}
                   <div>
-                    <p className="font-medium">{twoFactorStatus?.enabled ? 'Enabled' : 'Disabled'}</p>
+                    <p className="font-medium">{twoFactorStatus?.enabled ? t('settings.twofa.enabled') : t('settings.twofa.disabled')}</p>
                     <p className="text-xs text-muted-foreground">
                       {twoFactorStatus?.enabled
-                        ? `Method: ${twoFactorStatus.method === 'sms' ? 'SMS' : 'Email'}`
-                        : 'Protect your account with a verification code'}
+                        ? t('settings.twofa.methodLine', { method: twoFactorStatus.method === 'sms' ? 'SMS' : t('settings.twofa.methodEmail') })
+                        : t('settings.twofa.protectHint')}
                     </p>
                   </div>
                 </div>
                 {twoFactorStatus?.enabled ? (
-                  <Badge variant="default" className="text-xs">Active</Badge>
+                  <Badge variant="default" className="text-xs">{t('settings.twofa.active')}</Badge>
                 ) : (
-                  <Badge variant="secondary" className="text-xs">Off</Badge>
+                  <Badge variant="secondary" className="text-xs">{t('settings.twofa.off')}</Badge>
                 )}
               </div>
 
@@ -1415,40 +1415,40 @@ export default function SettingsPage() {
                   {twoFactorStatus.method === 'sms' && twoFactorStatus.phone && (
                     <div className="flex items-center gap-2 text-sm">
                       <MessageSquare className="h-4 w-4 text-muted-foreground" />
-                      <span className="text-muted-foreground">Phone:</span>
+                      <span className="text-muted-foreground">{t('settings.twofa.phone')}</span>
                       <span className="font-medium">{twoFactorStatus.phone}</span>
                     </div>
                   )}
                   {twoFactorStatus.method === 'email' && twoFactorStatus.email && (
                     <div className="flex items-center gap-2 text-sm">
                       <Mail className="h-4 w-4 text-muted-foreground" />
-                      <span className="text-muted-foreground">Email:</span>
+                      <span className="text-muted-foreground">{t('settings.twofa.email')}</span>
                       <span className="font-medium">{twoFactorStatus.email}</span>
                     </div>
                   )}
                   <div className="flex items-center gap-2 text-sm">
                     <KeyRound className="h-4 w-4 text-muted-foreground" />
-                    <span className="text-muted-foreground">Recovery codes remaining:</span>
+                    <span className="text-muted-foreground">{t('settings.twofa.recoveryRemaining')}</span>
                     <span className="font-medium">{twoFactorStatus?.recoveryCodesRemaining ?? 0}</span>
                   </div>
 
                   <div className="flex flex-wrap gap-2 pt-2">
                     <Button size="sm" variant="outline" onClick={handleStartChangeMethod}>
-                      Change method
+                      {t('settings.twofa.changeMethod')}
                     </Button>
                     <Button size="sm" variant="outline" onClick={handleRegenerateRecoveryCodes} disabled={twoFALoading}>
                       {twoFALoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5 mr-1" />}
-                      Regenerate recovery codes
+                      {t('settings.twofa.regenerate')}
                     </Button>
                     <Button size="sm" variant="destructive" onClick={handleStartDisable}>
-                      Disable 2FA
+                      {t('settings.twofa.disable')}
                     </Button>
                   </div>
                 </div>
               ) : (
                 <Button onClick={handleStartEnroll} className="w-full">
                   <ShieldCheck className="h-4 w-4 mr-1.5" />
-                  Enable two-factor authentication
+                  {t('settings.twofa.enable')}
                 </Button>
               )}
             </>
@@ -1458,7 +1458,7 @@ export default function SettingsPage() {
           {twoFAStep === 'enrolling' && (
             <div className="space-y-4">
               <div className="space-y-2">
-                <Label>Choose your verification method</Label>
+                <Label>{t('settings.twofa.chooseMethod')}</Label>
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     onClick={() => setTwoFAMethod('email')}
@@ -1469,7 +1469,7 @@ export default function SettingsPage() {
                   >
                     <Mail className="h-4 w-4" />
                     <div>
-                      <p className="text-sm font-medium">Email</p>
+                      <p className="text-sm font-medium">{t('settings.twofa.methodEmail')}</p>
                       <p className="text-xs text-muted-foreground">{user?.email}</p>
                     </div>
                   </button>
@@ -1483,7 +1483,7 @@ export default function SettingsPage() {
                     <MessageSquare className="h-4 w-4" />
                     <div>
                       <p className="text-sm font-medium">SMS</p>
-                      <p className="text-xs text-muted-foreground">Enter phone number</p>
+                      <p className="text-xs text-muted-foreground">{t('settings.twofa.smsEnterPhone')}</p>
                     </div>
                   </button>
                 </div>
@@ -1491,7 +1491,7 @@ export default function SettingsPage() {
 
               {twoFAMethod === 'sms' && (
                 <div className="space-y-2">
-                  <Label htmlFor="2fa-phone">Phone number</Label>
+                  <Label htmlFor="2fa-phone">{t('settings.twofa.phoneLabel')}</Label>
                   <Input
                     id="2fa-phone"
                     value={twoFAPhone}
@@ -1502,8 +1502,8 @@ export default function SettingsPage() {
               )}
 
               <div className="flex gap-2">
-                <Button variant="outline" onClick={() => { setTwoFAStep(null); setTwoFAError(''); }} className="flex-1">Cancel</Button>
-                <Button onClick={handleSendEnrollOtp} className="flex-1">Send verification code</Button>
+                <Button variant="outline" onClick={() => { setTwoFAStep(null); setTwoFAError(''); }} className="flex-1">{t('common.cancel')}</Button>
+                <Button onClick={handleSendEnrollOtp} className="flex-1">{t('settings.twofa.sendCode')}</Button>
               </div>
             </div>
           )}
@@ -1512,7 +1512,9 @@ export default function SettingsPage() {
           {twoFAStep === 'verify' && (
             <form onSubmit={handleVerifyEnroll} className="space-y-4">
               <p className="text-sm text-muted-foreground">
-                Enter the 6-digit code sent to your {twoFAMethod === 'sms' ? `phone (${twoFAPhone})` : `email (${user?.email})`}.
+                {twoFAMethod === 'sms'
+                  ? t('settings.twofa.enterCodePhone', { phone: twoFAPhone })
+                  : t('settings.twofa.enterCodeEmail', { email: user?.email || '' })}
               </p>
               <Input
                 type="text"
@@ -1527,9 +1529,9 @@ export default function SettingsPage() {
                 autoComplete="one-time-code"
               />
               <div className="flex gap-2">
-                <Button type="button" variant="outline" onClick={() => { setTwoFAStep('enrolling'); setTwoFAError(''); }} className="flex-1">Back</Button>
+                <Button type="button" variant="outline" onClick={() => { setTwoFAStep('enrolling'); setTwoFAError(''); }} className="flex-1">{t('settings.twofa.back')}</Button>
                 <Button type="submit" disabled={twoFALoading || twoFAOtp.length !== 6} className="flex-1">
-                  {twoFALoading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Verify and enable'}
+                  {twoFALoading ? <Loader2 className="h-4 w-4 animate-spin" /> : t('settings.twofa.verifyEnable')}
                 </Button>
               </div>
             </form>
@@ -1539,9 +1541,9 @@ export default function SettingsPage() {
           {twoFAStep === 'recovery' && twoFARecoveryCodes.length > 0 && (
             <div className="space-y-4">
               <div className="rounded-lg border border-warning/20 bg-warning/5 p-3">
-                <p className="text-sm font-medium text-warning">Save your recovery codes</p>
+                <p className="text-sm font-medium text-warning">{t('settings.twofa.saveCodesTitle')}</p>
                 <p className="text-xs text-muted-foreground mt-1">
-                  These codes can be used to access your account if you lose your phone or email access. Each code can only be used once. Store them in a safe place — they won&apos;t be shown again.
+                  {t('settings.twofa.saveCodesBody')}
                 </p>
               </div>
               <div className="grid grid-cols-2 gap-2">
@@ -1552,7 +1554,7 @@ export default function SettingsPage() {
                 ))}
               </div>
               <Button onClick={() => { setTwoFAStep(null); setTwoFARecoveryCodes([]); setTwoFAOtp(''); }} className="w-full">
-                I&apos;ve saved my recovery codes
+                {t('settings.twofa.savedCodes')}
               </Button>
             </div>
           )}
@@ -1561,11 +1563,11 @@ export default function SettingsPage() {
           {twoFAStep === 'disabling' && (
             <form onSubmit={handleConfirmDisable} className="space-y-4">
               <div className="rounded-lg border border-destructive/20 bg-destructive/5 p-3">
-                <p className="text-sm font-medium text-destructive">Are you sure you want to disable two-factor authentication?</p>
-                <p className="text-xs text-muted-foreground mt-1">This will reduce your account security. You&apos;ll need your current password and a verification code to confirm.</p>
+                <p className="text-sm font-medium text-destructive">{t('settings.twofa.disableConfirmTitle')}</p>
+                <p className="text-xs text-muted-foreground mt-1">{t('settings.twofa.disableConfirmBody')}</p>
               </div>
               <div className="space-y-2">
-                <Label htmlFor="disable-password">Current password</Label>
+                <Label htmlFor="disable-password">{t('settings.twofa.currentPassword')}</Label>
                 <Input
                   id="disable-password"
                   type="password"
@@ -1575,7 +1577,7 @@ export default function SettingsPage() {
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="disable-otp">Verification code</Label>
+                <Label htmlFor="disable-otp">{t('settings.twofa.verificationCode')}</Label>
                 <Input
                   id="disable-otp"
                   type="text"
@@ -1595,13 +1597,13 @@ export default function SettingsPage() {
                   disabled={twoFAResendSeconds > 0}
                   className="text-xs text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50"
                 >
-                  {twoFAResendSeconds > 0 ? `Resend in ${twoFAResendSeconds}s` : 'Resend code'}
+                  {twoFAResendSeconds > 0 ? t('settings.twofa.resendIn', { seconds: twoFAResendSeconds }) : t('settings.twofa.resendCode')}
                 </button>
               </div>
               <div className="flex gap-2">
-                <Button type="button" variant="outline" onClick={() => { setTwoFAStep(null); setTwoFAError(''); setTwoFAOtp(''); setTwoFADisablePassword(''); }} className="flex-1">Cancel</Button>
+                <Button type="button" variant="outline" onClick={() => { setTwoFAStep(null); setTwoFAError(''); setTwoFAOtp(''); setTwoFADisablePassword(''); }} className="flex-1">{t('common.cancel')}</Button>
                 <Button type="submit" variant="destructive" disabled={twoFALoading || !twoFAOtp || !twoFADisablePassword} className="flex-1">
-                  {twoFALoading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Confirm disable'}
+                  {twoFALoading ? <Loader2 className="h-4 w-4 animate-spin" /> : t('settings.twofa.confirmDisable')}
                 </Button>
               </div>
             </form>
@@ -1611,10 +1613,10 @@ export default function SettingsPage() {
           {twoFAStep === 'changing' && (
             <form onSubmit={handleConfirmChangeMethod} className="space-y-4">
               <p className="text-sm text-muted-foreground">
-                A verification code was sent to your current method ({twoFAMethod === 'sms' ? 'SMS' : 'email'}). Enter it to authorize the change.
+                {t('settings.twofa.changeSentHint', { method: twoFAMethod === 'sms' ? 'SMS' : t('settings.twofa.methodEmail') })}
               </p>
               <div className="space-y-2">
-                <Label htmlFor="change-otp">Current verification code</Label>
+                <Label htmlFor="change-otp">{t('settings.twofa.currentCode')}</Label>
                 <Input
                   id="change-otp"
                   type="text"
@@ -1630,7 +1632,7 @@ export default function SettingsPage() {
                 />
               </div>
               <div className="space-y-2">
-                <Label>New method</Label>
+                <Label>{t('settings.twofa.newMethod')}</Label>
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
@@ -1641,7 +1643,7 @@ export default function SettingsPage() {
                     )}
                   >
                     <Mail className="h-4 w-4" />
-                    <span className="text-sm font-medium">Email</span>
+                    <span className="text-sm font-medium">{t('settings.twofa.methodEmail')}</span>
                   </button>
                   <button
                     type="button"
@@ -1658,7 +1660,7 @@ export default function SettingsPage() {
               </div>
               {twoFAChangeNewMethod === 'sms' && (
                 <div className="space-y-2">
-                  <Label htmlFor="change-phone">New phone number</Label>
+                  <Label htmlFor="change-phone">{t('settings.twofa.newPhone')}</Label>
                   <Input
                     id="change-phone"
                     value={twoFAChangePhone}
@@ -1669,9 +1671,9 @@ export default function SettingsPage() {
                 </div>
               )}
               <div className="flex gap-2">
-                <Button type="button" variant="outline" onClick={() => { setTwoFAStep(null); setTwoFAError(''); setTwoFAOtp(''); }} className="flex-1">Cancel</Button>
+                <Button type="button" variant="outline" onClick={() => { setTwoFAStep(null); setTwoFAError(''); setTwoFAOtp(''); }} className="flex-1">{t('common.cancel')}</Button>
                 <Button type="submit" disabled={twoFALoading || twoFAOtp.length !== 6} className="flex-1">
-                  {twoFALoading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Confirm change'}
+                  {twoFALoading ? <Loader2 className="h-4 w-4 animate-spin" /> : t('settings.twofa.confirmChange')}
                 </Button>
               </div>
             </form>
@@ -1684,19 +1686,19 @@ export default function SettingsPage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Settings className="h-5 w-5 text-primary" />
-            Account
+            {t('settings.account.title')}
           </CardTitle>
-          <CardDescription>Your account information and password</CardDescription>
+          <CardDescription>{t('settings.account.subtitle')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex items-center justify-between text-sm">
-            <span className="text-muted-foreground">Email</span>
+            <span className="text-muted-foreground">{t('settings.account.email')}</span>
             <span className="font-medium">{user?.email}</span>
           </div>
           <ChangePasswordSection />
           <Button variant="outline" onClick={handleSignOut} className="w-full">
             <LogOut className="h-4 w-4 mr-1.5" />
-            Sign out
+            {t('settings.account.signOut')}
           </Button>
         </CardContent>
       </Card>
@@ -1705,6 +1707,7 @@ export default function SettingsPage() {
 }
 
 function ChangePasswordSection() {
+  const { t } = usePreferences();
   const [newPassword, setNewPassword] = useState('');
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -1717,7 +1720,7 @@ function ChangePasswordSection() {
     setSuccess(false);
     const ruleError = validatePassword(newPassword);
     if (ruleError) { setError(ruleError); return; }
-    if (newPassword !== confirmNewPassword) { setError('Passwords do not match'); return; }
+    if (newPassword !== confirmNewPassword) { setError(t('settings.err.passwordsMismatch')); return; }
     setLoading(true);
     const { error: updateError } = await supabase.auth.updateUser({ password: newPassword });
     if (updateError) {
@@ -1735,17 +1738,17 @@ function ChangePasswordSection() {
     <div className="space-y-3 rounded-lg border border-border p-4">
       <div className="flex items-center gap-2">
         <KeyRound className="h-4 w-4 text-muted-foreground" />
-        <span className="text-sm font-medium">Change password</span>
+        <span className="text-sm font-medium">{t('settings.account.changePassword')}</span>
       </div>
       {success && (
         <div className="flex items-center gap-2 text-xs text-success bg-success/10 rounded-lg px-3 py-2">
           <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-          Password updated successfully.
+          {t('settings.account.passwordUpdated')}
         </div>
       )}
       <form onSubmit={handleChange} className="space-y-3">
         <div className="space-y-1.5">
-          <Label htmlFor="settings-new-password" className="text-xs">New password</Label>
+          <Label htmlFor="settings-new-password" className="text-xs">{t('settings.account.newPassword')}</Label>
           <Input
             id="settings-new-password"
             type="password"
@@ -1778,7 +1781,7 @@ function ChangePasswordSection() {
           )}
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="settings-confirm-password" className="text-xs">Confirm new password</Label>
+          <Label htmlFor="settings-confirm-password" className="text-xs">{t('settings.account.confirmPassword')}</Label>
           <Input
             id="settings-confirm-password"
             type="password"
@@ -1791,7 +1794,7 @@ function ChangePasswordSection() {
         </div>
         {error && <p className="text-xs text-destructive bg-destructive/10 rounded-lg px-3 py-2">{error}</p>}
         <Button type="submit" size="sm" disabled={loading}>
-          {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Update password'}
+          {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : t('settings.account.updatePassword')}
         </Button>
       </form>
     </div>

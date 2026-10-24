@@ -18,7 +18,7 @@ const STORAGE_KEY = 'dairiq_language';
 type PreferencesContextType = {
   language: Language;
   setLanguage: (language: Language) => Promise<void>;
-  t: (key: string, fallback?: string) => string;
+  t: (key: string, params?: Record<string, string | number> | string, fallback?: string) => string;
   preferencesLoaded: boolean;
   tourCompleted: boolean;
   tourOpen: boolean;
@@ -30,7 +30,7 @@ type PreferencesContextType = {
 const PreferencesContext = createContext<PreferencesContextType>({
   language: 'en',
   setLanguage: async () => {},
-  t: (key, fallback) => translate('en', key, fallback),
+  t: (key, params, fallback) => translate('en', key, params, fallback),
   preferencesLoaded: false,
   tourCompleted: true,
   tourOpen: false,
@@ -154,7 +154,8 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   }, [user, preferencesLoaded, tourCompleted]);
 
   const t = useCallback(
-    (key: string, fallback?: string) => translate(language, key, fallback),
+    (key: string, params?: Record<string, string | number> | string, fallback?: string) =>
+      translate(language, key, params, fallback),
     [language]
   );
 
