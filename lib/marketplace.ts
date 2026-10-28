@@ -827,6 +827,58 @@ export async function fetchMyDriverProfile(): Promise<DeliveryDriver | null> {
   return (data as DeliveryDriver) ?? null;
 }
 
+/** One buyer's delivery-tracking snapshot for a single order, from `buyer_order_tracking`. */
+export type BuyerTracking = {
+  order_id: string;
+  order_number: string;
+  order_status: OrderStatus;
+  delivery_address: string | null;
+  delivery_lat: number | null;
+  delivery_lng: number | null;
+  assignment_id: string | null;
+  assignment_status: AssignmentStatus | null;
+  driver_name: string | null;
+  driver_phone: string | null;
+  estimated_arrival_at: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+  failed_at: string | null;
+  failure_reason: string | null;
+  last_lat: number | null;
+  last_lng: number | null;
+  last_ping_at: string | null;
+  last_ping_age_seconds: number | null;
+  tracking_active: boolean;
+};
+
+/** Rows of `buyer_active_deliveries()` — the buyer's orders currently being delivered. */
+export type BuyerDeliveryRow = {
+  order_id: string;
+  order_number: string;
+  order_status: OrderStatus;
+  supplier_name: string | null;
+  total_amount: number | null;
+  currency: string;
+  delivery_address: string | null;
+  delivery_fee: number | null;
+  assignment_status: AssignmentStatus | null;
+  driver_name: string | null;
+  updated_at: string;
+};
+
+export async function fetchBuyerActiveDeliveries(): Promise<BuyerDeliveryRow[]> {
+  const { data, error } = await supabase.rpc('buyer_active_deliveries');
+  if (error) throw error;
+  return (data ?? []) as BuyerDeliveryRow[];
+}
+
+export async function fetchBuyerOrderTracking(orderId: string): Promise<BuyerTracking | null> {
+  const { data, error } = await supabase.rpc('buyer_order_tracking', { p_order_id: orderId });
+  if (error) throw error;
+  const row = Array.isArray(data) ? data[0] : data;
+  return (row as BuyerTracking) ?? null;
+}
+
 export async function fetchDriverQueue(): Promise<DriverQueueItem[]> {
   const { data, error } = await supabase.rpc('driver_delivery_queue');
   if (error) throw error;

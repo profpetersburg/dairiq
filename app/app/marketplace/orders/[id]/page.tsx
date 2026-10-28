@@ -362,6 +362,14 @@ export default function OrderDetailPage() {
                   {Number(order.delivery_lat).toFixed(5)}, {Number(order.delivery_lng).toFixed(5)}
                 </p>
               )}
+              {['DISPATCHED', 'OUT_FOR_DELIVERY'].includes(order.status) && (
+                <Button asChild size="sm" className="mt-1 w-full sm:w-auto">
+                  <Link href="/app/marketplace/deliveries">
+                    <Truck className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+                    {t('mp.trk.trackDelivery')}
+                  </Link>
+                </Button>
+              )}
             </CardContent>
           </Card>
 

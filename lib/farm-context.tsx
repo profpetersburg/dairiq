@@ -55,6 +55,7 @@ type FarmContextType = {
   organisation: Organisation | null;
   isOrgOwner: boolean;
   isSupplier: boolean;
+  isDriver: boolean;
   subscription: SubscriptionStatus;
   activeSupportSession: SupportSession;
   endSupportSession: () => Promise<void>;
@@ -77,6 +78,7 @@ const FarmContext = createContext<FarmContextType>({
   organisation: null,
   isOrgOwner: false,
   isSupplier: false,
+  isDriver: false,
   subscription: null,
   activeSupportSession: null,
   endSupportSession: async () => {},
@@ -92,6 +94,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
   const [organisation, setOrganisation] = useState<Organisation | null>(null);
   const [isOrgOwner, setIsOrgOwner] = useState(false);
   const [isSupplier, setIsSupplier] = useState(false);
+  const [isDriver, setIsDriver] = useState(false);
   const [activeSupportSession, setActiveSupportSession] = useState<SupportSession>(null);
   const [supportFarms, setSupportFarms] = useState<Farm[]>([]);
   const [subscription, setSubscription] = useState<SubscriptionStatus>(null);
@@ -106,6 +109,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
       setOrganisation(null);
       setIsOrgOwner(false);
       setIsSupplier(false);
+      setIsDriver(false);
       setActiveSupportSession(null);
       setLoading(false);
       return;
@@ -125,6 +129,17 @@ export function FarmProvider({ children }: { children: ReactNode }) {
       .eq('user_id', user.id)
       .maybeSingle();
     setIsSupplier(Boolean(supplierRow));
+
+    // A driver workspace is only for users with an explicitly granted driver
+    // profile — being a farmer or supplier never implies it.
+    const { data: driverRow } = await supabase
+      .from('delivery_drivers')
+      .select('id, verification_status, is_active')
+      .eq('user_id', user.id)
+      .maybeSingle();
+    setIsDriver(
+      Boolean(driverRow) && driverRow!.verification_status !== 'REJECTED' && driverRow!.is_active !== false
+    );
 
     // Get farms via memberships
     const { data: memberships } = await supabase
@@ -307,7 +322,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
     <FarmContext.Provider value={{
       farm, farms, supportFarms, loading, setFarm, refreshFarms,
       role, isAdmin, isOwner, canAccessFinance, canManageUsers,
-      platformRole, isPlatformAdmin, organisation, isOrgOwner, isSupplier,
+      platformRole, isPlatformAdmin, organisation, isOrgOwner, isSupplier, isDriver,
       subscription, activeSupportSession, endSupportSession,
     }}>
       {children}

@@ -16,6 +16,7 @@ export type NavItem = {
   ownerOrPlatform?: boolean;
   platformOnly?: boolean;
   supplierOnly?: boolean;
+  driverOnly?: boolean;
 };
 
 export type NavGroup = {
@@ -136,10 +137,17 @@ export const navGroups: NavGroup[] = [
         supplierOnly: true,
       },
       {
+        href: '/app/marketplace/deliveries',
+        labelKey: 'nav.myDeliveries',
+        icon: Truck,
+        descriptionKey: 'desc.myDeliveries',
+      },
+      {
         href: '/app/driver',
         labelKey: 'nav.driverPortal',
         icon: Bike,
         descriptionKey: 'desc.driverPortal',
+        driverOnly: true,
       },
       {
         href: '/app/platform/marketplace',
@@ -215,6 +223,7 @@ export type NavAccess = {
   isPlatformAdmin: boolean;
   isOrgOwner: boolean;
   isSupplier: boolean;
+  isDriver: boolean;
 };
 
 export function isNavItemVisible(item: NavItem, access: NavAccess): boolean {
@@ -223,5 +232,6 @@ export function isNavItemVisible(item: NavItem, access: NavAccess): boolean {
   if (item.ownerOrPlatform && !access.isOrgOwner && !access.isPlatformAdmin) return false;
   if (item.platformOnly && !access.isPlatformAdmin) return false;
   if (item.supplierOnly && !access.isSupplier) return false;
+  if (item.driverOnly && !access.isDriver) return false;
   return true;
 }
