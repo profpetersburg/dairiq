@@ -527,7 +527,7 @@ export default function SettingsPage() {
         } else if (result.url) {
           setPayStatus('pending');
           setPayMessage(t('settings.err.redirectingPaystack'));
-          window.location.href = result.url;
+          window.open(result.url, '_blank');
         } else {
           setPayError(t('settings.err.cardStartFailed'));
           setPayStatus('failed');
