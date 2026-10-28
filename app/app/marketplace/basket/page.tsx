@@ -81,7 +81,7 @@ export default function BasketPage() {
                       <div className="min-w-0">
                         <p className="truncate text-sm font-semibold">{line.name}</p>
                         <p className="text-xs text-muted-foreground">
-                          {formatMoney(line.unitPrice)} {t('mp.perUnit', { unit: line.unit })}
+                          {formatMoney(line.unitPrice, line.currency)} {t('mp.perUnit', { unit: line.unit })}
                         </p>
                       </div>
                       <Button
@@ -122,7 +122,7 @@ export default function BasketPage() {
                         </Button>
                       </div>
                       <span className="font-display text-sm font-bold" data-numeric>
-                        {formatMoney(line.unitPrice * line.quantity)}
+                        {formatMoney(line.unitPrice * line.quantity, line.currency)}
                       </span>
                     </div>
 
@@ -147,7 +147,7 @@ export default function BasketPage() {
               <div className="space-y-2 text-sm">
                 <div className="flex items-center justify-between">
                   <span className="text-muted-foreground">{t('mp.basket.subtotal')}</span>
-                  <span className="font-medium tabular-nums">{formatMoney(subtotal)}</span>
+                  <span className="font-medium tabular-nums">{formatMoney(subtotal, basket.currency)}</span>
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-muted-foreground">{t('mp.basket.delivery')}</span>
@@ -155,7 +155,7 @@ export default function BasketPage() {
                 </div>
                 <div className="flex items-center justify-between border-t border-border pt-2">
                   <span className="font-semibold">{t('mp.basket.total')}</span>
-                  <span className="font-display text-lg font-bold tabular-nums" data-numeric>{formatMoney(subtotal)}</span>
+                  <span className="font-display text-lg font-bold tabular-nums" data-numeric>{formatMoney(subtotal, basket.currency)}</span>
                 </div>
               </div>
 

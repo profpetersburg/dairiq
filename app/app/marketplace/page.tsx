@@ -96,6 +96,7 @@ export default function MarketplacePage() {
       minOrderQty: product.min_order_qty,
       maxOrderQty: product.max_order_qty,
       stockAvailable: product.stock_available,
+      currency: product.currency,
     };
     const result = addItem(line, qty);
     if (result === 'supplier-conflict') {
@@ -404,6 +405,7 @@ export default function MarketplacePage() {
                         minOrderQty: p.min_order_qty,
                         maxOrderQty: p.max_order_qty,
                         stockAvailable: p.stock_available,
+                        currency: p.currency,
                       },
                       pendingConflict.quantity
                     );

@@ -25,11 +25,13 @@ export type BasketLine = {
   minOrderQty: number | null;
   maxOrderQty: number | null;
   stockAvailable: number;
+  currency: string;
 };
 
 export type Basket = {
   supplierId: string;
   supplierName: string;
+  currency: string;
   lines: BasketLine[];
 };
 
@@ -114,6 +116,7 @@ export function BasketProvider({ children }: { children: ReactNode }) {
       persist({
         supplierId: line.supplierId,
         supplierName: line.supplierName,
+        currency: line.currency,
         lines,
       });
       return 'added';
@@ -124,7 +127,7 @@ export function BasketProvider({ children }: { children: ReactNode }) {
   const replaceBasket = useCallback<BasketContextType['replaceBasket']>(
     (line, quantity) => {
       const nextLine: BasketLine = { ...line, quantity: clamp({ ...line, quantity }, quantity) };
-      persist({ supplierId: line.supplierId, supplierName: line.supplierName, lines: [nextLine] });
+      persist({ supplierId: line.supplierId, supplierName: line.supplierName, currency: line.currency, lines: [nextLine] });
     },
     [persist]
   );

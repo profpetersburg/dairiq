@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   Store, Loader2, AlertTriangle, ArrowRight, Package, ShoppingCart,
-  TrendingUp, Wallet, BadgeCheck, Clock, Ban, CalendarX, Plus, Truck, Tag, Star,
+  TrendingUp, Wallet, BadgeCheck, Clock, Ban, CalendarX, Plus, Truck, Tag, Star, Users,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -54,6 +54,7 @@ export default function SupplierPortalPage() {
           setOrders([]);
           setSettlements([]);
           setProducts([]);
+          setDataLoading(false);
         }
       }
       if (!cancelled) setDataLoading(false);
@@ -345,6 +346,7 @@ export default function SupplierPortalPage() {
                 { href: '/app/supplier/reviews', label: t('nav.supplierReviews'), icon: Star },
                 { href: '/app/supplier/payouts', label: t('nav.supplierPayouts'), icon: Wallet },
                 { href: '/app/supplier/delivery', label: t('nav.supplierDelivery'), icon: Truck },
+                { href: '/app/supplier/drivers', label: t('nav.supplierDrivers'), icon: Users },
                 { href: '/app/supplier/onboarding', label: t('nav.supplierKyc'), icon: BadgeCheck },
               ].map((link) => (
                 <Link

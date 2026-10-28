@@ -1163,7 +1163,7 @@ export function promotionTone(promotion: Promotion): string {
 /** A short human summary of what the promotion does, for a table cell. */
 export function promotionSummary(promotion: Promotion): string {
   if (promotion.promotion_type === 'PERCENT_OFF') return `${promotion.discount_pct ?? 0}%`;
-  if (promotion.promotion_type === 'AMOUNT_OFF') return `${promotion.discount_amount ?? 0}`;
+  if (promotion.promotion_type === 'AMOUNT_OFF') return formatMoney(promotion.discount_amount ?? 0);
   const tiers = promotion.tier_thresholds ?? [];
   if (tiers.length === 0) return '—';
   return tiers

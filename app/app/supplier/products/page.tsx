@@ -204,7 +204,7 @@ export default function SupplierProductsPage() {
     if (!stockTarget) return;
     const quantity = Number(stockForm.quantity);
     if (!Number.isFinite(quantity) || quantity < 0) {
-      toast.error(t('mp.prod.validationPrice'));
+      toast.error(t('mp.prod.validationQty'));
       return;
     }
     setStockSaving(true);

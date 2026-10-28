@@ -68,7 +68,9 @@ export default function MarketplaceDriversTab() {
   const visible = useMemo(() => {
     const needle = search.trim().toLowerCase();
     return rows.filter((r) => {
-      if (filter !== 'ALL' && r.verification_status !== filter) return false;
+      if (filter === 'SUSPENDED') {
+        if (!['SUSPENDED', 'REJECTED', 'EXPIRED'].includes(r.verification_status)) return false;
+      } else if (filter !== 'ALL' && r.verification_status !== filter) return false;
       if (!needle) return true;
       return [r.full_name, r.phone, r.base_town, r.vehicle_registration, r.email]
         .filter(Boolean)

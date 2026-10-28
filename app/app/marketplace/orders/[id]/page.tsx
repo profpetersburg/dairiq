@@ -160,7 +160,11 @@ export default function OrderDetailPage() {
       p_reason: reason ?? null,
     });
     if (error) {
-      toast.error(t('mp.orders.cancelFailed'));
+      toast.error(
+        status === 'CANCELLED' ? t('mp.orders.cancelFailed')
+          : status === 'DISPUTED' ? t('mp.orders.disputeFailed')
+            : t('mp.orders.actionFailed')
+      );
     } else {
       toast.success(status === 'CANCELLED' ? t('mp.orders.cancelled') : t('mp.orders.confirmed'));
       setShowCancel(false);
@@ -319,7 +323,7 @@ export default function OrderDetailPage() {
                   <div className="min-w-0">
                     <p className="text-sm font-medium">{line.product_name}</p>
                     <p className="text-xs text-muted-foreground">
-                      {formatQuantity(line.quantity)} × {formatMoney(line.unit_price)}
+                      {formatQuantity(line.quantity)} × {formatMoney(line.unit_price, order.currency)}
                       {line.unit ? ` ${t('mp.perUnit', { unit: line.unit })}` : ''}
                     </p>
                     {line.promotion_name && (
@@ -329,10 +333,10 @@ export default function OrderDetailPage() {
                     )}
                   </div>
                   <div className="shrink-0 text-right">
-                    <p className="text-sm font-medium tabular-nums">{formatMoney(line.line_total)}</p>
+                    <p className="text-sm font-medium tabular-nums">{formatMoney(line.line_total, order.currency)}</p>
                     {Number(line.discount_amount) > 0 && (
                       <p className="text-xs text-leaf-700" data-numeric>
-                        −{formatMoney(line.discount_amount)}
+                        −{formatMoney(line.discount_amount, order.currency)}
                       </p>
                     )}
                   </div>

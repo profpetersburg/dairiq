@@ -73,24 +73,30 @@ export default function MarketplaceFinanceTab() {
     load();
   }, [load]);
 
-  const totals = useMemo(
-    () =>
-      rows.reduce(
-        (acc, r) => ({
-          collected: acc.collected + Number(r.collected),
-          commission: acc.commission + Number(r.commission_earned),
-          refunded: acc.refunded + Number(r.refunded),
-          owed: acc.owed + Number(r.net_payable),
-          settled: acc.settled + Number(r.settled),
-          paidOut: acc.paidOut + Number(r.paid_out),
-          outstanding: acc.outstanding + Number(r.outstanding),
-        }),
-        { collected: 0, commission: 0, refunded: 0, owed: 0, settled: 0, paidOut: 0, outstanding: 0 }
-      ),
-    [rows]
-  );
+  const totalsByCurrency = useMemo(() => {
+    const map = new Map<string, {
+      collected: number; commission: number; refunded: number;
+      owed: number; settled: number; paidOut: number; outstanding: number;
+    }>();
+    for (const r of rows) {
+      const cur = r.currency ?? 'KES';
+      let acc = map.get(cur);
+      if (!acc) {
+        acc = { collected: 0, commission: 0, refunded: 0, owed: 0, settled: 0, paidOut: 0, outstanding: 0 };
+        map.set(cur, acc);
+      }
+      acc.collected += Number(r.collected);
+      acc.commission += Number(r.commission_earned);
+      acc.refunded += Number(r.refunded);
+      acc.owed += Number(r.net_payable);
+      acc.settled += Number(r.settled);
+      acc.paidOut += Number(r.paid_out);
+      acc.outstanding += Number(r.outstanding);
+    }
+    return map;
+  }, [rows]);
 
-  const currency = rows[0]?.currency ?? 'KES';
+  const currencies = useMemo(() => Array.from(totalsByCurrency.keys()), [totalsByCurrency]);
 
   const openRefund = (order: MarketplaceOrder) => {
     setRefunding(order);
@@ -125,13 +131,14 @@ export default function MarketplaceFinanceTab() {
 
   const exportCsv = () => {
     const header = [
-      t('mp.fin.colSupplier'), t('mp.fin.colOrders'), t('mp.fin.colCollected'),
-      t('mp.fin.colCommission'), t('mp.fin.colRefunded'), t('mp.fin.colNetPayable'),
-      t('mp.fin.colSettled'), t('mp.fin.colPaidOut'), t('mp.fin.colOutstanding'),
+      t('mp.fin.colSupplier'), t('mp.fin.colOrders'), 'Currency',
+      t('mp.fin.colCollected'), t('mp.fin.colCommission'), t('mp.fin.colRefunded'),
+      t('mp.fin.colNetPayable'), t('mp.fin.colSettled'), t('mp.fin.colPaidOut'),
+      t('mp.fin.colOutstanding'),
     ];
     const lines = rows.map((r) => [
-      r.supplier_name, r.orders_count, r.collected, r.commission_earned,
-      r.refunded, r.net_payable, r.settled, r.paid_out, r.outstanding,
+      r.supplier_name, r.orders_count, r.currency ?? 'KES', r.collected,
+      r.commission_earned, r.refunded, r.net_payable, r.settled, r.paid_out, r.outstanding,
     ]);
     const escape = (v: string | number) => {
       const s = String(v);
@@ -249,28 +256,63 @@ export default function MarketplaceFinanceTab() {
                       ))}
                     </tbody>
                     <tfoot>
-                      <tr className="border-t-2 border-border">
-                        <td className="pt-2.5 font-semibold">{t('mp.fin.totals')}</td>
-                        <td />
-                        <td className="pt-2.5 text-right font-semibold tabular-nums">
-                          {formatMoney(totals.collected, currency)}
-                        </td>
-                        <td className="pt-2.5 text-right font-semibold tabular-nums">
-                          {formatMoney(totals.commission, currency)}
-                        </td>
-                        <td className="pt-2.5 text-right font-semibold tabular-nums">
-                          {formatMoney(totals.refunded, currency)}
-                        </td>
-                        <td className="pt-2.5 text-right font-semibold tabular-nums">
-                          {formatMoney(totals.owed, currency)}
-                        </td>
-                        <td className="pt-2.5 text-right font-semibold tabular-nums">
-                          {formatMoney(totals.paidOut, currency)}
-                        </td>
-                        <td className="pt-2.5 text-right font-semibold tabular-nums">
-                          {formatMoney(totals.outstanding, currency)}
-                        </td>
-                      </tr>
+                      {currencies.length === 1 ? (
+                        <tr className="border-t-2 border-border">
+                          <td className="pt-2.5 font-semibold">{t('mp.fin.totals')}</td>
+                          <td />
+                          {(() => {
+                            const t1 = totalsByCurrency.get(currencies[0])!;
+                            return (
+                              <>
+                                <td className="pt-2.5 text-right font-semibold tabular-nums">
+                                  {formatMoney(t1.collected, currencies[0])}
+                                </td>
+                                <td className="pt-2.5 text-right font-semibold tabular-nums">
+                                  {formatMoney(t1.commission, currencies[0])}
+                                </td>
+                                <td className="pt-2.5 text-right font-semibold tabular-nums">
+                                  {formatMoney(t1.refunded, currencies[0])}
+                                </td>
+                                <td className="pt-2.5 text-right font-semibold tabular-nums">
+                                  {formatMoney(t1.owed, currencies[0])}
+                                </td>
+                                <td className="pt-2.5 text-right font-semibold tabular-nums">
+                                  {formatMoney(t1.paidOut, currencies[0])}
+                                </td>
+                                <td className="pt-2.5 text-right font-semibold tabular-nums">
+                                  {formatMoney(t1.outstanding, currencies[0])}
+                                </td>
+                              </>
+                            );
+                          })()}
+                        </tr>
+                      ) : currencies.map((cur) => {
+                        const t1 = totalsByCurrency.get(cur)!;
+                        return (
+                          <tr key={cur} className="border-t-2 border-border">
+                            <td className="pt-2.5 font-semibold">{t('mp.fin.totals')} ({cur})</td>
+                            <td />
+                            <td className="pt-2.5 text-right font-semibold tabular-nums">
+                              {formatMoney(t1.collected, cur)}
+                            </td>
+                            <td className="pt-2.5 text-right font-semibold tabular-nums">
+                              {formatMoney(t1.commission, cur)}
+                            </td>
+                            <td className="pt-2.5 text-right font-semibold tabular-nums">
+                              {formatMoney(t1.refunded, cur)}
+                            </td>
+                            <td className="pt-2.5 text-right font-semibold tabular-nums">
+                              {formatMoney(t1.owed, cur)}
+                            </td>
+                            <td className="pt-2.5 text-right font-semibold tabular-nums">
+                              {formatMoney(t1.paidOut, cur)}
+                            </td>
+                            <td className="pt-2.5 text-right font-semibold tabular-nums">
+                              {formatMoney(t1.outstanding, cur)}
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tfoot>
                   </table>
                 </div>

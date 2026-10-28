@@ -104,6 +104,7 @@ export default function SupplierProfilePage() {
       minOrderQty: p.min_order_qty,
       maxOrderQty: p.max_order_qty,
       stockAvailable: p.stock_available,
+      currency: p.currency,
     };
     if (addItem(line, qty) === 'supplier-conflict') {
       setConflict(p);
@@ -114,11 +115,12 @@ export default function SupplierProfilePage() {
 
   const displayName = supplier?.trading_name || supplier?.legal_name || '';
 
-  // The public average is derived from the reviews the buyer can actually see, so the
-  // number shown always matches the list underneath it.
-  const ratingAvg = ratings.length
-    ? ratings.reduce((sum, r) => sum + Number(r.rating), 0) / ratings.length
-    : null;
+  // Use the DB aggregate (same source as the marketplace listing) for the headline number,
+  // so the profile never disagrees with the listing page. The `ratings` array is still
+  // used for the review list below — it is a capped slice, not the full set.
+  const aggregate = products[0];
+  const ratingAvg = aggregate?.supplier_rating_avg ?? null;
+  const ratingCount = aggregate?.supplier_rating_count ?? 0;
 
   return (
     <div className="mx-auto max-w-6xl space-y-5">
@@ -176,16 +178,16 @@ export default function SupplierProfilePage() {
                   </span>
                 </p>
                 <div className="mt-2 flex items-center gap-2">
-                  {ratingAvg != null ? (
+                  {ratingAvg != null && ratingCount > 0 ? (
                     <>
                       <Stars value={ratingAvg} />
                       <span className="text-sm font-semibold tabular-nums">
-                        {formatRating(ratingAvg, ratings.length)}
+                        {formatRating(ratingAvg, ratingCount)}
                       </span>
                       <span className="text-xs text-muted-foreground">
-                        {ratings.length === 1
-                          ? t('mp.review.countOne', { count: ratings.length })
-                          : t('mp.review.countMany', { count: ratings.length })}
+                        {ratingCount === 1
+                          ? t('mp.review.countOne', { count: ratingCount })
+                          : t('mp.review.countMany', { count: ratingCount })}
                       </span>
                     </>
                   ) : (
@@ -363,6 +365,7 @@ export default function SupplierProfilePage() {
                         minOrderQty: conflict.min_order_qty,
                         maxOrderQty: conflict.max_order_qty,
                         stockAvailable: conflict.stock_available,
+                        currency: conflict.currency,
                       },
                       qty
                     );

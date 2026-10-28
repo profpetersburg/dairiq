@@ -234,12 +234,12 @@ export default function SupplierOnboardingPage() {
   };
 
   const removeDocument = async (doc: KycDocument) => {
-    await supabase.storage.from('supplier-kyc').remove([doc.storage_path]);
     const { error } = await supabase.from('supplier_kyc_documents').delete().eq('id', doc.id);
     if (error) {
       toast.error(t('mp.saveFailed'));
       return;
     }
+    await supabase.storage.from('supplier-kyc').remove([doc.storage_path]);
     if (supplier) setDocuments(await fetchKycDocuments(supplier.id));
     toast.success(t('mp.onb.documentRemoved'));
   };
@@ -919,10 +919,10 @@ export default function SupplierOnboardingPage() {
                 onChange={async (e) => {
                   const checked = e.target.checked;
                   setAcceptedTerms(checked);
-                  if (checked && supplier) {
+                  if (supplier) {
                     await supabase
                       .from('suppliers')
-                      .update({ terms_accepted_at: new Date().toISOString() })
+                      .update({ terms_accepted_at: checked ? new Date().toISOString() : null })
                       .eq('id', supplier.id);
                     await reload();
                   }

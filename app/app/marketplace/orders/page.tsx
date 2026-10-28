@@ -12,7 +12,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState } from '@/components/ui/empty-state';
 import { toast } from 'sonner';
 import { usePreferences } from '@/lib/preferences-context';
-import { useBasket } from '@/lib/marketplace-basket';
+import { useBasket, type BasketLine } from '@/lib/marketplace-basket';
 import {
   fetchMyOrders, fetchOrderItems, formatMoney, formatDate, orderStatusTone,
   type MarketplaceOrder, type OrderItem,
@@ -68,7 +68,7 @@ export default function MyOrdersPage() {
       const lines = itemsByOrder.get(order.id) ?? [];
       const { browseProducts } = await import('@/lib/marketplace');
       let skipped = 0;
-      const resolved: Parameters<typeof replaceBasket>[0][] = [];
+      const resolved: { product: Omit<BasketLine, 'quantity'>; quantity: number }[] = [];
 
       for (const line of lines) {
         if (!line.product_id) {
@@ -80,7 +80,7 @@ export default function MyOrdersPage() {
           skipped += 1;
           continue;
         }
-        resolved.push({
+        const productData = {
           productId: current.id,
           supplierId: current.supplier_id,
           supplierName: current.supplier_name ?? '',
@@ -92,7 +92,9 @@ export default function MyOrdersPage() {
           minOrderQty: current.min_order_qty,
           maxOrderQty: current.max_order_qty,
           stockAvailable: current.stock_available,
-        });
+          currency: current.currency,
+        };
+        resolved.push({ product: productData, quantity: line.quantity });
       }
 
       if (resolved.length === 0) {
@@ -101,9 +103,13 @@ export default function MyOrdersPage() {
         return;
       }
 
-      replaceBasket(resolved[0], 1);
-      for (const line of resolved.slice(1)) {
-        addItem(line, 1);
+      // Restore original quantities, capped by current stock
+      const first = resolved[0];
+      const firstQty = Math.min(first.quantity, first.product.stockAvailable);
+      replaceBasket(first.product, firstQty);
+      for (const item of resolved.slice(1)) {
+        const qty = Math.min(item.quantity, item.product.stockAvailable);
+        addItem(item.product, qty);
       }
 
       toast.success(
@@ -179,7 +185,7 @@ export default function MyOrdersPage() {
                     <span className="min-w-0 truncate text-muted-foreground">
                       {line.product_name} × {line.quantity}
                     </span>
-                    <span className="shrink-0 tabular-nums">{formatMoney(line.line_total)}</span>
+                    <span className="shrink-0 tabular-nums">{formatMoney(line.line_total, order.currency)}</span>
                   </div>
                 ))}
                 {count > 3 && (

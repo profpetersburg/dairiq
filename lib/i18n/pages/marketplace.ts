@@ -188,6 +188,8 @@ export const marketplaceMessages: PageMessages = {
     'mp.orders.cancelReason': 'Reason for cancelling',
     'mp.orders.cancelled': 'Order cancelled',
     'mp.orders.cancelFailed': 'We could not cancel this order.',
+    'mp.orders.disputeFailed': 'We could not mark this order as disputed.',
+    'mp.orders.actionFailed': 'We could not update this order. Please try again.',
     'mp.orders.confirmDelivery': 'Confirm delivery received',
     'mp.orders.confirmed': 'Thanks — delivery confirmed.',
     'mp.orders.confirmFailed': 'We could not confirm this delivery.',
@@ -520,6 +522,7 @@ export const marketplaceMessages: PageMessages = {
     'mp.prod.lowStockBadge': 'Low stock',
     'mp.prod.validationName': 'Enter a product name.',
     'mp.prod.validationPrice': 'Enter a price greater than zero.',
+    'mp.prod.validationQty': 'Enter a quantity of zero or more.',
     'mp.prod.validationUnit': 'Enter the unit of measure.',
 
     // Supplier orders
@@ -1241,6 +1244,8 @@ export const marketplaceMessages: PageMessages = {
     'mp.orders.cancelReason': 'Sababu ya kughairi',
     'mp.orders.cancelled': 'Oda imeghairiwa',
     'mp.orders.cancelFailed': 'Hatukuweza kughairi oda hii.',
+    'mp.orders.disputeFailed': 'Hatukuweza kuweka oda hii kuwa na mgogoro.',
+    'mp.orders.actionFailed': 'Hatukuweza kusasisha oda hii. Tafadhali jaribu tena.',
     'mp.orders.confirmDelivery': 'Thibitisha nimepokea',
     'mp.orders.confirmed': 'Asante — upokeaji umethibitishwa.',
     'mp.orders.confirmFailed': 'Hatukuweza kuthibitisha upokeaji.',
@@ -1575,6 +1580,7 @@ export const marketplaceMessages: PageMessages = {
     'mp.prod.lowStockBadge': 'Akiba ndogo',
     'mp.prod.validationName': 'Weka jina la bidhaa.',
     'mp.prod.validationPrice': 'Weka bei zaidi ya sifuri.',
+    'mp.prod.validationQty': 'Weka kiasi cha sifuri au zaidi.',
     'mp.prod.validationUnit': 'Weka kipimo cha bidhaa.',
 
     // Supplier orders

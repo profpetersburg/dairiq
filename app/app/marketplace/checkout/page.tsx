@@ -1,7 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
   MapPin, Loader2, CheckCircle2, AlertTriangle, Truck, CreditCard,
@@ -53,6 +53,11 @@ export default function CheckoutPage() {
   const [paying, setPaying] = useState(false);
   const [order, setOrder] = useState<MarketplaceOrder | null>(null);
   const [payMessage, setPayMessage] = useState('');
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // Support re-paying an existing pending order via ?order=<id>
+  const searchParams = useSearchParams();
+  const existingOrderId = searchParams.get('order');
 
   const supplierId = basket?.supplierId ?? null;
 
@@ -221,27 +226,61 @@ export default function CheckoutPage() {
     setPaying(false);
   };
 
-  const pollPayment = (orderId: string) => {
+  const pollPayment = useCallback((orderId: string) => {
+    if (pollRef.current) clearInterval(pollRef.current);
     let attempts = 0;
-    const timer = setInterval(async () => {
+    pollRef.current = setInterval(async () => {
       attempts += 1;
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from('marketplace_orders')
         .select('status')
         .eq('id', orderId)
         .maybeSingle();
+      if (error) return;
       if (data?.status && data.status !== 'PENDING_PAYMENT') {
-        clearInterval(timer);
+        if (pollRef.current) clearInterval(pollRef.current);
+        pollRef.current = null;
         toast.success(t('mp.status.PAID'));
         router.push(`/app/marketplace/orders/${orderId}`);
         return;
       }
       if (attempts >= 20) {
-        clearInterval(timer);
+        if (pollRef.current) clearInterval(pollRef.current);
+        pollRef.current = null;
         setPayMessage(t('mp.checkout.payHint'));
       }
     }, 3000);
-  };
+  }, [router, t]);
+
+  // Cleanup polling on unmount
+  useEffect(() => {
+    return () => { if (pollRef.current) clearInterval(pollRef.current); };
+  }, []);
+
+  // Handle re-payment of an existing pending order
+  useEffect(() => {
+    if (!existingOrderId) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const { data, error } = await supabase
+          .from('marketplace_orders')
+          .select('*')
+          .eq('id', existingOrderId)
+          .maybeSingle();
+        if (cancelled || error || !data) return;
+        if (data.status === 'PENDING_PAYMENT') {
+          setOrder(data as MarketplaceOrder);
+          setStage('placed');
+        } else {
+          router.push(`/app/marketplace/orders/${existingOrderId}`);
+        }
+      } catch {
+        // ignore — fall through to normal checkout
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [existingOrderId, router]);
 
   if (!basket || basket.lines.length === 0) {
     return (
@@ -373,7 +412,7 @@ export default function CheckoutPage() {
                       {zones.map((z) => (
                         <SelectItem key={z.id} value={z.id}>
                           {z.name}
-                          {z.flat_fee != null ? ` — ${formatMoney(Number(z.flat_fee))}` : ''}
+                          {z.flat_fee != null ? ` — ${formatMoney(Number(z.flat_fee), basket.currency)}` : ''}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -490,11 +529,11 @@ export default function CheckoutPage() {
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-xs font-medium">{line.name}</p>
                         <p className="text-xs text-muted-foreground">
-                          {formatQuantity(line.quantity)} × {formatMoney(line.unitPrice)}
+                          {formatQuantity(line.quantity)} × {formatMoney(line.unitPrice, line.currency)}
                         </p>
                       </div>
                       <span className="text-xs font-medium tabular-nums">
-                        {formatMoney(line.unitPrice * line.quantity)}
+                        {formatMoney(line.unitPrice * line.quantity, line.currency)}
                       </span>
                     </div>
                   );
@@ -504,7 +543,7 @@ export default function CheckoutPage() {
               <div className="space-y-2 border-t border-border pt-3 text-sm">
                 <div className="flex items-center justify-between">
                   <span className="text-muted-foreground">{t('mp.basket.subtotal')}</span>
-                  <span className="tabular-nums">{formatMoney(subtotal)}</span>
+                  <span className="tabular-nums">{formatMoney(subtotal, basket.currency)}</span>
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-muted-foreground">{t('mp.basket.delivery')}</span>
@@ -512,13 +551,13 @@ export default function CheckoutPage() {
                     {deliveryFee == null ? (
                       <span className="text-xs text-muted-foreground">{t('mp.checkout.feePending')}</span>
                     ) : (
-                      formatMoney(deliveryFee)
+                      formatMoney(deliveryFee, basket.currency)
                     )}
                   </span>
                 </div>
                 <div className="flex items-center justify-between border-t border-border pt-2">
                   <span className="font-semibold">{t('mp.basket.total')}</span>
-                  <span className="font-display text-lg font-bold tabular-nums" data-numeric>{formatMoney(total)}</span>
+                  <span className="font-display text-lg font-bold tabular-nums" data-numeric>{formatMoney(total, basket.currency)}</span>
                 </div>
               </div>
 
