@@ -228,6 +228,11 @@ export const platformMessages: PageMessages = {
     'platform.autoLogout.one': 'Users will be signed out after {minutes} minute of inactivity.',
     'platform.autoLogout.many': 'Users will be signed out after {minutes} minutes of inactivity.',
 
+    'platform.receipts.title': 'Payment Receipt Emails',
+    'platform.receipts.desc': 'Send an automated email receipt with invoice number and transaction details to users after a successful payment.',
+    'platform.receipts.toggleLabel': 'Send receipt emails automatically',
+    'platform.receipts.toggleHint': 'When enabled, users receive a branded receipt email immediately after any successful payment (card or M-Pesa).',
+
     'platform.contact.title': 'Contact Page Settings',
     'platform.contact.desc':
       'These details appear on the public Contact Us page and control invitation email sending.',
@@ -477,6 +482,11 @@ export const platformMessages: PageMessages = {
       'Watumiaji watatolewa baada ya dakika {minutes} ya kutokuwa na shughuli.',
     'platform.autoLogout.many':
       'Watumiaji watatolewa baada ya dakika {minutes} za kutokuwa na shughuli.',
+
+    'platform.receipts.title': 'Barua Pepe za Risati ya Malipo',
+    'platform.receipts.desc': 'Tuma barua pepe ya risati kiotomatiki yenye namba ya ankara na maelezo ya muamala kwa watumiaji baada ya malipo yaliyofanikiwa.',
+    'platform.receipts.toggleLabel': 'Tuma barua pepe za risati kiotomatiki',
+    'platform.receipts.toggleHint': 'Ukiwashwa, watumiaji wanapokea barua pepe ya risati mara moja baada ya malipo yoyote yaliyofanikiwa (kadi au M-Pesa).',
 
     'platform.contact.title': 'Mipangilio ya Ukurasa wa Mawasiliano',
     'platform.contact.desc':

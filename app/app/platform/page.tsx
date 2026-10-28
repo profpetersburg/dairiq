@@ -6,7 +6,7 @@ import {
   Shield, Building2, Users, Loader2, Ban, CheckCircle2, Search, Clock,
   Globe, CreditCard, ClipboardList, AlertTriangle, Eye, RotateCcw, Pencil, Save, X,
   UserPlus, Trash2, Crown, Mail, Phone, MapPin, ArrowUp, Beef, Plus, Minus,
-  ShieldCheck, KeyRound, Lock, Sparkles, ExternalLink,
+  ShieldCheck, KeyRound, Lock, Sparkles, ExternalLink, Receipt,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -1348,6 +1348,7 @@ function ContactSettings() {
   const [promoStartAt, setPromoStartAt] = useState('');
   const [promoEndAt, setPromoEndAt] = useState('');
   const [autoLogoutMinutes, setAutoLogoutMinutes] = useState(0);
+  const [receiptEmailsEnabled, setReceiptEmailsEnabled] = useState(true);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -1378,6 +1379,7 @@ function ContactSettings() {
         setPromoStartAt(data.promo_start_at ? data.promo_start_at.slice(0, 16) : '');
         setPromoEndAt(data.promo_end_at ? data.promo_end_at.slice(0, 16) : '');
         setAutoLogoutMinutes(data.auto_logout_minutes || 0);
+        setReceiptEmailsEnabled(data.receipt_emails_enabled !== false);
       }
       setLoading(false);
     })();
@@ -1405,6 +1407,7 @@ function ContactSettings() {
         promo_start_at: promoStartAt ? new Date(promoStartAt).toISOString() : null,
         promo_end_at: promoEndAt ? new Date(promoEndAt).toISOString() : null,
         auto_logout_minutes: autoLogoutMinutes,
+        receipt_emails_enabled: receiptEmailsEnabled,
       });
 
     if (upsertError) {
@@ -1582,6 +1585,42 @@ function ContactSettings() {
                 ? t('platform.autoLogout.disabled')
                 : t(autoLogoutMinutes === 1 ? 'platform.autoLogout.one' : 'platform.autoLogout.many', { minutes: autoLogoutMinutes })}
             </p>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Payment Receipt Emails */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Receipt className="h-5 w-5 text-primary" />
+            {t('platform.receipts.title')}
+          </CardTitle>
+          <CardDescription>
+            {t('platform.receipts.desc')}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="flex items-center justify-between rounded-lg border border-border p-3">
+            <div>
+              <p className="font-medium text-sm">{t('platform.receipts.toggleLabel')}</p>
+              <p className="text-xs text-muted-foreground mt-0.5">{t('platform.receipts.toggleHint')}</p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={receiptEmailsEnabled}
+              onClick={() => setReceiptEmailsEnabled(!receiptEmailsEnabled)}
+              className={cn(
+                'relative inline-flex h-6 w-11 items-center rounded-full transition-colors',
+                receiptEmailsEnabled ? 'bg-primary' : 'bg-muted',
+              )}
+            >
+              <span className={cn(
+                'inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform',
+                receiptEmailsEnabled ? 'translate-x-5' : 'translate-x-0.5',
+              )} />
+            </button>
           </div>
         </CardContent>
       </Card>

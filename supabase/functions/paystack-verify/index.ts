@@ -97,6 +97,20 @@ Deno.serve(async (req: Request) => {
 
         if (rpcErr) {
           console.error("[paystack-verify] RPC error:", rpcErr.message);
+        } else {
+          // Send email receipt
+          try {
+            await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/send-payment-receipt`, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "Authorization": `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
+              },
+              body: JSON.stringify({ paymentId: refPaymentId }),
+            });
+          } catch (e) {
+            console.error("[paystack-verify] Receipt email failed:", e.message);
+          }
         }
       }
 

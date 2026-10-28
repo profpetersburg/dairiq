@@ -39,3 +39,6 @@ verify_jwt = false
 
 [functions.marketplace-notifications]
 verify_jwt = false
+
+[functions.send-payment-receipt]
+verify_jwt = false

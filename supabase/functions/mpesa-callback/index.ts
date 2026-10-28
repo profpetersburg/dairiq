@@ -209,6 +209,20 @@ Deno.serve(async (req: Request) => {
         await sendSms(smsPhone, confirmMessage, payment.id);
       }
 
+      // Send email receipt (async, non-blocking)
+      try {
+        await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/send-payment-receipt`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
+          },
+          body: JSON.stringify({ paymentId: payment.id }),
+        });
+      } catch (e) {
+        console.error("[mpesa-callback] Receipt email failed:", e.message);
+      }
+
       return new Response(
         JSON.stringify({ message: "Payment completed and subscription activated" }),
         { headers: { ...corsHeaders, "Content-Type": "application/json" } },
