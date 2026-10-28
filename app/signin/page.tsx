@@ -27,8 +27,13 @@ export default function SignInPage() {
   const inviteToken = searchParams.get('invite');
 
   useEffect(() => {
+    // Skip the session redirect while an explicit sign-out from the 2FA page is
+    // still completing — otherwise the user gets bounced straight back.
+    let signingOut = false;
+    try { signingOut = sessionStorage.getItem('dairiq-signing-out') === '1'; } catch {}
+
     // Only redirect after 2FA status has been fully determined
-    if (user && twoFactorChecked) {
+    if (user && twoFactorChecked && !signingOut) {
       if (twoFactorRequired) {
         router.push(`/app/verify-2fa?uid=${user.id}`);
       } else {

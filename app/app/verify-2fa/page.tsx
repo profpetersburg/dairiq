@@ -321,7 +321,14 @@ export default function Verify2FAPage() {
 
         <div className="mt-6 text-center">
           <button
-            onClick={async () => { await supabase.auth.signOut(); router.push('/signin'); }}
+            onClick={async () => {
+              // Navigate immediately: supabase.auth.signOut() can hang on a slow
+              // connection, and waiting for it made this button appear dead.
+              try { sessionStorage.setItem('dairiq-signing-out', '1'); } catch {}
+              router.push('/signin');
+              try { await supabase.auth.signOut(); } catch {}
+              try { sessionStorage.removeItem('dairiq-signing-out'); } catch {}
+            }}
             className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
