@@ -582,7 +582,7 @@ export default function SettingsPage() {
         const { data: { session } } = await supabase.auth.getSession();
         // Detect the current origin so the edge function can build a
         // callback URL that returns to THIS environment.
-        const callbackUrl = `${window.location.origin}/app/settings`;
+        const callbackUrl = window.location.origin;
         const response = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL || ''}/functions/v1/paystack-checkout`, {
           method: 'POST',
           headers: {
