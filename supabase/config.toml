@@ -25,6 +25,9 @@ verify_jwt = true
 [functions.paystack-webhook]
 verify_jwt = false
 
+[functions.paystack-verify]
+verify_jwt = true
+
 [functions.sync]
 verify_jwt = true
 

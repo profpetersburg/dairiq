@@ -52,6 +52,9 @@ export default function SettingsPage() {
   const [activePaymentId, setActivePaymentId] = useState<string | null>(null);
   const [paymentHistory, setPaymentHistory] = useState<any[]>([]);
   const pollRef = useRef<NodeJS.Timeout | null>(null);
+  const paystackRef = useRef<string | null>(null);
+  const paystackPaymentId = useRef<string | null>(null);
+  const paystackVerifyTimer = useRef<NodeJS.Timeout | null>(null);
 
 
 
@@ -346,13 +349,71 @@ export default function SettingsPage() {
     setTwoFALoading(false);
   };
 
-  // Handle Paystack redirect back (success or cancelled)
+  // Load Paystack inline script once
+  useEffect(() => {
+    if (document.getElementById('paystack-inline-script')) return;
+    const script = document.createElement('script');
+    script.id = 'paystack-inline-script';
+    script.src = 'https://js.paystack.co/v1/inline.js';
+    document.body.appendChild(script);
+    return () => {
+      const existing = document.getElementById('paystack-inline-script');
+      if (existing) existing.remove();
+    };
+  }, []);
+
+  // Verify Paystack payment after popup closes
+  const verifyPaystackPayment = useCallback(async (reference: string, paymentId: string) => {
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const response = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL || ''}/functions/v1/paystack-verify`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${session?.access_token || ''}`,
+          'apikey': process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '',
+        },
+        body: JSON.stringify({ reference, paymentId }),
+      });
+      const result = await response.json();
+
+      if (result.status === 'COMPLETED') {
+        setPayStatus('success');
+        setPayMessage(t('settings.err.paymentSuccess'));
+        setPayLoading(false);
+        const orgId = organisation?.id || farm?.org_id;
+        if (orgId) {
+          const { data } = await supabase.from('org_subscriptions').select('*, subscription_plans!org_subscriptions_plan_id_fkey(*)').eq('org_id', orgId).maybeSingle();
+          if (data) setSubscription(data);
+        }
+        await fetchPaymentHistory();
+      } else if (result.status === 'FAILED') {
+        setPayStatus('failed');
+        setPayError(t('settings.err.paymentNotCompleted'));
+        setPayLoading(false);
+        await fetchPaymentHistory();
+      } else {
+        // Still pending — retry in 3 seconds
+        paystackVerifyTimer.current = setTimeout(() => verifyPaystackPayment(reference, paymentId), 3000);
+      }
+    } catch {
+      setPayStatus('failed');
+      setPayError(t('settings.err.paymentNotCompleted'));
+      setPayLoading(false);
+    }
+  }, [organisation, farm, fetchPaymentHistory, t]);
+
+  // Cleanup verify timer
+  useEffect(() => {
+    return () => { if (paystackVerifyTimer.current) clearTimeout(paystackVerifyTimer.current); };
+  }, []);
+
+  // Handle Paystack redirect back (legacy fallback for redirect mode)
   useEffect(() => {
     const paymentStatus = searchParams.get('payment');
     if (paymentStatus === 'success') {
       setPayStatus('success');
       setPayMessage(t('settings.err.paymentSuccess'));
-      // Refresh subscription data
       const orgId = organisation?.id || farm?.org_id;
       if (orgId) {
         supabase
@@ -363,14 +424,13 @@ export default function SettingsPage() {
           .then(({ data }) => { if (data) setSubscription(data); });
         fetchPaymentHistory();
       }
-      // Clean up URL
       router.replace('/app/settings');
     } else if (paymentStatus === 'cancelled') {
       setPayStatus('failed');
       setPayError(t('settings.err.paymentCancelled'));
       router.replace('/app/settings');
     }
-  }, [searchParams, organisation, farm, fetchPaymentHistory, router]);
+  }, [searchParams, organisation, farm, fetchPaymentHistory, router, t]);
 
   // Fetch subscription + plans
   useEffect(() => {
@@ -508,7 +568,7 @@ export default function SettingsPage() {
     }
 
     if (paymentMethod === 'card') {
-      // Card payment — initialize Paystack transaction and redirect
+      // Card payment — initialize Paystack transaction and open inline popup
       try {
         const { data: { session } } = await supabase.auth.getSession();
         const response = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL || ''}/functions/v1/paystack-checkout`, {
@@ -524,19 +584,75 @@ export default function SettingsPage() {
         if (result.error) {
           setPayError(result.error);
           setPayStatus('failed');
-        } else if (result.url) {
+          setPayLoading(false);
+        } else if (result.accessCode) {
           setPayStatus('pending');
-          setPayMessage(t('settings.err.redirectingPaystack'));
-          window.open(result.url, '_blank');
+          setPayMessage(t('settings.sub.cardRedirectHint'));
+          paystackRef.current = result.reference;
+          paystackPaymentId.current = result.paymentId;
+
+          const handler = (window as any).PaystackPop?.setup({
+            key: result.accessCode,
+            onClose: () => {
+              // User closed the popup — verify the payment status
+              if (paystackRef.current && paystackPaymentId.current) {
+                verifyPaystackPayment(paystackRef.current, paystackPaymentId.current);
+              } else {
+                setPayLoading(false);
+                setPayStatus('failed');
+                setPayError(t('settings.err.paymentNotCompleted'));
+              }
+            },
+            onSuccess: (transaction: any) => {
+              // Payment succeeded — verify on the server
+              if (paystackRef.current && paystackPaymentId.current) {
+                verifyPaystackPayment(paystackRef.current, paystackPaymentId.current);
+              }
+            },
+          });
+
+          if (handler) {
+            handler.openIframe();
+          } else {
+            // Fallback: if PaystackPop isn't loaded yet, retry in 1s
+            const retry = setTimeout(() => {
+              const h = (window as any).PaystackPop?.setup({
+                key: result.accessCode,
+                onClose: () => {
+                  if (paystackRef.current && paystackPaymentId.current) {
+                    verifyPaystackPayment(paystackRef.current, paystackPaymentId.current);
+                  } else {
+                    setPayLoading(false);
+                    setPayStatus('failed');
+                    setPayError(t('settings.err.paymentNotCompleted'));
+                  }
+                },
+                onSuccess: (transaction: any) => {
+                  if (paystackRef.current && paystackPaymentId.current) {
+                    verifyPaystackPayment(paystackRef.current, paystackPaymentId.current);
+                  }
+                },
+              });
+              if (h) {
+                h.openIframe();
+              } else {
+                setPayLoading(false);
+                setPayStatus('failed');
+                setPayError(t('settings.err.cardStartFailed'));
+              }
+            }, 1000);
+            return () => clearTimeout(retry);
+          }
         } else {
           setPayError(t('settings.err.cardStartFailed'));
           setPayStatus('failed');
+          setPayLoading(false);
         }
       } catch (e: any) {
         setPayError(e.message || t('settings.err.cardFailed'));
         setPayStatus('failed');
+        setPayLoading(false);
       }
-      setPayLoading(false);
       return;
     }
 

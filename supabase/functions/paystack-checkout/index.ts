@@ -199,6 +199,8 @@ Deno.serve(async (req: Request) => {
     return new Response(
       JSON.stringify({
         paymentId: payment.id,
+        reference,
+        accessCode: checkoutData.data.access_code,
         url: checkoutData.data.authorization_url,
       }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } },

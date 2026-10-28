@@ -21,6 +21,14 @@
       "hasChanged": false,
       "hash": "2c715151c0ede076c6c4df448c0bbd09a9474939176468822a6a6808de7dcd6c"
     },
+    "paystack-checkout": {
+      "hasChanged": false,
+      "hash": "d6a890c27d90386c7d7e2336f9a2b7108b727fc08271569475815841ec72e6a8"
+    },
+    "paystack-webhook": {
+      "hasChanged": false,
+      "hash": "5769b4c1f9f0b421a48837eede90feaf548c7ace399b9211b6f6693e54ae367d"
+    },
     "process-payment": {
       "hasChanged": false,
       "hash": "5db857c95b0239de7f788bc0ae5ae291852c662f079abfa7b4d3717941de7d9e"
@@ -45,13 +53,9 @@
       "hasChanged": false,
       "hash": "29a2e30eed86eb28bbc1b733660542badd852fbf6b9a40caa2ca1c41807c5182"
     },
-    "paystack-checkout": {
+    "paystack-verify": {
       "hasChanged": false,
-      "hash": "2efa8018f4756c7d7df4a94ad526307497c35ee84de6eb584b1d8062f598c172"
-    },
-    "paystack-webhook": {
-      "hasChanged": false,
-      "hash": "5769b4c1f9f0b421a48837eede90feaf548c7ace399b9211b6f6693e54ae367d"
+      "hash": "c01ad983a6029e6b863e688dc9506f60ad3760b00008e34455b84706c79bf0bd"
     }
   }
 }
