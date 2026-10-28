@@ -4,6 +4,7 @@ import { PromoBanner } from './promo-banner';
 import { Hero } from './hero';
 import { Benefits } from './benefits';
 import { ProductOverview } from './product-overview';
+import { Features } from './features';
 import { Demo } from './demo-lazy';
 import { HowItWorks } from './how-it-works';
 import { AISpotlight } from './ai-spotlight';
@@ -25,6 +26,7 @@ export function LandingSections({ lang }: { lang: Language }) {
         <Hero lang={lang} />
         <Benefits lang={lang} />
         <ProductOverview lang={lang} />
+        <Features lang={lang} />
         <Demo lang={lang} />
         <HowItWorks lang={lang} />
         <AISpotlight lang={lang} />
