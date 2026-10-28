@@ -1,37 +1,65 @@
-import { WifiOff, Cloud, RefreshCw, ShieldCheck, Smartphone } from 'lucide-react';
+import { WifiOff, RefreshCw, CheckCircle2, Cloud, ShieldCheck, Smartphone } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { landingT } from '@/lib/i18n/landing/dictionary';
 import type { Language } from '@/lib/i18n/dictionary';
 
 type TFn = (key: string, params?: Record<string, string | string[] | number>) => string;
 
+const steps = [
+  { icon: Smartphone, titleKey: 'offline.step.1.title', bodyKey: 'offline.step.1.body' },
+  { icon: RefreshCw, titleKey: 'offline.step.2.title', bodyKey: 'offline.step.2.body' },
+  { icon: CheckCircle2, titleKey: 'offline.step.3.title', bodyKey: 'offline.step.3.body' },
+];
+
 export function OfflineSection({ lang }: { lang: Language }) {
   const t: TFn = (key, params) => landingT(lang, key, params as any);
   return (
     <section id="offline" className="relative overflow-hidden border-y border-border bg-muted/40 py-20 lg:py-28">
       <div className="pointer-events-none absolute inset-0 bg-dot-fade opacity-40" aria-hidden="true" />
-      <div className="relative mx-auto max-w-shell px-4 sm:px-6 lg:px-8">
-        <div className="grid items-center gap-12 lg:grid-cols-2">
-          <div>
-            <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-leaf-200 bg-leaf-50 px-4 py-1.5 text-sm font-medium text-leaf-700">
-              <WifiOff className="h-4 w-4" aria-hidden="true" />
-              {t('offline.badge')}
-            </div>
-            <h2 className="font-display text-3xl font-bold leading-tight tracking-tight text-balance sm:text-4xl">
-              {t('offline.title')}
-            </h2>
-            <p className="mt-4 text-lg leading-relaxed text-muted-foreground text-pretty">
-              {t('offline.subtitle')}
-            </p>
-            <p className="mt-4 text-lg leading-relaxed text-muted-foreground text-pretty">
-              {t('offline.subtitle2')}
-            </p>
+      <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-2xl text-center">
+          <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-leaf-200 bg-leaf-50 px-4 py-1.5 text-sm font-medium text-leaf-700">
+            <WifiOff className="h-4 w-4" aria-hidden="true" />
+            {t('offline.badge')}
+          </div>
+          <h2 className="font-display text-3xl font-bold leading-tight tracking-tight text-balance sm:text-4xl">
+            {t('offline.title')}
+          </h2>
+          <p className="mt-4 text-lg leading-relaxed text-muted-foreground text-pretty">
+            {t('offline.subtitle')}
+          </p>
+          <p className="mt-3 text-base leading-relaxed text-muted-foreground text-pretty">
+            {t('offline.subtitle2')}
+          </p>
+        </div>
 
-            <div className="mt-8 grid gap-4 sm:grid-cols-2">
-              <OfflineFeature icon={Smartphone} title={t('offline.feature.local.title')} detail={t('offline.feature.local.detail')} />
-              <OfflineFeature icon={RefreshCw} title={t('offline.feature.sync.title')} detail={t('offline.feature.sync.detail')} />
-              <OfflineFeature icon={ShieldCheck} title={t('offline.feature.audit.title')} detail={t('offline.feature.audit.detail')} />
-              <OfflineFeature icon={Cloud} title={t('offline.feature.backup.title')} detail={t('offline.feature.backup.detail')} />
+        <div className="mt-14 grid items-center gap-12 lg:grid-cols-2">
+          <div>
+            <div className="relative">
+              <div
+                className="absolute left-6 top-6 bottom-6 w-px bg-border lg:block"
+                aria-hidden="true"
+              />
+              <ol className="space-y-8">
+                {steps.map((step, idx) => (
+                  <li key={step.titleKey} className="relative flex items-start gap-4">
+                    <div className="relative z-10 flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-border bg-card shadow-hairline">
+                      <step.icon className="h-5 w-5 text-primary" aria-hidden="true" />
+                    </div>
+                    <div className="pt-1.5">
+                      <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                        {idx + 1}
+                      </div>
+                      <p className="font-display text-base font-bold tracking-tight">
+                        {t(step.titleKey)}
+                      </p>
+                      <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
+                        {t(step.bodyKey)}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
             </div>
           </div>
 
@@ -75,25 +103,22 @@ export function OfflineSection({ lang }: { lang: Language }) {
                   <div className="h-full rounded-full bg-primary" style={{ width: '83%' }} />
                 </div>
               </div>
+
+              <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 border-t border-border pt-4 text-xs text-muted-foreground">
+                <span className="flex items-center gap-1.5">
+                  <ShieldCheck className="h-3.5 w-3.5 text-leaf-600" aria-hidden="true" />
+                  {t('offline.status.synced')}
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <Cloud className="h-3.5 w-3.5 text-leaf-600" aria-hidden="true" />
+                  {t('offline.allSynced')}
+                </span>
+              </div>
             </Card>
           </div>
         </div>
       </div>
     </section>
-  );
-}
-
-function OfflineFeature({ icon: Icon, title, detail }: { icon: React.ElementType; title: string; detail: string }) {
-  return (
-    <div className="flex items-start gap-3">
-      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-secondary text-secondary-foreground">
-        <Icon className="h-4 w-4" aria-hidden="true" />
-      </div>
-      <div>
-        <p className="text-sm font-semibold">{title}</p>
-        <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{detail}</p>
-      </div>
-    </div>
   );
 }
 

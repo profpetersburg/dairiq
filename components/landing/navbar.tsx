@@ -15,11 +15,9 @@ import { cn } from '@/lib/utils';
 
 const navLinks = [
   { key: 'nav.features', href: '#features' },
-  { key: 'nav.ai', href: '#ai' },
-  { key: 'nav.offline', href: '#offline' },
+  { key: 'nav.howItWorks', href: '#how-it-works' },
   { key: 'nav.pricing', href: '#pricing' },
-  { key: 'nav.faq', href: '#faq' },
-  { key: 'nav.join', href: '/join' },
+  { key: 'nav.about', href: '/about' },
 ];
 
 const productLinks = [

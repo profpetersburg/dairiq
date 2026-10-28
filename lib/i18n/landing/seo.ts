@@ -122,15 +122,12 @@ export function buildLandingJsonLd(lang: Language) {
     description: seo.appDescription,
     offers: [
       { '@type': 'Offer', name: 'Starter', price: '0', priceCurrency: 'KES', description: seo.offerFree },
-      { '@type': 'Offer', name: 'Professional', price: '1500', priceCurrency: 'KES', description: seo.offerPro },
-      { '@type': 'Offer', name: 'Enterprise', price: '5000', priceCurrency: 'KES', description: seo.offerEnterprise },
+      { '@type': 'Offer', name: 'Professional', price: '0', priceCurrency: 'KES', description: seo.offerPro },
+      { '@type': 'Offer', name: 'Enterprise', price: '0', priceCurrency: 'KES', description: seo.offerEnterprise },
     ],
     featureList: seo.featureList,
-    aggregateRating: {
-      '@type': 'AggregateRating',
-      ratingValue: '4.8',
-      ratingCount: '8500',
-    },
+    // aggregateRating intentionally omitted: we do not have verified review data.
+    // Adding fabricated ratings would violate structured data guidelines.
   };
 
   const faqJsonLd = {

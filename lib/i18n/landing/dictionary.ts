@@ -1,8 +1,8 @@
 import type { Language, PageMessages } from '../dictionary';
 import { sharedMessages } from './shared';
 import { heroMessages } from './hero';
-import { statsMessages } from './stats';
-import { cowSlideshowMessages } from './cow-slideshow';
+import { benefitsMessages } from './benefits';
+import { productOverviewMessages } from './product-overview';
 import { featuresMessages } from './features';
 import { howItWorksMessages } from './how-it-works';
 import { testimonialsMessages } from './testimonials';
@@ -20,8 +20,8 @@ export type SectionMessages = PageMessages;
 const sections: SectionMessages[] = [
   sharedMessages,
   heroMessages,
-  statsMessages,
-  cowSlideshowMessages,
+  benefitsMessages,
+  productOverviewMessages,
   featuresMessages,
   howItWorksMessages,
   testimonialsMessages,

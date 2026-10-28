@@ -48,7 +48,7 @@ const footerSections = [
 ];
 
 export function Footer({ lang }: { lang: Language }) {
-  const t = (key: string) => landingT(lang, key);
+  const t = (key: string, params?: Record<string, string | number>) => landingT(lang, key, params);
 
   return (
     <footer className="border-t border-border bg-surface">
@@ -109,7 +109,7 @@ export function Footer({ lang }: { lang: Language }) {
 
         <div className="mt-12 flex flex-col items-center justify-between gap-4 border-t border-border pt-8 sm:flex-row">
           <p className="text-xs text-muted-foreground">
-            {t('footer.rights')}
+            {t('footer.rights', { year: new Date().getFullYear() })}
           </p>
           <div className="flex flex-wrap items-center justify-center gap-4 text-xs text-muted-foreground">
             <span className="flex items-center gap-1.5">

@@ -42,7 +42,7 @@ export function AISpotlight({ lang }: { lang: Language }) {
           <div>
             <span className="inline-flex items-center gap-2 rounded-full border border-gold-200 bg-gold-50 px-3.5 py-1.5 text-sm font-medium text-gold-700">
               <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              DairiQ AI
+              {t('aiSpotlight.badge')}
             </span>
             <h2 className="mt-5 font-display text-3xl font-bold leading-tight tracking-tight text-balance sm:text-4xl">
               {t('aiSpotlight.title')}

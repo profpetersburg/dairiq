@@ -5,16 +5,14 @@ export const sharedMessages: PageMessages = {
     // Navbar
     'nav.product': 'Product',
     'nav.features': 'Features',
-    'nav.ai': 'AI Assistant',
-    'nav.offline': 'Offline',
+    'nav.howItWorks': 'How it works',
     'nav.pricing': 'Pricing',
-    'nav.faq': 'FAQ',
+    'nav.about': 'About',
     'nav.seeDemo': 'See it all in the live demo',
     'nav.signIn': 'Sign In',
     'nav.startFree': 'Start Free',
     'nav.liveDemo': 'Live Demo',
     'nav.toggleMenu': 'Toggle menu',
-    'nav.join': 'Join',
 
     'nav.product.herd': 'Herd Management',
     'nav.product.herdDesc': 'Individual animal records',
@@ -64,7 +62,7 @@ export const sharedMessages: PageMessages = {
     'footer.help': 'Help Centre',
     'footer.privacy': 'Privacy Policy',
     'footer.terms': 'Terms of Service',
-    'footer.rights': '© 2026 DairiQ. All rights reserved. Built for dairy farmers in Africa and beyond.',
+    'footer.rights': '© {year} DairiQ. All rights reserved. Built for dairy farmers in Africa and beyond.',
     'footer.offlineReady': 'Offline-ready',
     'footer.private': 'Your data is private',
     'footer.mpesa': 'M-Pesa supported',
@@ -72,21 +70,25 @@ export const sharedMessages: PageMessages = {
 
     // Promo banner
     'promo.dismiss': 'Dismiss banner',
+
+    // Footer join section
+    'footer.section.join': 'Join',
+    'footer.joinFarm': 'Join as a Farm',
+    'footer.joinSupplier': 'Join as a Supplier',
+    'footer.joinDriver': 'Join as a Driver',
   },
   sw: {
     // Navbar
     'nav.product': 'Bidhaa',
     'nav.features': 'Vipengele',
-    'nav.ai': 'Msaidizi wa AI',
-    'nav.offline': 'Bila Mtandao',
+    'nav.howItWorks': 'Jinsi inavyofanya kazi',
     'nav.pricing': 'Bei',
-    'nav.faq': 'Maswali',
+    'nav.about': 'Kuhusu',
     'nav.seeDemo': 'Ona vyote kwenye majaribio ya moja kwa moja',
     'nav.signIn': 'Ingia',
     'nav.startFree': 'Anza Bure',
     'nav.liveDemo': 'Majaribio ya Moja kwa Moja',
     'nav.toggleMenu': 'Fungua au funga menyu',
-    'nav.join': 'Jiunge',
 
     'nav.product.herd': 'Usimamizi wa Mifugo',
     'nav.product.herdDesc': 'Rekodi za kila mnyama',
@@ -136,7 +138,7 @@ export const sharedMessages: PageMessages = {
     'footer.help': 'Kituo cha Msaada',
     'footer.privacy': 'Sera ya Faragha',
     'footer.terms': 'Masharti ya Matumizi',
-    'footer.rights': '© 2026 DairiQ. Haki zote zimehifadhiwa. Imeundwa kwa wafugaji wa maziwa Afrika na kwingineko.',
+    'footer.rights': '© {year} DairiQ. Haki zote zimehifadhiwa. Imeundwa kwa wafugaji wa maziwa Afrika na kwingineko.',
     'footer.offlineReady': 'Inafanya kazi bila mtandao',
     'footer.private': 'Data yako ni ya faragha',
     'footer.mpesa': 'Inatumia M-Pesa',
@@ -144,5 +146,11 @@ export const sharedMessages: PageMessages = {
 
     // Promo banner
     'promo.dismiss': 'Funga tangazo',
+
+    // Footer join section
+    'footer.section.join': 'Jiunge',
+    'footer.joinFarm': 'Jiunge kama Shamba',
+    'footer.joinSupplier': 'Jiunge kama Msambazaji',
+    'footer.joinDriver': 'Jiunge kama Dereva',
   },
 };
