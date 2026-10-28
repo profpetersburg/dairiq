@@ -27,7 +27,7 @@
     },
     "paystack-verify": {
       "hasChanged": false,
-      "hash": "2026152ee6a51452b65b73c720cb7dde86cbf93047d92827072b9aa2854eb947"
+      "hash": "283942dadab82a75051c4646024878cd803a6c364e2a41c9014ae5f67516e835"
     },
     "paystack-webhook": {
       "hasChanged": false,
@@ -49,6 +49,10 @@
       "hasChanged": false,
       "hash": "b5131af9638887cd629d37a2e92b39c470bea211534f0eea561235b91907bea2"
     },
+    "send-payment-receipt": {
+      "hasChanged": false,
+      "hash": "c2505058c18f7d52cb6036bef16085a954aeee413bc3ddcfab7cb9a6b7c1af00"
+    },
     "send-sms": {
       "hasChanged": false,
       "hash": "14e133566c42934ba73e7dd82e2ec7c32d366393f9221fd7518402b75122c426"
@@ -56,10 +60,6 @@
     "sync": {
       "hasChanged": false,
       "hash": "29a2e30eed86eb28bbc1b733660542badd852fbf6b9a40caa2ca1c41807c5182"
-    },
-    "send-payment-receipt": {
-      "hasChanged": false,
-      "hash": "c2505058c18f7d52cb6036bef16085a954aeee413bc3ddcfab7cb9a6b7c1af00"
     }
   }
 }

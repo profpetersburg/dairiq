@@ -49,6 +49,7 @@ export default function SettingsPage() {
   const [payMessage, setPayMessage] = useState('');
   const [payError, setPayError] = useState('');
   const [payStatus, setPayStatus] = useState<'idle' | 'pending' | 'success' | 'failed'>('idle');
+  const [paystackCheckoutUrl, setPaystackCheckoutUrl] = useState<string | null>(null);
   const [activePaymentId, setActivePaymentId] = useState<string | null>(null);
   const [paymentHistory, setPaymentHistory] = useState<any[]>([]);
   const pollRef = useRef<NodeJS.Timeout | null>(null);
@@ -539,6 +540,7 @@ export default function SettingsPage() {
     setPayError('');
     setPayMessage('');
     setPayStatus('idle');
+    setPaystackCheckoutUrl(null);
 
     const amount = billingCycle === 'annual' ? plan.annual_price : plan.monthly_price;
 
@@ -604,13 +606,26 @@ export default function SettingsPage() {
           // even if the redirect-back handler doesn't fire.
           setActivePaymentId(result.paymentId);
 
-          // Break out of any iframe (e.g. Bolt preview) and redirect the
-          // top-level window to Paystack so 3D Secure can load.
-          try {
-            window.top!.location.href = result.url;
-          } catch {
-            // If cross-origin prevents top access, do a regular redirect
-            window.location.href = result.url;
+          // Open Paystack checkout in a new tab. We must NOT load it inside
+          // this iframe — banks' 3D Secure pages send X-Frame-Options: DENY
+          // which causes "Paystack refused to connect" after the auth window
+          // closes. A new tab gives Paystack its own top-level browsing
+          // context where 3D Secure works normally.
+          //
+          // window.open() must be called synchronously in the click handler
+          // to avoid popup blockers. Since we already did an async fetch, we
+          // may be outside the user-gesture window — so we try window.open
+          // first (works in most cases), and if it returns null (blocked),
+          // we fall back to an anchor element with target="_blank" which the
+          // browser treats as a user-initiated navigation.
+          const paystackWindow = window.open(result.url, '_blank');
+          if (!paystackWindow) {
+            // Popup blocked — show a clickable link so the user can open
+            // the checkout manually. This is the reliable fallback when
+            // we're inside a sandboxed iframe.
+            setPaystackCheckoutUrl(result.url);
+            setPayMessage(t('settings.sub.cardPopupBlocked'));
+            setPayLoading(false);
           }
         } else {
           setPayError(t('settings.err.cardStartFailed'));
@@ -1105,18 +1120,31 @@ export default function SettingsPage() {
 
                       {/* Payment status indicator */}
                       {payStatus === 'pending' && (
-                        <div className="flex items-center gap-3 rounded-lg border border-warning/20 bg-warning/5 p-3">
-                          <Loader2 className="h-5 w-5 text-warning animate-spin shrink-0" />
-                          <div>
-                            <p className="text-sm font-medium text-warning">
-                              {paymentMethod === 'card' ? t('settings.sub.redirectingCheckout') : t('settings.sub.waitingMpesa')}
-                            </p>
-                            <p className="text-xs text-muted-foreground mt-0.5">
-                              {paymentMethod === 'card'
-                                ? t('settings.sub.cardRedirectHint')
-                                : t('settings.sub.mpesaPinHint')}
-                            </p>
+                        <div className="rounded-lg border border-warning/20 bg-warning/5 p-3">
+                          <div className="flex items-center gap-3">
+                            <Loader2 className="h-5 w-5 text-warning animate-spin shrink-0" />
+                            <div>
+                              <p className="text-sm font-medium text-warning">
+                                {paymentMethod === 'card' ? t('settings.sub.redirectingCheckout') : t('settings.sub.waitingMpesa')}
+                              </p>
+                              <p className="text-xs text-muted-foreground mt-0.5">
+                                {paymentMethod === 'card'
+                                  ? t('settings.sub.cardRedirectHint')
+                                  : t('settings.sub.mpesaPinHint')}
+                              </p>
+                            </div>
                           </div>
+                          {paystackCheckoutUrl && (
+                            <a
+                              href={paystackCheckoutUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="mt-3 flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+                            >
+                              <CreditCard className="h-4 w-4" />
+                              {t('settings.sub.openCheckout')}
+                            </a>
+                          )}
                         </div>
                       )}
                       {payStatus === 'success' && (
