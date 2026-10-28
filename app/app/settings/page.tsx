@@ -349,17 +349,10 @@ export default function SettingsPage() {
     setTwoFALoading(false);
   };
 
-  // Load Paystack inline v2 script once
+  // Load Paystack inline script once — kept for potential future inline use
   useEffect(() => {
-    if (document.getElementById('paystack-inline-script')) return;
-    const script = document.createElement('script');
-    script.id = 'paystack-inline-script';
-    script.src = 'https://js.paystack.co/v2/inline.js';
-    document.body.appendChild(script);
-    return () => {
-      const existing = document.getElementById('paystack-inline-script');
-      if (existing) existing.remove();
-    };
+    // No longer loading v1/v2 inline script — using window.open popup instead
+    // which supports 3D Secure bank authentication that iframes block
   }, []);
 
   // Verify Paystack payment after popup closes
@@ -585,47 +578,33 @@ export default function SettingsPage() {
           setPayError(result.error);
           setPayStatus('failed');
           setPayLoading(false);
-        } else if (result.accessCode) {
+        } else if (result.url) {
           setPayStatus('pending');
           setPayMessage(t('settings.sub.cardRedirectHint'));
           paystackRef.current = result.reference;
           paystackPaymentId.current = result.paymentId;
 
-          const openPaystackPopup = () => {
-            const PaystackPop = (window as any).PaystackPop;
-            if (!PaystackPop) return false;
+          // Open Paystack checkout in a popup window so 3D Secure bank
+          // authentication can load (it refuses to work inside iframes)
+          const popup = window.open(result.url, 'paystack_checkout', 'width=500,height=700,scrollbars=yes,resizable=yes');
 
-            const popup = new PaystackPop();
-            popup.checkout({
-              accessCode: result.accessCode,
-              onSuccess: () => {
+          if (popup) {
+            // Monitor when the popup window closes, then verify payment
+            const popupCheck = setInterval(() => {
+              if (popup.closed) {
+                clearInterval(popupCheck);
                 if (paystackRef.current && paystackPaymentId.current) {
                   verifyPaystackPayment(paystackRef.current, paystackPaymentId.current);
+                } else {
+                  setPayLoading(false);
+                  setPayStatus('failed');
+                  setPayError(t('settings.err.paymentNotCompleted'));
                 }
-              },
-              onCancel: () => {
-                if (paystackRef.current && paystackPaymentId.current) {
-                  verifyPaystackPayment(paystackRef.current, paystackPaymentId.current);
-                }
-              },
-              onError: () => {
-                setPayLoading(false);
-                setPayStatus('failed');
-                setPayError(t('settings.err.cardStartFailed'));
-              },
-            });
-            return true;
-          };
-
-          if (!openPaystackPopup()) {
-            const retry = setTimeout(() => {
-              if (!openPaystackPopup()) {
-                setPayLoading(false);
-                setPayStatus('failed');
-                setPayError(t('settings.err.cardStartFailed'));
               }
-            }, 1500);
-            return () => clearTimeout(retry);
+            }, 500);
+          } else {
+            // Popup blocked — fall back to full redirect
+            window.location.href = result.url;
           }
         } else {
           setPayError(t('settings.err.cardStartFailed'));
