@@ -35,7 +35,7 @@ import { ValidationConfirmDialog } from '@/components/validation-confirm-dialog'
 import { usePreferences } from '@/lib/preferences-context';
 
 type Animal = { id: string; tag: string; name: string; today_milk: number; avg_milk: number; status: string };
-type MilkRecord = { id: string; date: string; session: string; litres: number; notes: string; animals: { tag: string; name: string }[] | null };
+type MilkRecord = { id: string; animal_id: string | null; date: string; session: string; litres: number; notes: string; animals: { tag: string; name: string }[] | null };
 
 type TrendRange = '7d' | '30d' | 'monthly';
 
@@ -95,7 +95,7 @@ export default function MilkPage() {
 
     const [animalsRes, milkRes, todayRes, weekRes, monthRes] = await Promise.all([
       supabase.from('animals').select('id, tag, name, today_milk, avg_milk, status').eq('farm_id', farm.id).order('tag'),
-      supabase.from('milk_records').select('id, date, session, litres, notes, animals(tag, name)').eq('farm_id', farm.id).order('date', { ascending: false }).limit(30),
+      supabase.from('milk_records').select('id, animal_id, date, session, litres, notes, animals(tag, name)').eq('farm_id', farm.id).order('date', { ascending: false }).limit(30),
       supabase.from('milk_records').select('litres, animal_id').eq('farm_id', farm.id).eq('date', today),
       supabase.from('milk_records').select('litres').eq('farm_id', farm.id).gte('date', weekAgo),
       supabase.from('milk_records').select('litres').eq('farm_id', farm.id).gte('date', monthStart),
@@ -618,7 +618,7 @@ function AddMilkDialog({ farmId, animals, onAdded }: { farmId: string; animals: 
 
 function EditMilkDialog({ record, animals, farmId, onSaved }: { record: MilkRecord; animals: Animal[]; farmId: string; onSaved: () => void }) {
   const { t } = usePreferences();
-  const [animalId, setAnimalId] = useState(record.animals ? (Array.isArray(record.animals) ? '' : '') : '');
+  const [animalId, setAnimalId] = useState(record.animal_id || '__none__');
   const [date, setDate] = useState(record.date);
   const [session, setSession] = useState(record.session);
   const [litres, setLitres] = useState(String(record.litres));
@@ -638,7 +638,7 @@ function EditMilkDialog({ record, animals, farmId, onSaved }: { record: MilkReco
       litres: parseFloat(litres),
       notes: notes.trim(),
     };
-    if (animalId) {
+    if (animalId && animalId !== '__none__') {
       updateData.animal_id = animalId;
     } else {
       updateData.animal_id = null;
@@ -662,7 +662,7 @@ function EditMilkDialog({ record, animals, farmId, onSaved }: { record: MilkReco
         <Select value={animalId} onValueChange={setAnimalId}>
           <SelectTrigger><SelectValue placeholder={t('milk.selectCow')} /></SelectTrigger>
           <SelectContent>
-            <SelectItem value="">{t('milk.bulkOption')}</SelectItem>
+            <SelectItem value="__none__">{t('milk.bulkOption')}</SelectItem>
             {animals.filter((a) => a.status === 'Lactating' || a.status === 'Sick').map((a) => (
               <SelectItem key={a.id} value={a.id}>{a.tag} — {a.name}</SelectItem>
             ))}

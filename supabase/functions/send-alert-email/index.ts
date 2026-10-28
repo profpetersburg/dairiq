@@ -139,7 +139,7 @@ Deno.serve(async (req: Request) => {
       // No recipient overrides configured — send to all active members (backward compatible)
       userIds = memberships.map((m) => m.user_id);
     }
-    const { data: emailRows } = await adminClient
+    const { data: emailRows } = await userClient
       .rpc("get_user_emails", { p_user_ids: userIds });
 
     const recipientEmails = (emailRows || [])
