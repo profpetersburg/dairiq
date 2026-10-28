@@ -1,5 +1,4 @@
 import { createClient } from "npm:@supabase/supabase-js@2.58.0";
-import Stripe from "npm:stripe@17.3.1";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -98,7 +97,7 @@ Deno.serve(async (req: Request) => {
         amount: verifiedAmount,
         currency: plan.currency || "KES",
         payment_method: "card",
-        provider: "stripe",
+        provider: "paystack",
         status: "PENDING",
         billing_cycle: billingCycle || "monthly",
         plan_id: planId,
@@ -107,97 +106,92 @@ Deno.serve(async (req: Request) => {
       .single();
 
     if (paymentErr) {
-      console.error("[stripe-checkout] Failed to create payment:", paymentErr.message);
+      console.error("[paystack-checkout] Failed to create payment:", paymentErr.message);
       return new Response(
         JSON.stringify({ error: "Failed to initiate payment" }),
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
     }
 
-    const stripeSecret = Deno.env.get("STRIPE_SECRET_KEY");
-    if (!stripeSecret) {
-      await supabase.from("payments").update({ status: "FAILED", failure_reason: "Stripe not configured", updated_at: new Date().toISOString() }).eq("id", payment.id);
+    const paystackSecret = Deno.env.get("PAYSTACK_SECRET_KEY");
+    if (!paystackSecret) {
+      await supabase.from("payments").update({ status: "FAILED", failure_reason: "Paystack not configured", updated_at: new Date().toISOString() }).eq("id", payment.id);
       return new Response(
         JSON.stringify({ error: "Card payments are not configured. Please contact support." }),
         { status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
     }
 
-    const stripe = new Stripe(stripeSecret);
-
     const rawSiteUrl = Deno.env.get("SITE_URL") || "https://dairiq.com";
     const siteUrl = rawSiteUrl.startsWith("http") ? rawSiteUrl : `https://${rawSiteUrl}`;
 
-    // Get or create Stripe customer for this org
+    // Paystack requires amounts in the smallest currency unit (kobo for NGN, cents for others).
+    // Most currencies have 2 decimal places (multiply by 100).
+    const paystackAmount = Math.round(verifiedAmount * 100);
+
+    // Generate a unique reference
+    const reference = `dairiq_${payment.id}_${Date.now()}`;
+
     const { data: org } = await supabase
       .from("organisations")
-      .select("stripe_customer_id, name")
+      .select("name")
       .eq("id", orgId)
       .maybeSingle();
 
-    let customerId = org?.stripe_customer_id;
+    const planName = plan.name || "Subscription";
+    const cycleLabel = billingCycle === "annual" ? "Annual" : "Monthly";
 
-    if (!customerId) {
-      const customer = await stripe.customers.create({
-        email: user.email || undefined,
-        name: org?.name || "DairiQ Customer",
-        metadata: { org_id: orgId },
-      });
-      customerId = customer.id;
-      await supabase
-        .from("organisations")
-        .update({ stripe_customer_id: customerId })
-        .eq("id", orgId);
-    }
-
-    // Stripe requires amounts in the smallest currency unit (e.g. cents).
-    // Most currencies have 2 decimal places (multiply by 100). Only a few
-    // are zero-decimal in Stripe (JPY, VND, KRW, UGX, RWF, etc.). KES is NOT
-    // zero-decimal — Stripe treats it as 2-decimal, so 2500 KES → 250000.
-    const zeroDecimalCurrencies = ["JPY", "VND", "KRW", "UGX", "RWF", "BIF", "CLP", "DJF", "GNF", "KMF", "MGA", "PYG", "VUV", "XAF", "XOF", "XPF"];
-    const stripeAmount = zeroDecimalCurrencies.includes((plan.currency || "KES").toUpperCase())
-      ? Math.round(verifiedAmount)
-      : Math.round(verifiedAmount * 100);
-
-    const session = await stripe.checkout.sessions.create({
-      mode: "payment",
-      customer: customerId,
-      billing_address_collection: "auto",
-      phone_number_collection: { enabled: false },
-      automatic_tax: { enabled: false },
-      allow_promotion_codes: false,
-      submit_type: "auto",
-      line_items: [
-        {
-          quantity: 1,
-          price_data: {
-            currency: (plan.currency || "KES").toLowerCase(),
-            unit_amount: stripeAmount,
-            product_data: {
-              name: `DairiQ ${plan.name} — ${billingCycle === "annual" ? "Annual" : "Monthly"}`,
-              description: `Subscription: ${plan.name} (${billingCycle})`,
-            },
-          },
-        },
-      ],
-      metadata: {
-        org_id: orgId,
-        plan_id: planId,
-        billing_cycle: billingCycle || "monthly",
-        payment_id: payment.id,
-        user_id: user.id,
+    const checkoutResponse = await fetch("https://api.paystack.co/transaction/initialize", {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${paystackSecret}`,
+        "Content-Type": "application/json",
       },
-      client_reference_id: payment.id,
-      success_url: `${siteUrl}/app/settings?payment=success&session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${siteUrl}/app/settings?payment=cancelled`,
+      body: JSON.stringify({
+        email: user.email,
+        amount: paystackAmount,
+        currency: (plan.currency || "KES").toUpperCase(),
+        reference,
+        callback_url: `${siteUrl}/app/settings?payment=success&reference=${reference}`,
+        metadata: {
+          org_id: orgId,
+          plan_id: planId,
+          billing_cycle: billingCycle || "monthly",
+          payment_id: payment.id,
+          user_id: user.id,
+          plan_name: planName,
+          cycle_label: cycleLabel,
+          custom_fields: [
+            { display_name: "Plan", variable_name: "plan", value: planName },
+            { display_name: "Billing Cycle", variable_name: "billing_cycle", value: cycleLabel },
+          ],
+        },
+      }),
     });
 
-    // Store the Stripe session ID on the payment record
+    const checkoutData = await checkoutResponse.json();
+
+    if (!checkoutResponse.ok || !checkoutData.status) {
+      console.error("[paystack-checkout] Paystack error:", JSON.stringify(checkoutData));
+      await supabase.from("payments").update({
+        status: "FAILED",
+        failure_reason: checkoutData.message || "Paystack initialization failed",
+        updated_at: new Date().toISOString(),
+      }).eq("id", payment.id);
+
+      return new Response(
+        JSON.stringify({ error: checkoutData.message || "Failed to initialize payment" }),
+        { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+
+    // Store the Paystack reference and access code on the payment record
     await supabase
       .from("payments")
       .update({
-        stripe_session_id: session.id,
-        provider_ref: session.id,
+        paystack_reference: reference,
+        paystack_access_code: checkoutData.data.access_code,
+        provider_ref: reference,
         updated_at: new Date().toISOString(),
       })
       .eq("id", payment.id);
@@ -205,12 +199,12 @@ Deno.serve(async (req: Request) => {
     return new Response(
       JSON.stringify({
         paymentId: payment.id,
-        url: session.url,
+        url: checkoutData.data.authorization_url,
       }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
   } catch (err) {
-    console.error("[stripe-checkout] Error:", err.message);
+    console.error("[paystack-checkout] Error:", err.message);
     return new Response(
       JSON.stringify({ error: "An unexpected error occurred. Please try again." }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },

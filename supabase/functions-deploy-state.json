@@ -41,21 +41,17 @@
       "hasChanged": false,
       "hash": "14e133566c42934ba73e7dd82e2ec7c32d366393f9221fd7518402b75122c426"
     },
-    "stripe-checkout": {
-      "hasChanged": false,
-      "hash": "6a395bc2f67572d7405d2799d24d25540e96160c143d24df6c5cadd374b3448d"
-    },
-    "stripe-customer": {
-      "hasChanged": false,
-      "hash": "2f7c098061a7359ba8ecb3f1fb150386d3dac137ce8a34c97ce0845297775e80"
-    },
-    "stripe-webhook": {
-      "hasChanged": false,
-      "hash": "318d2d9129a523a895a7f52df394949856b3b5b6c0c201391237dd1df9f88e76"
-    },
     "sync": {
       "hasChanged": false,
       "hash": "29a2e30eed86eb28bbc1b733660542badd852fbf6b9a40caa2ca1c41807c5182"
+    },
+    "paystack-checkout": {
+      "hasChanged": false,
+      "hash": "2efa8018f4756c7d7df4a94ad526307497c35ee84de6eb584b1d8062f598c172"
+    },
+    "paystack-webhook": {
+      "hasChanged": false,
+      "hash": "5769b4c1f9f0b421a48837eede90feaf548c7ace399b9211b6f6693e54ae367d"
     }
   }
 }

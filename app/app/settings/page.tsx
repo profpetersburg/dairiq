@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Plus, Loader2, Settings, LogOut, MapPin, Shield, Users, Building2, Globe, Crown, AlertTriangle, CreditCard, Smartphone, CheckCircle2, Clock, Zap, XCircle, RefreshCw, History, ShieldCheck, KeyRound, Mail, MessageSquare, Trash2, Star, Ban, Sparkles } from 'lucide-react';
+import { Plus, Loader2, Settings, LogOut, MapPin, Shield, Users, Building2, Globe, Crown, AlertTriangle, CreditCard, Smartphone, CheckCircle2, Clock, Zap, XCircle, RefreshCw, History, ShieldCheck, KeyRound, Mail, MessageSquare, Ban, Sparkles } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -53,12 +53,7 @@ export default function SettingsPage() {
   const [paymentHistory, setPaymentHistory] = useState<any[]>([]);
   const pollRef = useRef<NodeJS.Timeout | null>(null);
 
-  // Saved cards state
-  const [savedCards, setSavedCards] = useState<any[]>([]);
-  const [cardsLoading, setCardsLoading] = useState(false);
-  const [cardActionLoading, setCardActionLoading] = useState(false);
-  const [cardMessage, setCardMessage] = useState('');
-  const [cardError, setCardError] = useState('');
+
 
   // 2FA state
   const [twoFactorStatus, setTwoFactorStatus] = useState<any>(null);
@@ -351,41 +346,9 @@ export default function SettingsPage() {
     setTwoFALoading(false);
   };
 
-  // Fetch saved cards
-  const fetchSavedCards = useCallback(async () => {
-    const orgId = organisation?.id || farm?.org_id;
-    if (!orgId) return;
-    setCardsLoading(true);
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      const response = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL || ''}/functions/v1/stripe-customer?action=get_cards&orgId=${orgId}`, {
-        headers: {
-          'Authorization': `Bearer ${session?.access_token || ''}`,
-          'apikey': process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '',
-        },
-      });
-      const result = await response.json();
-      if (result.cards) setSavedCards(result.cards);
-    } catch {}
-    setCardsLoading(false);
-  }, [organisation, farm]);
-
-  useEffect(() => {
-    fetchSavedCards();
-  }, [fetchSavedCards]);
-
-  // Handle Stripe redirect back (success or cancelled)
+  // Handle Paystack redirect back (success or cancelled)
   useEffect(() => {
     const paymentStatus = searchParams.get('payment');
-    const cardAdded = searchParams.get('card_added');
-    if (cardAdded === 'success') {
-      setCardMessage(t('settings.err.cardAdded'));
-      fetchSavedCards();
-      router.replace('/app/settings');
-    } else if (cardAdded === 'cancelled') {
-      setCardError(t('settings.err.cardCancelled'));
-      router.replace('/app/settings');
-    }
     if (paymentStatus === 'success') {
       setPayStatus('success');
       setPayMessage(t('settings.err.paymentSuccess'));
@@ -407,7 +370,7 @@ export default function SettingsPage() {
       setPayError(t('settings.err.paymentCancelled'));
       router.replace('/app/settings');
     }
-  }, [searchParams, organisation, farm, fetchPaymentHistory, fetchSavedCards, router]);
+  }, [searchParams, organisation, farm, fetchPaymentHistory, router]);
 
   // Fetch subscription + plans
   useEffect(() => {
@@ -496,95 +459,6 @@ export default function SettingsPage() {
     }
   };
 
-  const handleAddCard = async () => {
-    const orgId = organisation?.id || farm?.org_id;
-    if (!orgId) return;
-    setCardActionLoading(true);
-    setCardError('');
-    setCardMessage('');
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      const response = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL || ''}/functions/v1/stripe-customer?action=add_card`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${session?.access_token || ''}`,
-          'apikey': process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '',
-        },
-        body: JSON.stringify({ orgId }),
-      });
-      const result = await response.json();
-      if (result.error) {
-        setCardError(result.error);
-      } else if (result.url) {
-        window.location.href = result.url;
-      }
-    } catch (e: any) {
-      setCardError(e.message || t('settings.err.addCardFailed'));
-    }
-    setCardActionLoading(false);
-  };
-
-  const handleRemoveCard = async (paymentMethodId: string) => {
-    const orgId = organisation?.id || farm?.org_id;
-    if (!orgId) return;
-    setCardActionLoading(true);
-    setCardError('');
-    setCardMessage('');
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      const response = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL || ''}/functions/v1/stripe-customer?action=remove_card`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${session?.access_token || ''}`,
-          'apikey': process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '',
-        },
-        body: JSON.stringify({ orgId, paymentMethodId }),
-      });
-      const result = await response.json();
-      if (result.error) {
-        setCardError(result.error);
-      } else {
-        setCardMessage(t('settings.err.cardRemoved'));
-        await fetchSavedCards();
-      }
-    } catch (e: any) {
-      setCardError(e.message || t('settings.err.removeCardFailed'));
-    }
-    setCardActionLoading(false);
-  };
-
-  const handleSetDefaultCard = async (paymentMethodId: string) => {
-    const orgId = organisation?.id || farm?.org_id;
-    if (!orgId) return;
-    setCardActionLoading(true);
-    setCardError('');
-    setCardMessage('');
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      const response = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL || ''}/functions/v1/stripe-customer?action=set_default_card`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${session?.access_token || ''}`,
-          'apikey': process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '',
-        },
-        body: JSON.stringify({ orgId, paymentMethodId }),
-      });
-      const result = await response.json();
-      if (result.error) {
-        setCardError(result.error);
-      } else {
-        setCardMessage(t('settings.err.defaultCardUpdated'));
-        await fetchSavedCards();
-      }
-    } catch (e: any) {
-      setCardError(e.message || t('settings.err.setDefaultFailed'));
-    }
-    setCardActionLoading(false);
-  };
-
   const handleSignOut = async () => {
     await signOut();
     router.push('/');
@@ -634,10 +508,10 @@ export default function SettingsPage() {
     }
 
     if (paymentMethod === 'card') {
-      // Card payment — create a Stripe Checkout Session and redirect
+      // Card payment — initialize Paystack transaction and redirect
       try {
         const { data: { session } } = await supabase.auth.getSession();
-        const response = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL || ''}/functions/v1/stripe-checkout`, {
+        const response = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL || ''}/functions/v1/paystack-checkout`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -652,7 +526,7 @@ export default function SettingsPage() {
           setPayStatus('failed');
         } else if (result.url) {
           setPayStatus('pending');
-          setPayMessage(t('settings.err.redirectingStripe'));
+          setPayMessage(t('settings.err.redirectingPaystack'));
           window.location.href = result.url;
         } else {
           setPayError(t('settings.err.cardStartFailed'));
@@ -1211,63 +1085,6 @@ export default function SettingsPage() {
           ) : (
             <p className="text-sm text-muted-foreground">{t('settings.sub.loading')}</p>
           )}
-        </CardContent>
-      </Card>
-
-      {/* Saved Cards */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <CreditCard className="h-5 w-5 text-primary" />
-            {t('settings.cards.title')}
-          </CardTitle>
-          <CardDescription>{t('settings.cards.subtitle')}</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          {cardMessage && <p className="text-sm text-success bg-success/10 rounded-lg px-3 py-2">{cardMessage}</p>}
-          {cardError && <p className="text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2">{cardError}</p>}
-
-          {cardsLoading ? (
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Loader2 className="h-4 w-4 animate-spin" /> {t('settings.cards.loading')}
-            </div>
-          ) : savedCards.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{t('settings.cards.empty')}</p>
-          ) : (
-            <div className="space-y-2">
-              {savedCards.map((card) => (
-                <div key={card.id} className="flex items-center justify-between rounded-lg border border-border p-3">
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-9 w-12 items-center justify-center rounded-md bg-muted text-xs font-bold uppercase">
-                      {card.brand === 'visa' ? 'VISA' : card.brand === 'mastercard' ? 'MC' : card.brand === 'amex' ? 'AMEX' : card.brand?.slice(0, 4) || 'CARD'}
-                    </div>
-                    <div>
-                      <p className="text-sm font-medium">•••• {card.last4}</p>
-                      <p className="text-xs text-muted-foreground">{String(card.expMonth).padStart(2, '0')}/{String(card.expYear).slice(-2)}</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    {card.isDefault && (
-                      <Badge className="text-xs mr-1"><Star className="h-3 w-3 mr-0.5" />{t('settings.cards.default')}</Badge>
-                    )}
-                    {!card.isDefault && (
-                      <Button size="sm" variant="ghost" onClick={() => handleSetDefaultCard(card.id)} disabled={cardActionLoading} className="text-xs">
-                        {t('settings.cards.setDefault')}
-                      </Button>
-                    )}
-                    <Button size="sm" variant="ghost" onClick={() => handleRemoveCard(card.id)} disabled={cardActionLoading} className="text-destructive hover:text-destructive">
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          <Button variant="outline" onClick={handleAddCard} disabled={cardActionLoading} className="w-full">
-            {cardActionLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4 mr-1.5" />}
-            {t('settings.cards.add')}
-          </Button>
         </CardContent>
       </Card>
 

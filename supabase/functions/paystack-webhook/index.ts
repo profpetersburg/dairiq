@@ -1,0 +1,151 @@
+import { createClient } from "npm:@supabase/supabase-js@2.58.0";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client-Info, Apikey",
+};
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") {
+    return new Response(null, { status: 200, headers: corsHeaders });
+  }
+
+  const paystackSecret = Deno.env.get("PAYSTACK_SECRET_KEY");
+  if (!paystackSecret) {
+    return new Response(
+      JSON.stringify({ error: "Paystack not configured" }),
+      { status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+    );
+  }
+
+  // Verify the Paystack signature
+  const signature = req.headers.get("x-paystack-signature");
+  if (!signature) {
+    return new Response(
+      JSON.stringify({ error: "Missing x-paystack-signature header" }),
+      { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+    );
+  }
+
+  const body = await req.text();
+
+  // Verify signature using HMAC-SHA512
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(paystackSecret),
+    { name: "HMAC", hash: "SHA-512" },
+    false,
+    ["sign"],
+  );
+
+  const expectedSig = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    new TextEncoder().encode(body),
+  );
+
+  const expectedSigHex = Array.from(new Uint8Array(expectedSig))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+
+  if (signature !== expectedSigHex) {
+    console.error("[paystack-webhook] Signature verification failed");
+    return new Response(
+      JSON.stringify({ error: "Webhook signature verification failed" }),
+      { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+    );
+  }
+
+  const event = JSON.parse(body);
+  const supabase = createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+  );
+
+  try {
+    if (event.event === "charge.success") {
+      const data = event.data;
+      const reference = data.reference;
+      const metadata = data.metadata || {};
+
+      const paymentId = metadata.payment_id;
+      const orgId = metadata.org_id;
+      const planId = metadata.plan_id;
+      const billingCycle = metadata.billing_cycle || "monthly";
+
+      if (!paymentId || !orgId || !planId) {
+        // Try to find the payment by reference
+        const { data: payment } = await supabase
+          .from("payments")
+          .select("id, org_id, plan_id, billing_cycle")
+          .eq("paystack_reference", reference)
+          .maybeSingle();
+
+        if (payment) {
+          await processPayment(supabase, payment.id, payment.org_id, payment.plan_id, payment.billing_cycle, reference);
+        } else {
+          console.error("[paystack-webhook] Could not find payment for reference:", reference);
+        }
+      } else {
+        await processPayment(supabase, paymentId, orgId, planId, billingCycle, reference);
+      }
+    } else if (event.event === "charge.failed") {
+      const reference = event.data?.reference;
+      if (reference) {
+        await supabase
+          .from("payments")
+          .update({ status: "FAILED", failure_reason: event.data?.gateway_response || "Payment failed", updated_at: new Date().toISOString() })
+          .eq("paystack_reference", reference)
+          .eq("status", "PENDING");
+      }
+    } else {
+      console.log(`[paystack-webhook] Unhandled event: ${event.event}`);
+    }
+
+    return new Response(JSON.stringify({ received: true }), {
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  } catch (err) {
+    console.error("[paystack-webhook] Error processing event:", err.message);
+    return new Response(
+      JSON.stringify({ error: "Failed to process webhook" }),
+      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+    );
+  }
+
+  // Helper: activate subscription after successful Paystack charge
+  async function processPayment(
+    supabase: ReturnType<typeof createClient>,
+    paymentId: string,
+    orgId: string,
+    planId: string,
+    billingCycle: string,
+    reference: string,
+  ) {
+    // Update payment with reference if not already set
+    await supabase
+      .from("payments")
+      .update({
+        paystack_reference: reference,
+        provider_ref: reference,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", paymentId);
+
+    // Activate the subscription
+    const { data: result, error: rpcErr } = await supabase.rpc("activate_paystack_subscription", {
+      p_org_id: orgId,
+      p_plan_id: planId,
+      p_billing_cycle: billingCycle,
+      p_payment_id: paymentId,
+      p_paystack_reference: reference,
+    });
+
+    if (rpcErr) {
+      console.error("[paystack-webhook] RPC error:", rpcErr.message);
+    } else {
+      console.log("[paystack-webhook] Subscription activated:", JSON.stringify(result));
+    }
+  }
+});

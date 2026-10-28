@@ -19,13 +19,10 @@ verify_jwt = false
 [functions.auth-2fa]
 verify_jwt = false
 
-[functions.stripe-checkout]
+[functions.paystack-checkout]
 verify_jwt = true
 
-[functions.stripe-customer]
-verify_jwt = true
-
-[functions.stripe-webhook]
+[functions.paystack-webhook]
 verify_jwt = false
 
 [functions.sync]
