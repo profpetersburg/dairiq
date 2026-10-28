@@ -401,10 +401,21 @@ export default function SettingsPage() {
     return () => { if (paystackVerifyTimer.current) clearTimeout(paystackVerifyTimer.current); };
   }, []);
 
-  // Handle Paystack redirect back (legacy fallback for redirect mode)
+  // Handle Paystack redirect back after full-page redirect checkout
   useEffect(() => {
     const paymentStatus = searchParams.get('payment');
-    if (paymentStatus === 'success') {
+    const reference = searchParams.get('reference');
+    const pid = searchParams.get('pid');
+    if (paymentStatus === 'success' && reference) {
+      // Set up polling with the payment ID so status updates even if
+      // server-side verification is slow
+      if (pid) setActivePaymentId(pid);
+      setPayStatus('pending');
+      setPayMessage(t('settings.sub.cardRedirectHint'));
+      verifyPaystackPayment(reference, pid || '');
+      router.replace('/app/settings');
+    } else if (paymentStatus === 'success') {
+      // No reference — just refresh and show success
       setPayStatus('success');
       setPayMessage(t('settings.err.paymentSuccess'));
       const orgId = organisation?.id || farm?.org_id;
@@ -561,20 +572,17 @@ export default function SettingsPage() {
     }
 
     if (paymentMethod === 'card') {
-      // Open the popup window IMMEDIATELY (synchronously in the click handler)
-      // so the browser treats it as a user-initiated action and doesn't block it.
-      // We show a loading page in it while we fetch the checkout URL from the server.
-      const popup = window.open('', 'paystack_checkout', 'width=500,height=700,scrollbars=yes,resizable=yes');
-      if (popup) {
-        popup.document.write('<!DOCTYPE html><html><head><title>Secure Payment</title><style>body{display:flex;align-items:center;justify-content:center;height:100vh;margin:0;font-family:system-ui,sans-serif;background:#f8fafc;color:#475569}p{font-size:16px}</style></head><body><p>Loading secure checkout...</p></body></html>');
-        popup.document.close();
-      }
-
+      // Full-page redirect to Paystack checkout — the only approach that
+      // reliably supports 3D Secure bank authentication (which refuses to
+      // load inside iframes / popup windows).
       setPayStatus('pending');
       setPayMessage(t('settings.sub.cardRedirectHint'));
 
       try {
         const { data: { session } } = await supabase.auth.getSession();
+        // Detect the current origin so the edge function can build a
+        // callback URL that returns to THIS environment.
+        const callbackUrl = `${window.location.origin}/app/settings`;
         const response = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL || ''}/functions/v1/paystack-checkout`, {
           method: 'POST',
           headers: {
@@ -582,47 +590,34 @@ export default function SettingsPage() {
             'Authorization': `Bearer ${session?.access_token || ''}`,
             'apikey': process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '',
           },
-          body: JSON.stringify({ orgId, planId: selectedPlan, billingCycle }),
+          body: JSON.stringify({ orgId, planId: selectedPlan, billingCycle, callbackUrl }),
         });
         const result = await response.json();
         if (result.error) {
-          if (popup) popup.close();
           setPayError(result.error);
           setPayStatus('failed');
           setPayLoading(false);
         } else if (result.url) {
           paystackRef.current = result.reference;
           paystackPaymentId.current = result.paymentId;
+          // Set activePaymentId so the polling loop picks up the result
+          // even if the redirect-back handler doesn't fire.
+          setActivePaymentId(result.paymentId);
 
-          if (popup) {
-            // Navigate the already-open popup to the Paystack checkout URL
-            popup.location.href = result.url;
-
-            // Monitor when the popup window closes, then verify payment
-            const popupCheck = setInterval(() => {
-              if (popup.closed) {
-                clearInterval(popupCheck);
-                if (paystackRef.current && paystackPaymentId.current) {
-                  verifyPaystackPayment(paystackRef.current, paystackPaymentId.current);
-                } else {
-                  setPayLoading(false);
-                  setPayStatus('failed');
-                  setPayError(t('settings.err.paymentNotCompleted'));
-                }
-              }
-            }, 500);
-          } else {
-            // Popup was blocked — fall back to full page redirect
+          // Break out of any iframe (e.g. Bolt preview) and redirect the
+          // top-level window to Paystack so 3D Secure can load.
+          try {
+            window.top!.location.href = result.url;
+          } catch {
+            // If cross-origin prevents top access, do a regular redirect
             window.location.href = result.url;
           }
         } else {
-          if (popup) popup.close();
           setPayError(t('settings.err.cardStartFailed'));
           setPayStatus('failed');
           setPayLoading(false);
         }
       } catch (e: any) {
-        if (popup) popup.close();
         setPayError(e.message || t('settings.err.cardFailed'));
         setPayStatus('failed');
         setPayLoading(false);

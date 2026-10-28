@@ -12,7 +12,7 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    const { orgId, planId, billingCycle } = await req.json();
+    const { orgId, planId, billingCycle, callbackUrl } = await req.json();
 
     if (!orgId || !planId) {
       return new Response(
@@ -122,8 +122,12 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    const rawSiteUrl = Deno.env.get("SITE_URL") || "https://dairiq.com";
-    const siteUrl = rawSiteUrl.startsWith("http") ? rawSiteUrl : `https://${rawSiteUrl}`;
+    // Use client-provided callback URL so redirects work in any environment
+    // (production, preview, Bolt). Fall back to SITE_URL env var.
+    const siteUrl = callbackUrl || ((() => {
+      const raw = Deno.env.get("SITE_URL") || "https://dairiq.com";
+      return raw.startsWith("http") ? raw : `https://${raw}`;
+    })());
 
     // Paystack requires amounts in the smallest currency unit (kobo for NGN, cents for others).
     // Most currencies have 2 decimal places (multiply by 100).
@@ -152,7 +156,7 @@ Deno.serve(async (req: Request) => {
         amount: paystackAmount,
         currency: (plan.currency || "KES").toUpperCase(),
         reference,
-        callback_url: `${siteUrl}/app/settings?payment=success&reference=${reference}`,
+        callback_url: `${siteUrl}/app/settings?payment=success&reference=${reference}&pid=${payment.id}`,
         metadata: {
           org_id: orgId,
           plan_id: planId,

@@ -23,7 +23,11 @@
     },
     "paystack-checkout": {
       "hasChanged": false,
-      "hash": "d6a890c27d90386c7d7e2336f9a2b7108b727fc08271569475815841ec72e6a8"
+      "hash": "897dbdba4ba28c813b722e300deaca038396d196c77237449583a82dd69aed70"
+    },
+    "paystack-verify": {
+      "hasChanged": false,
+      "hash": "c01ad983a6029e6b863e688dc9506f60ad3760b00008e34455b84706c79bf0bd"
     },
     "paystack-webhook": {
       "hasChanged": false,
@@ -52,10 +56,6 @@
     "sync": {
       "hasChanged": false,
       "hash": "29a2e30eed86eb28bbc1b733660542badd852fbf6b9a40caa2ca1c41807c5182"
-    },
-    "paystack-verify": {
-      "hasChanged": false,
-      "hash": "c01ad983a6029e6b863e688dc9506f60ad3760b00008e34455b84706c79bf0bd"
     }
   }
 }
