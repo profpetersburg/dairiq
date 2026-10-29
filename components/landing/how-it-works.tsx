@@ -70,7 +70,7 @@ export function HowItWorks({ lang }: { lang: Language }) {
 
         <div className="mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row">
           <Button size="lg" className="group w-full sm:w-auto" asChild>
-            <Link href="/signup">
+            <Link href="/join">
               {t('howItWorks.startFree')}
               <ArrowRight className="ml-2 h-4 w-4 transition-transform group-hover:translate-x-1" aria-hidden="true" />
             </Link>

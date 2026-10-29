@@ -10,8 +10,8 @@ const groups = [
     bodyKey: 'po.group1.body',
     feats: ['po.group1.feat.1', 'po.group1.feat.2', 'po.group1.feat.3', 'po.group1.feat.4'],
     image:
-      'https://images.pexels.com/photos/15835800/pexels-photo-15835800.jpeg?auto=compress&cs=tinysrgb&w=1200',
-    imageAlt: 'Farmers tending to cattle at a water trough in a green pasture',
+      'https://images.pexels.com/photos/15835798/pexels-photo-15835798.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    imageAlt: 'African farmers caring for cattle in a sunlit pasture',
     reverse: false,
     accent: 'bg-brand-50 text-brand-700 border-brand-200',
   },
@@ -22,8 +22,8 @@ const groups = [
     bodyKey: 'po.group2.body',
     feats: ['po.group2.feat.1', 'po.group2.feat.2', 'po.group2.feat.3', 'po.group2.feat.4'],
     image:
-      'https://images.pexels.com/photos/11816342/pexels-photo-11816342.jpeg?auto=compress&cs=tinysrgb&w=1200',
-    imageAlt: 'Milking equipment in a dairy parlour',
+      'https://images.pexels.com/photos/15835856/pexels-photo-15835856.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    imageAlt: 'African woman milking a cow by hand in a green pasture',
     reverse: true,
     accent: 'bg-leaf-50 text-leaf-700 border-leaf-200',
   },
@@ -34,8 +34,8 @@ const groups = [
     bodyKey: 'po.group3.body',
     feats: ['po.group3.feat.1', 'po.group3.feat.2', 'po.group3.feat.3', 'po.group3.feat.4'],
     image:
-      'https://images.pexels.com/photos/4975377/pexels-photo-4975377.jpeg?auto=compress&cs=tinysrgb&w=1200',
-    imageAlt: 'Farmer writing notes in a field',
+      'https://images.pexels.com/photos/12638149/pexels-photo-12638149.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    imageAlt: 'African woman in traditional clothing holding a bucket in a farm field',
     reverse: false,
     accent: 'bg-gold-50 text-gold-700 border-gold-200',
   },
@@ -46,8 +46,8 @@ const groups = [
     bodyKey: 'po.group4.body',
     feats: ['po.group4.feat.1', 'po.group4.feat.2', 'po.group4.feat.3', 'po.group4.feat.4'],
     image:
-      'https://images.pexels.com/photos/14144607/pexels-photo-14144607.jpeg?auto=compress&cs=tinysrgb&w=1200',
-    imageAlt: 'Farmer using a smartphone among cattle',
+      'https://images.pexels.com/photos/33567124/pexels-photo-33567124.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    imageAlt: 'African man in a yellow shirt standing beside a cow on a farm in Kenya',
     reverse: true,
     accent: 'bg-brand-50 text-brand-700 border-brand-200',
   },

@@ -8,47 +8,47 @@ import { landingT } from '@/lib/i18n/landing/dictionary';
 const slides = [
   {
     id: 's1',
-    url: 'https://images.pexels.com/photos/13223618/pexels-photo-13223618.jpeg?auto=compress&cs=tinysrgb&w=1400',
+    url: 'https://images.pexels.com/photos/17749483/pexels-photo-17749483.jpeg?auto=compress&cs=tinysrgb&w=1400',
   },
   {
     id: 's2',
-    url: 'https://images.pexels.com/photos/35288648/pexels-photo-35288648.jpeg?auto=compress&cs=tinysrgb&w=1400',
+    url: 'https://images.pexels.com/photos/28102676/pexels-photo-28102676.jpeg?auto=compress&cs=tinysrgb&w=1400',
   },
   {
     id: 's3',
-    url: 'https://images.pexels.com/photos/36886429/pexels-photo-36886429.jpeg?auto=compress&cs=tinysrgb&w=1400',
+    url: 'https://images.pexels.com/photos/15835798/pexels-photo-15835798.jpeg?auto=compress&cs=tinysrgb&w=1400',
   },
   {
     id: 's4',
-    url: 'https://images.pexels.com/photos/66400/pexels-photo-66400.jpeg?auto=compress&cs=tinysrgb&w=1400',
+    url: 'https://images.pexels.com/photos/38520454/pexels-photo-38520454.jpeg?auto=compress&cs=tinysrgb&w=1400',
   },
   {
     id: 's5',
-    url: 'https://images.pexels.com/photos/14197504/pexels-photo-14197504.jpeg?auto=compress&cs=tinysrgb&w=1400',
+    url: 'https://images.pexels.com/photos/33567120/pexels-photo-33567120.jpeg?auto=compress&cs=tinysrgb&w=1400',
   },
   {
     id: 's6',
-    url: 'https://images.pexels.com/photos/10041350/pexels-photo-10041350.jpeg?auto=compress&cs=tinysrgb&w=1400',
+    url: 'https://images.pexels.com/photos/7318046/pexels-photo-7318046.jpeg?auto=compress&cs=tinysrgb&w=1400',
   },
   {
     id: 's7',
-    url: 'https://images.pexels.com/photos/28962623/pexels-photo-28962623.jpeg?auto=compress&cs=tinysrgb&w=1400',
+    url: 'https://images.pexels.com/photos/15835846/pexels-photo-15835846.jpeg?auto=compress&cs=tinysrgb&w=1400',
   },
   {
     id: 's8',
-    url: 'https://images.pexels.com/photos/17765401/pexels-photo-17765401.jpeg?auto=compress&cs=tinysrgb&w=1400',
+    url: 'https://images.pexels.com/photos/11094836/pexels-photo-11094836.jpeg?auto=compress&cs=tinysrgb&w=1400',
   },
   {
     id: 's9',
-    url: 'https://images.pexels.com/photos/10829198/pexels-photo-10829198.jpeg?auto=compress&cs=tinysrgb&w=1400',
+    url: 'https://images.pexels.com/photos/33567125/pexels-photo-33567125.jpeg?auto=compress&cs=tinysrgb&w=1400',
   },
   {
     id: 's10',
-    url: 'https://images.pexels.com/photos/28962577/pexels-photo-28962577.jpeg?auto=compress&cs=tinysrgb&w=1400',
+    url: 'https://images.pexels.com/photos/15835847/pexels-photo-15835847.jpeg?auto=compress&cs=tinysrgb&w=1400',
   },
   {
     id: 's11',
-    url: 'https://images.pexels.com/photos/10041325/pexels-photo-10041325.jpeg?auto=compress&cs=tinysrgb&w=1400',
+    url: 'https://images.pexels.com/photos/19292063/pexels-photo-19292063.jpeg?auto=compress&cs=tinysrgb&w=1400',
   },
 ];
 

@@ -50,7 +50,7 @@ export function Hero({ lang }: { lang: Language }) {
               style={{ animationDelay: '0.24s' }}
             >
               <Button size="lg" className="group w-full sm:w-auto" asChild>
-                <Link href="/signup">
+                <Link href="/join">
                   {t('hero.ctaPrimary')}
                   <ArrowRight className="ml-2 h-4 w-4 transition-transform group-hover:translate-x-1" aria-hidden="true" />
                 </Link>

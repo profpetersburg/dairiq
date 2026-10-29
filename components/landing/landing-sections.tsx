@@ -9,6 +9,7 @@ import { Demo } from './demo-lazy';
 import { HowItWorks } from './how-it-works';
 import { AISpotlight } from './ai-spotlight';
 import { OfflineSection } from './offline';
+import { MarketplaceSection } from './marketplace-section';
 import { Pricing } from './pricing';
 import { Testimonials } from './testimonials';
 import { FAQ } from './faq';
@@ -31,6 +32,7 @@ export function LandingSections({ lang }: { lang: Language }) {
         <HowItWorks lang={lang} />
         <AISpotlight lang={lang} />
         <OfflineSection lang={lang} />
+        <MarketplaceSection lang={lang} />
         <Pricing lang={lang} />
         <Testimonials lang={lang} />
         <FAQ lang={lang} />
