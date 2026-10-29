@@ -64,7 +64,9 @@ Deno.serve(async (req: Request) => {
   );
 
   try {
-    if (event.event === "charge.success") {
+    if (event.data?.metadata?.kind === "marketplace") {
+      await processMarketplaceEvent(supabase, event);
+    } else if (event.event === "charge.success") {
       const data = event.data;
       const reference = data.reference;
       const metadata = data.metadata || {};
@@ -112,6 +114,45 @@ Deno.serve(async (req: Request) => {
       JSON.stringify({ error: "Failed to process webhook" }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
+  }
+
+  async function processMarketplaceEvent(
+    supabase: ReturnType<typeof createClient>,
+    event: { event: string; data: Record<string, any> },
+  ) {
+    const tx = event.data;
+    const { data: payment } = await supabase
+      .from("marketplace_payments")
+      .select("id, amount, currency, status")
+      .eq("provider_checkout_id", String(tx.reference))
+      .maybeSingle();
+    if (!payment || payment.status === "SUCCEEDED") return;
+
+    if (event.event === "charge.success") {
+      const paidOk = Number(tx.amount) === Math.round(Number(payment.amount) * 100) &&
+        String(tx.currency).toUpperCase() === String(payment.currency).toUpperCase();
+      if (!paidOk) {
+        await supabase.rpc("fail_marketplace_payment", {
+          p_payment_id: payment.id,
+          p_reason: `Amount mismatch: expected ${payment.amount} ${payment.currency}, received ${Number(tx.amount) / 100} ${tx.currency}`,
+          p_raw_callback: tx,
+        });
+        return;
+      }
+      const { error } = await supabase.rpc("confirm_marketplace_payment", {
+        p_payment_id: payment.id,
+        p_provider_ref: String(tx.reference),
+        p_raw_callback: tx,
+      });
+      // Throwing returns a 500 so Paystack retries instead of the payment being dropped.
+      if (error) throw new Error(error.message);
+    } else if (event.event === "charge.failed") {
+      await supabase.rpc("fail_marketplace_payment", {
+        p_payment_id: payment.id,
+        p_reason: tx.gateway_response || "Payment failed",
+        p_raw_callback: tx,
+      });
+    }
   }
 
   // Helper: activate subscription after successful Paystack charge

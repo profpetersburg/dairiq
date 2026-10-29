@@ -31,7 +31,7 @@
     },
     "paystack-webhook": {
       "hasChanged": false,
-      "hash": "d5533ffb3e3c77412e7021859ebd0aa3513ea8da1255604a93839562a6439dc0"
+      "hash": "8820cdcbe8005268ae84d496783dc4bb2e69b4d729c4c10773c963fb9779c95e"
     },
     "process-payment": {
       "hasChanged": false,
@@ -60,6 +60,10 @@
     "sync": {
       "hasChanged": false,
       "hash": "29a2e30eed86eb28bbc1b733660542badd852fbf6b9a40caa2ca1c41807c5182"
+    },
+    "marketplace-paystack": {
+      "hasChanged": false,
+      "hash": "2f68b81ea4e27c2c78156a21c9832425270f41ebb70f5236115d9dd339e03b14"
     }
   }
 }

@@ -1,0 +1,205 @@
+import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.58.0";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client-Info, Apikey",
+};
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
+const CHANNELS: Record<string, string[]> = {
+  apple_pay: ["apple_pay", "card"],
+  card: ["card", "apple_pay"],
+};
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") {
+    return new Response(null, { status: 200, headers: corsHeaders });
+  }
+
+  try {
+    const authHeader = req.headers.get("Authorization");
+    if (!authHeader || !authHeader.startsWith("Bearer ")) {
+      return json({ error: "Authentication required" }, 401);
+    }
+
+    const { action, orderId, channel, callbackOrigin } = (await req.json()) ?? {};
+    if (!orderId || (action !== "initialize" && action !== "verify")) {
+      return json({ error: "Missing or invalid fields" }, 400);
+    }
+
+    const userClient = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_ANON_KEY")!,
+      { global: { headers: { Authorization: authHeader } } },
+    );
+    const { data: { user }, error: userErr } = await userClient.auth.getUser();
+    if (userErr || !user) return json({ error: "Invalid or expired session" }, 401);
+
+    const paystackSecret = Deno.env.get("PAYSTACK_SECRET_KEY");
+    if (!paystackSecret) return json({ error: "Card payments are not configured yet." }, 503);
+
+    const admin = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    );
+
+    const { data: order } = await admin
+      .from("marketplace_orders")
+      .select("id, order_number, buyer_user_id, total_amount, currency, status, supplier_id")
+      .eq("id", orderId)
+      .maybeSingle();
+    if (!order) return json({ error: "Order not found" }, 404);
+    if (order.buyer_user_id !== user.id) return json({ error: "This order does not belong to you" }, 403);
+
+    if (action === "verify") {
+      return json(await verifyOrderPayment(admin, paystackSecret, order));
+    }
+
+    if (order.status !== "PENDING_PAYMENT") {
+      return json({ error: "This order is not awaiting payment.", status: order.status }, 409);
+    }
+
+    const amount = Number(order.total_amount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return json({ error: "This order has no payable amount" }, 400);
+    }
+
+    // Supersede any earlier unfinished card attempt so only one reference can settle the order.
+    await admin
+      .from("marketplace_payments")
+      .update({ status: "CANCELLED", failure_reason: "Superseded by a new payment attempt", updated_at: new Date().toISOString() })
+      .eq("order_id", orderId)
+      .eq("provider", "paystack")
+      .in("status", ["PENDING", "PROCESSING"]);
+
+    const reference = `mkt-${order.order_number}-${crypto.randomUUID().slice(0, 8)}`;
+    const { data: payment, error: createErr } = await admin
+      .from("marketplace_payments")
+      .insert({
+        order_id: orderId,
+        buyer_user_id: user.id,
+        supplier_id: order.supplier_id,
+        amount,
+        currency: order.currency,
+        method: "CARD",
+        provider: "paystack",
+        status: "PENDING",
+        idempotency_key: reference,
+        provider_checkout_id: reference,
+      })
+      .select("id")
+      .single();
+    if (createErr || !payment) {
+      console.error("[marketplace-paystack] create failed:", createErr?.message);
+      return json({ error: "Could not start the payment. Please try again." }, 500);
+    }
+
+    const origin = typeof callbackOrigin === "string" && /^https?:\/\/[^/]+$/.test(callbackOrigin)
+      ? callbackOrigin
+      : Deno.env.get("SITE_URL") || "";
+
+    const initRes = await fetch("https://api.paystack.co/transaction/initialize", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${paystackSecret}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: user.email,
+        amount: Math.round(amount * 100),
+        currency: order.currency,
+        reference,
+        channels: CHANNELS[channel] ?? CHANNELS.card,
+        callback_url: origin ? `${origin}/app/marketplace/orders/${orderId}` : undefined,
+        metadata: { kind: "marketplace", order_id: orderId, payment_id: payment.id },
+      }),
+    });
+    const initData = await initRes.json();
+
+    if (!initData?.status || !initData?.data?.authorization_url) {
+      console.error("[marketplace-paystack] init failed:", JSON.stringify(initData));
+      await admin.rpc("fail_marketplace_payment", {
+        p_payment_id: payment.id,
+        p_reason: initData?.message || "Paystack initialization failed",
+      });
+      return json({ error: "The payment page could not be opened. Please try again." }, 502);
+    }
+
+    await admin
+      .from("marketplace_payments")
+      .update({ status: "PROCESSING", provider_ref: reference, updated_at: new Date().toISOString() })
+      .eq("id", payment.id);
+
+    return json({ url: initData.data.authorization_url, reference });
+  } catch (err) {
+    console.error("[marketplace-paystack] Error:", (err as Error).message);
+    return json({ error: "An unexpected error occurred. Please try again." }, 500);
+  }
+});
+
+async function verifyOrderPayment(
+  admin: SupabaseClient,
+  paystackSecret: string,
+  order: { id: string; status: string; total_amount: number; currency: string },
+) {
+  if (order.status !== "PENDING_PAYMENT") return { status: "PAID" };
+
+  const { data: payment } = await admin
+    .from("marketplace_payments")
+    .select("id, amount, provider_checkout_id")
+    .eq("order_id", order.id)
+    .eq("provider", "paystack")
+    .in("status", ["PENDING", "PROCESSING"])
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!payment?.provider_checkout_id) return { status: "NONE" };
+
+  const res = await fetch(
+    `https://api.paystack.co/transaction/verify/${encodeURIComponent(payment.provider_checkout_id)}`,
+    { headers: { Authorization: `Bearer ${paystackSecret}` } },
+  );
+  const result = await res.json();
+  const tx = result?.data;
+  if (!result?.status || !tx) return { status: "PENDING" };
+
+  if (tx.status === "success") {
+    const paidOk = Number(tx.amount) === Math.round(Number(order.total_amount) * 100) &&
+      String(tx.currency).toUpperCase() === String(order.currency).toUpperCase();
+    if (!paidOk) {
+      await admin.rpc("fail_marketplace_payment", {
+        p_payment_id: payment.id,
+        p_reason: `Amount mismatch: expected ${order.total_amount} ${order.currency}, received ${Number(tx.amount) / 100} ${tx.currency}`,
+        p_raw_callback: tx,
+      });
+      return { status: "FAILED" };
+    }
+    const { error } = await admin.rpc("confirm_marketplace_payment", {
+      p_payment_id: payment.id,
+      p_provider_ref: String(tx.reference),
+      p_raw_callback: tx,
+    });
+    if (error) {
+      console.error("[marketplace-paystack] confirm error:", error.message);
+      return { status: "PENDING" };
+    }
+    return { status: "PAID" };
+  }
+
+  if (tx.status === "failed" || tx.status === "reversed" || tx.status === "abandoned") {
+    // "abandoned" also covers a checkout that is still open, so only record hard failures.
+    if (tx.status !== "abandoned") {
+      await admin.rpc("fail_marketplace_payment", {
+        p_payment_id: payment.id,
+        p_reason: tx.gateway_response || `Paystack status ${tx.status}`,
+        p_raw_callback: tx,
+      });
+      return { status: "FAILED" };
+    }
+  }
+  return { status: "PENDING" };
+}

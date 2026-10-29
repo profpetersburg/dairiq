@@ -42,3 +42,6 @@ verify_jwt = false
 
 [functions.send-payment-receipt]
 verify_jwt = false
+
+[functions.marketplace-paystack]
+verify_jwt = true
