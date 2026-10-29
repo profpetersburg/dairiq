@@ -39,6 +39,7 @@ import {
 import { cn } from '@/lib/utils';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { PushNotifications } from '@/components/driver/push-notifications';
+import { DriverPayoutRequest } from '@/components/driver/payout-request';
 
 type InviteRow = {
   id: string;
@@ -1114,6 +1115,8 @@ export default function DriverPortalPage() {
           )}
 
           <PushNotifications />
+
+          <DriverPayoutRequest />
         </TabsContent>
 
         <TabsContent value="history" className="mt-4 space-y-4">

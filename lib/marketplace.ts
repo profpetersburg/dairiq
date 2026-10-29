@@ -1263,6 +1263,67 @@ export async function fetchSupplierDashboardStats(): Promise<SupplierDashboardSt
 }
 
 // ---------------------------------------------------------------------------
+// Driver payout requests
+// ---------------------------------------------------------------------------
+
+export type DriverPayoutMethod = 'MOBILE_MONEY' | 'BANK';
+
+export type DriverAvailableBalance = {
+  total_earnings: number;
+  pending_requests: number;
+  available_balance: number;
+  currency: string;
+};
+
+export type DriverPayoutRequest = {
+  request_id: string;
+  amount: number;
+  currency: string;
+  method: DriverPayoutMethod;
+  status: 'PENDING' | 'APPROVED' | 'PAID' | 'FAILED' | 'REJECTED';
+  requested_at: string;
+  processed_at: string | null;
+  admin_notes: string | null;
+};
+
+export async function fetchDriverAvailableBalance(): Promise<DriverAvailableBalance | null> {
+  const { data, error } = await supabase.rpc('driver_available_balance');
+  if (error) throw error;
+  const row = Array.isArray(data) ? data[0] : data;
+  return (row as DriverAvailableBalance | null) ?? null;
+}
+
+export async function requestDriverPayout(params: {
+  amount: number;
+  method: DriverPayoutMethod;
+  mobileProvider?: string | null;
+  mobileNumber?: string | null;
+  bankName?: string | null;
+  bankBranch?: string | null;
+  accountNumber?: string | null;
+  accountHolderName: string;
+}): Promise<string> {
+  const { data, error } = await supabase.rpc('request_driver_payout', {
+    p_amount: params.amount,
+    p_method: params.method,
+    p_mobile_provider: params.mobileProvider ?? null,
+    p_mobile_number: params.mobileNumber ?? null,
+    p_bank_name: params.bankName ?? null,
+    p_bank_branch: params.bankBranch ?? null,
+    p_account_number: params.accountNumber ?? null,
+    p_account_holder_name: params.accountHolderName,
+  });
+  if (error) throw error;
+  return data as string;
+}
+
+export async function fetchDriverPayoutHistory(limit = 20): Promise<DriverPayoutRequest[]> {
+  const { data, error } = await supabase.rpc('driver_payout_history', { p_limit: limit });
+  if (error) throw error;
+  return (data ?? []) as DriverPayoutRequest[];
+}
+
+// ---------------------------------------------------------------------------
 // Promotions and volume pricing
 // ---------------------------------------------------------------------------
 
