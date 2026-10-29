@@ -352,8 +352,8 @@ export default function SettingsPage() {
 
   // Load Paystack inline script once — kept for potential future inline use
   useEffect(() => {
-    // Using window.open popup which supports 3D Secure bank authentication
-    // that iframes block. No inline script needed.
+    // No longer loading v1/v2 inline script — using window.open popup instead
+    // which supports 3D Secure bank authentication that iframes block
   }, []);
 
   // Verify Paystack payment after popup closes
@@ -606,18 +606,24 @@ export default function SettingsPage() {
           // even if the redirect-back handler doesn't fire.
           setActivePaymentId(result.paymentId);
 
-          // Keep the link available as a manual fallback if the popup is
-          // blocked by the embedding sandbox.
-          setPaystackCheckoutUrl(result.url);
-
-          // Open Paystack checkout in a new tab. The hosted checkout page
-          // sends X-Frame-Options: DENY, so it cannot load inside this
-          // iframe — a popup gives it its own top-level browsing context
-          // where the checkout and bank 3D Secure authentication work.
+          // Open Paystack checkout in a new tab. We must NOT load it inside
+          // this iframe — banks' 3D Secure pages send X-Frame-Options: DENY
+          // which causes "Paystack refused to connect" after the auth window
+          // closes. A new tab gives Paystack its own top-level browsing
+          // context where 3D Secure works normally.
+          //
+          // window.open() must be called synchronously in the click handler
+          // to avoid popup blockers. Since we already did an async fetch, we
+          // may be outside the user-gesture window — so we try window.open
+          // first (works in most cases), and if it returns null (blocked),
+          // we fall back to an anchor element with target="_blank" which the
+          // browser treats as a user-initiated navigation.
           const paystackWindow = window.open(result.url, '_blank');
           if (!paystackWindow) {
             // Popup blocked — show a clickable link so the user can open
-            // the checkout manually.
+            // the checkout manually. This is the reliable fallback when
+            // we're inside a sandboxed iframe.
+            setPaystackCheckoutUrl(result.url);
             setPayMessage(t('settings.sub.cardPopupBlocked'));
             setPayLoading(false);
           }
