@@ -156,7 +156,8 @@ Deno.serve(async (req: Request) => {
         amount: paystackAmount,
         currency: (plan.currency || "KES").toUpperCase(),
         reference,
-        channels: ["card"],
+        // No `channels` restriction: the hosted checkout then offers every
+        // method enabled on the Paystack account (card, M-Pesa, Airtel Money…).
         callback_url: `${siteUrl}/app/settings?payment=success&reference=${reference}&pid=${payment.id}`,
         metadata: {
           org_id: orgId,
