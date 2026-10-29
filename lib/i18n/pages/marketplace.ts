@@ -989,6 +989,33 @@ export const marketplaceMessages: PageMessages = {
     'mp.drv.uploadFailed': 'We could not upload that file.',
     'mp.drv.you': 'You',
 
+    // Driver tabs, earnings, history
+    'mp.drv.tabJobs': 'Jobs',
+    'mp.drv.tabEarnings': 'Earnings',
+    'mp.drv.tabHistory': 'History',
+    'mp.drv.totalEarnings': 'Total earnings',
+    'mp.drv.completedCount': 'Completed deliveries',
+    'mp.drv.avgRating': 'Average rating',
+    'mp.drv.earningsLoading': 'Loading earnings...',
+    'mp.drv.earningsError': 'We could not load your earnings. Please try again.',
+    'mp.drv.historyLoading': 'Loading delivery history...',
+    'mp.drv.historyEmpty': 'No deliveries yet',
+    'mp.drv.historyEmptyHint': 'Your completed and past deliveries will appear here.',
+
+    // Push notifications
+    'mp.drv.pushTitle': 'Push notifications',
+    'mp.drv.pushOnHint': 'You will receive notifications for new jobs and updates.',
+    'mp.drv.pushOffHint': 'Enable notifications to get alerts for new jobs and delivery updates.',
+    'mp.drv.pushEnabled': 'Push notifications enabled.',
+    'mp.drv.pushDisabled': 'Push notifications disabled.',
+    'mp.drv.pushDenied': 'Notification permission was denied.',
+    'mp.drv.pushDeniedHint': 'You blocked notifications in your browser settings. Enable them to receive alerts.',
+    'mp.drv.pushFailed': 'We could not update notifications. Please try again.',
+
+    // Supplier dashboard stats
+    'mp.sup.pendingOrdersCount': 'Pending orders',
+    'mp.sup.completedOrdersCount': 'Completed orders',
+
     // Supplier delivery management
     'mp.sd.title': 'Deliveries',
     'mp.sd.subtitle': 'Assign drivers and follow every delivery through to proof',
@@ -2088,6 +2115,33 @@ export const marketplaceMessages: PageMessages = {
     'mp.drv.requiredProof': 'Rekodi uthibitisho wa kuwasilisha kabla ya kukamilisha kazi hii.',
     'mp.drv.uploadFailed': 'Hatukuweza kupakia faili hilo.',
     'mp.drv.you': 'Wewe',
+
+    // Driver tabs, earnings, history
+    'mp.drv.tabJobs': 'Kazi',
+    'mp.drv.tabEarnings': 'Mapato',
+    'mp.drv.tabHistory': 'Historia',
+    'mp.drv.totalEarnings': 'Jumla ya mapato',
+    'mp.drv.completedCount': 'Usafirishaji uliokamilika',
+    'mp.drv.avgRating': 'Wastani wa kiwango',
+    'mp.drv.earningsLoading': 'Inapakia mapato...',
+    'mp.drv.earningsError': 'Hatukuweza kupakia mapato yako. Tafadhali jaribu tena.',
+    'mp.drv.historyLoading': 'Inapakia historia ya usafirishaji...',
+    'mp.drv.historyEmpty': 'Hakuna usafirishaji bado',
+    'mp.drv.historyEmptyHint': 'Usafirishaji uliokamilika na wa zamani utaonekana hapa.',
+
+    // Push notifications
+    'mp.drv.pushTitle': 'Arifa za moja kwa moja',
+    'mp.drv.pushOnHint': 'Utapokea arifa kwa kazi mpya na masasisho.',
+    'mp.drv.pushOffHint': 'Washa arifa kupata taarifa kwa kazi mpya na masasisho ya usafirishaji.',
+    'mp.drv.pushEnabled': 'Arifa za moja kwa moja zimeswashwa.',
+    'mp.drv.pushDisabled': 'Arifa za moja kwa moja zimezimwa.',
+    'mp.drv.pushDenied': 'Ruhusa ya arifa ilikataliwa.',
+    'mp.drv.pushDeniedHint': 'Umezuia arifa kwenye mipangilio ya kivinjari chako. Washa kupokea taarifa.',
+    'mp.drv.pushFailed': 'Hatukuweza kusasisha arifa. Tafadhali jaribu tena.',
+
+    // Supplier dashboard stats
+    'mp.sup.pendingOrdersCount': 'Oda zisizokamilika',
+    'mp.sup.completedOrdersCount': 'Oda zilizokamilika',
 
     // Supplier delivery management
     'mp.sd.title': 'Usafirishaji',

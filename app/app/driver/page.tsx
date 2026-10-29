@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bike, Loader2, AlertTriangle, MapPin, Package, Phone, Truck,
   Navigation, ShieldCheck, Camera, FileSignature, CheckCircle2, Clock,
-  ChevronDown, ChevronUp, Upload, LocateFixed, Star, Power,
+  ChevronDown, ChevronUp, Upload, LocateFixed, Star, Power, Wallet, History, Bell,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -31,10 +31,14 @@ import {
   DRIVER_VEHICLE_TYPES, DRIVER_NEXT_ACTION,
   type DeliveryDriver, type DriverQueueItem, type DeliverySettings,
   type DeliveryProof, type DriverVehicleType, type DeliveryProofType,
-  type DriverAvailability,
+  type DriverAvailability, type DriverEarningsSummary,
+  type DeliveryHistoryItem,
+  fetchDriverEarningsSummary, fetchDriverDeliveryHistory,
   formatMoney, formatDate,
 } from '@/lib/marketplace';
 import { cn } from '@/lib/utils';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import { PushNotifications } from '@/components/driver/push-notifications';
 
 type InviteRow = {
   id: string;
@@ -88,6 +92,11 @@ export default function DriverPortalPage() {
   const [failItem, setFailItem] = useState<DriverQueueItem | null>(null);
   const [failReason, setFailReason] = useState('');
   const [failError, setFailError] = useState('');
+
+  const [earnings, setEarnings] = useState<DriverEarningsSummary | null>(null);
+  const [earningsLoading, setEarningsLoading] = useState(false);
+  const [history, setHistory] = useState<DeliveryHistoryItem[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -293,6 +302,27 @@ export default function DriverPortalPage() {
     }
     setBusy(null);
   };
+
+  const loadEarningsAndHistory = useCallback(async () => {
+    setEarningsLoading(true);
+    setHistoryLoading(true);
+    try {
+      const [summary, hist] = await Promise.all([
+        fetchDriverEarningsSummary(),
+        fetchDriverDeliveryHistory(50),
+      ]);
+      setEarnings(summary);
+      setHistory(hist);
+    } catch {
+      // Non-fatal: the jobs tab still works
+    }
+    setEarningsLoading(false);
+    setHistoryLoading(false);
+  }, []);
+
+  useEffect(() => {
+    if (driver) loadEarningsAndHistory();
+  }, [driver, loadEarningsAndHistory]);
 
   const draftFor = (assignmentId: string): ProofDraft =>
     proofDraft[assignmentId] ?? {
@@ -617,230 +647,247 @@ export default function DriverPortalPage() {
         </Card>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Card>
-          <CardContent className="flex items-center gap-3 p-4">
-            <Truck className="h-5 w-5 shrink-0 text-primary" />
-            <div>
-              <p className="text-xs text-muted-foreground">{t('mp.sd.liveJobs')}</p>
-              <p className="font-display text-xl font-bold tabular-nums">{totals.open}</p>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="flex items-center gap-3 p-4">
-            <CheckCircle2 className="h-5 w-5 shrink-0 text-success" aria-hidden />
-            <div>
-              <p className="text-xs text-muted-foreground">{t('mp.sd.completedJobs')}</p>
-              <p className="font-display text-xl font-bold tabular-nums">{totals.delivered}</p>
-            </div>
-          </CardContent>
-        </Card>
-        {driver.rating_count > 0 && (
+      <Tabs defaultValue="jobs">
+        <TabsList className="grid w-full grid-cols-3">
+          <TabsTrigger value="jobs">
+            <Truck className="mr-1.5 h-4 w-4" aria-hidden />
+            {t('mp.drv.tabJobs')}
+          </TabsTrigger>
+          <TabsTrigger value="earnings">
+            <Wallet className="mr-1.5 h-4 w-4" aria-hidden />
+            {t('mp.drv.tabEarnings')}
+          </TabsTrigger>
+          <TabsTrigger value="history">
+            <History className="mr-1.5 h-4 w-4" aria-hidden />
+            {t('mp.drv.tabHistory')}
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="jobs" className="mt-4 space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Card>
+              <CardContent className="flex items-center gap-3 p-4">
+                <Truck className="h-5 w-5 shrink-0 text-primary" aria-hidden />
+                <div>
+                  <p className="text-xs text-muted-foreground">{t('mp.sd.liveJobs')}</p>
+                  <p className="font-display text-xl font-bold tabular-nums">{totals.open}</p>
+                </div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="flex items-center gap-3 p-4">
+                <CheckCircle2 className="h-5 w-5 shrink-0 text-success" aria-hidden />
+                <div>
+                  <p className="text-xs text-muted-foreground">{t('mp.sd.completedJobs')}</p>
+                  <p className="font-display text-xl font-bold tabular-nums">{totals.delivered}</p>
+                </div>
+              </CardContent>
+            </Card>
+            {driver.rating_count > 0 && (
+              <Card>
+                <CardContent className="flex items-center gap-3 p-4">
+                  <Star className="h-5 w-5 shrink-0 text-gold-500" aria-hidden />
+                  <div>
+                    <p className="text-xs text-muted-foreground">{t('mp.drv.rating')}</p>
+                    <p className="font-display text-xl font-bold tabular-nums">
+                      {driver.rating_avg?.toFixed(1)}{' '}
+                      <span className="text-sm font-normal text-muted-foreground">({driver.rating_count})</span>
+                    </p>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+          </div>
+
           <Card>
-            <CardContent className="flex items-center gap-3 p-4">
-              <Star className="h-5 w-5 shrink-0 text-gold-500" aria-hidden />
-              <div>
-                <p className="text-xs text-muted-foreground">{t('mp.drv.rating')}</p>
-                <p className="font-display text-xl font-bold tabular-nums">
-                  {driver.rating_avg?.toFixed(1)}{' '}
-                  <span className="text-sm font-normal text-muted-foreground">({driver.rating_count})</span>
-                </p>
+            <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
+              <div className="flex min-w-0 items-start gap-3">
+                <Power className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
+                <div className="min-w-0">
+                  <p className="text-sm font-medium">
+                    {driver.availability === 'OFF_DUTY' ? t('mp.drv.avail.OFF_DUTY') : t('mp.drv.avail.AVAILABLE')}
+                  </p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    {driver.availability === 'OFF_DUTY' ? t('mp.drv.goAvailableHint') : t('mp.drv.goOffDutyHint')}
+                  </p>
+                </div>
               </div>
+              <Button
+                size="sm"
+                variant={driver.availability === 'OFF_DUTY' ? 'default' : 'outline'}
+                disabled={busy === 'availability'}
+                onClick={toggleAvailability}
+              >
+                {busy === 'availability' && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden />}
+                {driver.availability === 'OFF_DUTY' ? t('mp.drv.goAvailable') : t('mp.drv.goOffDuty')}
+              </Button>
             </CardContent>
           </Card>
-        )}
-      </div>
 
-      <Card>
-        <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
-          <div className="flex min-w-0 items-start gap-3">
-            <Power className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
-            <div className="min-w-0">
-              <p className="text-sm font-medium">
-                {driver.availability === 'OFF_DUTY' ? t('mp.drv.avail.OFF_DUTY') : t('mp.drv.avail.AVAILABLE')}
-              </p>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                {driver.availability === 'OFF_DUTY' ? t('mp.drv.goAvailableHint') : t('mp.drv.goOffDutyHint')}
-              </p>
-            </div>
-          </div>
-          <Button
-            size="sm"
-            variant={driver.availability === 'OFF_DUTY' ? 'default' : 'outline'}
-            disabled={busy === 'availability'}
-            onClick={toggleAvailability}
-          >
-            {busy === 'availability' && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden />}
-            {driver.availability === 'OFF_DUTY' ? t('mp.drv.goAvailable') : t('mp.drv.goOffDuty')}
-          </Button>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
-          <div className="flex min-w-0 items-start gap-3">
-            <LocateFixed className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
-            <div className="min-w-0">
-              <p className="text-sm font-medium">
-                {driver.accepts_location_tracking ? t('mp.drv.trackingOn') : t('mp.drv.trackingOff')}
-              </p>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                {t('mp.drv.trackingRetention', { days: settings?.location_retention_days ?? 30 })}
-              </p>
-            </div>
-          </div>
-          <Switch
-            checked={driver.accepts_location_tracking}
-            disabled={busy === 'tracking'}
-            onCheckedChange={toggleTracking}
-            aria-label={t('mp.drv.shareLocation')}
-          />
-        </CardContent>
-      </Card>
-
-      <div>
-        <h2 className="mb-3 font-display text-lg font-semibold">{t('mp.drv.queueTitle')}</h2>
-
-        {queue.length === 0 ? (
           <Card>
-            <CardContent className="flex flex-col items-center gap-3 py-14 text-center">
-              <Package className="h-10 w-10 text-muted-foreground" />
-              <p className="font-medium">{t('mp.drv.queueEmpty')}</p>
-              <p className="max-w-md text-sm text-muted-foreground">{t('mp.drv.queueEmptyHint')}</p>
+            <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
+              <div className="flex min-w-0 items-start gap-3">
+                <LocateFixed className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
+                <div className="min-w-0">
+                  <p className="text-sm font-medium">
+                    {driver.accepts_location_tracking ? t('mp.drv.trackingOn') : t('mp.drv.trackingOff')}
+                  </p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    {t('mp.drv.trackingRetention', { days: settings?.location_retention_days ?? 30 })}
+                  </p>
+                </div>
+              </div>
+              <Switch
+                checked={driver.accepts_location_tracking}
+                disabled={busy === 'tracking'}
+                onCheckedChange={toggleTracking}
+                aria-label={t('mp.drv.shareLocation')}
+              />
             </CardContent>
           </Card>
-        ) : (
-          <div className="space-y-3">
-            {queue.map((item) => {
-              const proof = proofs.get(item.assignment_id);
-              const next = DRIVER_NEXT_ACTION[item.assignment_status];
-              const isOpen = expanded === item.assignment_id;
-              const draft = draftFor(item.assignment_id);
-              const canReport = ['ACCEPTED', 'IN_TRANSIT', 'ARRIVED'].includes(item.assignment_status);
-              const canProve = ['IN_TRANSIT', 'ARRIVED'].includes(item.assignment_status);
 
-              return (
-                <Card key={item.assignment_id}>
-                  <CardContent className="space-y-3 p-4">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="font-mono text-sm font-semibold">{item.order_number}</p>
-                        <p className="text-xs text-muted-foreground">{item.supplier_name}</p>
-                      </div>
-                      <Badge
-                        variant="outline"
-                        className={cn('text-xs', assignmentStatusTone(item.assignment_status))}
-                      >
-                        {t(`mp.drv.status.${item.assignment_status}`)}
-                      </Badge>
-                    </div>
+          <div>
+            <h2 className="mb-3 font-display text-lg font-semibold">{t('mp.drv.queueTitle')}</h2>
 
-                    <div className="space-y-1.5 text-sm">
-                      <p className="flex items-start gap-1.5 text-muted-foreground">
-                        <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                        <span className="min-w-0">{item.delivery_address ?? '—'}</span>
-                      </p>
-                      {item.recipient_phone && (
-                        <p className="flex items-center gap-1.5 text-muted-foreground">
-                          <Phone className="h-3.5 w-3.5 shrink-0" />
-                          <a className="hover:text-foreground" href={`tel:${item.recipient_phone}`}>
-                            {item.recipient_phone}
-                          </a>
-                        </p>
-                      )}
-                      {item.estimated_arrival_at && (
-                        <p className="flex items-center gap-1.5 text-muted-foreground">
-                          <Clock className="h-3.5 w-3.5 shrink-0" />
-                          {t('mp.drv.eta')}: {formatDate(item.estimated_arrival_at)}
-                        </p>
-                      )}
-                    </div>
+            {queue.length === 0 ? (
+              <Card>
+                <CardContent className="flex flex-col items-center gap-3 py-14 text-center">
+                  <Package className="h-10 w-10 text-muted-foreground" />
+                  <p className="font-medium">{t('mp.drv.queueEmpty')}</p>
+                  <p className="max-w-md text-sm text-muted-foreground">{t('mp.drv.queueEmptyHint')}</p>
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="space-y-3">
+                {queue.map((item) => {
+                  const proof = proofs.get(item.assignment_id);
+                  const next = DRIVER_NEXT_ACTION[item.assignment_status];
+                  const isOpen = expanded === item.assignment_id;
+                  const draft = draftFor(item.assignment_id);
+                  const canReport = ['ACCEPTED', 'IN_TRANSIT', 'ARRIVED'].includes(item.assignment_status);
+                  const canProve = ['IN_TRANSIT', 'ARRIVED'].includes(item.assignment_status);
 
-                    {item.delivery_instructions && (
-                      <p className="rounded-md border border-border bg-muted/40 px-2.5 py-1.5 text-xs text-muted-foreground">
-                        {item.delivery_instructions}
-                      </p>
-                    )}
-
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3 text-sm">
-                      <div className="flex flex-wrap items-center gap-4">
-                        <span>
-                          <span className="text-muted-foreground">{t('mp.drv.orderValue')}: </span>
-                          <span className="font-medium tabular-nums">
-                            {formatMoney(item.total_amount, item.currency)}
-                          </span>
-                        </span>
-                        {item.fee_to_driver != null && (
-                          <span>
-                            <span className="text-muted-foreground">{t('mp.drv.paidToDriver')}: </span>
-                            <span className="font-medium tabular-nums">
-                              {formatMoney(item.fee_to_driver, item.currency)}
-                            </span>
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2">
-                        {item.delivery_lat != null && item.delivery_lng != null && (
-                          <a
-                            href={`https://www.google.com/maps/search/?api=1&query=${item.delivery_lat},${item.delivery_lng}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                          >
-                            <Button size="sm" variant="outline">
-                              <Navigation className="mr-1.5 h-3.5 w-3.5" />
-                              {t('mp.drv.openMaps')}
-                            </Button>
-                          </a>
-                        )}
-                        {item.assignment_status === 'ASSIGNED' && (
-                          <Button
-                            size="sm"
+                  return (
+                    <Card key={item.assignment_id}>
+                      <CardContent className="space-y-3 p-4">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="font-mono text-sm font-semibold">{item.order_number}</p>
+                            <p className="text-xs text-muted-foreground">{item.supplier_name}</p>
+                          </div>
+                          <Badge
                             variant="outline"
-                            disabled={busy === item.assignment_id}
-                            onClick={() => act(item, 'DECLINE', 'Declined by driver')}
+                            className={cn('text-xs', assignmentStatusTone(item.assignment_status))}
                           >
-                            {t('mp.drv.declineJob')}
-                          </Button>
-                        )}
-                        {next && (
-                          <Button
-                            size="sm"
-                            disabled={busy === item.assignment_id}
-                            onClick={() => act(item, next.action)}
-                          >
-                            {busy === item.assignment_id && (
-                              <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                            )}
-                            {t(next.labelKey)}
-                          </Button>
-                        )}
-                      </div>
-                    </div>
+                            {t(`mp.drv.status.${item.assignment_status}`)}
+                          </Badge>
+                        </div>
 
-                    {(canProve || canReport) && (
-                      <button
-                        type="button"
-                        className="flex w-full items-center justify-between rounded-md border border-border px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                        onClick={() => setExpanded(isOpen ? null : item.assignment_id)}
-                      >
-                        <span className="flex items-center gap-1.5">
-                          {proof ? (
-                            <>
-                              <CheckCircle2 className="h-3.5 w-3.5 text-success" />
-                              {t('mp.drv.proofRecorded')}
-                            </>
-                          ) : (
-                            <>
-                              <Camera className="h-3.5 w-3.5" />
-                              {t('mp.drv.proofMissing')}
-                            </>
+                        <div className="space-y-1.5 text-sm">
+                          <p className="flex items-start gap-1.5 text-muted-foreground">
+                            <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                            <span className="min-w-0">{item.delivery_address ?? '—'}</span>
+                          </p>
+                          {item.recipient_phone && (
+                            <p className="flex items-center gap-1.5 text-muted-foreground">
+                              <Phone className="h-3.5 w-3.5 shrink-0" />
+                              <a className="hover:text-foreground" href={`tel:${item.recipient_phone}`}>
+                                {item.recipient_phone}
+                              </a>
+                            </p>
                           )}
-                        </span>
-                        {isOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-                      </button>
-                    )}
+                          {item.estimated_arrival_at && (
+                            <p className="flex items-center gap-1.5 text-muted-foreground">
+                              <Clock className="h-3.5 w-3.5 shrink-0" />
+                              {t('mp.drv.eta')}: {formatDate(item.estimated_arrival_at)}
+                            </p>
+                          )}
+                        </div>
+
+                        {item.delivery_instructions && (
+                          <p className="rounded-md border border-border bg-muted/40 px-2.5 py-1.5 text-xs text-muted-foreground">
+                            {item.delivery_instructions}
+                          </p>
+                        )}
+
+                        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3 text-sm">
+                          <div className="flex flex-wrap items-center gap-4">
+                            <span>
+                              <span className="text-muted-foreground">{t('mp.drv.orderValue')}: </span>
+                              <span className="font-medium tabular-nums">
+                                {formatMoney(item.total_amount, item.currency)}
+                              </span>
+                            </span>
+                            {item.fee_to_driver != null && (
+                              <span>
+                                <span className="text-muted-foreground">{t('mp.drv.paidToDriver')}: </span>
+                                <span className="font-medium tabular-nums">
+                                  {formatMoney(item.fee_to_driver, item.currency)}
+                                </span>
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2">
+                            {item.delivery_lat != null && item.delivery_lng != null && (
+                              <a
+                                href={`https://www.google.com/maps/search/?api=1&query=${item.delivery_lat},${item.delivery_lng}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                              >
+                                <Button size="sm" variant="outline">
+                                  <Navigation className="mr-1.5 h-3.5 w-3.5" />
+                                  {t('mp.drv.openMaps')}
+                                </Button>
+                              </a>
+                            )}
+                            {item.assignment_status === 'ASSIGNED' && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={busy === item.assignment_id}
+                                onClick={() => act(item, 'DECLINE', 'Declined by driver')}
+                              >
+                                {t('mp.drv.declineJob')}
+                              </Button>
+                            )}
+                            {next && (
+                              <Button
+                                size="sm"
+                                disabled={busy === item.assignment_id}
+                                onClick={() => act(item, next.action)}
+                              >
+                                {busy === item.assignment_id && (
+                                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                                )}
+                                {t(next.labelKey)}
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+
+                        {(canProve || canReport) && (
+                          <button
+                            type="button"
+                            className="flex w-full items-center justify-between rounded-md border border-border px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                            onClick={() => setExpanded(isOpen ? null : item.assignment_id)}
+                          >
+                            <span className="flex items-center gap-1.5">
+                              {proof ? (
+                                <>
+                                  <CheckCircle2 className="h-3.5 w-3.5 text-success" />
+                                  {t('mp.drv.proofRecorded')}
+                                </>
+                              ) : (
+                                <>
+                                  <Camera className="h-3.5 w-3.5" />
+                                  {t('mp.drv.proofMissing')}
+                                </>
+                              )}
+                            </span>
+                            {isOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                          </button>
+                        )}
 
                     {isOpen && (
                       <div className="space-y-3 rounded-lg border border-border bg-muted/30 p-3">
@@ -1006,7 +1053,137 @@ export default function DriverPortalPage() {
             })}
           </div>
         )}
-      </div>
+        </div>
+        </TabsContent>
+
+        <TabsContent value="earnings" className="mt-4 space-y-4">
+          {earningsLoading ? (
+            <Card>
+              <CardContent className="flex items-center justify-center gap-2 py-14 text-muted-foreground">
+                <Loader2 className="h-5 w-5 animate-spin" aria-hidden />
+                <span className="text-sm">{t('mp.drv.earningsLoading')}</span>
+              </CardContent>
+            </Card>
+          ) : earnings ? (
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Card>
+                <CardContent className="flex items-center gap-3 p-4">
+                  <Wallet className="h-5 w-5 shrink-0 text-primary" aria-hidden />
+                  <div>
+                    <p className="text-xs text-muted-foreground">{t('mp.drv.totalEarnings')}</p>
+                    <p className="font-display text-xl font-bold tabular-nums">
+                      {formatMoney(earnings.total_earnings, earnings.currency)}
+                    </p>
+                  </div>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardContent className="flex items-center gap-3 p-4">
+                  <CheckCircle2 className="h-5 w-5 shrink-0 text-success" aria-hidden />
+                  <div>
+                    <p className="text-xs text-muted-foreground">{t('mp.drv.completedCount')}</p>
+                    <p className="font-display text-xl font-bold tabular-nums">{earnings.completed_count}</p>
+                  </div>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardContent className="flex items-center gap-3 p-4">
+                  <Star className="h-5 w-5 shrink-0 text-gold-500" aria-hidden />
+                  <div>
+                    <p className="text-xs text-muted-foreground">{t('mp.drv.avgRating')}</p>
+                    <p className="font-display text-xl font-bold tabular-nums">
+                      {earnings.rating_count > 0
+                        ? (earnings.avg_rating ?? 0).toFixed(1)
+                        : '—'}
+                      {earnings.rating_count > 0 && (
+                        <span className="ml-1 text-sm font-normal text-muted-foreground">
+                          ({earnings.rating_count})
+                        </span>
+                      )}
+                    </p>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+          ) : (
+            <Card>
+              <CardContent className="py-14 text-center text-sm text-muted-foreground">
+                {t('mp.drv.earningsError')}
+              </CardContent>
+            </Card>
+          )}
+
+          <PushNotifications />
+        </TabsContent>
+
+        <TabsContent value="history" className="mt-4 space-y-4">
+          {historyLoading ? (
+            <Card>
+              <CardContent className="flex items-center justify-center gap-2 py-14 text-muted-foreground">
+                <Loader2 className="h-5 w-5 animate-spin" aria-hidden />
+                <span className="text-sm">{t('mp.drv.historyLoading')}</span>
+              </CardContent>
+            </Card>
+          ) : history.length === 0 ? (
+            <Card>
+              <CardContent className="flex flex-col items-center gap-3 py-14 text-center">
+                <History className="h-10 w-10 text-muted-foreground" aria-hidden />
+                <p className="font-medium">{t('mp.drv.historyEmpty')}</p>
+                <p className="max-w-md text-sm text-muted-foreground">{t('mp.drv.historyEmptyHint')}</p>
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="space-y-3">
+              {history.map((item) => (
+                <Card key={item.assignment_id}>
+                  <CardContent className="space-y-2 p-4">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-mono text-sm font-semibold">{item.order_number}</p>
+                        <p className="text-xs text-muted-foreground">{item.supplier_name}</p>
+                      </div>
+                      <Badge
+                        variant="outline"
+                        className={cn('text-xs', assignmentStatusTone(item.assignment_status))}
+                      >
+                        {t(`mp.drv.status.${item.assignment_status}`)}
+                      </Badge>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-2 text-sm">
+                      <div className="flex flex-wrap items-center gap-4">
+                        {item.fee_to_driver != null && (
+                          <span>
+                            <span className="text-muted-foreground">{t('mp.drv.paidToDriver')}: </span>
+                            <span className="font-medium tabular-nums">
+                              {formatMoney(item.fee_to_driver, item.currency)}
+                            </span>
+                          </span>
+                        )}
+                        {item.completed_at && (
+                          <span className="text-muted-foreground">
+                            {formatDate(item.completed_at)}
+                          </span>
+                        )}
+                      </div>
+                      {item.has_proof ? (
+                        <span className="flex items-center gap-1.5 text-xs text-success">
+                          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
+                          {t('mp.drv.proofRecorded')}
+                        </span>
+                      ) : (
+                        <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                          <Camera className="h-3.5 w-3.5" aria-hidden />
+                          {t('mp.drv.proofMissing')}
+                        </span>
+                      )}
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
+        </TabsContent>
+      </Tabs>
 
       <Dialog open={Boolean(failItem)} onOpenChange={(open) => !open && setFailItem(null)}>
         <DialogContent>

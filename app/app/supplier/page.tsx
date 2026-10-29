@@ -17,8 +17,10 @@ import { usePreferences } from '@/lib/preferences-context';
 import { useSupplier } from '@/lib/use-supplier';
 import {
   fetchSupplierOrders, fetchSupplierSettlements, fetchSupplierCatalogue,
+  fetchSupplierDashboardStats,
   formatMoney, formatDate, orderStatusTone, supplierStatusTone,
   type MarketplaceOrder, type Settlement, type SupplierProduct, type CommissionConfig,
+  type SupplierDashboardStats,
   effectiveCommissionPct,
 } from '@/lib/marketplace';
 
@@ -30,6 +32,7 @@ export default function SupplierPortalPage() {
   const [settlements, setSettlements] = useState<Settlement[]>([]);
   const [products, setProducts] = useState<SupplierProduct[]>([]);
   const [configs, setConfigs] = useState<CommissionConfig[]>([]);
+  const [dashStats, setDashStats] = useState<SupplierDashboardStats | null>(null);
   const [dataLoading, setDataLoading] = useState(false);
 
   useEffect(() => {
@@ -38,17 +41,19 @@ export default function SupplierPortalPage() {
     (async () => {
       setDataLoading(true);
       try {
-        const [o, s, p, c] = await Promise.all([
+        const [o, s, p, c, ds] = await Promise.all([
           fetchSupplierOrders(supplier.id),
           fetchSupplierSettlements(supplier.id),
           fetchSupplierCatalogue(),
           supabase.from('marketplace_commission_configs').select('*').is('supplier_id', null),
+          fetchSupplierDashboardStats(),
         ]);
         if (cancelled) return;
         setOrders(o);
         setSettlements(s);
         setProducts(p);
         setConfigs((c.data ?? []) as CommissionConfig[]);
+        setDashStats(ds);
       } catch {
         if (!cancelled) {
           setOrders([]);
@@ -65,22 +70,40 @@ export default function SupplierPortalPage() {
   }, [supplier]);
 
   const stats = useMemo(() => {
+    const lowStock = products.filter(
+      (p) =>
+        p.stock_available <= 0 ||
+        (p.low_stock_threshold != null && p.stock_available <= p.low_stock_threshold)
+    ).length;
+    const awaitingAction = orders.filter((o) =>
+      ['PAID', 'ACCEPTED', 'PREPARING', 'DISPATCHED', 'OUT_FOR_DELIVERY'].includes(o.status)
+    ).length;
+    if (dashStats) {
+      return {
+        grossSales: dashStats.gross_sales,
+        commission: dashStats.commission_paid,
+        payable: dashStats.net_payable,
+        orderCount: dashStats.total_orders,
+        pendingOrders: dashStats.pending_orders,
+        completedOrders: dashStats.completed_orders,
+        awaitingAction,
+        lowStock,
+        currency: dashStats.currency,
+      };
+    }
     const paid = orders.filter((o) => o.status !== 'PENDING_PAYMENT' && o.status !== 'CANCELLED');
     return {
       grossSales: paid.reduce((sum, o) => sum + Number(o.total_amount), 0),
       commission: paid.reduce((sum, o) => sum + Number(o.commission_amount), 0),
       payable: paid.reduce((sum, o) => sum + Number(o.supplier_payable), 0),
       orderCount: orders.length,
-      awaitingAction: orders.filter((o) =>
-        ['PAID', 'ACCEPTED', 'PREPARING', 'DISPATCHED', 'OUT_FOR_DELIVERY'].includes(o.status)
-      ).length,
-      lowStock: products.filter(
-        (p) =>
-          p.stock_available <= 0 ||
-          (p.low_stock_threshold != null && p.stock_available <= p.low_stock_threshold)
-      ).length,
+      pendingOrders: orders.filter((o) => o.status === 'PENDING_PAYMENT').length,
+      completedOrders: orders.filter((o) => o.status === 'DELIVERED').length,
+      awaitingAction,
+      lowStock,
+      currency: orders[0]?.currency ?? 'KES',
     };
-  }, [orders, products]);
+  }, [orders, products, dashStats]);
 
   const commissionPct = effectiveCommissionPct(supplier, configs);
 
@@ -227,43 +250,31 @@ export default function SupplierPortalPage() {
       {supplier.status === 'APPROVED' && (
         <>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <StatTile label={t('mp.sup.grossSales')} value={dataLoading ? '—' : formatMoney(stats.grossSales)} icon={TrendingUp} tone="primary" />
-            <StatTile label={t('mp.sup.commissionPaid')} value={dataLoading ? '—' : formatMoney(stats.commission)} icon={Wallet} tone="accent" />
-            <StatTile label={t('mp.sup.netPayable')} value={dataLoading ? '—' : formatMoney(stats.payable)} icon={Wallet} tone="success" />
+            <StatTile label={t('mp.sup.grossSales')} value={dataLoading ? '—' : formatMoney(stats.grossSales, stats.currency)} icon={TrendingUp} tone="primary" />
+            <StatTile label={t('mp.sup.commissionPaid')} value={dataLoading ? '—' : formatMoney(stats.commission, stats.currency)} icon={Wallet} tone="accent" />
+            <StatTile label={t('mp.sup.netPayable')} value={dataLoading ? '—' : formatMoney(stats.payable, stats.currency)} icon={Wallet} tone="success" />
             <StatTile label={t('mp.sup.ordersCount')} value={dataLoading ? '—' : stats.orderCount} icon={ShoppingCart} tone="info" />
           </div>
 
-          {(stats.awaitingAction > 0 || stats.lowStock > 0) && (
-            <div className="grid gap-4 sm:grid-cols-2">
-              {stats.awaitingAction > 0 && (
-                <Card className="border-brand-200 bg-brand-50">
-                  <CardContent className="flex items-center gap-3 p-4">
-                    <ShoppingCart className="h-5 w-5 shrink-0 text-brand-700" aria-hidden />
-                    <p className="flex-1 text-sm">
-                      <span className="font-semibold" data-numeric>{stats.awaitingAction}</span>{' '}
-                      {t('mp.sup.pendingOrders')}
-                    </p>
-                    <Link href="/app/supplier/orders">
-                      <Button size="sm" variant="outline">{t('common.edit')}</Button>
-                    </Link>
-                  </CardContent>
-                </Card>
-              )}
-              {stats.lowStock > 0 && (
-                <Card className="border-gold-500/30 bg-gold-50">
-                  <CardContent className="flex items-center gap-3 p-4">
-                    <Package className="h-5 w-5 shrink-0 text-gold-700" aria-hidden />
-                    <p className="flex-1 text-sm">
-                      <span className="font-semibold" data-numeric>{stats.lowStock}</span>{' '}
-                      {t('mp.sup.lowStockItems')}
-                    </p>
-                    <Link href="/app/supplier/products">
-                      <Button size="sm" variant="outline">{t('common.edit')}</Button>
-                    </Link>
-                  </CardContent>
-                </Card>
-              )}
-            </div>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <StatTile label={t('mp.sup.pendingOrdersCount')} value={dataLoading ? '—' : stats.pendingOrders} icon={Clock} tone="accent" />
+            <StatTile label={t('mp.sup.completedOrdersCount')} value={dataLoading ? '—' : stats.completedOrders} icon={BadgeCheck} tone="success" />
+            <StatTile label={t('mp.sup.lowStockItems')} value={dataLoading ? '—' : stats.lowStock} icon={Package} tone="warning" />
+          </div>
+
+          {stats.awaitingAction > 0 && (
+            <Card className="border-brand-200 bg-brand-50">
+              <CardContent className="flex items-center gap-3 p-4">
+                <ShoppingCart className="h-5 w-5 shrink-0 text-brand-700" aria-hidden />
+                <p className="flex-1 text-sm">
+                  <span className="font-semibold" data-numeric>{stats.awaitingAction}</span>{' '}
+                  {t('mp.sup.pendingOrders')}
+                </p>
+                <Link href="/app/supplier/orders">
+                  <Button size="sm" variant="outline">{t('common.edit')}</Button>
+                </Link>
+              </CardContent>
+            </Card>
           )}
         </>
       )}

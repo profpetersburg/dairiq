@@ -1159,6 +1159,110 @@ export async function submitDeliveryProof(params: {
 }
 
 // ---------------------------------------------------------------------------
+// Driver earnings and delivery history
+// ---------------------------------------------------------------------------
+
+export type DriverEarningsSummary = {
+  total_earnings: number;
+  completed_count: number;
+  avg_rating: number | null;
+  rating_count: number;
+  currency: string;
+};
+
+export type DeliveryHistoryItem = {
+  assignment_id: string;
+  order_id: string;
+  order_number: string;
+  supplier_name: string | null;
+  assignment_status: AssignmentStatus;
+  fee_to_driver: number | null;
+  currency: string;
+  delivery_address: string | null;
+  has_proof: boolean;
+  completed_at: string | null;
+  created_at: string;
+};
+
+export async function fetchDriverEarningsSummary(): Promise<DriverEarningsSummary | null> {
+  const { data, error } = await supabase.rpc('driver_earnings_summary');
+  if (error) throw error;
+  const row = Array.isArray(data) ? data[0] : data;
+  return (row as DriverEarningsSummary | null) ?? null;
+}
+
+export async function fetchDriverDeliveryHistory(limit = 50): Promise<DeliveryHistoryItem[]> {
+  const { data, error } = await supabase.rpc('driver_delivery_history', { p_limit: limit });
+  if (error) throw error;
+  return (data ?? []) as DeliveryHistoryItem[];
+}
+
+// ---------------------------------------------------------------------------
+// Push notification subscriptions
+// ---------------------------------------------------------------------------
+
+export type PushSubscriptionRecord = {
+  id: string;
+  endpoint: string;
+  created_at: string;
+};
+
+export async function fetchPushSubscriptions(): Promise<PushSubscriptionRecord[]> {
+  const { data, error } = await supabase
+    .from('push_subscriptions')
+    .select('id, endpoint, created_at')
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return (data ?? []) as PushSubscriptionRecord[];
+}
+
+export async function savePushSubscription(sub: {
+  endpoint: string;
+  p256dhKey: string;
+  authSecret: string;
+}): Promise<void> {
+  const { error } = await supabase.from('push_subscriptions').upsert(
+    {
+      endpoint: sub.endpoint,
+      p256dh_key: sub.p256dhKey,
+      auth_secret: sub.authSecret,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: 'user_id,endpoint' }
+  );
+  if (error) throw error;
+}
+
+export async function removePushSubscription(endpoint: string): Promise<void> {
+  const { error } = await supabase
+    .from('push_subscriptions')
+    .delete()
+    .eq('endpoint', endpoint);
+  if (error) throw error;
+}
+
+// ---------------------------------------------------------------------------
+// Supplier dashboard stats
+// ---------------------------------------------------------------------------
+
+export type SupplierDashboardStats = {
+  gross_sales: number;
+  commission_paid: number;
+  net_payable: number;
+  total_orders: number;
+  pending_orders: number;
+  completed_orders: number;
+  currency: string;
+};
+
+export async function fetchSupplierDashboardStats(): Promise<SupplierDashboardStats | null> {
+  const { data, error } = await supabase.rpc('supplier_dashboard_stats');
+  if (error) throw error;
+  const row = Array.isArray(data) ? data[0] : data;
+  return (row as SupplierDashboardStats | null) ?? null;
+}
+
+// ---------------------------------------------------------------------------
 // Promotions and volume pricing
 // ---------------------------------------------------------------------------
 

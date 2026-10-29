@@ -1,6 +1,6 @@
 // DairiQ Service Worker — offline-first PWA
 // Bump SW_VERSION on each deployment to force cache invalidation
-const SW_VERSION = 'dairiq-sw-1793276588494';
+const SW_VERSION = 'dairiq-sw-1793277346090';
 const APP_SHELL_CACHE = `${SW_VERSION}-shell`;
 const STATIC_CACHE = `${SW_VERSION}-static`;
 
@@ -142,4 +142,40 @@ self.addEventListener('message', (event) => {
   if (event.data === 'SKIP_WAITING') {
     self.skipWaiting();
   }
+});
+
+// Push notifications — display notifications from the server
+self.addEventListener('push', (event) => {
+  let payload = { title: 'DairiQ', body: 'You have a new update' };
+  try {
+    if (event.data) payload = event.data.json();
+  } catch {
+    if (event.data) payload = { title: 'DairiQ', body: event.data.text() };
+  }
+  const options = {
+    body: payload.body,
+    icon: '/icon-192.png',
+    badge: '/icon-192.png',
+    data: payload.data || {},
+    vibrate: [100, 50, 100],
+  };
+  event.waitUntil(self.registration.showNotification(payload.title, options));
+});
+
+// Notification click — focus or open the app
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const targetUrl = (event.notification.data && event.notification.data.url) || '/';
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+      for (const client of clientList) {
+        if ('focus' in client) {
+          client.navigate(targetUrl);
+          return client.focus();
+        }
+      }
+      if (self.clients.openWindow) return self.clients.openWindow(targetUrl);
+      return null;
+    })
+  );
 });
