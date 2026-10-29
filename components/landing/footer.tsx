@@ -31,8 +31,8 @@ const footerSections = [
     titleKey: 'footer.section.join',
     links: [
       { key: 'footer.joinFarm', href: '/join' },
-      { key: 'footer.joinSupplier', href: '/join' },
-      { key: 'footer.joinDriver', href: '/join' },
+      { key: 'footer.joinSupplier', href: '/signup?intent=supplier' },
+      { key: 'footer.joinDriver', href: '/signup?intent=driver' },
     ],
   },
   {
@@ -64,7 +64,7 @@ export function Footer({ lang }: { lang: Language }) {
 
             <div className="mt-6 flex flex-wrap gap-3">
               <Button size="sm" className="group" asChild>
-                <Link href="/signup">
+                <Link href="/join">
                   {t('footer.startFree')}
                   <ArrowRight className="ml-1.5 h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
                 </Link>

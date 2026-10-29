@@ -142,7 +142,7 @@ export function Navbar({ lang }: { lang: Language }) {
               <Link href="/signin">{t('nav.signIn')}</Link>
             </Button>
             <Button size="sm" className="group" asChild>
-              <Link href="/signup">
+              <Link href="/join">
                 {t('nav.startFree')}
                 <ArrowRight className="ml-1.5 h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
               </Link>
@@ -216,7 +216,7 @@ export function Navbar({ lang }: { lang: Language }) {
 
             <div className="mt-4 flex flex-col gap-2 border-t border-border pt-4">
               <Button className="w-full" asChild>
-                <Link href="/signup" onClick={() => setMobileOpen(false)}>
+                <Link href="/join" onClick={() => setMobileOpen(false)}>
                   {t('nav.startFree')}
                   <ArrowRight className="ml-1.5 h-4 w-4" aria-hidden="true" />
                 </Link>
