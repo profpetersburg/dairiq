@@ -1324,6 +1324,101 @@ export async function fetchDriverPayoutHistory(limit = 20): Promise<DriverPayout
 }
 
 // ---------------------------------------------------------------------------
+// Admin payout review
+// ---------------------------------------------------------------------------
+
+export type AdminPayoutQueueRow = {
+  request_id: string;
+  driver_id: string;
+  driver_name: string;
+  driver_phone: string;
+  amount: number;
+  currency: string;
+  method: DriverPayoutMethod;
+  status: 'PENDING' | 'APPROVED' | 'PAID' | 'FAILED' | 'REJECTED';
+  account_holder_name: string;
+  mobile_provider: string | null;
+  mobile_number: string | null;
+  bank_name: string | null;
+  bank_branch: string | null;
+  account_number: string | null;
+  requested_at: string;
+  processed_at: string | null;
+  admin_notes: string | null;
+};
+
+export async function fetchAdminPayoutQueue(): Promise<AdminPayoutQueueRow[]> {
+  const { data, error } = await supabase.rpc('admin_driver_payout_queue');
+  if (error) throw error;
+  return (data ?? []) as AdminPayoutQueueRow[];
+}
+
+export async function processDriverPayout(params: {
+  requestId: string;
+  status: 'APPROVED' | 'PAID' | 'FAILED' | 'REJECTED';
+  adminNotes?: string | null;
+}): Promise<string> {
+  const { data, error } = await supabase.rpc('process_driver_payout', {
+    p_request_id: params.requestId,
+    p_status: params.status,
+    p_admin_notes: params.adminNotes ?? null,
+  });
+  if (error) throw error;
+  return data as string;
+}
+
+// ---------------------------------------------------------------------------
+// Delivery route map
+// ---------------------------------------------------------------------------
+
+export type RoutePoint = {
+  latitude: number;
+  longitude: number;
+  recorded_at: string;
+  accuracy_m: number | null;
+  speed_kmh: number | null;
+};
+
+export async function fetchDeliveryRoutePoints(assignmentId: string): Promise<RoutePoint[]> {
+  const { data, error } = await supabase.rpc('delivery_route_points', {
+    p_assignment_id: assignmentId,
+  });
+  if (error) throw error;
+  return (data ?? []) as RoutePoint[];
+}
+
+// ---------------------------------------------------------------------------
+// Order chat
+// ---------------------------------------------------------------------------
+
+export type ChatMessage = {
+  message_id: string;
+  sender_user_id: string;
+  sender_role: 'BUYER' | 'SUPPLIER' | 'DRIVER' | 'ADMIN';
+  sender_name: string;
+  body: string;
+  created_at: string;
+};
+
+export async function fetchOrderChat(orderId: string, limit = 50): Promise<ChatMessage[]> {
+  const { data, error } = await supabase.rpc('order_chat', {
+    p_order_id: orderId,
+    p_limit: limit,
+  });
+  if (error) throw error;
+  return (data ?? []) as ChatMessage[];
+}
+
+export async function sendOrderChatMessage(orderId: string, body: string): Promise<string> {
+  const { data, error } = await supabase.rpc('send_order_chat_message', {
+    p_order_id: orderId,
+    p_body: body,
+  });
+  if (error) throw error;
+  return data as string;
+}
+
+// ---------------------------------------------------------------------------
 // Promotions and volume pricing
 // ---------------------------------------------------------------------------
 

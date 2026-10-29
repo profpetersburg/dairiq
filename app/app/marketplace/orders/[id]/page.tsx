@@ -24,6 +24,7 @@ import {
   type MarketplaceOrder, type OrderItem, type PaymentRecord, type OrderRating,
 } from '@/lib/marketplace';
 import { cn } from '@/lib/utils';
+import { OrderChat } from '@/components/order/order-chat';
 
 const TIMELINE: MarketplaceOrder['status'][] = [
   'PENDING_PAYMENT', 'PAID', 'ACCEPTED', 'PREPARING', 'DISPATCHED',
@@ -502,6 +503,8 @@ export default function OrderDetailPage() {
           </Card>
         </div>
       </div>
+
+      <OrderChat orderId={order.id} />
 
       {showReview && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">

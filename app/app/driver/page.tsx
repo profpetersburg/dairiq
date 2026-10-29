@@ -40,6 +40,7 @@ import { cn } from '@/lib/utils';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { PushNotifications } from '@/components/driver/push-notifications';
 import { DriverPayoutRequest } from '@/components/driver/payout-request';
+import { DeliveryRouteMap } from '@/components/driver/delivery-route-map';
 
 type InviteRow = {
   id: string;
@@ -93,6 +94,7 @@ export default function DriverPortalPage() {
   const [failItem, setFailItem] = useState<DriverQueueItem | null>(null);
   const [failReason, setFailReason] = useState('');
   const [failError, setFailError] = useState('');
+  const [routeItem, setRouteItem] = useState<string | null>(null);
 
   const [earnings, setEarnings] = useState<DriverEarningsSummary | null>(null);
   const [earningsLoading, setEarningsLoading] = useState(false);
@@ -842,6 +844,16 @@ export default function DriverPortalPage() {
                                 </Button>
                               </a>
                             )}
+                            {['ACCEPTED', 'IN_TRANSIT', 'ARRIVED', 'COMPLETED'].includes(item.assignment_status) && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => setRouteItem(routeItem === item.assignment_id ? null : item.assignment_id)}
+                              >
+                                <MapPin className="mr-1.5 h-3.5 w-3.5" />
+                                {t('mp.drv.routeMap')}
+                              </Button>
+                            )}
                             {item.assignment_status === 'ASSIGNED' && (
                               <Button
                                 size="sm"
@@ -889,6 +901,14 @@ export default function DriverPortalPage() {
                             {isOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
                           </button>
                         )}
+
+                    {routeItem === item.assignment_id && (
+                      <DeliveryRouteMap
+                        assignmentId={item.assignment_id}
+                        destinationLat={item.delivery_lat}
+                        destinationLng={item.delivery_lng}
+                      />
+                    )}
 
                     {isOpen && (
                       <div className="space-y-3 rounded-lg border border-border bg-muted/30 p-3">

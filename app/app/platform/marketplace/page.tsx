@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Loader2, AlertTriangle, Percent, Users, History, ShieldCheck, FileText,
-  CreditCard, Check, X, Ban, RotateCcw, BarChart3, Truck,
+  CreditCard, Check, X, Ban, RotateCcw, BarChart3, Truck, Wallet,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -26,8 +26,9 @@ import { cn } from '@/lib/utils';
 import MarketplaceFinanceTab from './finance-tab';
 import MarketplaceReportsTab from './reports-tab';
 import MarketplaceDriversTab from './drivers-tab';
+import { MarketplacePayoutsTab } from './payouts-tab';
 
-type Tab = 'commission' | 'suppliers' | 'drivers' | 'finance' | 'reports';
+type Tab = 'commission' | 'suppliers' | 'drivers' | 'finance' | 'reports' | 'payouts';
 
 type ConfigForm = {
   commission_pct: string;
@@ -275,8 +276,8 @@ export default function MarketplaceAdminPage() {
         <p className="mt-0.5 text-sm text-muted-foreground">{t('mp.admin.subtitle')}</p>
       </div>
 
-      <div className="flex gap-1 rounded-lg border border-border p-1">
-        {(['commission', 'suppliers', 'drivers', 'finance', 'reports'] as Tab[]).map((key) => (
+      <div className="flex flex-wrap gap-1 rounded-lg border border-border p-1">
+        {(['commission', 'suppliers', 'drivers', 'finance', 'payouts', 'reports'] as Tab[]).map((key) => (
           <button
             key={key}
             type="button"
@@ -296,6 +297,8 @@ export default function MarketplaceAdminPage() {
               <Truck className="h-3.5 w-3.5" />
             ) : key === 'finance' ? (
               <RotateCcw className="h-3.5 w-3.5" />
+            ) : key === 'payouts' ? (
+              <Wallet className="h-3.5 w-3.5" />
             ) : (
               <BarChart3 className="h-3.5 w-3.5" />
             )}
@@ -308,7 +311,9 @@ export default function MarketplaceAdminPage() {
                     ? 'mp.dvr.tabDrivers'
                     : key === 'finance'
                       ? 'mp.fin.tabFinance'
-                      : 'mp.rep.tabReports'
+                      : key === 'payouts'
+                        ? 'mp.admin.tabPayouts'
+                        : 'mp.rep.tabReports'
             )}
           </button>
         ))}
@@ -539,6 +544,8 @@ export default function MarketplaceAdminPage() {
       )}
 
       {tab === 'drivers' && <MarketplaceDriversTab />}
+
+      {tab === 'payouts' && <MarketplacePayoutsTab />}
 
       {tab === 'finance' && <MarketplaceFinanceTab />}
 

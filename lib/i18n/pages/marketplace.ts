@@ -722,6 +722,43 @@ export const marketplaceMessages: PageMessages = {
     'mp.admin.auditAction': 'Action',
     'mp.admin.auditReason': 'Reason',
 
+    // Admin payout review
+    'mp.admin.tabPayouts': 'Driver payouts',
+    'mp.admin.payoutsPending': 'payout request(s) waiting for review',
+    'mp.admin.payoutsEmpty': 'No payout requests to review.',
+    'mp.admin.payoutsPendingTab': 'Pending',
+    'mp.admin.payoutsAllTab': 'All',
+    'mp.admin.payoutReview': 'Review payout',
+    'mp.admin.payoutApprove': 'Approve',
+    'mp.admin.payoutReject': 'Reject',
+    'mp.admin.payoutMarkPaid': 'Mark as paid',
+    'mp.admin.payoutMarkFailed': 'Mark as failed',
+    'mp.admin.payoutProcessed': 'Payout decision saved.',
+    'mp.admin.payoutProcessFailed': 'We could not process this payout decision.',
+    'mp.admin.payoutNotes': 'Admin notes',
+    'mp.admin.payoutNotesPlaceholder': 'Add any notes about this payout decision',
+    'mp.admin.payoutRequested': 'Requested',
+
+    // Delivery route map
+    'mp.drv.routeMap': 'Route map',
+    'mp.drv.routeTitle': 'Delivery route',
+    'mp.drv.routeEmpty': 'No route points recorded for this delivery yet.',
+    'mp.drv.routeLoading': 'Loading route...',
+    'mp.drv.routeError': 'We could not load the route for this delivery.',
+    'mp.drv.routePoints': '{count} route points',
+    'mp.drv.routeRefresh': 'Refresh',
+    'mp.drv.routeDirections': 'Directions',
+    'mp.drv.routeStart': 'Start',
+    'mp.drv.routeLatest': 'Latest position',
+
+    // Order chat
+    'mp.chat.title': 'Order chat',
+    'mp.chat.placeholder': 'Type a message...',
+    'mp.chat.send': 'Send',
+    'mp.chat.empty': 'No messages yet. Start the conversation.',
+    'mp.chat.loading': 'Loading messages...',
+    'mp.chat.error': 'We could not load the chat.',
+
     // Refunds and reconciliation
     'mp.fin.tabFinance': 'Refunds & reconciliation',
     'mp.fin.title': 'Refunds and reconciliation',
@@ -1884,6 +1921,43 @@ export const marketplaceMessages: PageMessages = {
     'mp.admin.noAudit': 'Hakuna hatua zilizorekodiwa bado.',
     'mp.admin.auditAction': 'Hatua',
     'mp.admin.auditReason': 'Sababu',
+
+    // Ukaguzi wa malipo ya madereva
+    'mp.admin.tabPayouts': 'Malipo ya madereva',
+    'mp.admin.payoutsPending': 'ombi(a) la malipo linasubiri ukaguzi',
+    'mp.admin.payoutsEmpty': 'Hakuna maombi ya malipo ya kukagua.',
+    'mp.admin.payoutsPendingTab': 'Inasubiri',
+    'mp.admin.payoutsAllTab': 'Yote',
+    'mp.admin.payoutReview': 'Kagua malipo',
+    'mp.admin.payoutApprove': 'Idhinisha',
+    'mp.admin.payoutReject': 'Kataa',
+    'mp.admin.payoutMarkPaid': 'Alama kama iliyolipwa',
+    'mp.admin.payoutMarkFailed': 'Alama kama iliyoshindwa',
+    'mp.admin.payoutProcessed': 'Uamuzi wa malipo umehifadhiwa.',
+    'mp.admin.payoutProcessFailed': 'Hatukuweza kushughulikia uamuzi huu wa malipo.',
+    'mp.admin.payoutNotes': 'Maelezo ya msimamizi',
+    'mp.admin.payoutNotesPlaceholder': 'Ongeza maelezo kuhusu uamuzi huu wa malipo',
+    'mp.admin.payoutRequested': 'Ombi limewekwa',
+
+    // Ramani ya njia ya usafirishaji
+    'mp.drv.routeMap': 'Ramani ya njia',
+    'mp.drv.routeTitle': 'Njia ya usafirishaji',
+    'mp.drv.routeEmpty': 'Hakuna alama za njia zilizorekodiwa kwa usafirishaji huu bado.',
+    'mp.drv.routeLoading': 'Inapakia njia...',
+    'mp.drv.routeError': 'Hatukuweza kupakia njia ya usafirishaji huu.',
+    'mp.drv.routePoints': 'Alama {count} za njia',
+    'mp.drv.routeRefresh': 'Sasisha',
+    'mp.drv.routeDirections': 'Mwelekeo',
+    'mp.drv.routeStart': 'Mwanzo',
+    'mp.drv.routeLatest': 'Mahali pa mwisho',
+
+    // Mazungumzo ya oda
+    'mp.chat.title': 'Mazungumzo ya oda',
+    'mp.chat.placeholder': 'Andika ujumbe...',
+    'mp.chat.send': 'Tuma',
+    'mp.chat.empty': 'Hakuna ujumbe bado. Anza mazungumzo.',
+    'mp.chat.loading': 'Inapakia ujumbe...',
+    'mp.chat.error': 'Hatukuweza kupakia mazungumzo.',
 
     // Marejesho na ulinganishaji wa fedha
     'mp.fin.tabFinance': 'Marejesho na ulinganishaji',
