@@ -69,9 +69,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
 
+  const isFarmMember = farms.length > 0 || !!farm;
   const access = useMemo(
-    () => ({ isAdmin, canAccessFinance, isPlatformAdmin, isOrgOwner, isSupplier, isDriver }),
-    [isAdmin, canAccessFinance, isPlatformAdmin, isOrgOwner, isSupplier, isDriver]
+    () => ({ isAdmin, canAccessFinance, isPlatformAdmin, isOrgOwner, isSupplier, isDriver, isFarmMember }),
+    [isAdmin, canAccessFinance, isPlatformAdmin, isOrgOwner, isSupplier, isDriver, isFarmMember]
   );
 
   const visibleGroups = useMemo(
@@ -280,7 +281,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const sidebarIdentity = (onSelect?: () => void) => (
     <div className="space-y-2.5 border-b border-border p-3">
-      {farm && farmSwitcher(onSelect)}
+      {farm && farms.length > 0 && farmSwitcher(onSelect)}
       <div className="flex flex-wrap items-center gap-2">
         {roleBadge && (
           <span
@@ -316,7 +317,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <aside className="hidden w-64 flex-col border-r border-border bg-card lg:flex">
         <div className="flex h-16 items-center border-b border-border px-5">
-          <Link href="/app/dashboard" className="group rounded-lg" aria-label="DairiQ home">
+          <Link href={isSupplier ? '/app/supplier' : isDriver ? '/app/driver' : '/app/dashboard'} className="group rounded-lg" aria-label="DairiQ home">
             <Logo />
           </Link>
         </div>
@@ -331,7 +332,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setSidebarOpen(false)} />
           <aside className="relative flex h-full w-72 animate-slide-in-right flex-col border-r border-border bg-card">
             <div className="flex h-16 items-center justify-between border-b border-border px-4">
-              <Link href="/app/dashboard" className="group" onClick={() => setSidebarOpen(false)}>
+              <Link href={isSupplier ? '/app/supplier' : isDriver ? '/app/driver' : '/app/dashboard'} className="group" onClick={() => setSidebarOpen(false)}>
                 <Logo />
               </Link>
               <button
@@ -364,11 +365,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             >
               <Menu className="h-5 w-5" />
             </button>
-            <Link href="/app/dashboard" className="group lg:hidden">
+            <Link href={isSupplier ? '/app/supplier' : isDriver ? '/app/driver' : '/app/dashboard'} className="group lg:hidden">
               <LogoMark className="h-8 w-8 rounded-lg text-base" />
             </Link>
             <Breadcrumbs pathname={pathname} />
-            {farm && (
+            {farm && farms.length > 0 && (
               <Badge variant="secondary" className="hidden xl:inline-flex">
                 {farm.name}
               </Badge>

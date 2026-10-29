@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
   Beef, Droplets, Heart, AlertCircle, DollarSign, TrendingUp,
@@ -16,6 +17,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { useFarm } from '@/lib/farm-context';
 import { useDashboardData } from '@/lib/use-dashboard-data';
 import { usePreferences } from '@/lib/preferences-context';
+import { useAuth } from '@/lib/auth-context';
 import { cn } from '@/lib/utils';
 
 const quickActions = [
@@ -34,9 +36,10 @@ function greetingKey(hour: number) {
 
 export default function DashboardPage() {
   const { language, t } = usePreferences();
-  const { farm, canAccessFinance, subscription } = useFarm();
+  const { farm, canAccessFinance, subscription, isSupplier, isDriver } = useFarm();
   const { data, loading } = useDashboardData();
   const [greetingKeyState, setGreetingKeyState] = useState('dashboard.welcomeBack');
+  const router = useRouter();
 
   useEffect(() => {
     setGreetingKeyState(greetingKey(new Date().getHours()));
@@ -47,6 +50,14 @@ export default function DashboardPage() {
     : null;
 
   if (!farm) {
+    if (isSupplier) {
+      router.push('/app/supplier');
+      return null;
+    }
+    if (isDriver) {
+      router.push('/app/driver');
+      return null;
+    }
     return (
       <EmptyState
         icon={Beef}

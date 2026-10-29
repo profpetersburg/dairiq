@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/select';
 import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
+import { useAuth } from '@/lib/auth-context';
 import { usePreferences } from '@/lib/preferences-context';
 import { useSupplier } from '@/lib/use-supplier';
 import {
@@ -80,6 +81,7 @@ const MAX_DOC_BYTES = 10 * 1024 * 1024;
 
 export default function SupplierOnboardingPage() {
   const { t } = usePreferences();
+  const { user } = useAuth();
   const { supplier, loading: supplierLoading, reload, setSupplier } = useSupplier();
 
   const [step, setStep] = useState(0);
@@ -165,7 +167,7 @@ export default function SupplierOnboardingPage() {
     if (supplier) {
       ({ error } = await supabase.from('suppliers').update(payload).eq('id', supplier.id));
     } else {
-      ({ error } = await supabase.from('suppliers').insert(payload));
+      ({ error } = await supabase.from('suppliers').insert({ ...payload, user_id: user?.id }));
     }
 
     setSavingDetails(false);

@@ -17,6 +17,7 @@ export type NavItem = {
   platformOnly?: boolean;
   supplierOnly?: boolean;
   driverOnly?: boolean;
+  farmOnly?: boolean;
 };
 
 export type NavGroup = {
@@ -33,23 +34,25 @@ export const navGroups: NavGroup[] = [
         labelKey: 'nav.dashboard',
         icon: LayoutDashboard,
         descriptionKey: 'desc.dashboard',
+        farmOnly: true,
       },
       {
         href: '/app/ai',
         labelKey: 'nav.ai',
         icon: Bot,
         descriptionKey: 'desc.ai',
+        farmOnly: true,
       },
     ],
   },
   {
     labelKey: 'nav.group.herd',
     items: [
-      { href: '/app/herd', labelKey: 'nav.herd', icon: Beef, descriptionKey: 'desc.herd' },
-      { href: '/app/milk', labelKey: 'nav.milk', icon: Droplets, descriptionKey: 'desc.milk' },
-      { href: '/app/breeding', labelKey: 'nav.breeding', icon: Heart, descriptionKey: 'desc.breeding' },
-      { href: '/app/health', labelKey: 'nav.health', icon: Stethoscope, descriptionKey: 'desc.health' },
-      { href: '/app/food', labelKey: 'nav.feed', icon: Wheat, descriptionKey: 'desc.feed' },
+      { href: '/app/herd', labelKey: 'nav.herd', icon: Beef, descriptionKey: 'desc.herd', farmOnly: true },
+      { href: '/app/milk', labelKey: 'nav.milk', icon: Droplets, descriptionKey: 'desc.milk', farmOnly: true },
+      { href: '/app/breeding', labelKey: 'nav.breeding', icon: Heart, descriptionKey: 'desc.breeding', farmOnly: true },
+      { href: '/app/health', labelKey: 'nav.health', icon: Stethoscope, descriptionKey: 'desc.health', farmOnly: true },
+      { href: '/app/food', labelKey: 'nav.feed', icon: Wheat, descriptionKey: 'desc.feed', farmOnly: true },
     ],
   },
   {
@@ -224,6 +227,7 @@ export type NavAccess = {
   isOrgOwner: boolean;
   isSupplier: boolean;
   isDriver: boolean;
+  isFarmMember: boolean;
 };
 
 export function isNavItemVisible(item: NavItem, access: NavAccess): boolean {
@@ -233,5 +237,6 @@ export function isNavItemVisible(item: NavItem, access: NavAccess): boolean {
   if (item.platformOnly && !access.isPlatformAdmin) return false;
   if (item.supplierOnly && !access.isSupplier) return false;
   if (item.driverOnly && !access.isDriver) return false;
+  if (item.farmOnly && !access.isFarmMember) return false;
   return true;
 }
