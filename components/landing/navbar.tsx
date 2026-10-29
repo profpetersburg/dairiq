@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import {
   Menu, X, ChevronDown, Beef, Milk, Heart, Stethoscope, Calculator, Bot, Wheat,
-  WifiOff, BarChart3, ArrowRight, Sparkles,
+  WifiOff, BarChart3, ArrowRight, Sparkles, Users,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Logo } from '@/components/brand/logo';
@@ -134,6 +134,13 @@ export function Navbar({ lang }: { lang: Language }) {
                 {t(link.key)}
               </Link>
             ))}
+            <Link
+              href="/join"
+              className="ml-1 flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-3 py-2 text-sm font-semibold text-primary transition-all hover:border-primary/50 hover:bg-primary/15"
+            >
+              <Users className="h-3.5 w-3.5" aria-hidden="true" />
+              {t('nav.join')}
+            </Link>
           </div>
 
           <div className="hidden items-center gap-2 lg:flex">
@@ -208,6 +215,14 @@ export function Navbar({ lang }: { lang: Language }) {
                   {t(link.key)}
                 </Link>
               ))}
+              <Link
+                href="/join"
+                className="mt-1.5 flex min-h-touch items-center gap-2 rounded-lg border border-primary/30 bg-primary/10 px-4 text-sm font-semibold text-primary transition-colors hover:bg-primary/15"
+                onClick={() => setMobileOpen(false)}
+              >
+                <Users className="h-4 w-4" aria-hidden="true" />
+                {t('nav.join')}
+              </Link>
             </div>
 
             <div className="mt-3 border-t border-border pt-3">
