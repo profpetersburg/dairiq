@@ -352,8 +352,8 @@ export default function SettingsPage() {
 
   // Load Paystack inline script once — kept for potential future inline use
   useEffect(() => {
-    // No longer loading v1/v2 inline script — using window.open popup instead
-    // which supports 3D Secure bank authentication that iframes block
+    // Using window.open popup which supports 3D Secure bank authentication
+    // that iframes block. No inline script needed.
   }, []);
 
   // Verify Paystack payment after popup closes
@@ -606,20 +606,20 @@ export default function SettingsPage() {
           // even if the redirect-back handler doesn't fire.
           setActivePaymentId(result.paymentId);
 
-          // Keep the link available as a manual fallback if every automatic
-          // navigation is blocked by the embedding sandbox.
+          // Keep the link available as a manual fallback if the popup is
+          // blocked by the embedding sandbox.
           setPaystackCheckoutUrl(result.url);
 
-          // Same-tab, top-level redirect to Paystack checkout — the flow
-          // Paystack documents for redirect payments. The bank's 3D Secure
-          // page needs a top-level browsing context to open; a popup opened
-          // from a sandboxed iframe is blocked, which previously left the
-          // customer stuck before bank authentication.
-          try {
-            window.top!.location.href = result.url;
-          } catch {
-            // Top-level navigation denied — navigate this frame instead.
-            window.location.href = result.url;
+          // Open Paystack checkout in a new tab. The hosted checkout page
+          // sends X-Frame-Options: DENY, so it cannot load inside this
+          // iframe — a popup gives it its own top-level browsing context
+          // where the checkout and bank 3D Secure authentication work.
+          const paystackWindow = window.open(result.url, '_blank');
+          if (!paystackWindow) {
+            // Popup blocked — show a clickable link so the user can open
+            // the checkout manually.
+            setPayMessage(t('settings.sub.cardPopupBlocked'));
+            setPayLoading(false);
           }
         } else {
           setPayError(t('settings.err.cardStartFailed'));
