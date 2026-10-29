@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bike, Loader2, AlertTriangle, MapPin, Package, Phone, Truck,
   Navigation, ShieldCheck, Camera, FileSignature, CheckCircle2, Clock,
-  ChevronDown, ChevronUp, Upload, LocateFixed,
+  ChevronDown, ChevronUp, Upload, LocateFixed, Star, Power,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -13,6 +13,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
+import {
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from '@/components/ui/dialog';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
@@ -28,6 +31,7 @@ import {
   DRIVER_VEHICLE_TYPES, DRIVER_NEXT_ACTION,
   type DeliveryDriver, type DriverQueueItem, type DeliverySettings,
   type DeliveryProof, type DriverVehicleType, type DeliveryProofType,
+  type DriverAvailability,
   formatMoney, formatDate,
 } from '@/lib/marketplace';
 import { cn } from '@/lib/utils';
@@ -80,6 +84,10 @@ export default function DriverPortalPage() {
   const [expanded, setExpanded] = useState<string | null>(null);
   const [proofDraft, setProofDraft] = useState<Record<string, ProofDraft>>({});
   const watchRef = useRef<number | null>(null);
+
+  const [failItem, setFailItem] = useState<DriverQueueItem | null>(null);
+  const [failReason, setFailReason] = useState('');
+  const [failError, setFailError] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -236,6 +244,44 @@ export default function DriverPortalPage() {
     setBusy(null);
   };
 
+  const toggleAvailability = async () => {
+    if (!driver) return;
+    const next: DriverAvailability = driver.availability === 'OFF_DUTY' ? 'AVAILABLE' : 'OFF_DUTY';
+    setBusy('availability');
+    try {
+      const updated = await updateDriverProfile({ availability: next });
+      setDriver(updated);
+      toast.success(next === 'AVAILABLE' ? t('mp.drv.nowAvailable') : t('mp.drv.nowOffDuty'));
+    } catch {
+      toast.error(t('mp.drv.actionFailed'));
+    }
+    setBusy(null);
+  };
+
+  const openFailDialog = (item: DriverQueueItem) => {
+    setFailItem(item);
+    setFailReason('');
+    setFailError('');
+  };
+
+  const confirmFail = async () => {
+    if (!failItem) return;
+    if (!failReason.trim()) {
+      setFailError(t('mp.drv.reasonRequired'));
+      return;
+    }
+    setBusy(failItem.assignment_id);
+    try {
+      await driverRespondToAssignment(failItem.assignment_id, 'FAIL', failReason.trim());
+      toast.success(t('mp.drv.actionDone'));
+      setFailItem(null);
+      await load();
+    } catch {
+      toast.error(t('mp.drv.actionFailed'));
+    }
+    setBusy(null);
+  };
+
   const toggleTracking = async (next: boolean) => {
     setBusy('tracking');
     try {
@@ -339,9 +385,9 @@ export default function DriverPortalPage() {
         </div>
 
         {formError && (
-          <Card className="border-destructive/30 bg-destructive/5">
+          <Card className="border-destructive/30 bg-destructive/5" role="alert">
             <CardContent className="flex items-center gap-3 p-4">
-              <AlertTriangle className="h-5 w-5 shrink-0 text-destructive" />
+              <AlertTriangle className="h-5 w-5 shrink-0 text-destructive" aria-hidden />
               <p className="flex-1 text-sm text-destructive">{formError}</p>
             </CardContent>
           </Card>
@@ -354,6 +400,8 @@ export default function DriverPortalPage() {
                 <Label htmlFor="drv-name">{t('mp.drv.fullName')}</Label>
                 <Input
                   id="drv-name"
+                  name="name"
+                  autoComplete="name"
                   value={form.fullName}
                   onChange={(e) => setForm({ ...form, fullName: e.target.value })}
                 />
@@ -362,6 +410,8 @@ export default function DriverPortalPage() {
                 <Label htmlFor="drv-phone">{t('mp.drv.phone')}</Label>
                 <Input
                   id="drv-phone"
+                  name="phone"
+                  autoComplete="tel"
                   inputMode="tel"
                   placeholder={t('mp.drv.phonePlaceholder')}
                   value={form.phone}
@@ -372,7 +422,10 @@ export default function DriverPortalPage() {
                 <Label htmlFor="drv-email">{t('mp.drv.email')}</Label>
                 <Input
                   id="drv-email"
+                  name="email"
                   type="email"
+                  autoComplete="email"
+                  spellCheck={false}
                   value={form.email}
                   onChange={(e) => setForm({ ...form, email: e.target.value })}
                 />
@@ -398,6 +451,8 @@ export default function DriverPortalPage() {
                 <Label htmlFor="drv-reg">{t('mp.drv.vehicleRegistration')}</Label>
                 <Input
                   id="drv-reg"
+                  name="vehicle-registration"
+                  autoComplete="off"
                   value={form.vehicleRegistration}
                   onChange={(e) => setForm({ ...form, vehicleRegistration: e.target.value })}
                 />
@@ -406,7 +461,9 @@ export default function DriverPortalPage() {
                 <Label htmlFor="drv-cap">{t('mp.drv.vehicleCapacity')}</Label>
                 <Input
                   id="drv-cap"
+                  name="vehicle-capacity"
                   inputMode="numeric"
+                  autoComplete="off"
                   value={form.vehicleCapacity}
                   onChange={(e) => setForm({ ...form, vehicleCapacity: e.target.value })}
                 />
@@ -415,6 +472,8 @@ export default function DriverPortalPage() {
                 <Label htmlFor="drv-town">{t('mp.drv.baseTown')}</Label>
                 <Input
                   id="drv-town"
+                  name="address-level2"
+                  autoComplete="address-level2"
                   value={form.baseTown}
                   onChange={(e) => setForm({ ...form, baseTown: e.target.value })}
                 />
@@ -423,6 +482,8 @@ export default function DriverPortalPage() {
                 <Label htmlFor="drv-county">{t('mp.drv.baseCounty')}</Label>
                 <Input
                   id="drv-county"
+                  name="address-level1"
+                  autoComplete="address-level1"
                   value={form.baseCounty}
                   onChange={(e) => setForm({ ...form, baseCounty: e.target.value })}
                 />
@@ -431,6 +492,8 @@ export default function DriverPortalPage() {
                 <Label htmlFor="drv-id">{t('mp.drv.idNumber')}</Label>
                 <Input
                   id="drv-id"
+                  name="id-number"
+                  autoComplete="off"
                   value={form.idNumber}
                   onChange={(e) => setForm({ ...form, idNumber: e.target.value })}
                 />
@@ -439,6 +502,8 @@ export default function DriverPortalPage() {
                 <Label htmlFor="drv-licence">{t('mp.drv.licenceNumber')}</Label>
                 <Input
                   id="drv-licence"
+                  name="licence-number"
+                  autoComplete="off"
                   value={form.licenceNumber}
                   onChange={(e) => setForm({ ...form, licenceNumber: e.target.value })}
                 />
@@ -490,9 +555,9 @@ export default function DriverPortalPage() {
       </div>
 
       {failed && (
-        <Card className="border-destructive/30 bg-destructive/5">
+        <Card className="border-destructive/30 bg-destructive/5" role="alert">
           <CardContent className="flex items-center gap-3 p-4">
-            <AlertTriangle className="h-5 w-5 shrink-0 text-destructive" />
+            <AlertTriangle className="h-5 w-5 shrink-0 text-destructive" aria-hidden />
             <p className="flex-1 text-sm text-destructive">{t('mp.loadFailed')}</p>
             <Button size="sm" variant="outline" onClick={load}>{t('mp.retry')}</Button>
           </CardContent>
@@ -564,19 +629,58 @@ export default function DriverPortalPage() {
         </Card>
         <Card>
           <CardContent className="flex items-center gap-3 p-4">
-            <CheckCircle2 className="h-5 w-5 shrink-0 text-success" />
+            <CheckCircle2 className="h-5 w-5 shrink-0 text-success" aria-hidden />
             <div>
               <p className="text-xs text-muted-foreground">{t('mp.sd.completedJobs')}</p>
               <p className="font-display text-xl font-bold tabular-nums">{totals.delivered}</p>
             </div>
           </CardContent>
         </Card>
+        {driver.rating_count > 0 && (
+          <Card>
+            <CardContent className="flex items-center gap-3 p-4">
+              <Star className="h-5 w-5 shrink-0 text-gold-500" aria-hidden />
+              <div>
+                <p className="text-xs text-muted-foreground">{t('mp.drv.rating')}</p>
+                <p className="font-display text-xl font-bold tabular-nums">
+                  {driver.rating_avg?.toFixed(1)}{' '}
+                  <span className="text-sm font-normal text-muted-foreground">({driver.rating_count})</span>
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+        )}
       </div>
 
       <Card>
         <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
           <div className="flex min-w-0 items-start gap-3">
-            <LocateFixed className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" />
+            <Power className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
+            <div className="min-w-0">
+              <p className="text-sm font-medium">
+                {driver.availability === 'OFF_DUTY' ? t('mp.drv.avail.OFF_DUTY') : t('mp.drv.avail.AVAILABLE')}
+              </p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                {driver.availability === 'OFF_DUTY' ? t('mp.drv.goAvailableHint') : t('mp.drv.goOffDutyHint')}
+              </p>
+            </div>
+          </div>
+          <Button
+            size="sm"
+            variant={driver.availability === 'OFF_DUTY' ? 'default' : 'outline'}
+            disabled={busy === 'availability'}
+            onClick={toggleAvailability}
+          >
+            {busy === 'availability' && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden />}
+            {driver.availability === 'OFF_DUTY' ? t('mp.drv.goAvailable') : t('mp.drv.goOffDuty')}
+          </Button>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
+          <div className="flex min-w-0 items-start gap-3">
+            <LocateFixed className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
             <div className="min-w-0">
               <p className="text-sm font-medium">
                 {driver.accepts_location_tracking ? t('mp.drv.trackingOn') : t('mp.drv.trackingOff')}
@@ -876,10 +980,7 @@ export default function DriverPortalPage() {
                               size="sm"
                               variant="outline"
                               disabled={busy === item.assignment_id}
-                              onClick={() => {
-                                const reason = window.prompt(t('mp.drv.failPrompt'));
-                                if (reason && reason.trim()) act(item, 'FAIL', reason.trim());
-                              }}
+                              onClick={() => openFailDialog(item)}
                             >
                               {t('mp.drv.failJob')}
                             </Button>
@@ -906,6 +1007,37 @@ export default function DriverPortalPage() {
           </div>
         )}
       </div>
+
+      <Dialog open={Boolean(failItem)} onOpenChange={(open) => !open && setFailItem(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t('mp.drv.failJob')}</DialogTitle>
+            <DialogDescription>{t('mp.drv.failPrompt')}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <Label htmlFor="fail-reason">{t('mp.drv.reason')}</Label>
+            <Textarea
+              id="fail-reason"
+              rows={3}
+              value={failReason}
+              onChange={(e) => setFailReason(e.target.value)}
+              aria-invalid={Boolean(failError)}
+            />
+            {failError && (
+              <p className="text-sm text-destructive" role="alert">{failError}</p>
+            )}
+          </div>
+          <DialogFooter className="gap-2 sm:gap-2">
+            <Button variant="outline" onClick={() => setFailItem(null)}>
+              {t('mp.drv.cancelFail')}
+            </Button>
+            <Button variant="destructive" disabled={busy === failItem?.assignment_id} onClick={confirmFail}>
+              {busy === failItem?.assignment_id && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden />}
+              {t('mp.drv.confirmFail')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
