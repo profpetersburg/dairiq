@@ -156,6 +156,7 @@ Deno.serve(async (req: Request) => {
         amount: paystackAmount,
         currency: (plan.currency || "KES").toUpperCase(),
         reference,
+        channels: ["card"],
         callback_url: `${siteUrl}/app/settings?payment=success&reference=${reference}&pid=${payment.id}`,
         metadata: {
           org_id: orgId,

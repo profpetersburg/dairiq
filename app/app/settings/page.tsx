@@ -606,26 +606,20 @@ export default function SettingsPage() {
           // even if the redirect-back handler doesn't fire.
           setActivePaymentId(result.paymentId);
 
-          // Open Paystack checkout in a new tab. We must NOT load it inside
-          // this iframe — banks' 3D Secure pages send X-Frame-Options: DENY
-          // which causes "Paystack refused to connect" after the auth window
-          // closes. A new tab gives Paystack its own top-level browsing
-          // context where 3D Secure works normally.
-          //
-          // window.open() must be called synchronously in the click handler
-          // to avoid popup blockers. Since we already did an async fetch, we
-          // may be outside the user-gesture window — so we try window.open
-          // first (works in most cases), and if it returns null (blocked),
-          // we fall back to an anchor element with target="_blank" which the
-          // browser treats as a user-initiated navigation.
-          const paystackWindow = window.open(result.url, '_blank');
-          if (!paystackWindow) {
-            // Popup blocked — show a clickable link so the user can open
-            // the checkout manually. This is the reliable fallback when
-            // we're inside a sandboxed iframe.
-            setPaystackCheckoutUrl(result.url);
-            setPayMessage(t('settings.sub.cardPopupBlocked'));
-            setPayLoading(false);
+          // Keep the link available as a manual fallback if every automatic
+          // navigation is blocked by the embedding sandbox.
+          setPaystackCheckoutUrl(result.url);
+
+          // Same-tab, top-level redirect to Paystack checkout — the flow
+          // Paystack documents for redirect payments. The bank's 3D Secure
+          // page needs a top-level browsing context to open; a popup opened
+          // from a sandboxed iframe is blocked, which previously left the
+          // customer stuck before bank authentication.
+          try {
+            window.top!.location.href = result.url;
+          } catch {
+            // Top-level navigation denied — navigate this frame instead.
+            window.location.href = result.url;
           }
         } else {
           setPayError(t('settings.err.cardStartFailed'));
