@@ -1335,6 +1335,8 @@ export type SupplierAvailableBalance = {
   disputed: number;
   /** Everything settled to date, whether withdrawn or not. */
   settled_total: number;
+  /** Already paid out to the supplier. */
+  paid_total: number;
   currency: string;
 };
 
@@ -1494,6 +1496,64 @@ export async function processDriverPayout(params: {
 }): Promise<string> {
   const { data, error } = await supabase.rpc('process_driver_payout', {
     p_request_id: params.requestId,
+    p_status: params.status,
+    p_admin_notes: params.adminNotes ?? null,
+  });
+  if (error) throw error;
+  return data as string;
+}
+
+// ---------------------------------------------------------------------------
+// Admin supplier payout review
+// ---------------------------------------------------------------------------
+
+export type AdminSupplierPayoutStatus =
+  | 'PENDING'
+  | 'PROCESSING'
+  | 'APPROVED'
+  | 'PAID'
+  | 'FAILED'
+  | 'REJECTED'
+  | 'REVERSED';
+
+export type AdminSupplierPayoutQueueRow = {
+  payout_id: string;
+  supplier_id: string;
+  supplier_name: string;
+  supplier_town: string | null;
+  supplier_county: string | null;
+  supplier_phone: string | null;
+  supplier_email: string | null;
+  amount: number;
+  currency: string;
+  method: PayoutMethod | null;
+  status: AdminSupplierPayoutStatus;
+  account_holder_name: string | null;
+  account_status: PayoutAccountStatus | null;
+  bank_name: string | null;
+  bank_branch: string | null;
+  account_number_masked: string | null;
+  mobile_provider: string | null;
+  mobile_number_masked: string | null;
+  requested_at: string;
+  approved_at: string | null;
+  paid_at: string | null;
+  failure_reason: string | null;
+};
+
+export async function fetchAdminSupplierPayoutQueue(): Promise<AdminSupplierPayoutQueueRow[]> {
+  const { data, error } = await supabase.rpc('admin_supplier_payout_queue');
+  if (error) throw error;
+  return (data ?? []) as AdminSupplierPayoutQueueRow[];
+}
+
+export async function processSupplierPayout(params: {
+  payoutId: string;
+  status: 'APPROVED' | 'PAID' | 'FAILED' | 'REJECTED';
+  adminNotes?: string | null;
+}): Promise<string> {
+  const { data, error } = await supabase.rpc('process_supplier_payout', {
+    p_payout_id: params.payoutId,
     p_status: params.status,
     p_admin_notes: params.adminNotes ?? null,
   });

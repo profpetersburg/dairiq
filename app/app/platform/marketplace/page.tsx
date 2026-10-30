@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Loader2, AlertTriangle, Percent, Users, History, ShieldCheck, FileText,
   CreditCard, Check, X, Ban, RotateCcw, BarChart3, Truck, Wallet, Headset,
-  CalendarClock, BookOpen,
+  CalendarClock, BookOpen, Landmark,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -32,11 +32,12 @@ import MarketplaceSupportTab from './support-tab';
 import MarketplaceSupportHoursTab from './support-hours-tab';
 import MarketplaceKnowledgeBaseTab from './knowledge-base-tab';
 import { MarketplacePayoutsTab } from './payouts-tab';
+import { MarketplaceSupplierPayoutsTab } from './supplier-payouts-tab';
 
 type Tab =
   | 'commission' | 'suppliers' | 'drivers' | 'finance'
   | 'disputes' | 'support' | 'support-hours' | 'support-kb'
-  | 'reports' | 'payouts';
+  | 'reports' | 'payouts' | 'supplier-payouts';
 
 type ConfigForm = {
   commission_pct: string;
@@ -285,7 +286,7 @@ export default function MarketplaceAdminPage() {
       </div>
 
       <div className="flex flex-wrap gap-1 rounded-lg border border-border p-1">
-        {(['commission', 'suppliers', 'drivers', 'finance', 'disputes', 'support', 'support-hours', 'support-kb', 'payouts', 'reports'] as Tab[]).map((key) => (
+        {(['commission', 'suppliers', 'drivers', 'finance', 'disputes', 'support', 'support-hours', 'support-kb', 'payouts', 'supplier-payouts', 'reports'] as Tab[]).map((key) => (
           <button
             key={key}
             type="button"
@@ -315,6 +316,8 @@ export default function MarketplaceAdminPage() {
               <BookOpen className="h-3.5 w-3.5" />
             ) : key === 'payouts' ? (
               <Wallet className="h-3.5 w-3.5" />
+            ) : key === 'supplier-payouts' ? (
+              <Landmark className="h-3.5 w-3.5" />
             ) : (
               <BarChart3 className="h-3.5 w-3.5" />
             )}
@@ -336,8 +339,10 @@ export default function MarketplaceAdminPage() {
                             : key === 'support-kb'
                               ? 'mp.support.kb.tab'
                               : key === 'payouts'
-                              ? 'mp.admin.tabPayouts'
-                              : 'mp.rep.tabReports'
+                              ? 'mp.admin.tabDriverPayouts'
+                              : key === 'supplier-payouts'
+                                ? 'mp.admin.tabSupplierPayouts'
+                                : 'mp.rep.tabReports'
             )}
           </button>
         ))}
@@ -570,6 +575,7 @@ export default function MarketplaceAdminPage() {
       {tab === 'drivers' && <MarketplaceDriversTab />}
 
       {tab === 'payouts' && <MarketplacePayoutsTab />}
+      {tab === 'supplier-payouts' && <MarketplaceSupplierPayoutsTab />}
 
       {tab === 'finance' && <MarketplaceFinanceTab />}
 

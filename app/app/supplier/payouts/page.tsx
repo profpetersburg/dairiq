@@ -192,11 +192,19 @@ export default function SupplierPayoutsPage() {
             </div>
           )}
 
-          <div className="flex items-center justify-between rounded-tile border border-border bg-muted/40 px-3 py-2.5">
-            <p className="text-xs text-muted-foreground">{t('mp.pay.settledTotal')}</p>
-            <p className="text-sm font-semibold tabular-nums">
-              {formatMoney(balance?.settled_total ?? 0, currency)}
-            </p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <div className="flex items-center justify-between rounded-tile border border-border bg-muted/40 px-3 py-2.5">
+              <p className="text-xs text-muted-foreground">{t('mp.pay.settledTotal')}</p>
+              <p className="text-sm font-semibold tabular-nums">
+                {formatMoney(balance?.settled_total ?? 0, currency)}
+              </p>
+            </div>
+            <div className="flex items-center justify-between rounded-tile border border-border bg-muted/40 px-3 py-2.5">
+              <p className="text-xs text-muted-foreground">{t('mp.pay.paidTotal')}</p>
+              <p className="text-sm font-semibold tabular-nums">
+                {formatMoney(balance?.paid_total ?? 0, currency)}
+              </p>
+            </div>
           </div>
 
           {availableAmount <= 0 && (

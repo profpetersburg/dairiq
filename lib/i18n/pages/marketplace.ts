@@ -637,8 +637,10 @@ export const marketplaceMessages: PageMessages = {
     'mp.pay.payoutHistory': 'Payout records',
     'mp.pay.payoutStatus.PENDING': 'Pending',
     'mp.pay.payoutStatus.PROCESSING': 'Processing',
+    'mp.pay.payoutStatus.APPROVED': 'Approved',
     'mp.pay.payoutStatus.PAID': 'Paid',
     'mp.pay.payoutStatus.FAILED': 'Failed',
+    'mp.pay.payoutStatus.REJECTED': 'Rejected',
     'mp.pay.payoutStatus.REVERSED': 'Reversed',
     'mp.pay.manualNote':
       'Payouts are reviewed and released by the DairiQ finance team. Automatic payouts are not enabled.',
@@ -668,6 +670,8 @@ export const marketplaceMessages: PageMessages = {
     'mp.pay.disputedNote':
       'Orders a buyer has reported a problem with are not settled until a DairiQ reviewer decides. Once resolved, the money returns to your available balance or is refunded to the buyer.',
     'mp.pay.settledTotal': 'Settled to date',
+    'mp.pay.paidTotal': 'Paid out',
+    'mp.pay.paidHint': 'Already sent to you',
 
     // Delivery zones
     'mp.del.title': 'Delivery zones',
@@ -804,7 +808,18 @@ export const marketplaceMessages: PageMessages = {
     'mp.admin.auditReason': 'Reason',
 
     // Admin payout review
-    'mp.admin.tabPayouts': 'Driver payouts',
+    'mp.admin.tabDriverPayouts': 'Driver payouts',
+    'mp.admin.tabSupplierPayouts': 'Supplier payouts',
+    'mp.admin.payoutAccountMissing': 'No payout account on file',
+    'mp.admin.supplierPayoutsWaiting': 'supplier payout(s) waiting for review',
+    'mp.admin.supplierPayoutsOpenTab': 'Awaiting review',
+    'mp.admin.supplierPayoutsEmpty': 'No supplier payout requests',
+    'mp.admin.supplierPayoutsEmptyHint':
+      'Supplier withdrawal requests appear here as soon as a supplier asks for one.',
+    'mp.admin.supplierPayoutAccountUnverified':
+      'This payout account is not verified yet. Check the account details with the supplier before releasing money.',
+    'mp.admin.supplierPayoutProcessed': 'Supplier payout decision saved.',
+    'mp.admin.supplierPayoutProcessFailed': 'We could not process this supplier payout.',
     'mp.admin.payoutsPending': 'payout request(s) waiting for review',
     'mp.admin.payoutsEmpty': 'No payout requests to review.',
     'mp.admin.payoutsPendingTab': 'Pending',
@@ -2224,8 +2239,10 @@ export const marketplaceMessages: PageMessages = {
     'mp.pay.payoutHistory': 'Kumbukumbu za malipo',
     'mp.pay.payoutStatus.PENDING': 'Inasubiri',
     'mp.pay.payoutStatus.PROCESSING': 'Inaendelea',
+    'mp.pay.payoutStatus.APPROVED': 'Imeidhinishwa',
     'mp.pay.payoutStatus.PAID': 'Imelipwa',
     'mp.pay.payoutStatus.FAILED': 'Imeshindikana',
+    'mp.pay.payoutStatus.REJECTED': 'Imekataliwa',
     'mp.pay.payoutStatus.REVERSED': 'Imerejeshwa',
     'mp.pay.manualNote':
       'Malipo yanakaguliwa na kutolewa na timu ya fedha ya DairiQ. Malipo ya kiotomatiki hayajawashwa.',
@@ -2254,7 +2271,9 @@ export const marketplaceMessages: PageMessages = {
     'mp.pay.disputedHint': 'Oda zenye mgogoro',
     'mp.pay.disputedNote':
       'Oda ambazo mnunuzi ameripoti tatizo hazilipwi hadi mkaguzi wa DairiQ aamue. Zikishatuliwa, fedha zinarudi kwenye salio lako au zinarejeshwa kwa mnunuzi.',
-    'mp.pay.settledTotal': 'Jumla iliyolipwa hadi sasa',
+    'mp.pay.settledTotal': 'Jumla iliyokaa hadi sasa',
+    'mp.pay.paidTotal': 'Iliyolipwa',
+    'mp.pay.paidHint': 'Tayari imetumwa kwako',
 
     // Delivery zones
     'mp.del.title': 'Maeneo ya kupeleka',
@@ -2391,7 +2410,18 @@ export const marketplaceMessages: PageMessages = {
     'mp.admin.auditReason': 'Sababu',
 
     // Ukaguzi wa malipo ya madereva
-    'mp.admin.tabPayouts': 'Malipo ya madereva',
+    'mp.admin.tabDriverPayouts': 'Malipo ya madereva',
+    'mp.admin.tabSupplierPayouts': 'Malipo ya wasambazaji',
+    'mp.admin.payoutAccountMissing': 'Hakuna akaunti ya malipo iliyopo',
+    'mp.admin.supplierPayoutsWaiting': 'ombi(a) la malipo ya msambazaji linasubiri ukaguzi',
+    'mp.admin.supplierPayoutsOpenTab': 'Yanasubiri ukaguzi',
+    'mp.admin.supplierPayoutsEmpty': 'Hakuna maombi ya malipo ya wasambazaji',
+    'mp.admin.supplierPayoutsEmptyHint':
+      'Maombi ya kutoa fedha ya msambazaji yanaonekana hapa mara moja msambazaji anapoomba.',
+    'mp.admin.supplierPayoutAccountUnverified':
+      'Akaunti hii ya malipo haijathibitishwa bado. Angalia maelezo ya akaunti na msambazaji kabla ya kutoa fedha.',
+    'mp.admin.supplierPayoutProcessed': 'Uamuzi wa malipo ya msambazaji umehifadhiwa.',
+    'mp.admin.supplierPayoutProcessFailed': 'Hatukuweza kushughulikia malipo haya ya msambazaji.',
     'mp.admin.payoutsPending': 'ombi(a) la malipo linasubiri ukaguzi',
     'mp.admin.payoutsEmpty': 'Hakuna maombi ya malipo ya kukagua.',
     'mp.admin.payoutsPendingTab': 'Inasubiri',
