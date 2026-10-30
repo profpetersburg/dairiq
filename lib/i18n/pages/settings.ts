@@ -4,6 +4,7 @@ export const settingsMessages: PageMessages = {
   en: {
     'settings.title': 'Settings',
     'settings.subtitle': 'Manage your farms and account',
+    'settings.subtitle.portal': 'Manage your preferences and account security',
 
     'settings.farms.title': 'Your Farms',
     'settings.farms.subtitle': 'Switch between farms or add new ones',
@@ -191,6 +192,7 @@ export const settingsMessages: PageMessages = {
   sw: {
     'settings.title': 'Mipangilio',
     'settings.subtitle': 'Simamia mashamba na akaunti yako',
+    'settings.subtitle.portal': 'Simamia mapendeleo na usalama wa akaunti yako',
 
     'settings.farms.title': 'Mashamba Yako',
     'settings.farms.subtitle': 'Badilisha kati ya mashamba au ongeza mapya',

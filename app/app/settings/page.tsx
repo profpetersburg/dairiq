@@ -30,7 +30,7 @@ const currencies = ['KES', 'USD', 'UGX', 'TZS', 'RWF', 'ZAR', 'GBP', 'EUR'];
 export default function SettingsPage() {
   const { user, signOut, twoFactorRequired } = useAuth();
   const { t, startTour } = usePreferences();
-  const { farms, farm, setFarm, refreshFarms, isAdmin, isOrgOwner, isPlatformAdmin, platformRole, role, organisation } = useFarm();
+  const { farms, farm, setFarm, refreshFarms, isAdmin, isOrgOwner, isPlatformAdmin, platformRole, role, organisation, isSupplier, isDriver } = useFarm();
   const router = useRouter();
   const searchParams = useSearchParams();
   const [farmName, setFarmName] = useState('');
@@ -80,7 +80,13 @@ export default function SettingsPage() {
   const [cancelMessage, setCancelMessage] = useState('');
   const [cancelError, setCancelError] = useState('');
 
+  // Supplier and driver accounts are standalone portals: they never own a farm
+  // or organisation subscription, so billing-related sections are hidden.
+  const isFarmMember = farms.length > 0 || !!farm;
+  const isNonSubscriberAccount = (isSupplier || isDriver) && !isFarmMember && !isOrgOwner && !isPlatformAdmin;
+
   const fetchPaymentHistory = useCallback(async () => {
+    if (isNonSubscriberAccount) return;
     const orgId = organisation?.id || farm?.org_id;
     if (!orgId) return;
     const { data } = await supabase
@@ -90,7 +96,7 @@ export default function SettingsPage() {
       .order('created_at', { ascending: false })
       .limit(20);
     setPaymentHistory(data || []);
-  }, [organisation, farm]);
+  }, [organisation, farm, isNonSubscriberAccount]);
 
   // Fetch 2FA status
   const fetchTwoFactorStatus = useCallback(async () => {
@@ -440,6 +446,7 @@ export default function SettingsPage() {
   // Fetch subscription + plans
   useEffect(() => {
     const fetchSubscription = async () => {
+      if (isNonSubscriberAccount) return;
       const orgId = organisation?.id || farm?.org_id;
       if (!orgId) return;
       const [subRes, plansRes] = await Promise.all([
@@ -451,7 +458,7 @@ export default function SettingsPage() {
       await fetchPaymentHistory();
     };
     fetchSubscription();
-  }, [farms, farm, organisation, fetchPaymentHistory]);
+  }, [farms, farm, organisation, fetchPaymentHistory, isNonSubscriberAccount]);
 
   // Preselect the plan chosen on the pricing page
   useEffect(() => {
@@ -677,7 +684,9 @@ export default function SettingsPage() {
     <div className="max-w-3xl mx-auto space-y-6">
       <div>
         <h1 className="font-display text-2xl font-bold">{t('settings.title')}</h1>
-        <p className="text-sm text-muted-foreground mt-0.5">{t('settings.subtitle')}</p>
+        <p className="text-sm text-muted-foreground mt-0.5">
+          {isNonSubscriberAccount ? t('settings.subtitle.portal') : t('settings.subtitle')}
+        </p>
       </div>
 
       {/* Preferences */}
@@ -705,6 +714,8 @@ export default function SettingsPage() {
       </Card>
 
       {/* Farms */}
+      {!isNonSubscriberAccount && (
+      <>
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
@@ -859,8 +870,11 @@ export default function SettingsPage() {
           </div>
         </CardContent>
       </Card>
+      </>
+      )}
 
       {/* Subscription */}
+      {!isNonSubscriberAccount && (
       <Card id="subscription">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
@@ -1194,9 +1208,10 @@ export default function SettingsPage() {
           )}
         </CardContent>
       </Card>
+      )}
 
       {/* Payment History */}
-      {paymentHistory.length > 0 && (
+      {!isNonSubscriberAccount && paymentHistory.length > 0 && (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -1237,6 +1252,7 @@ export default function SettingsPage() {
       )}
 
       {/* Administration */}
+      {!isNonSubscriberAccount && (
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
@@ -1274,6 +1290,7 @@ export default function SettingsPage() {
           )}
         </CardContent>
       </Card>
+      )}
 
       {/* Two-Factor Authentication */}
       <Card>
