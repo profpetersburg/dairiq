@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   MessageCircle, Send, Loader2, X, Sparkles, Headset, CheckCircle2, Clock,
+  Ticket, ArrowLeft,
 } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -11,13 +12,29 @@ import { usePreferences } from '@/lib/preferences-context';
 import {
   openSupportConversation, fetchSupportMessages, sendSupportMessage,
   requestSupportHuman, runSupportAssistant, supportIsWithAssistant,
-  fetchSupportAvailability,
+  fetchSupportAvailability, fetchMySupportTickets, supportStatusTone,
+  supportPriorityTone, formatAge,
   type SupportAvailability, type SupportConversation, type SupportMessage,
 } from '@/lib/support';
 import { cn } from '@/lib/utils';
 
 const POLL_MS = 6000;
 const AVAILABILITY_POLL_MS = 60000;
+
+const STATUS_KEY: Record<SupportConversation['status'], string> = {
+  AI: 'mp.support.status.AI',
+  WAITING_HUMAN: 'mp.support.status.WAITING_HUMAN',
+  HUMAN: 'mp.support.status.HUMAN',
+  RESOLVED: 'mp.support.status.RESOLVED',
+  CLOSED: 'mp.support.status.CLOSED',
+};
+
+const PRIORITY_KEY: Record<SupportConversation['priority'], string> = {
+  CRITICAL: 'mp.support.priority.CRITICAL',
+  HIGH: 'mp.support.priority.HIGH',
+  MEDIUM: 'mp.support.priority.MEDIUM',
+  LOW: 'mp.support.priority.LOW',
+};
 
 /** Who wrote a message, as it appears in the thread. */
 const SENDER_STYLE: Record<SupportMessage['sender_role'], string> = {
@@ -68,6 +85,9 @@ export function SupportChatWidget() {
   const [body, setBody] = useState('');
   const [failed, setFailed] = useState(false);
   const [unread, setUnread] = useState(0);
+  const [view, setView] = useState<'chat' | 'tickets'>('chat');
+  const [tickets, setTickets] = useState<SupportConversation[]>([]);
+  const [ticketsLoading, setTicketsLoading] = useState(false);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const openRef = useRef(false);
@@ -171,6 +191,17 @@ export function SupportChatWidget() {
     }
   };
 
+  const showTickets = async () => {
+    setView('tickets');
+    setTicketsLoading(true);
+    try {
+      setTickets(await fetchMySupportTickets(50));
+    } catch {
+      setTickets([]);
+    }
+    setTicketsLoading(false);
+  };
+
   const askForHuman = async () => {
     if (!conversation || withTeam) return;
     setThinking(true);
@@ -241,6 +272,11 @@ export function SupportChatWidget() {
                 <p className="flex items-center gap-1.5 text-sm font-semibold">
                   <Headset className="h-4 w-4 text-primary" aria-hidden />
                   {t('mp.support.title')}
+                  {conversation?.ticket_number && (
+                    <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground">
+                      {conversation.ticket_number}
+                    </span>
+                  )}
                 </p>
                 <div className="mt-1 space-y-0.5">
                   <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -273,6 +309,18 @@ export function SupportChatWidget() {
                       {teamDetail}
                     </p>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => (view === 'tickets' ? setView('chat') : showTickets())}
+                    className="flex items-center gap-1 pl-3 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+                  >
+                    {view === 'tickets' ? (
+                      <ArrowLeft className="h-3 w-3" aria-hidden />
+                    ) : (
+                      <Ticket className="h-3 w-3" aria-hidden />
+                    )}
+                    {view === 'tickets' ? t('mp.support.my.back') : t('mp.support.my.view')}
+                  </button>
                 </div>
               </div>
               <button
@@ -285,6 +333,63 @@ export function SupportChatWidget() {
               </button>
             </div>
 
+            {view === 'tickets' ? (
+              <div className="flex-1 space-y-2 overflow-y-auto bg-muted/20 p-3">
+                <p className="px-1 text-xs text-muted-foreground">{t('mp.support.my.intro')}</p>
+                {ticketsLoading ? (
+                  <div className="flex items-center justify-center gap-2 py-10 text-muted-foreground">
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                    <span className="text-sm">{t('mp.support.loading')}</span>
+                  </div>
+                ) : tickets.length === 0 ? (
+                  <p className="py-10 text-center text-sm text-muted-foreground">
+                    {t('mp.support.my.empty')}
+                  </p>
+                ) : (
+                  tickets.map((ticket) => (
+                    <div
+                      key={ticket.id}
+                      className="rounded-tile border border-border bg-background p-3"
+                    >
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-xs font-semibold tabular-nums">
+                          {ticket.ticket_number ?? t('mp.support.my.unticketed')}
+                        </span>
+                        <span
+                          className={cn(
+                            'rounded-full border px-2 py-0.5 text-[11px] font-medium',
+                            supportStatusTone(ticket.status)
+                          )}
+                        >
+                          {t(STATUS_KEY[ticket.status])}
+                        </span>
+                        <span
+                          className={cn(
+                            'rounded-full border px-2 py-0.5 text-[11px] font-medium',
+                            supportPriorityTone(ticket.priority)
+                          )}
+                        >
+                          {t(PRIORITY_KEY[ticket.priority])}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {ticket.category ? `${t(`mp.support.cat.${ticket.category}`)} · ` : ''}
+                        {t('mp.support.my.age', {
+                          age: formatAge(
+                            Math.max(0, (Date.now() - new Date(ticket.created_at).getTime()) / 60000)
+                          ),
+                        })}
+                      </p>
+                      {ticket.resolution && (
+                        <p className="mt-1.5 rounded-md border border-leaf-200 bg-leaf-50 px-2 py-1 text-xs text-leaf-800">
+                          {ticket.resolution}
+                        </p>
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+            ) : (
             <div
               ref={scrollRef}
               className="flex-1 space-y-3 overflow-y-auto bg-muted/20 p-3"
@@ -379,8 +484,9 @@ export function SupportChatWidget() {
                 </div>
               )}
             </div>
+              )}
 
-            {withTeam ? (
+            {view === 'chat' && (withTeam ? (
               <div className="flex items-center gap-2 border-t border-border bg-leaf-50 px-3 py-2">
                 <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-leaf-600" aria-hidden />
                 <p className="text-xs text-leaf-700">{t('mp.support.teamJoined')}</p>
@@ -392,10 +498,10 @@ export function SupportChatWidget() {
                   {teamOnline ? t('mp.support.queued') : t('mp.support.queuedOffline')}
                 </p>
               </div>
-            ) : null}
+            ) : null)}
 
-            <div className="space-y-2 border-t border-border bg-card p-3">
-              <div className="flex gap-2">
+            {view === 'chat' && (
+            <div className="space-y-2 border-t border-border bg-card p-3">              <div className="flex gap-2">
                 <Input
                   value={body}
                   onChange={(e) => setBody(e.target.value)}
@@ -432,6 +538,7 @@ export function SupportChatWidget() {
                 </button>
               )}
             </div>
+            )}
           </Card>
         </div>
       )}

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Loader2, AlertTriangle, Percent, Users, History, ShieldCheck, FileText,
   CreditCard, Check, X, Ban, RotateCcw, BarChart3, Truck, Wallet, Headset,
-  CalendarClock,
+  CalendarClock, BookOpen,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -30,11 +30,13 @@ import MarketplaceDriversTab from './drivers-tab';
 import MarketplaceDisputesTab from './disputes-tab';
 import MarketplaceSupportTab from './support-tab';
 import MarketplaceSupportHoursTab from './support-hours-tab';
+import MarketplaceKnowledgeBaseTab from './knowledge-base-tab';
 import { MarketplacePayoutsTab } from './payouts-tab';
 
 type Tab =
   | 'commission' | 'suppliers' | 'drivers' | 'finance'
-  | 'disputes' | 'support' | 'support-hours' | 'reports' | 'payouts';
+  | 'disputes' | 'support' | 'support-hours' | 'support-kb'
+  | 'reports' | 'payouts';
 
 type ConfigForm = {
   commission_pct: string;
@@ -283,7 +285,7 @@ export default function MarketplaceAdminPage() {
       </div>
 
       <div className="flex flex-wrap gap-1 rounded-lg border border-border p-1">
-        {(['commission', 'suppliers', 'drivers', 'finance', 'disputes', 'support', 'support-hours', 'payouts', 'reports'] as Tab[]).map((key) => (
+        {(['commission', 'suppliers', 'drivers', 'finance', 'disputes', 'support', 'support-hours', 'support-kb', 'payouts', 'reports'] as Tab[]).map((key) => (
           <button
             key={key}
             type="button"
@@ -309,6 +311,8 @@ export default function MarketplaceAdminPage() {
               <Headset className="h-3.5 w-3.5" />
             ) : key === 'support-hours' ? (
               <CalendarClock className="h-3.5 w-3.5" />
+            ) : key === 'support-kb' ? (
+              <BookOpen className="h-3.5 w-3.5" />
             ) : key === 'payouts' ? (
               <Wallet className="h-3.5 w-3.5" />
             ) : (
@@ -329,7 +333,9 @@ export default function MarketplaceAdminPage() {
                           ? 'mp.support.inbox.tab'
                           : key === 'support-hours'
                             ? 'mp.support.hours.tab'
-                            : key === 'payouts'
+                            : key === 'support-kb'
+                              ? 'mp.support.kb.tab'
+                              : key === 'payouts'
                               ? 'mp.admin.tabPayouts'
                               : 'mp.rep.tabReports'
             )}
@@ -572,6 +578,8 @@ export default function MarketplaceAdminPage() {
       {tab === 'support' && <MarketplaceSupportTab />}
 
       {tab === 'support-hours' && <MarketplaceSupportHoursTab />}
+
+      {tab === 'support-kb' && <MarketplaceKnowledgeBaseTab />}
 
       {tab === 'reports' && <MarketplaceReportsTab />}
 

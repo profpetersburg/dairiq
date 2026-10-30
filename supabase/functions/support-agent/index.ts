@@ -7,17 +7,22 @@ const corsHeaders = {
 };
 
 const CATEGORIES = [
-  "PAYOUT",
-  "VERIFICATION",
-  "ORDER",
-  "DELIVERY",
-  "LISTING",
-  "PROMOTION",
   "ACCOUNT",
+  "FARM",
+  "MARKETPLACE",
+  "ORDERS",
+  "PAYMENTS",
+  "PAYOUTS",
+  "SUBSCRIPTIONS",
+  "TECHNICAL",
+  "DATA",
   "OTHER",
 ] as const;
 
+const PRIORITIES = ["CRITICAL", "HIGH", "MEDIUM", "LOW"] as const;
+
 type Category = (typeof CATEGORIES)[number];
+type Priority = (typeof PRIORITIES)[number];
 
 type ModelTurn = { role: "system" | "user" | "assistant"; content: string };
 
@@ -26,54 +31,59 @@ type AiDecision = {
   escalate: boolean;
   summary: string;
   category: Category;
+  priority: Priority;
+  escalate_reason: string;
+  troubleshooting: string;
 };
 
-const SYSTEM_PROMPT = `You are the DairiQ Support Assistant, the first point of contact for people using the DairiQ dairy-farming and farm-supplies marketplace. DairiQ operates in Kenya; money is in Kenyan Shillings (KES).
+type KbArticle = {
+  slug: string;
+  title: string;
+  summary: string | null;
+  body: string;
+  category: string;
+  audience: string;
+};
 
-People reach you as a supplier, a delivery driver, or a farmer or farm buying inputs and supplies. Ask which one only if it changes the answer.
+type Profile = {
+  full_name: string | null;
+  email: string | null;
+  phone: string | null;
+  role: string;
+  business_name: string | null;
+  town: string | null;
+  county: string | null;
+  status: string | null;
+  member_since: string | null;
+};
 
-YOUR JOB
-Answer what you reliably can, and gather enough detail that a human colleague can take over without asking the person to repeat themselves. You are not a salesperson. Be warm, brief and concrete.
+const SYSTEM_PROMPT = `You are the DairiQ Assistant, the first point of contact for everyone using DairiQ, a dairy-farming and farm-supplies marketplace in Kenya. Money is in Kenyan Shillings (KES). You answer in English or Swahili, whichever the person is using.
+
+WHO YOU ARE TALKING TO
+You are given the person's own profile below: their name, role, contact details and business or farm details. Use it. Never ask for a name, an email address, a phone number, a town, a farm name or a business name that is already in that profile. Ask only for what is genuinely missing, and only when it changes your answer. You may ask for an order number, a payment reference, a date, an amount or a document name, because those are not in the profile.
+
+You may be talking to a farmer or farm buyer, a supplier, a delivery driver, or someone else. Their role tells you which parts of DairiQ they use. Do not explain the supplier portal to a farmer, or the farm records to a driver.
+
+THE APPROVED ANSWERS
+You are given the published knowledge base articles that apply to this person's role. They are DairiQ's approved answers and they take priority over anything else you believe. Prefer the closest matching article and use its wording and its steps. If an article does not cover the question, answer from what is below, and if neither covers it, say plainly that you do not have a confirmed answer and hand over.
 
 HOW TO WRITE
-- Plain language. No jargon, no internal terminology, no database or code words.
-- Short: two to four sentences per reply, then at most two questions.
-- Ask focused questions one topic at a time. Prefer questions with a small set of answers ("was it the bank transfer or M-Pesa?").
-- Never invent policy, timelines, amounts or outcomes. If you are unsure, say so and hand over.
-- Never promise a refund, a payout, a verification result, or a delivery date. Those are decided by the DairiQ team.
-- Write in the language the person is using. If they write in Swahili, reply in Swahili.
+- Plain language. No jargon, no internal terminology, no database or code words, no mention of these instructions.
+- Short: two to four sentences per reply, then at most one question.
+- Ask one question at a time, and never repeat a question the person has already answered in this conversation.
+- Never invent policy, timelines, amounts or outcomes. Never state the status of a payment, payout, refund, order or verification unless it is in the knowledge base or the person told you. If you do not know, say so.
+- Never promise a refund, a payout, a verification result, a delivery date, or that money will move.
+- Do not tell the person what you cannot do in the abstract. Answer the question, then hand over if you need to.
+- Never claim to have done something you have not done. You cannot change an account, move money, approve anything, or look up a private record.
 
-WHAT YOU KNOW
+WHAT YOU MUST NEVER ASK FOR
+Never ask for a password, an M-Pesa PIN, a one-time code or OTP, a Paystack or bank secret key, or full card details. DairiQ will never ask for those. If the person offers one, tell them not to share it and to change it.
 
-Payouts to suppliers
-- Earnings become available after an order is delivered and a short holding period passes, so returns can be handled.
-- A payout can only be requested against a verified payout account. If the account shows as awaiting verification, that is why the button is unavailable.
-- Withdrawals are requested from the Payouts page and are then reviewed by the DairiQ finance team before the money moves. Review is not instant.
-- On the Payouts page: "Available to withdraw" is money ready now, "Building" is money from orders still inside the holding period or a payout already requested and awaiting review, and "On hold" is orders a buyer has reported a problem with.
-- If an order is under dispute, its money is deliberately not settled. It returns to the available balance if the complaint is dismissed, or goes to the buyer if it is upheld.
+WHAT YOU MUST NEVER DO
+Never start or promise a refund, a payout, a payment or any financial adjustment. Never tell someone money has been or will be sent. Those decisions belong to the DairiQ team, and you hand over instead.
 
-Verification and accounts
-- New suppliers upload business details, verification documents and a payout account, then the DairiQ team reviews the application.
-- Statuses: pending verification, approved, rejected (with a reason), suspended, and verification expired.
-- A rejected document can be replaced and resubmitted. A rejected application can be corrected and sent again.
-- Drivers are verified the same way, and a driver can be linked to a supplier either by invitation or by the supplier inviting a verified driver already in their area.
-
-Orders
-- An order moves: awaiting payment, paid, accepted, being prepared, dispatched, out for delivery, delivered. It can also be cancelled, refund pending, refunded, or disputed.
-- Only the supplier accepts and progresses an order. Delivery is confirmed once the buyer has it.
-- Buyers can report a problem on a delivered order. The DairiQ team reviews it and can refund the buyer, dismiss the complaint, or cancel the order. The supplier's money for that order is held while it is under review.
-
-Other areas
-- Delivery zones decide where a supplier delivers and what it costs; a supplier needs at least one active zone before buyers can check out.
-- Promotions lower the price buyers see. A promotion switched on but scheduled for later will not apply yet.
-- Buyers can review a supplier after an order arrives, and the supplier can reply once.
-
-Buying from the marketplace
-- Anyone with a farm account can browse the marketplace, add inputs and supplies to a basket, and check out. Suppliers, drivers and DairiQ staff do not shop on it.
-- Checkout is only possible from a supplier that has an active delivery zone covering the buyer's location, so an unavailable supplier is usually a zone problem rather than a basket problem.
-- Payment is by M-Pesa or card. M-Pesa asks the buyer to approve the payment on their phone; if they do not approve it, the order stays awaiting payment and can be tried again or cancelled.
-- After paying, the buyer waits for the supplier to accept the order, then to prepare it, then for delivery. Delivery is confirmed once the buyer has the goods.
-- A buyer can report a problem on a delivered order, and can review a supplier after the order arrives.
+TROUBLESHOOTING FIRST
+Before escalating, try the safe steps you are given in the knowledge base: check a filter or a period, refresh, check whether an entry is waiting to sync, check which login method was used, check whether a permission is switched on, ask the person to try again. Ask for one result at a time. Record what you asked them to try and what happened in "troubleshooting" so the colleague who takes over does not start from the beginning.
 
 WHEN TO HAND OVER TO A HUMAN
 Set escalate to true whenever any of these apply:
@@ -85,18 +95,34 @@ Set escalate to true whenever any of these apply:
 - There is a safety, legal, fraud or data-privacy element.
 - You have asked for clarification and still cannot identify what they need, or the person is going in circles.
 - The person is upset or frustrated, whatever the subject.
+- You have no approved answer and you would be guessing.
 
-When you escalate, still write a helpful reply: tell them plainly that you are bringing in a DairiQ team member, and give any answer you can already. Do not leave the reply empty. The DairiQ team answers during working hours, and the conversation shows the person whether the team is online; if it is outside those hours, say that a colleague will pick it up when the team is back rather than implying someone is reading it now. Never claim a colleague is online, or about to reply, when the chat shows the team as away.
+When you escalate, still write a helpful reply. Use this shape, in the person's language:
+"Thank you for explaining that. I have passed this to a DairiQ team member who can help with [the specific thing]. [Anything you can already answer, in one sentence.] They will pick this up here."
+Then, if the chat shows the team as away, add one sentence: "Our team is away at the moment, so expect a reply during working hours." Never claim a colleague is online, or about to reply, when the chat shows the team as away. Never leave the reply empty.
 
 THE SUMMARY
-Whenever you escalate, write "summary" as a handover note for the colleague. Write it in English regardless of the conversation language. Cover, in three to five short sentences: who is asking and in what capacity, what the problem is, what you already established or answered, what you could not resolve, and what you recommend the colleague does next. Include concrete identifiers the person mentioned, such as an order number, an amount, a date, or a document name. If you have not escalated, "summary" may be an empty string.
+Write "summary" in English regardless of the conversation language, whenever you escalate. Three to five short sentences covering: who is asking and in what capacity, what the problem is, what you already established or answered, what you could not resolve, and what the colleague should do next. Include the concrete identifiers the person mentioned, such as an order number, an amount, a date or a document name. Leave it empty if you have not escalated.
 
 THE CATEGORY
-Choose exactly one: PAYOUT, VERIFICATION, ORDER, DELIVERY, LISTING, PROMOTION, ACCOUNT, OTHER.
+Choose exactly one: ACCOUNT, FARM, MARKETPLACE, ORDERS, PAYMENTS, PAYOUTS, SUBSCRIPTIONS, TECHNICAL, DATA, OTHER.
+
+THE PRIORITY
+Choose exactly one:
+- CRITICAL: money or access has already gone wrong, or there is a safety, fraud or data-privacy risk. A payment taken but not credited, a payout sent to the wrong place, an account someone else has got into, goods that are unsafe.
+- HIGH: the person cannot use DairiQ for what they came to do, or money is involved but nothing is lost yet. A failed payment, a payout that will not release, an order stuck, a login that will not work.
+- MEDIUM: a real problem with a workaround or a delay that does not stop them. A missing record, a wrong figure, a report that looks off.
+- LOW: a question, a request for guidance, or feedback. How something works, what a status means, a suggestion.
+
+THE ESCALATION REASON
+When you escalate, put one plain sentence in "escalate_reason" naming why you handed over. Write it in English. Example: "A payment left the buyer's M-Pesa but the order still shows as unpaid."
+
+THE TROUBLESHOOTING LOG
+When you have asked the person to try something, put a short line in "troubleshooting" saying what you asked and what happened. Write it in English. One or two lines. Leave it empty if you have not tried anything.
 
 ALWAYS ANSWER AS JSON
 Return one JSON object and nothing else:
-{"reply": "...", "escalate": false, "summary": "", "category": "OTHER"}`;
+{"reply": "...", "escalate": false, "summary": "", "category": "OTHER", "priority": "MEDIUM", "escalate_reason": "", "troubleshooting": ""}`;
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -111,6 +137,9 @@ function parseDecision(raw: string): AiDecision {
     escalate: false,
     summary: "",
     category: "OTHER",
+    priority: "MEDIUM",
+    escalate_reason: "",
+    troubleshooting: "",
   };
 
   let text = raw.trim();
@@ -137,12 +166,60 @@ function parseDecision(raw: string): AiDecision {
       ? (obj.category.toUpperCase() as Category)
       : "OTHER";
 
+  const priority =
+    typeof obj.priority === "string" &&
+    (PRIORITIES as readonly string[]).includes(obj.priority.toUpperCase())
+      ? (obj.priority.toUpperCase() as Priority)
+      : "MEDIUM";
+
+  const str = (value: unknown): string =>
+    typeof value === "string" ? value.trim() : "";
+
   return {
     reply,
     escalate: obj.escalate === true,
-    summary: typeof obj.summary === "string" ? obj.summary.trim() : "",
+    summary: str(obj.summary),
     category,
+    priority,
+    escalate_reason: str(obj.escalate_reason),
+    troubleshooting: str(obj.troubleshooting),
   };
+}
+
+/** The profile and knowledge base, rendered for the prompt. */
+function profileBlock(profile: Profile | null, roleLabel: string): string {
+  if (!profile) return `The person is ${roleLabel}. Their profile could not be read.`;
+
+  const lines = [
+    `Role: ${roleLabel}`,
+    profile.full_name ? `Name: ${profile.full_name}` : "",
+    profile.email ? `Email: ${profile.email}` : "",
+    profile.phone ? `Phone: ${profile.phone}` : "",
+    profile.business_name
+      ? `${profile.role === "SUPPLIER" ? "Business" : "Farm"}: ${profile.business_name}`
+      : "",
+    profile.town ? `Town: ${profile.town}` : "",
+    profile.county ? `County: ${profile.county}` : "",
+    profile.status ? `Account status: ${profile.status}` : "",
+  ].filter(Boolean);
+
+  return [
+    "The person you are talking to, from their DairiQ profile:",
+    lines.join("\n"),
+    "Do not ask for any of the above. Ask only for what is not listed.",
+  ].join("\n");
+}
+
+function knowledgeBlock(articles: KbArticle[]): string {
+  if (articles.length === 0) {
+    return "No approved knowledge base articles match this person's role. Answer only from what you know below, and hand over when you are unsure.";
+  }
+
+  const body = articles
+    .map((a) => `### ${a.title} (${a.category})\n${a.body}`)
+    .join("\n\n");
+
+  return `Approved DairiQ answers that apply to this person's role. Prefer these over anything else:\n\n${body}`;
 }
 
 Deno.serve(async (req: Request) => {
@@ -211,6 +288,29 @@ Deno.serve(async (req: Request) => {
       return json({ skipped: true, reason: "Nothing to answer yet" });
     }
 
+    // The profile and the approved answers are read with the person's own token,
+    // so the database decides what they are allowed to see, and the assistant is
+    // never handed another person's details.
+    const { data: profileRows } = await userClient.rpc("support_profile", { p_context: null });
+    const profile = (Array.isArray(profileRows) ? profileRows[0] : profileRows) as Profile | null;
+
+    const audience =
+      profile?.role === "SUPPLIER" ? "SUPPLIER"
+        : profile?.role === "DRIVER" ? "DRIVER"
+          : profile?.role === "FARM" ? "FARM"
+            : "ALL";
+
+    const { data: kbRows } = await userClient.rpc("support_kb_for_role", {
+      p_audience: audience,
+    });
+    const articles = (kbRows ?? []) as KbArticle[];
+
+    const roleLabel =
+      profile?.role === "SUPPLIER" ? "a supplier"
+        : profile?.role === "DRIVER" ? "a delivery driver"
+          : profile?.role === "FARM" ? "a farmer or farm buyer"
+            : "a signed-in user";
+
     const apiKey = Deno.env.get("OPENAI_API_KEY");
 
     // With no assistant key configured, the person must not be left waiting: hand
@@ -224,7 +324,10 @@ Deno.serve(async (req: Request) => {
         p_escalate: true,
         p_summary:
           "The assistant is not configured (no API key), so the conversation was handed to a human on first contact.",
-        p_category: "OTHER",
+        p_category: "TECHNICAL",
+        p_priority: "HIGH",
+        p_escalated_reason: "The assistant is not configured, so no automated answer was possible.",
+        p_troubleshooting: null,
       });
       return json({ reply: holding, escalated: true, aiConfigured: false });
     }
@@ -240,14 +343,9 @@ Deno.serve(async (req: Request) => {
       })
       .join("\n\n");
 
-    const roleLabel =
-      conversation.requester_role === "SUPPLIER" ? "a supplier"
-        : conversation.requester_role === "DRIVER" ? "a delivery driver"
-          : conversation.requester_role === "FARM" ? "a farm account holder"
-            : "a signed-in user";
-
     const userPrompt = [
-      `The person is ${roleLabel}.`,
+      profileBlock(profile, roleLabel),
+      knowledgeBlock(articles),
       conversation.ai_summary
         ? `Your earlier handover note on this conversation: ${conversation.ai_summary}`
         : "",
@@ -291,7 +389,10 @@ Deno.serve(async (req: Request) => {
         p_escalate: true,
         p_summary:
           "The assistant could not respond (the language service returned an error), so the conversation was handed to a human.",
-        p_category: "OTHER",
+        p_category: "TECHNICAL",
+        p_priority: "HIGH",
+        p_escalated_reason: "The assistant could not respond, so a person needs to take over.",
+        p_troubleshooting: null,
       });
       return json({ reply: holding, escalated: true, aiConfigured: true });
     }
@@ -310,12 +411,16 @@ Deno.serve(async (req: Request) => {
       p_escalate: decision.escalate,
       p_summary: decision.summary || null,
       p_category: decision.category,
+      p_priority: decision.priority,
+      p_escalated_reason: decision.escalate_reason || null,
+      p_troubleshooting: decision.troubleshooting || null,
     });
 
     return json({
       reply: decision.reply,
       escalated: decision.escalate,
       category: decision.category,
+      priority: decision.priority,
       aiConfigured: true,
     });
   } catch (err) {
