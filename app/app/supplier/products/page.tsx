@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Loader2, AlertTriangle, PackageOpen, Plus, Camera } from 'lucide-react';
+import { Loader2, AlertTriangle, PackageOpen, Plus } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -559,23 +559,6 @@ export default function SupplierProductsPage() {
                         </span>
                       </label>
 
-                      <label className="cursor-pointer">
-                        <input
-                          type="file"
-                          accept="image/*"
-                          capture="environment"
-                          className="hidden"
-                          onChange={onPickFile}
-                        />
-                        <span className="inline-flex items-center rounded-md border border-border px-3 py-2 text-sm font-medium transition-colors hover:bg-muted">
-                          {uploading ? (
-                            <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
-                          ) : (
-                            <Camera className="mr-1.5 h-4 w-4" />
-                          )}
-                          {t('mp.prod.takePhoto')}
-                        </span>
-                      </label>
                     </div>
                   </div>
                   <p className="text-xs text-muted-foreground">{t('mp.prod.imageHint')}</p>

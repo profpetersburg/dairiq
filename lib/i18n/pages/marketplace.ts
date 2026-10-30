@@ -543,7 +543,6 @@ export const marketplaceMessages: PageMessages = {
     'mp.prod.image': 'Product image',
     'mp.prod.uploadImage': 'Upload image',
     'mp.prod.imageUploaded': 'Image uploaded',
-    'mp.prod.takePhoto': 'Take photo',
     'mp.prod.imageHint':
       'Upload a photo, or take one with your phone. Images up to 5 MB in JPG, PNG or WebP.',
     'mp.prod.imageUnsupported': 'Use a JPG, PNG or WebP image.',
@@ -2145,7 +2144,6 @@ export const marketplaceMessages: PageMessages = {
     'mp.prod.image': 'Picha ya bidhaa',
     'mp.prod.uploadImage': 'Pakia picha',
     'mp.prod.imageUploaded': 'Picha imepakiwa',
-    'mp.prod.takePhoto': 'Piga picha',
     'mp.prod.imageHint':
       'Pakia picha, au ipige kwa simu yako. Picha hadi MB 5 katika JPG, PNG au WebP.',
     'mp.prod.imageUnsupported': 'Tumia picha ya JPG, PNG au WebP.',
