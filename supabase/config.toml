@@ -49,5 +49,9 @@ verify_jwt = true
 [functions.send-driver-invite]
 verify_jwt = true
 
+# The assistant authenticates each request itself: a signed-in caller must present a
+# valid session that owns the conversation, and a landing-page visitor must present
+# the token hash their browser holds. Anonymous access is therefore required at the
+# gateway so the visitor path can be reached at all.
 [functions.support-agent]
-verify_jwt = true
+verify_jwt = false

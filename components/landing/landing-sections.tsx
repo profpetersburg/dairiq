@@ -16,6 +16,7 @@ import { FAQ } from './faq';
 import { CTA } from './cta';
 import { Footer } from './footer';
 import { DocumentLang } from './document-lang';
+import { LandingSupportChat } from './support-chat';
 
 export function LandingSections({ lang }: { lang: Language }) {
   return (
@@ -39,6 +40,7 @@ export function LandingSections({ lang }: { lang: Language }) {
         <CTA lang={lang} />
       </main>
       <Footer lang={lang} />
+      <LandingSupportChat lang={lang} />
     </>
   );
 }

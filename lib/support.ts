@@ -11,7 +11,15 @@ import { supabase } from '@/lib/supabase';
 
 export type SupportConversationStatus = 'AI' | 'WAITING_HUMAN' | 'HUMAN' | 'RESOLVED' | 'CLOSED';
 
-export type SupportRequesterRole = 'SUPPLIER' | 'DRIVER' | 'FARM' | 'OTHER';
+/** The assistant only speaks while it still owns the thread. */
+export function supportIsWithAssistantStatus(status: SupportConversationStatus): boolean {
+  return status === 'AI';
+}
+
+export type SupportRequesterRole = 'SUPPLIER' | 'DRIVER' | 'FARM' | 'OTHER' | 'VISITOR';
+
+/** Where a conversation began. Visitors arrive from the public landing page. */
+export type SupportSource = 'APP' | 'LANDING';
 
 /** The seven states the support team works in, derived from the stored status. */
 export type SupportQueueState =
@@ -41,6 +49,14 @@ export type SupportConversation = {
   resolved_at: string | null;
   resolution: string | null;
   created_at: string;
+  source?: SupportSource;
+};
+
+/** A landing-page visitor's thread, and what they chose to leave behind. */
+export type SupportVisitorConversation = SupportConversation & {
+  visitor_name: string | null;
+  visitor_email: string | null;
+  visitor_phone: string | null;
 };
 
 export type SupportMessage = {
@@ -56,8 +72,9 @@ export type SupportMessage = {
 export type SupportQueueRow = {
   id: string;
   ticket_number: string | null;
-  requester_user_id: string;
+  requester_user_id: string | null;
   requester_role: SupportRequesterRole;
+  source: SupportSource;
   requester_name: string;
   requester_email: string | null;
   requester_phone: string | null;
@@ -312,25 +329,173 @@ export async function fetchSupportProfile(context?: string): Promise<SupportProf
 export async function runSupportAssistant(conversationId: string): Promise<void> {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session?.access_token) return;
+  await callSupportAgent({ conversationId, accessToken: session.access_token });
+}
 
+type AgentCall = {
+  conversationId: string;
+  accessToken?: string;
+  tokenHash?: string;
+};
+
+async function callSupportAgent(call: AgentCall): Promise<void> {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
   if (!supabaseUrl || !supabaseAnonKey) return;
 
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    apikey: supabaseAnonKey,
+  };
+  // A signed-in caller presents the session that owns the conversation; a visitor
+  // presents the token their browser holds. The function decides which is which.
+  if (call.accessToken) headers.Authorization = `Bearer ${call.accessToken}`;
+
   const response = await fetch(`${supabaseUrl}/functions/v1/support-agent`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${session.access_token}`,
-      apikey: supabaseAnonKey,
-    },
-    body: JSON.stringify({ conversationId }),
+    headers,
+    body: JSON.stringify({
+      conversationId: call.conversationId,
+      ...(call.tokenHash ? { mode: 'visitor', tokenHash: call.tokenHash } : {}),
+    }),
   });
 
   if (!response.ok) {
     const detail = await response.text().catch(() => '');
     throw new Error(detail || 'The assistant could not reply');
   }
+}
+
+// ---------------------------------------------------------------------------
+// Landing-page visitors
+//
+// Someone who has not signed up has no account to scope a conversation to, so
+// their thread is keyed to a random token the browser keeps. Only the hash of
+// that token is ever sent, and the database matches on it, so one visitor cannot
+// reach another visitor's conversation.
+// ---------------------------------------------------------------------------
+
+const VISITOR_TOKEN_KEY = 'dairiq.support.visitor';
+
+/** The browser's visitor token, created on first use. */
+export function supportVisitorToken(): string {
+  if (typeof window === 'undefined') return '';
+  let token = window.localStorage.getItem(VISITOR_TOKEN_KEY);
+  if (!token) {
+    const bytes = new Uint8Array(24);
+    window.crypto.getRandomValues(bytes);
+    token = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    window.localStorage.setItem(VISITOR_TOKEN_KEY, token);
+  }
+  return token;
+}
+
+/** SHA-256 of the visitor token. The raw token never leaves the browser. */
+export async function supportVisitorTokenHash(): Promise<string> {
+  const token = supportVisitorToken();
+  if (!token) return '';
+  const digest = await window.crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(token)
+  );
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** Whether this browser has already started a conversation with us. */
+export function hasSupportVisitorThread(): boolean {
+  if (typeof window === 'undefined') return false;
+  return Boolean(window.localStorage.getItem(VISITOR_TOKEN_KEY));
+}
+
+/** The visitor's open thread, created on first use. */
+export async function startSupportVisitorConversation(
+  contact?: { name?: string; email?: string; phone?: string }
+): Promise<SupportVisitorConversation> {
+  const { data, error } = await supabase.rpc('support_public_start', {
+    p_token_hash: await supportVisitorTokenHash(),
+    p_name: contact?.name?.trim() || null,
+    p_email: contact?.email?.trim() || null,
+    p_phone: contact?.phone?.trim() || null,
+  });
+  if (error) throw error;
+  const row = Array.isArray(data) ? data[0] : data;
+  return row as SupportVisitorConversation;
+}
+
+export async function fetchSupportVisitorConversation(
+  conversationId: string
+): Promise<SupportVisitorConversation | null> {
+  const { data, error } = await supabase.rpc('support_public_conversation', {
+    p_conversation_id: conversationId,
+    p_token_hash: await supportVisitorTokenHash(),
+  });
+  if (error) throw error;
+  const row = Array.isArray(data) ? data[0] : data;
+  return (row ?? null) as SupportVisitorConversation | null;
+}
+
+export async function fetchSupportVisitorMessages(
+  conversationId: string,
+  limit = 200
+): Promise<SupportMessage[]> {
+  const { data, error } = await supabase.rpc('support_public_thread', {
+    p_conversation_id: conversationId,
+    p_token_hash: await supportVisitorTokenHash(),
+    p_limit: limit,
+  });
+  if (error) throw error;
+  return (data ?? []) as SupportMessage[];
+}
+
+export async function sendSupportVisitorMessage(
+  conversationId: string,
+  body: string
+): Promise<string> {
+  const { data, error } = await supabase.rpc('support_public_send', {
+    p_conversation_id: conversationId,
+    p_token_hash: await supportVisitorTokenHash(),
+    p_body: body,
+  });
+  if (error) throw error;
+  return data as string;
+}
+
+/** Leaves a way for the team to follow up on an escalated visitor thread. */
+export async function saveSupportVisitorContact(
+  conversationId: string,
+  contact: { name?: string; email?: string; phone?: string }
+): Promise<void> {
+  const { error } = await supabase.rpc('support_public_contact', {
+    p_conversation_id: conversationId,
+    p_token_hash: await supportVisitorTokenHash(),
+    p_name: contact.name?.trim() || null,
+    p_email: contact.email?.trim() || null,
+    p_phone: contact.phone?.trim() || null,
+  });
+  if (error) throw error;
+}
+
+/** Asks the assistant for its next reply on a visitor's thread. */
+export async function runSupportVisitorAssistant(conversationId: string): Promise<void> {
+  await callSupportAgent({
+    conversationId,
+    tokenHash: await supportVisitorTokenHash(),
+  });
+}
+
+/** Asks a DairiQ team member to join a visitor's conversation. */
+export async function requestSupportVisitorHuman(
+  conversationId: string,
+  reason?: string
+): Promise<SupportVisitorConversation> {
+  const { data, error } = await supabase.rpc('support_public_request_human', {
+    p_conversation_id: conversationId,
+    p_token_hash: await supportVisitorTokenHash(),
+    p_reason: reason?.trim() || null,
+  });
+  if (error) throw error;
+  const row = Array.isArray(data) ? data[0] : data;
+  return row as SupportVisitorConversation;
 }
 
 // ---------------------------------------------------------------------------

@@ -26,7 +26,7 @@ import SupportTicketDrawer from './support-ticket-drawer';
 
 const POLL_MS = 8000;
 
-const ROLES: SupportRequesterRole[] = ['FARM', 'SUPPLIER', 'DRIVER', 'OTHER'];
+const ROLES: SupportRequesterRole[] = ['FARM', 'SUPPLIER', 'DRIVER', 'VISITOR', 'OTHER'];
 
 /**
  * The support inbox. Tickets the assistant escalated come first, because those are
@@ -267,6 +267,14 @@ export default function MarketplaceSupportTab() {
                     <Badge variant="outline" className="text-xs">
                       {t(`mp.support.role.${row.requester_role}`)}
                     </Badge>
+                    {row.source === 'LANDING' && (
+                      <Badge
+                        variant="outline"
+                        className="border-brand-200 bg-brand-50 text-xs text-brand-700"
+                      >
+                        {t('mp.support.inbox.landing')}
+                      </Badge>
+                    )}
                     <Badge variant="outline" className={cn('text-xs', supportQueueTone(row.queue_state))}>
                       {t(`mp.support.queue.${row.queue_state}`)}
                     </Badge>
@@ -294,6 +302,13 @@ export default function MarketplaceSupportTab() {
                     </span>
                     <span>{formatDate(row.last_message_at)}</span>
                   </p>
+                  {row.requester_user_id === null &&
+                    (row.requester_email || row.requester_phone) && (
+                      <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                        {row.requester_email && <span>{row.requester_email}</span>}
+                        {row.requester_phone && <span>{row.requester_phone}</span>}
+                      </p>
+                    )}
                 </div>
                 <Button size="sm" variant="outline" onClick={() => setOpenId(row.id)}>
                   {t('mp.support.inbox.open')}

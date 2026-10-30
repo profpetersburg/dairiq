@@ -200,6 +200,14 @@ export default function SupportTicketDrawer({ ticketId, onClose, onChanged }: Pr
                       {t(`mp.support.cat.${ticket.category}`)}
                     </Badge>
                   )}
+                  {ticket.source === 'LANDING' && (
+                    <Badge
+                      variant="outline"
+                      className="border-brand-200 bg-brand-50 text-xs text-brand-700"
+                    >
+                      {t('mp.support.inbox.landing')}
+                    </Badge>
+                  )}
                 </>
               )}
             </div>
