@@ -1,4 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2.58.0";
+import { findLocalAnswer, type AnswerArticle } from "./local-answer.ts";
+import { ORGANISATION_KB } from "./organisation-kb.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -189,50 +191,6 @@ ALWAYS ANSWER AS JSON
 Return one JSON object and nothing else:
 {"reply": "...", "escalate": false, "summary": "", "category": "OTHER", "priority": "LOW", "escalate_reason": "", "troubleshooting": ""}`;
 
-/**
- * What DairiQ is, for people who have no account yet. Held here rather than in the
- * database because none of it is role-specific and none of it is an answer to a
- * support question: it is the introduction the visitor chat exists to give.
- */
-const ORGANISATION_KB: KbArticle[] = [
-  {
-    slug: "what-is-dairiq",
-    title: "What DairiQ is",
-    summary: "A short introduction for someone finding out about DairiQ.",
-    body:
-      "DairiQ is a dairy-farming platform for Kenyan farmers, with a marketplace attached where farmers buy farm inputs and supplies such as feed, animal health products and equipment.\n\nFor a farmer it keeps the herd, milk production, breeding, health, feed and money records in one place, works offline when there is no signal, and gives reports and an AI assistant that reads your own records. It is free to start with a small herd, and paid plans grow with the herd.\n\nFor a supplier it is a route to sell farm inputs to farmers, with orders, delivery and earnings handled in the platform. Delivery drivers work with suppliers on the deliveries.",
-    category: "OTHER",
-    audience: "ALL",
-  },
-  {
-    slug: "getting-started",
-    title: "How to get started",
-    summary: "What someone does to begin, by the kind of user they are.",
-    body:
-      "A farmer signs up and creates a farm, then adds animals and starts recording milk. The free plan covers a small herd, so nothing has to be paid to begin.\n\nA supplier starts an application from the marketplace, gives business details, uploads verification documents and adds a payout account. DairiQ reviews the application before products go live, and the catalogue can be built while that is happening.\n\nA delivery driver registers, completes verification, and is then available to suppliers for deliveries in their area.\n\nIn every case, signing up is done from this website.",
-    category: "OTHER",
-    audience: "ALL",
-  },
-  {
-    slug: "plans-and-pricing",
-    title: "Plans and pricing",
-    summary: "How DairiQ charges, without quoting figures.",
-    body:
-      "DairiQ is free to start with a small herd. Paid plans add capacity and features as the herd grows, and are billed either monthly or yearly, with the yearly option costing less over the year.\n\nA plan can be changed or cancelled at any time, and cancelling leaves the plan active until the end of the period already paid for.\n\nThe exact prices and what each plan includes are shown in the pricing section of this page, and are kept up to date there. Do not quote a price from memory.",
-    category: "SUBSCRIPTIONS",
-    audience: "ALL",
-  },
-  {
-    slug: "contacting-dairiq",
-    title: "Contacting DairiQ",
-    summary: "How someone reaches the team.",
-    body:
-      "The DairiQ Assistant answers questions at any hour, here on this page and inside the app. Anything it cannot resolve is passed to a DairiQ team member, who answers during working hours, and the chat shows whether the team is online or away and when they are next back.\n\nAnyone who already has a DairiQ account should raise account, order, payment or payout matters from support inside the app, where the team can see the records involved.\n\nDairiQ will never ask for a password, an M-Pesa PIN, a one-time code or your bank or card details.",
-    category: "OTHER",
-    audience: "ALL",
-  },
-];
-
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -353,89 +311,14 @@ function knowledgeBlock(articles: KbArticle[], emptyNote: string): string {
 type ModelMessage = ModelTurn[];
 
 /**
- * Calls the language service and writes the outcome to the ticket. Shared by both
- * entry points, so the two paths cannot drift apart in how they record a reply,
- * an escalation, a priority or an audit row.
+ * Records a reply, an escalation, a priority and an audit row in one place, so the
+ * two entry points cannot drift apart in how a turn is written down.
  */
-async function decideAndRecord(opts: {
-  admin: ReturnType<typeof createClient>;
-  conversationId: string;
-  systemPrompt: string;
-  userPrompt: string;
-  fallbackPriority: Priority;
-}): Promise<{ decision: AiDecision } | { holding: string }> {
-  const { admin, conversationId, systemPrompt, userPrompt, fallbackPriority } = opts;
-
-  const apiKey = Deno.env.get("OPENAI_API_KEY");
-
-  // With no assistant key configured, the person must not be left waiting: hand
-  // the conversation to a human straight away and say so.
-  if (!apiKey) {
-    const holding =
-      "Thanks for getting in touch. I cannot answer automatically right now, so I have asked a DairiQ team member to pick this up. Please add anything else that would help them, such as an order number or the date of the payment.";
-    await admin.rpc("support_ai_reply", {
-      p_conversation_id: conversationId,
-      p_body: holding,
-      p_escalate: true,
-      p_summary:
-        "The assistant is not configured (no API key), so the conversation was handed to a human on first contact.",
-      p_category: "TECHNICAL",
-      p_priority: "HIGH",
-      p_escalated_reason: "The assistant is not configured, so no automated answer was possible.",
-      p_troubleshooting: null,
-    });
-    return { holding };
-  }
-
-  const messages: ModelMessage = [
-    { role: "system", content: systemPrompt },
-    { role: "user", content: userPrompt },
-  ];
-
-  const model = Deno.env.get("OPENAI_MODEL") || "gpt-4o-mini";
-
-  const aiResponse = await fetch("https://api.openai.com/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      model,
-      messages,
-      temperature: 0.3,
-      max_tokens: 700,
-      response_format: { type: "json_object" },
-    }),
-  });
-
-  if (!aiResponse.ok) {
-    const errText = await aiResponse.text();
-    console.error("OpenAI error:", aiResponse.status, errText);
-    const holding =
-      "Thanks for your message. I could not answer that just now, so I have asked a DairiQ team member to follow up with you here.";
-    await admin.rpc("support_ai_reply", {
-      p_conversation_id: conversationId,
-      p_body: holding,
-      p_escalate: true,
-      p_summary:
-        "The assistant could not respond (the language service returned an error), so the conversation was handed to a human.",
-      p_category: "TECHNICAL",
-      p_priority: "HIGH",
-      p_escalated_reason: "The assistant could not respond, so a person needs to take over.",
-      p_troubleshooting: null,
-    });
-    return { holding };
-  }
-
-  const completion = await aiResponse.json();
-  const raw = completion?.choices?.[0]?.message?.content;
-  if (typeof raw !== "string" || raw.trim().length === 0) {
-    throw new Error("The assistant returned an empty response");
-  }
-
-  const decision = parseDecision(raw, fallbackPriority);
-
+async function record(
+  admin: ReturnType<typeof createClient>,
+  conversationId: string,
+  decision: AiDecision
+): Promise<void> {
   await admin.rpc("support_ai_reply", {
     p_conversation_id: conversationId,
     p_body: decision.reply,
@@ -446,7 +329,118 @@ async function decideAndRecord(opts: {
     p_escalated_reason: decision.escalate_reason || null,
     p_troubleshooting: decision.troubleshooting || null,
   });
+}
 
+/**
+ * Calls the language service and writes the outcome to the ticket.
+ *
+ * When the model cannot be reached — no key, no credit, or the service is down —
+ * the published knowledge base is used to answer directly. A question DairiQ has an
+ * approved answer for should not become a ticket a person has to pick up merely
+ * because the language service is unavailable. Only when the knowledge base has no
+ * confident match does the conversation go to a human.
+ */
+async function decideAndRecord(opts: {
+  admin: ReturnType<typeof createClient>;
+  conversationId: string;
+  systemPrompt: string;
+  userPrompt: string;
+  fallbackPriority: Priority;
+  question: string;
+  articles: AnswerArticle[];
+  unavailableNote: string;
+}): Promise<{ decision: AiDecision }> {
+  const {
+    admin, conversationId, systemPrompt, userPrompt, fallbackPriority,
+    question, articles, unavailableNote,
+  } = opts;
+
+  const apiKey = Deno.env.get("OPENAI_API_KEY");
+  const model = Deno.env.get("OPENAI_MODEL") || "gpt-4o-mini";
+
+  let raw: string | null = null;
+  let failure: string | null = null;
+
+  if (!apiKey) {
+    failure = "The assistant is not configured (no language service key is set).";
+  } else {
+    try {
+      const aiResponse = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model,
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: userPrompt },
+          ] as ModelMessage,
+          temperature: 0.3,
+          max_tokens: 700,
+          response_format: { type: "json_object" },
+        }),
+      });
+
+      if (aiResponse.ok) {
+        const completion = await aiResponse.json();
+        const content = completion?.choices?.[0]?.message?.content;
+        if (typeof content === "string" && content.trim().length > 0) {
+          raw = content;
+        } else {
+          failure = "The assistant returned an empty response.";
+        }
+      } else {
+        const errText = await aiResponse.text().catch(() => "");
+        console.error("Language service error:", aiResponse.status, errText);
+        failure =
+          aiResponse.status === 402 || aiResponse.status === 429
+            ? "The language service is unavailable (the account is out of credit or rate limited)."
+            : `The language service returned an error (${aiResponse.status}).`;
+      }
+    } catch (err) {
+      console.error("Language service request failed:", err);
+      failure = "The language service could not be reached.";
+    }
+  }
+
+  if (raw !== null) {
+    const decision = parseDecision(raw, fallbackPriority);
+    await record(admin, conversationId, decision);
+    return { decision };
+  }
+
+  // The knowledge base answers what it can, so the conversation stays with the
+  // assistant and the person gets a real answer.
+  const local = findLocalAnswer(question, articles);
+  if (local) {
+    const decision: AiDecision = {
+      reply: local.reply,
+      escalate: false,
+      summary: "",
+      category: local.category as Category,
+      priority: "LOW",
+      escalate_reason: "",
+      troubleshooting: "",
+    };
+    await record(admin, conversationId, decision);
+    return { decision };
+  }
+
+  // Nothing approved covers the question, so a person takes it. The note names the
+  // real reason, so the team can tell an outage from a genuinely new question.
+  const decision: AiDecision = {
+    reply:
+      "Thanks for getting in touch. I do not have a confirmed answer for that, so I have asked a DairiQ team member to pick this up. Please add anything else that would help them, such as an order number or the date of a payment.",
+    escalate: true,
+    summary: `${unavailableNote} The published knowledge base has no confident match for the question, so a person needs to answer it.`,
+    category: "OTHER",
+    priority: "MEDIUM",
+    escalate_reason: failure ?? "No approved answer covered the question.",
+    troubleshooting: "",
+  };
+  await record(admin, conversationId, decision);
   return { decision };
 }
 
@@ -461,6 +455,14 @@ function historyText(turns: { sender_role: string; body: string }[]): string {
       return `${who}: ${m.body}`;
     })
     .join("\n\n");
+}
+
+/** The most recent thing the person actually asked. */
+function latestQuestion(turns: { sender_role: string; body: string }[]): string {
+  for (let i = turns.length - 1; i >= 0; i -= 1) {
+    if (turns[i].sender_role === "USER") return turns[i].body;
+  }
+  return "";
 }
 
 Deno.serve(async (req: Request) => {
@@ -536,6 +538,16 @@ Deno.serve(async (req: Request) => {
         return json({ skipped: true, reason: "Nothing to answer yet" });
       }
 
+      // Visitors get the answers DairiQ has marked for everyone, so the same
+      // approved wording serves both entry points.
+      const { data: kbRows } = await admin.rpc("support_kb_for_role", {
+        p_audience: "ALL",
+      });
+      const articles = [
+        ...((kbRows ?? []) as KbArticle[]),
+        ...ORGANISATION_KB,
+      ];
+
       const userPrompt = [
         visitorBlock({
           name: conversation.visitor_name,
@@ -543,8 +555,8 @@ Deno.serve(async (req: Request) => {
           phone: conversation.visitor_phone,
         }),
         knowledgeBlock(
-          ORGANISATION_KB,
-          "No introduction material is available. Answer only from what you know, and hand over when you are unsure.",
+          articles,
+          "No approved material is available. Answer only from what you know, and hand over when you are unsure.",
         ),
         conversation.ai_summary
           ? `Your earlier handover note on this conversation: ${conversation.ai_summary}`
@@ -562,18 +574,16 @@ Deno.serve(async (req: Request) => {
         systemPrompt: VISITOR_PROMPT,
         userPrompt,
         fallbackPriority: "LOW",
+        question: latestQuestion(turns),
+        articles,
+        unavailableNote: "A landing-page visitor was not answered by the assistant.",
       });
-
-      if ("holding" in result) {
-        return json({ reply: result.holding, escalated: true, aiConfigured: false });
-      }
 
       return json({
         reply: result.decision.reply,
         escalated: result.decision.escalate,
         category: result.decision.category,
         priority: result.decision.priority,
-        aiConfigured: true,
       });
     }
 
@@ -674,18 +684,16 @@ Deno.serve(async (req: Request) => {
       systemPrompt: SYSTEM_PROMPT,
       userPrompt,
       fallbackPriority: "MEDIUM",
+      question: latestQuestion(turns),
+      articles,
+      unavailableNote: "A signed-in person was not answered by the assistant.",
     });
-
-    if ("holding" in result) {
-      return json({ reply: result.holding, escalated: true, aiConfigured: false });
-    }
 
     return json({
       reply: result.decision.reply,
       escalated: result.decision.escalate,
       category: result.decision.category,
       priority: result.decision.priority,
-      aiConfigured: true,
     });
   } catch (err) {
     console.error("support-agent error:", err);
