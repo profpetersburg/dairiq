@@ -6,7 +6,7 @@ import {
   Shield, Building2, Users, Loader2, Ban, CheckCircle2, Search, Clock,
   Globe, CreditCard, ClipboardList, AlertTriangle, Eye, RotateCcw, Pencil, Save, X,
   UserPlus, Trash2, Crown, Mail, Phone, MapPin, ArrowUp, Beef, Plus, Minus,
-  ShieldCheck, KeyRound, Lock, Sparkles, ExternalLink, Receipt,
+  ShieldCheck, KeyRound, Lock, Sparkles, ExternalLink, Receipt, Info,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -138,6 +138,7 @@ export default function PlatformAdminPage() {
   const { isPlatformAdmin, platformRole, setFarm, refreshFarms } = useFarm();
   const { user } = useAuth();
   const router = useRouter();
+  const isSuperAdmin = platformRole === 'SUPER_ADMIN';
   const [orgs, setOrgs] = useState<OrgRow[]>([]);
   const [plans, setPlans] = useState<PlanRow[]>([]);
   const [subscriptions, setSubscriptions] = useState<SubscriptionRow[]>([]);
@@ -680,12 +681,20 @@ export default function PlatformAdminPage() {
 
         {/* Plans */}
         <TabsContent value="plans" className="space-y-3">
-          <div className="flex justify-end">
-            <Button size="sm" onClick={() => { setEditPlan({ id: '', name: '', description: '', monthly_price: 0, annual_price: 0, currency: 'KES', is_active: true, entitlements: {} } as PlanRow); setEditPlanError(''); }}>
-              <Pencil className="h-4 w-4 mr-1.5" />
-              {t('platform.newPlan')}
-            </Button>
-          </div>
+          {!isSuperAdmin && (
+            <div className="flex items-start gap-2 rounded-lg border border-warning/20 bg-warning/5 px-3 py-2">
+              <Info className="h-4 w-4 text-warning shrink-0 mt-0.5" />
+              <p className="text-sm text-muted-foreground">{t('platform.superAdminOnly')}</p>
+            </div>
+          )}
+          {isSuperAdmin && (
+            <div className="flex justify-end">
+              <Button size="sm" onClick={() => { setEditPlan({ id: '', name: '', description: '', monthly_price: 0, annual_price: 0, currency: 'KES', is_active: true, entitlements: {} } as PlanRow); setEditPlanError(''); }}>
+                <Pencil className="h-4 w-4 mr-1.5" />
+                {t('platform.newPlan')}
+              </Button>
+            </div>
+          )}
           {plans.map((plan) => (
             <Card key={plan.id} className="p-4">
               <div className="flex items-start justify-between gap-3">
@@ -703,24 +712,26 @@ export default function PlatformAdminPage() {
                   </div>
                 </div>
                 <div className="flex flex-col items-end gap-2">
-                  <div className="flex items-center gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => { setEditPlan({ ...plan }); setEditPlanError(''); }}
-                    >
-                      <Pencil className="h-3.5 w-3.5 mr-1" />
-                      {t('platform.editPlan')}
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="text-destructive hover:text-destructive"
-                      onClick={() => setDeletePlan(plan)}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
+                  {isSuperAdmin && (
+                    <div className="flex items-center gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => { setEditPlan({ ...plan }); setEditPlanError(''); }}
+                      >
+                        <Pencil className="h-3.5 w-3.5 mr-1" />
+                        {t('platform.editPlan')}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="text-destructive hover:text-destructive"
+                        onClick={() => setDeletePlan(plan)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  )}
                   <div className="text-right">
                     <p className="text-xs font-medium text-muted-foreground mb-1">{t('platform.entitlements')}</p>
                     <div className="space-y-0.5">
@@ -894,7 +905,7 @@ export default function PlatformAdminPage() {
 
         {/* Site Settings */}
         <TabsContent value="site-settings" className="space-y-3">
-          <ContactSettings />
+          <ContactSettings canEdit={isSuperAdmin} />
         </TabsContent>
 
         {/* Platform Audit */}
@@ -1334,7 +1345,7 @@ export default function PlatformAdminPage() {
   );
 }
 
-function ContactSettings() {
+function ContactSettings({ canEdit }: { canEdit: boolean }) {
   const { t } = usePreferences();
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -1638,6 +1649,12 @@ function ContactSettings() {
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSave} className="space-y-4">
+            {!canEdit && (
+              <div className="flex items-start gap-2 rounded-lg border border-warning/20 bg-warning/5 px-3 py-2">
+                <Info className="h-4 w-4 text-warning shrink-0 mt-0.5" />
+                <p className="text-sm text-muted-foreground">{t('platform.superAdminOnly')}</p>
+              </div>
+            )}
             <div className="space-y-2">
               <Label htmlFor="contact-email" className="flex items-center gap-2">
                 <Mail className="h-3.5 w-3.5 text-muted-foreground" />
@@ -1731,10 +1748,12 @@ function ContactSettings() {
               </div>
             )}
 
-            <Button type="submit" disabled={saving}>
-              {saving ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : <Save className="h-4 w-4 mr-1.5" />}
-              {t('platform.contact.saveAll')}
-            </Button>
+            {canEdit && (
+              <Button type="submit" disabled={saving}>
+                {saving ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : <Save className="h-4 w-4 mr-1.5" />}
+                {t('platform.contact.saveAll')}
+              </Button>
+            )}
           </form>
         </CardContent>
       </Card>

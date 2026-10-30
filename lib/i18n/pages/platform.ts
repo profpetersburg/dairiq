@@ -250,6 +250,8 @@ export const platformMessages: PageMessages = {
       'This is the sender address used when emailing invitations. The domain must be verified in your Resend account — if emails are not arriving, change this to an address on a verified domain (e.g. a Gmail address for testing, or your own domain added to Resend).',
     'platform.contact.saved': 'Settings saved successfully.',
     'platform.contact.saveAll': 'Save All Settings',
+    'platform.superAdminOnly':
+      'Only a super admin can change platform-wide pricing and site settings. You can view them here, but changes must be made by a super admin.',
   },
   sw: {
     'platform.title': 'Usimamizi wa Jukwaa',
@@ -507,5 +509,7 @@ export const platformMessages: PageMessages = {
       'Hii ni anwani ya mtumaji inayotumika kutuma mialiko kwa barua pepe. Kikoa lazima kithibitishwe kwenye akaunti yako ya Resend — kama barua pepe hazifiki, badilisha hii kuwa anwani kwenye kikoa kilichothibitishwa (mf. anwani ya Gmail kwa majaribio, au kikoa chako kilichoongezwa kwenye Resend).',
     'platform.contact.saved': 'Mipangilio imehifadhiwa kikamilifu.',
     'platform.contact.saveAll': 'Hifadhi Mipangilio Yote',
+    'platform.superAdminOnly':
+      'Ni msimamizi mkuu pekee anayeweza kubadilisha bei za jukwaa na mipangilio ya tovuti. Unaweza kuziona hapa, lakini mabadiliko yafanywe na msimamizi mkuu.',
   },
 };

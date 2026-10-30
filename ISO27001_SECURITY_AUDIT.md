@@ -108,11 +108,13 @@ JSON.stringify({ success: true, emailSent: true, recipient: recipientEmail, invo
 
 ---
 
-**C-3 — Any farm owner or farm administrator can change global pricing, plan entitlements, and platform settings**
+**C-3 — Any farm owner or farm administrator can change global pricing, plan entitlements, and platform settings** — *RESOLVED*
 
 *Control reference: A.8.2 (privileged access rights), A.5.18 (access rights), A.8.3 (information access restriction)*
 
-The write policies on two platform-level tables authorise on **farm** membership rather than platform administrator status. Verified directly from `pg_policies`:
+> **Status: fixed.** Remediated after this report was issued, at the request of the system owner. See "Remediation applied" at the end of this finding.
+
+The write policies on two platform-level tables authorised on **farm** membership rather than platform administrator status. Verified directly from `pg_policies`:
 
 | Table | Policy | Predicate |
 |---|---|---|
@@ -121,7 +123,7 @@ The write policies on two platform-level tables authorise on **farm** membership
 | `site_settings` | `admin_delete_site_settings` | same |
 | `subscription_plans` | `update_plans` | `is_platform_admin()` — **correct** |
 
-`subscription_plans` is correct. `site_settings` is not, and the columns it exposes are platform-wide:
+`subscription_plans` was correct at the time of review. `site_settings` was not, and the columns it exposes are platform-wide:
 
 ```
 contact_email, contact_phone, office_address, from_email, promo_enabled,
@@ -135,7 +137,22 @@ The client shows this screen only to platform administrators (`app/app/platform/
 
 **Impact:** every farm owner in the product — a routine, self-service role — can, by calling the API directly, change the platform's sender email address (enabling spoofed mail from the trusted domain), disable receipt emails, alter promotional content shown to all users, and change `auto_logout_minutes` (weakening a session control). The client-side platform-admin gate provides no protection.
 
-**Recommended treatment (not applied):** change the three `site_settings` write policies to `is_platform_admin()`, matching `subscription_plans`.
+**Recommended treatment (not applied at the time of review):** change the three `site_settings` write policies to a platform-administrator predicate, matching `subscription_plans`.
+
+**Remediation applied** (migration `restrict_platform_settings_writes_to_super_admins`):
+
+The owner's instruction was to restrict these controls to **super admins**, which is stricter than the recommendation above, so that is what was implemented.
+
+1. A new helper, `public.is_super_admin()`, returns true only for a `platform_users` row with `platform_role = 'SUPER_ADMIN'`. It mirrors the existing `is_platform_admin()` (which also returns true for the four non-super platform roles) and is granted to `authenticated` and `service_role` only.
+2. The three `site_settings` write policies (`admin_insert_site_settings`, `admin_update_site_settings`, `admin_delete_site_settings`) now require `is_super_admin()` instead of any active farm owner or administrator. The `UPDATE` policy carries both `USING` and `WITH CHECK`.
+3. The same predicate was applied to the three write policies on `subscription_plans` (`insert_plans`, `update_plans`, `delete_plans`). These previously used `is_platform_admin()`, which allowed the support, billing, operations, and analyst roles to change customer-facing prices. This is a deliberate tightening beyond the original finding, taken because the instruction was "only super admins".
+4. The three write policies on `marketplace_commission_configs` were tightened the same way. This table holds the platform-wide commission rate, so it is pricing in the same sense as a subscription plan. It was not part of the original finding.
+5. Least privilege on grants: `anon` retains `SELECT` on all three tables but lost `INSERT`, `UPDATE`, `DELETE`, and `TRUNCATE`. No policy ever applied to `anon`, so nothing that worked before stopped working.
+6. Read access is unchanged. `public_read_site_settings` and `select_plans` remain `TO anon, authenticated USING (true)`, so the public pricing page, contact page, promo banner, and support-hours display are unaffected. Edge functions that read `from_email` and `receipt_emails_enabled` run as `service_role` and bypass row rules, so outgoing mail and receipts are unaffected.
+
+The change was verified against the live database by simulating both roles. A user holding an active `FARM_OWNER` membership and no platform role resolved `is_super_admin()` as false and changed **0** rows in `site_settings`. A `SUPER_ADMIN` changed **1** row in `site_settings` and **1** row in `subscription_plans`. The platform screen was also updated so that a non-super platform administrator sees these tabs as read-only, with an explanatory note, rather than a save button that would fail.
+
+**Residual consideration:** the four non-super platform roles (`PLATFORM_SUPPORT`, `PLATFORM_BILLING`, `PLATFORM_OPERATIONS`, `PLATFORM_ANALYST`) retain full read access to pricing and settings, and can still read every organisation, subscription, and payment record. If billing staff are expected to change plan prices, they now cannot; if they are not, this is the intended least-privilege outcome. The wider grants on the platform tables (finding M-4) are unchanged.
 
 ---
 
@@ -475,10 +492,10 @@ These are recorded as positive audit evidence.
 
 ## 5. Recommended treatment order
 
-No change was made to any file, database object, or configuration. If the findings are to be actioned, the following order reflects exploitability rather than effort:
+No change was made to any file, database object, or configuration as part of this review. One finding, C-3, was subsequently remediated at the owner's request; that change is documented in full under the finding itself. The remaining findings are untouched. The order below reflects exploitability rather than effort:
 
 1. **C-1, C-2** — both are reachable from the public internet by an unauthenticated caller and lead directly to financial loss or PII disclosure.
-2. **C-3** — a three-policy change with a large blast radius across a common role.
+2. ~~**C-3**~~ — resolved. See the finding for the remediation and its verification.
 3. **H-1, H-2** — 2FA is currently a presentation-layer control; the fix requires a database-side predicate and a fail-closed client.
 4. **H-4** — add rate limits and quotas before any public launch; this is unbounded spend.
 5. **H-3, H-5, H-6** — close the remaining edge-function authorisation gaps and align `paystack-verify` with its sibling functions.
