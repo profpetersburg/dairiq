@@ -45,3 +45,9 @@ verify_jwt = false
 
 [functions.marketplace-paystack]
 verify_jwt = true
+
+[functions.send-driver-invite]
+verify_jwt = true
+
+[functions.support-agent]
+verify_jwt = true

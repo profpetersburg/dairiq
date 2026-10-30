@@ -14,6 +14,9 @@ import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from '@/components/ui/select';
 import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
 import { usePreferences } from '@/lib/preferences-context';
@@ -30,6 +33,17 @@ const TIMELINE: MarketplaceOrder['status'][] = [
   'PENDING_PAYMENT', 'PAID', 'ACCEPTED', 'PREPARING', 'DISPATCHED',
   'OUT_FOR_DELIVERY', 'DELIVERED',
 ];
+
+/** Reasons a buyer can pick when reporting a problem, so the reviewer has a category. */
+const DISPUTE_CATEGORIES = [
+  'NOT_DELIVERED',
+  'WRONG_ITEMS',
+  'DAMAGED',
+  'QUALITY',
+  'QUANTITY',
+  'EXPIRED',
+  'OTHER',
+] as const;
 
 /** Read-only star display. */
 function Stars({ value, className }: { value: number; className?: string }) {
@@ -96,6 +110,10 @@ export default function OrderDetailPage() {
   const [acting, setActing] = useState(false);
   const [showCancel, setShowCancel] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
+  const [showDispute, setShowDispute] = useState(false);
+  const [disputeCategory, setDisputeCategory] = useState('');
+  const [disputeReason, setDisputeReason] = useState('');
+  const [disputeError, setDisputeError] = useState('');
 
   const [existingRating, setExistingRating] = useState<OrderRating | null>(null);
   const [showReview, setShowReview] = useState(false);
@@ -167,12 +185,34 @@ export default function OrderDetailPage() {
             : t('mp.orders.actionFailed')
       );
     } else {
-      toast.success(status === 'CANCELLED' ? t('mp.orders.cancelled') : t('mp.orders.confirmed'));
+      toast.success(
+        status === 'CANCELLED' ? t('mp.orders.cancelled')
+          : status === 'DISPUTED' ? t('mp.orders.disputeRaised')
+            : t('mp.orders.confirmed')
+      );
       setShowCancel(false);
       setCancelReason('');
+      setShowDispute(false);
+      setDisputeReason('');
+      setDisputeCategory('');
       await load();
     }
     setActing(false);
+  };
+
+  const submitDispute = async () => {
+    if (!order) return;
+    const detail = disputeReason.trim();
+    if (!disputeCategory) {
+      setDisputeError(t('mp.dispute.errorCategory'));
+      return;
+    }
+    if (detail.length < 10) {
+      setDisputeError(t('mp.dispute.errorDetail'));
+      return;
+    }
+    const label = t(`mp.dispute.category.${disputeCategory}`);
+    await transition('DISPUTED', `${label}: ${detail}`);
   };
 
   const openReview = () => {
@@ -271,6 +311,33 @@ export default function OrderDetailPage() {
             <Link href={`/app/marketplace/checkout?order=${order.id}`}>
               <Button size="sm">{t('mp.checkout.payNow')}</Button>
             </Link>
+          </CardContent>
+        </Card>
+      )}
+
+      {order.status === 'DISPUTED' && (
+        <Card className="border-danger-500/25 bg-danger-50" role="alert">
+          <CardContent className="flex flex-wrap items-start gap-3 p-4">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-danger-600" aria-hidden />
+            <div className="flex-1 space-y-1">
+              <p className="text-sm font-medium text-danger-900">{t('mp.dispute.bannerTitle')}</p>
+              <p className="text-sm text-danger-700">{t('mp.dispute.bannerBody')}</p>
+              {order.dispute_reason && (
+                <p className="text-xs text-danger-700">
+                  <span className="font-medium">{t('mp.dispute.yourReport')}: </span>
+                  {order.dispute_reason}
+                </p>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {order.status === 'REFUND_PENDING' && (
+        <Card className="border-gold-500/30 bg-gold-50" role="alert">
+          <CardContent className="flex flex-wrap items-center gap-3 p-4">
+            <AlertTriangle className="h-5 w-5 shrink-0 text-gold-700" aria-hidden />
+            <p className="flex-1 text-sm text-gold-900">{t('mp.dispute.refundPending')}</p>
           </CardContent>
         </Card>
       )}
@@ -469,10 +536,15 @@ export default function OrderDetailPage() {
                     variant="outline"
                     className="w-full"
                     disabled={acting}
-                    onClick={() => transition('DISPUTED', t('mp.orders.confirmFailed'))}
+                    onClick={() => {
+                      setDisputeCategory('');
+                      setDisputeReason('');
+                      setDisputeError('');
+                      setShowDispute(true);
+                    }}
                   >
                     <AlertTriangle className="mr-1.5 h-4 w-4" aria-hidden />
-                    {t('mp.status.DISPUTED')}
+                    {t('mp.dispute.reportProblem')}
                   </Button>
                 )}
                 {order.status === 'DELIVERED' && (
@@ -609,6 +681,74 @@ export default function OrderDetailPage() {
                 </Button>
               </div>
             </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {showDispute && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setShowDispute(false)} />
+          <Card className="relative w-full max-w-md">
+            <CardHeader className="pb-3">
+              <CardTitle className="flex items-center gap-2 text-base">
+                <AlertTriangle className="h-4 w-4 text-danger-600" aria-hidden />
+                {t('mp.dispute.title')}
+              </CardTitle>
+              <p className="text-sm text-muted-foreground">{t('mp.dispute.subtitle')}</p>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="dispute-category">{t('mp.dispute.categoryLabel')}</Label>
+                <Select value={disputeCategory} onValueChange={setDisputeCategory}>
+                  <SelectTrigger id="dispute-category">
+                    <SelectValue placeholder={t('mp.dispute.categoryPlaceholder')} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {DISPUTE_CATEGORIES.map((key) => (
+                      <SelectItem key={key} value={key}>
+                        {t(`mp.dispute.category.${key}`)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="dispute-detail">{t('mp.dispute.detailLabel')}</Label>
+                <Textarea
+                  id="dispute-detail"
+                  rows={4}
+                  value={disputeReason}
+                  maxLength={1000}
+                  onChange={(e) => {
+                    setDisputeReason(e.target.value);
+                    if (disputeError) setDisputeError('');
+                  }}
+                  placeholder={t('mp.dispute.detailPlaceholder')}
+                />
+                <p className="text-xs text-muted-foreground">{t('mp.dispute.detailHint')}</p>
+              </div>
+
+              <div className="rounded-tile border border-gold-500/30 bg-gold-50 px-3 py-2">
+                <p className="text-xs text-gold-900">{t('mp.dispute.settlementNote')}</p>
+              </div>
+
+              {disputeError && (
+                <div className="flex items-start gap-2 rounded-tile border border-danger-500/25 bg-danger-50 px-3 py-2" role="alert">
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-danger-600" aria-hidden />
+                  <p className="text-xs text-danger-700">{disputeError}</p>
+                </div>
+              )}
+            </CardContent>
+            <div className="flex justify-end gap-2 border-t border-border p-4">
+              <Button variant="ghost" onClick={() => setShowDispute(false)}>
+                {t('common.cancel')}
+              </Button>
+              <Button variant="destructive" disabled={acting} onClick={submitDispute}>
+                {acting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {t('mp.dispute.submit')}
+              </Button>
+            </div>
           </Card>
         </div>
       )}

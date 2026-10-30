@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   Search, SlidersHorizontal, Loader2, PackageOpen, ShoppingBasket,
-  MapPin, Check, AlertTriangle, Scale, X, Star,
+  MapPin, Check, AlertTriangle, Scale, X, Star, Store,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -17,11 +17,13 @@ import {
 } from '@/components/ui/select';
 import { toast } from 'sonner';
 import { usePreferences } from '@/lib/preferences-context';
+import { useFarm } from '@/lib/farm-context';
 import { useBasket } from '@/lib/marketplace-basket';
 import {
-  browseProducts, formatMoney, formatQuantity, productImageUrl, stockState,
+  browseProducts, formatMoney, formatQuantity, orderBounds, productImageUrl, stockState,
   formatRating, PRODUCT_CATEGORIES, type CatalogueProduct,
 } from '@/lib/marketplace';
+import { QuantityPicker } from '@/components/marketplace/quantity-picker';
 import { cn } from '@/lib/utils';
 
 const PAGE_SIZE = 24;
@@ -29,6 +31,7 @@ const COMPARE_LIMIT = 4;
 
 export default function MarketplacePage() {
   const { t } = usePreferences();
+  const { isSupplier } = useFarm();
   const { addItem, basket, replaceBasket } = useBasket();
 
   const [products, setProducts] = useState<CatalogueProduct[]>([]);
@@ -82,8 +85,7 @@ export default function MarketplacePage() {
     load(0);
   }, [load]);
 
-  const handleAdd = (product: CatalogueProduct, quantity?: number) => {
-    const qty = quantity ?? (product.min_order_qty && product.min_order_qty > 0 ? product.min_order_qty : 1);
+  const handleAdd = (product: CatalogueProduct, quantity: number) => {
     const line = {
       productId: product.id,
       supplierId: product.supplier_id,
@@ -98,9 +100,9 @@ export default function MarketplacePage() {
       stockAvailable: product.stock_available,
       currency: product.currency,
     };
-    const result = addItem(line, qty);
+    const result = addItem(line, quantity);
     if (result === 'supplier-conflict') {
-      setPendingConflict({ product, quantity: qty });
+      setPendingConflict({ product, quantity });
       return;
     }
     toast.success(t('mp.added'));
@@ -139,6 +141,25 @@ export default function MarketplacePage() {
           </Link>
         }
       />
+
+      {!isSupplier && (
+        <Card className="border-primary/20 bg-primary/5">
+          <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10">
+                <Store className="h-5 w-5 text-primary" aria-hidden />
+              </div>
+              <div>
+                <p className="text-sm font-medium">{t('mp.becomeSupplierTitle')}</p>
+                <p className="text-xs text-muted-foreground">{t('mp.becomeSupplierHint')}</p>
+              </div>
+            </div>
+            <Button asChild size="sm">
+              <Link href="/app/supplier/onboarding">{t('mp.becomeSupplierCta')}</Link>
+            </Button>
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardContent className="space-y-3 p-4">
@@ -228,6 +249,8 @@ export default function MarketplacePage() {
           const selected = compareIds.has(p.id);
           const price = Number(p.effective_price);
           const discounted = price < Number(p.unit_price);
+          const bounds = orderBounds(p);
+          const inBasket = basket?.lines.find((l) => l.productId === p.id)?.quantity ?? 0;
           return (
             <Card key={p.id} className="group overflow-hidden transition-[box-shadow,transform] duration-300 ease-smooth hover:-translate-y-0.5 hover:shadow-lg">
               <div className="relative aspect-[4/3] overflow-hidden bg-muted">
@@ -332,18 +355,20 @@ export default function MarketplacePage() {
                   </p>
                 )}
 
-                <div className="flex gap-2 pt-0.5">
-                  <Button
-                    size="sm"
-                    className="flex-1"
+                <div className="space-y-2 pt-0.5">
+                  <QuantityPicker
+                    min={bounds.min}
+                    max={bounds.max}
+                    step={bounds.step}
+                    unit={p.unit}
+                    unitPrice={price}
+                    currency={p.currency}
+                    inBasket={inBasket}
                     disabled={state === 'out'}
-                    onClick={() => handleAdd(p)}
-                  >
-                    <ShoppingBasket className="mr-1.5 h-3.5 w-3.5" aria-hidden />
-                    {t('mp.addToBasket')}
-                  </Button>
+                    onConfirm={(qty) => handleAdd(p, qty)}
+                  />
                   <Link href={`/app/marketplace/supplier/${p.supplier_id}`}>
-                    <Button size="sm" variant="outline">{t('mp.viewSupplier')}</Button>
+                    <Button size="sm" variant="outline" className="w-full">{t('mp.viewSupplier')}</Button>
                   </Link>
                 </div>
               </CardContent>

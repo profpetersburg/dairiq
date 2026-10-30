@@ -21,10 +21,13 @@ import {
   setDriverRelationshipStatus, assignOrderToDriver, deliveryProofUrl,
   assignmentStatusTone, driverVerificationTone, relationshipStatusTone,
   vehicleLabelKey, formatMoney, formatDate,
+  fetchApprovedDriversInTown,
   type SupplierDriver, type MarketplaceOrder, type DeliveryAssignment,
   type DeliveryProof, type DriverLocationPoint, type DeliverySettings,
+  type ApprovedDriverInTown,
 } from '@/lib/marketplace';
 import { cn } from '@/lib/utils';
+import { Star } from 'lucide-react';
 
 export default function SupplierDeliveriesPage() {
   const { t } = usePreferences();
@@ -44,6 +47,9 @@ export default function SupplierDeliveriesPage() {
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviteForm, setInviteForm] = useState({ email: '', fullName: '', phone: '', notes: '' });
   const [inviteError, setInviteError] = useState('');
+
+  const [approvedDrivers, setApprovedDrivers] = useState<ApprovedDriverInTown[]>([]);
+  const [inviteBusyId, setInviteBusyId] = useState<string | null>(null);
 
   const [assigning, setAssigning] = useState<MarketplaceOrder | null>(null);
   const [assignForm, setAssignForm] = useState({
@@ -67,6 +73,18 @@ export default function SupplierDeliveriesPage() {
       setDrivers(driverRows);
       setOrders(orderRows);
       setSettings(config);
+
+      // Fetch approved drivers in the supplier's county/town
+      if (supplier.county) {
+        try {
+          const approved = await fetchApprovedDriversInTown(supplier.county, supplier.town ?? null);
+          setApprovedDrivers(approved);
+        } catch {
+          setApprovedDrivers([]);
+        }
+      } else {
+        setApprovedDrivers([]);
+      }
 
       const assignmentRows = await fetchAssignments(orderRows.map((o) => o.id));
       setAssignments(assignmentRows);
@@ -140,6 +158,22 @@ export default function SupplierDeliveriesPage() {
       setInviteError(t('mp.sd.inviteFailed'));
     }
     setBusy(null);
+  };
+
+  const inviteApprovedDriver = async (driver: ApprovedDriverInTown) => {
+    setInviteBusyId(driver.driver_id);
+    try {
+      await inviteDriver({
+        email: driver.email ?? driver.phone,
+        fullName: driver.full_name,
+        phone: driver.phone,
+      });
+      toast.success(t('mp.sd.inviteSent'));
+      await load();
+    } catch {
+      toast.error(t('mp.sd.inviteFailed'));
+    }
+    setInviteBusyId(null);
   };
 
   const changeRelationship = async (
@@ -553,6 +587,91 @@ export default function SupplierDeliveriesPage() {
                 </CardContent>
               </Card>
             ))
+          )}
+
+          {/* Approved drivers in the supplier's area */}
+          {approvedDrivers.length > 0 && (
+            <div className="mt-6 space-y-3">
+              <div>
+                <h2 className="font-display text-lg font-semibold">{t('mp.sd.approvedDriversTitle')}</h2>
+                <p className="mt-0.5 text-sm text-muted-foreground">{t('mp.sd.approvedDriversHint')}</p>
+              </div>
+              {approvedDrivers.map((drv) => {
+                const alreadyLinked = drivers.some(
+                  (d) => d.driver_id === drv.driver_id &&
+                    ['INVITED', 'ACTIVE', 'SUSPENDED'].includes(d.relationship_status)
+                );
+                return (
+                  <Card key={drv.driver_id}>
+                    <CardContent className="space-y-3 p-4">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold">{drv.full_name}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {t(vehicleLabelKey(drv.vehicle_type))}
+                            {drv.vehicle_registration ? ` · ${drv.vehicle_registration}` : ''}
+                          </p>
+                        </div>
+                        <Badge
+                          variant="outline"
+                          className={cn(
+                            'text-xs',
+                            drv.availability === 'AVAILABLE'
+                              ? 'border-success/30 text-success'
+                              : 'text-muted-foreground'
+                          )}
+                        >
+                          {drv.availability === 'AVAILABLE'
+                            ? t('mp.sd.approvedDriverAvailable')
+                            : t('mp.sd.approvedDriverOffDuty')}
+                        </Badge>
+                      </div>
+
+                      <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">
+                        <span>{drv.phone}</span>
+                        {drv.email && <span>{drv.email}</span>}
+                        <span>
+                          {t('mp.sd.approvedDriverDeliveries', { count: drv.completed_deliveries })}
+                        </span>
+                        {drv.base_town && <span>{drv.base_town}, {drv.base_county}</span>}
+                        {drv.rating_count > 0 ? (
+                          <span className="flex items-center gap-1">
+                            <Star className="h-3 w-3 text-gold-500" />
+                            {t('mp.sd.approvedDriverRating', {
+                              rating: drv.rating_avg?.toFixed(1) ?? '0',
+                              count: drv.rating_count,
+                            })}
+                          </span>
+                        ) : (
+                          <span>{t('mp.sd.approvedDriverNoRating')}</span>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+                        {alreadyLinked ? (
+                          <Badge variant="success" className="text-xs">
+                            {t('mp.sd.approvedDriverAlreadyLinked')}
+                          </Badge>
+                        ) : (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={inviteBusyId === drv.driver_id}
+                            onClick={() => inviteApprovedDriver(drv)}
+                          >
+                            {inviteBusyId === drv.driver_id && (
+                              <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                            )}
+                            <UserPlus className="mr-1.5 h-3.5 w-3.5" />
+                            {t('mp.sd.approvedDriverInvite')}
+                          </Button>
+                        )}
+                      </div>
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
           )}
         </TabsContent>
       </Tabs>

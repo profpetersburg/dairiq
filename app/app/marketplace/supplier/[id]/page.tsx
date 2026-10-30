@@ -5,7 +5,7 @@ import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import {
   ArrowLeft, Store, MapPin, Check, PackageOpen, Loader2, AlertTriangle,
-  ShoppingBasket, Star, CornerDownRight,
+  Star, CornerDownRight,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -15,10 +15,11 @@ import { supabase } from '@/lib/supabase';
 import { usePreferences } from '@/lib/preferences-context';
 import { useBasket } from '@/lib/marketplace-basket';
 import {
-  browseProducts, formatMoney, formatQuantity, formatDate, productImageUrl,
+  browseProducts, formatMoney, formatQuantity, formatDate, orderBounds, productImageUrl,
   stockState, fetchPublicRatings, formatRating, starStates,
   type CatalogueProduct, type PublicRating,
 } from '@/lib/marketplace';
+import { QuantityPicker } from '@/components/marketplace/quantity-picker';
 import { cn } from '@/lib/utils';
 
 /** Read-only star row, built from the shared starStates helper. */
@@ -53,14 +54,14 @@ export default function SupplierProfilePage() {
   const params = useParams<{ id: string }>();
   const supplierId = params?.id;
   const { t } = usePreferences();
-  const { addItem, replaceBasket } = useBasket();
+  const { addItem, replaceBasket, basket } = useBasket();
 
   const [supplier, setSupplier] = useState<PublicSupplier | null>(null);
   const [products, setProducts] = useState<CatalogueProduct[]>([]);
   const [ratings, setRatings] = useState<PublicRating[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
-  const [conflict, setConflict] = useState<CatalogueProduct | null>(null);
+  const [conflict, setConflict] = useState<{ product: CatalogueProduct; quantity: number } | null>(null);
 
   const load = useCallback(async () => {
     if (!supplierId) return;
@@ -90,8 +91,7 @@ export default function SupplierProfilePage() {
     load();
   }, [load]);
 
-  const addToBasket = (p: CatalogueProduct) => {
-    const qty = p.min_order_qty && p.min_order_qty > 0 ? p.min_order_qty : 1;
+  const addToBasket = (p: CatalogueProduct, quantity: number) => {
     const line = {
       productId: p.id,
       supplierId: p.supplier_id,
@@ -106,8 +106,8 @@ export default function SupplierProfilePage() {
       stockAvailable: p.stock_available,
       currency: p.currency,
     };
-    if (addItem(line, qty) === 'supplier-conflict') {
-      setConflict(p);
+    if (addItem(line, quantity) === 'supplier-conflict') {
+      setConflict({ product: p, quantity });
       return;
     }
     toast.success(t('mp.added'));
@@ -214,6 +214,8 @@ export default function SupplierProfilePage() {
                 const state = stockState(p);
                 const price = Number(p.effective_price);
                 const discounted = price < Number(p.unit_price);
+                const bounds = orderBounds(p);
+                const inBasket = basket?.lines.find((l) => l.productId === p.id)?.quantity ?? 0;
                 return (
                   <Card key={p.id} className="group overflow-hidden transition-shadow hover:shadow-md">
                     <div className="relative aspect-[4/3] overflow-hidden bg-muted">
@@ -264,15 +266,17 @@ export default function SupplierProfilePage() {
                           </span>
                         )}
                       </div>
-                      <Button
-                        size="sm"
-                        className="w-full"
+                      <QuantityPicker
+                        min={bounds.min}
+                        max={bounds.max}
+                        step={bounds.step}
+                        unit={p.unit}
+                        unitPrice={price}
+                        currency={p.currency}
+                        inBasket={inBasket}
                         disabled={state === 'out'}
-                        onClick={() => addToBasket(p)}
-                      >
-                        <ShoppingBasket className="mr-1.5 h-3.5 w-3.5" />
-                        {t('mp.addToBasket')}
-                      </Button>
+                        onConfirm={(qty) => addToBasket(p, qty)}
+                      />
                     </CardContent>
                   </Card>
                 );
@@ -344,30 +348,30 @@ export default function SupplierProfilePage() {
               <div>
                 <p className="font-semibold">{t('mp.basket.singleSupplier')}</p>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  {t('mp.basket.replacePrompt', { supplier: conflict.supplier_name ?? '' })}
+                  {t('mp.basket.replacePrompt', { supplier: conflict.product.supplier_name ?? '' })}
                 </p>
               </div>
               <div className="flex justify-end gap-2">
                 <Button variant="ghost" onClick={() => setConflict(null)}>{t('common.cancel')}</Button>
                 <Button
                   onClick={() => {
-                    const qty = conflict.min_order_qty && conflict.min_order_qty > 0 ? conflict.min_order_qty : 1;
+                    const p = conflict.product;
                     replaceBasket(
                       {
-                        productId: conflict.id,
-                        supplierId: conflict.supplier_id,
-                        supplierName: conflict.supplier_name ?? '',
-                        name: conflict.name,
-                        unit: conflict.unit,
-                        packSize: conflict.pack_size,
-                        unitPrice: Number(conflict.effective_price),
-                        imagePath: conflict.image_path,
-                        minOrderQty: conflict.min_order_qty,
-                        maxOrderQty: conflict.max_order_qty,
-                        stockAvailable: conflict.stock_available,
-                        currency: conflict.currency,
+                        productId: p.id,
+                        supplierId: p.supplier_id,
+                        supplierName: p.supplier_name ?? '',
+                        name: p.name,
+                        unit: p.unit,
+                        packSize: p.pack_size,
+                        unitPrice: Number(p.effective_price),
+                        imagePath: p.image_path,
+                        minOrderQty: p.min_order_qty,
+                        maxOrderQty: p.max_order_qty,
+                        stockAvailable: p.stock_available,
+                        currency: p.currency,
                       },
-                      qty
+                      conflict.quantity
                     );
                     setConflict(null);
                     toast.success(t('mp.added'));

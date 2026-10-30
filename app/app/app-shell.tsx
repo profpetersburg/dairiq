@@ -21,6 +21,7 @@ import { CommandPalette, CommandPaletteTrigger } from '@/components/app/command-
 import { Breadcrumbs } from '@/components/app/breadcrumbs';
 import { LanguageSwitcher } from '@/components/app/language-switcher';
 import { GuidedTour } from '@/components/app/guided-tour';
+import { SupportChatWidget } from '@/components/support/support-chat-widget';
 import { Toaster } from '@/components/ui/sonner';
 import { useAuth } from '@/lib/auth-context';
 import { useFarm, type FarmRole } from '@/lib/farm-context';
@@ -480,6 +481,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </main>
         <SyncStatusBar />
       </div>
+
+      <SupportChatWidget />
     </div>
   );
 }

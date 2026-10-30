@@ -137,6 +137,11 @@ export type MarketplaceOrder = {
   refund_amount: number | null;
   refunded_at: string | null;
   refund_reason: string | null;
+  dispute_reason: string | null;
+  disputed_at: string | null;
+  dispute_resolved_at: string | null;
+  dispute_resolved_by: string | null;
+  dispute_resolution: string | null;
 };
 
 export type OrderItem = {
@@ -388,6 +393,28 @@ export function stockState(product: {
   const threshold = product.low_stock_threshold ?? 0;
   if (threshold > 0 && product.stock_available <= threshold) return 'low';
   return 'ok';
+}
+
+/**
+ * Quantity limits for a product's stepper: the supplier's minimum and maximum
+ * order quantities, capped by what is actually in stock, with the pack size as
+ * the step when the product is sold in packs.
+ */
+export function orderBounds(product: {
+  pack_size?: number | null;
+  min_order_qty?: number | null;
+  max_order_qty?: number | null;
+  stock_available: number;
+}): { min: number; max: number; step: number } {
+  const min = product.min_order_qty && product.min_order_qty > 0 ? product.min_order_qty : 1;
+  const cap =
+    product.max_order_qty && product.max_order_qty > 0
+      ? product.max_order_qty
+      : Number.POSITIVE_INFINITY;
+  const stock =
+    product.stock_available > 0 ? product.stock_available : Number.POSITIVE_INFINITY;
+  const step = product.pack_size && product.pack_size > 0 ? product.pack_size : 1;
+  return { min, max: Math.min(cap, stock), step };
 }
 
 /** Public URL for a product image, or null when the product has no image. */
@@ -1036,6 +1063,39 @@ export async function inviteDriver(params: {
     p_notes: params.notes ?? null,
   });
   if (error) throw error;
+
+  // Send the invitation email via edge function (best-effort, does not block the RPC)
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session?.access_token) return;
+
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
+    const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
+    if (!supabaseUrl || !supabaseAnonKey) return;
+
+    // Fetch supplier name for the email body
+    const { data: supplier } = await supabase
+      .from('suppliers')
+      .select('trading_name, legal_name')
+      .maybeSingle();
+    const supplierName = supplier?.trading_name || supplier?.legal_name || 'a supplier';
+
+    await fetch(`${supabaseUrl}/functions/v1/send-driver-invite`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${session.access_token}`,
+        apikey: supabaseAnonKey,
+      },
+      body: JSON.stringify({
+        email: params.email,
+        supplierName,
+        driverName: params.fullName ?? params.email,
+      }),
+    });
+  } catch {
+    // Email failure is not fatal — the relationship was already created
+  }
 }
 
 export async function respondToDriverInvite(
@@ -1260,6 +1320,80 @@ export async function fetchSupplierDashboardStats(): Promise<SupplierDashboardSt
   if (error) throw error;
   const row = Array.isArray(data) ? data[0] : data;
   return (row as SupplierDashboardStats | null) ?? null;
+}
+
+// ---------------------------------------------------------------------------
+// Supplier payout requests
+// ---------------------------------------------------------------------------
+
+export type SupplierAvailableBalance = {
+  /** Settled money the supplier can still withdraw, after in-flight requests. */
+  available: number;
+  /** Payout requests already submitted and awaiting review. */
+  pending: number;
+  /** Value of this supplier's orders currently under dispute. */
+  disputed: number;
+  /** Everything settled to date, whether withdrawn or not. */
+  settled_total: number;
+  currency: string;
+};
+
+export async function fetchSupplierAvailableBalance(): Promise<SupplierAvailableBalance | null> {
+  const { data, error } = await supabase.rpc('supplier_available_balance');
+  if (error) throw error;
+  const row = Array.isArray(data) ? data[0] : data;
+  return (row as SupplierAvailableBalance | null) ?? null;
+}
+
+export async function requestSupplierPayout(amount: number, payoutAccountId?: string | null): Promise<void> {
+  const { error } = await supabase.rpc('request_supplier_payout', {
+    p_amount: amount,
+    p_payout_account_id: payoutAccountId ?? null,
+  });
+  if (error) throw error;
+}
+
+// ---------------------------------------------------------------------------
+// Approved drivers in a supplier's town
+// ---------------------------------------------------------------------------
+
+export type ApprovedDriverInTown = {
+  driver_id: string;
+  full_name: string;
+  phone: string;
+  email: string | null;
+  vehicle_type: DriverVehicleType;
+  vehicle_registration: string | null;
+  verification_status: DriverVerificationStatus;
+  availability: DriverAvailability;
+  completed_deliveries: number;
+  rating_avg: number | null;
+  rating_count: number;
+  base_town: string | null;
+  base_county: string | null;
+  relationship_status: DriverRelationshipStatus | null;
+};
+
+export async function fetchApprovedDriversInTown(county: string, town?: string | null): Promise<ApprovedDriverInTown[]> {
+  let query = supabase
+    .from('delivery_drivers')
+    .select(`
+      id, full_name, phone, email, vehicle_type, vehicle_registration,
+      verification_status, availability, completed_deliveries,
+      rating_avg, rating_count, base_town, base_county
+    `)
+    .eq('verification_status', 'VERIFIED')
+    .eq('is_active', true)
+    .eq('base_county', county)
+    .order('completed_deliveries', { ascending: false });
+
+  if (town) {
+    query = query.eq('base_town', town);
+  }
+
+  const { data, error } = await query.limit(20);
+  if (error) throw error;
+  return (data ?? []) as unknown as ApprovedDriverInTown[];
 }
 
 // ---------------------------------------------------------------------------
@@ -1780,6 +1914,43 @@ export async function fetchOrdersAwaitingRefund(): Promise<MarketplaceOrder[]> {
     .order('updated_at', { ascending: false });
   if (error) throw error;
   return (data ?? []) as MarketplaceOrder[];
+}
+
+// ---------------------------------------------------------------------------
+// Buyer disputes
+// ---------------------------------------------------------------------------
+
+export type DisputeOutcome = 'REFUND' | 'UPHOLD' | 'CANCEL';
+
+/** A disputed order as the review queue returns it, with names resolved. */
+export type DisputedOrder = MarketplaceOrder & {
+  buyer_name: string | null;
+  supplier_name: string | null;
+  order_age_hours: number;
+};
+
+/** Orders a buyer has flagged, oldest first, for the platform review queue. */
+export async function fetchDisputedOrders(): Promise<DisputedOrder[]> {
+  const { data, error } = await supabase.rpc('disputed_orders_queue');
+  if (error) throw error;
+  return (data ?? []) as DisputedOrder[];
+}
+
+/**
+ * Resolves a dispute. REFUND hands the order to the refund queue, UPHOLD returns
+ * it to delivered so it settles again, CANCEL voids it. Platform administrators only.
+ */
+export async function resolveOrderDispute(
+  orderId: string,
+  outcome: DisputeOutcome,
+  resolution?: string
+): Promise<void> {
+  const { error } = await supabase.rpc('resolve_order_dispute', {
+    p_order_id: orderId,
+    p_outcome: outcome,
+    p_resolution: resolution?.trim() || null,
+  });
+  if (error) throw error;
 }
 
 /**

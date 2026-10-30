@@ -17,6 +17,10 @@
       "hasChanged": false,
       "hash": "d0977637d18af8f2231950666b978f0e75756b33b60be95d5aef754831e1f881"
     },
+    "marketplace-paystack": {
+      "hasChanged": false,
+      "hash": "2f68b81ea4e27c2c78156a21c9832425270f41ebb70f5236115d9dd339e03b14"
+    },
     "mpesa-callback": {
       "hasChanged": false,
       "hash": "4d11bc8999c89e5820c3c1eda32ba70a692ce2f118fd5fce78a5ac567f7b7cf5"
@@ -41,6 +45,10 @@
       "hasChanged": false,
       "hash": "7c1a16f64e3fa026c8865f8043e7be7a30ee716d95746188da0d939cb3c2845e"
     },
+    "send-driver-invite": {
+      "hasChanged": false,
+      "hash": "0e88d3dda906778c590d783d640671c4a8add599e26ceca50df3cb213c0eff18"
+    },
     "send-invitation": {
       "hasChanged": false,
       "hash": "1dba254076fda03dab2e0b477a9457623f45302a88965895720d4856fd20ad20"
@@ -57,13 +65,13 @@
       "hasChanged": false,
       "hash": "14e133566c42934ba73e7dd82e2ec7c32d366393f9221fd7518402b75122c426"
     },
+    "support-agent": {
+      "hasChanged": false,
+      "hash": "fd15da1783c765fe40a0b02b6ab1f5736dedd6652903a6ebef2987019fc20053"
+    },
     "sync": {
       "hasChanged": false,
       "hash": "29a2e30eed86eb28bbc1b733660542badd852fbf6b9a40caa2ca1c41807c5182"
-    },
-    "marketplace-paystack": {
-      "hasChanged": false,
-      "hash": "2f68b81ea4e27c2c78156a21c9832425270f41ebb70f5236115d9dd339e03b14"
     }
   }
 }

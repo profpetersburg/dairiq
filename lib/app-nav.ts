@@ -18,6 +18,7 @@ export type NavItem = {
   supplierOnly?: boolean;
   driverOnly?: boolean;
   farmOnly?: boolean;
+  buyerOnly?: boolean;
 };
 
 export type NavGroup = {
@@ -63,18 +64,21 @@ export const navGroups: NavGroup[] = [
         labelKey: 'nav.marketplace',
         icon: Store,
         descriptionKey: 'desc.marketplace',
+        buyerOnly: true,
       },
       {
         href: '/app/marketplace/basket',
         labelKey: 'nav.basket',
         icon: ShoppingBasket,
         descriptionKey: 'desc.basket',
+        buyerOnly: true,
       },
       {
         href: '/app/marketplace/orders',
         labelKey: 'nav.myOrders',
         icon: PackageSearch,
         descriptionKey: 'desc.myOrders',
+        buyerOnly: true,
       },
       {
         href: '/app/supplier',
@@ -137,7 +141,6 @@ export const navGroups: NavGroup[] = [
         labelKey: 'nav.supplierKyc',
         icon: BadgeCheck,
         descriptionKey: 'desc.supplierKyc',
-        supplierOnly: true,
       },
       {
         href: '/app/marketplace/deliveries',
@@ -238,5 +241,6 @@ export function isNavItemVisible(item: NavItem, access: NavAccess): boolean {
   if (item.supplierOnly && !access.isSupplier) return false;
   if (item.driverOnly && !access.isDriver) return false;
   if (item.farmOnly && !access.isFarmMember) return false;
+  if (item.buyerOnly && access.isSupplier && !access.isFarmMember) return false;
   return true;
 }

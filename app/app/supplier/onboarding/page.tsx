@@ -26,6 +26,7 @@ import {
   type KycDocument, type KycDocumentType, type PayoutAccount, type PayoutMethod,
 } from '@/lib/marketplace';
 import { cn } from '@/lib/utils';
+import { KENYA_COUNTIES, townsForCounty } from '@/lib/kenya-locations';
 
 type DetailsForm = {
   supplier_type: 'INDIVIDUAL' | 'BUSINESS';
@@ -167,7 +168,12 @@ export default function SupplierOnboardingPage() {
     if (supplier) {
       ({ error } = await supabase.from('suppliers').update(payload).eq('id', supplier.id));
     } else {
-      ({ error } = await supabase.from('suppliers').insert({ ...payload, user_id: user?.id }));
+      if (!user?.id) {
+        setSavingDetails(false);
+        setError(t('mp.saveFailed'));
+        return false;
+      }
+      ({ error } = await supabase.from('suppliers').insert({ ...payload, user_id: user.id }));
     }
 
     setSavingDetails(false);
@@ -202,8 +208,9 @@ export default function SupplierOnboardingPage() {
       return;
     }
 
+    const supplierId = current.id as string;
     const ext = file.name.split('.').pop()?.toLowerCase() ?? 'pdf';
-    const path = `${current.id}/${crypto.randomUUID()}.${ext}`;
+    const path = `${supplierId}/${crypto.randomUUID()}.${ext}`;
     const { error: uploadError } = await supabase.storage
       .from('supplier-kyc')
       .upload(path, file, { upsert: false, contentType: file.type });
@@ -215,7 +222,7 @@ export default function SupplierOnboardingPage() {
     }
 
     const { error: insertError } = await supabase.from('supplier_kyc_documents').insert({
-      supplier_id: current.id,
+      supplier_id: supplierId,
       document_type: docType,
       storage_path: path,
       file_name: file.name,
@@ -230,7 +237,7 @@ export default function SupplierOnboardingPage() {
       return;
     }
 
-    setDocuments(await fetchKycDocuments(current.id));
+    setDocuments(await fetchKycDocuments(supplierId));
     setUploading(false);
     toast.success(t('mp.onb.uploaded'));
   };
@@ -515,20 +522,33 @@ export default function SupplierOnboardingPage() {
 
               <div className="space-y-1.5">
                 <Label htmlFor="d-county">{t('mp.onb.county')}</Label>
-                <Input
-                  id="d-county"
+                <Select
                   value={details.county}
-                  onChange={(e) => setDetails({ ...details, county: e.target.value })}
-                />
+                  onValueChange={(v) => setDetails({ ...details, county: v, town: '' })}
+                >
+                  <SelectTrigger id="d-county"><SelectValue placeholder="Select county" /></SelectTrigger>
+                  <SelectContent>
+                    {KENYA_COUNTIES.map((c) => (
+                      <SelectItem key={c} value={c}>{c}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
 
               <div className="space-y-1.5">
                 <Label htmlFor="d-town">{t('mp.onb.town')}</Label>
-                <Input
-                  id="d-town"
+                <Select
                   value={details.town}
-                  onChange={(e) => setDetails({ ...details, town: e.target.value })}
-                />
+                  onValueChange={(v) => setDetails({ ...details, town: v })}
+                  disabled={!details.county}
+                >
+                  <SelectTrigger id="d-town"><SelectValue placeholder={details.county ? 'Select town' : 'Select county first'} /></SelectTrigger>
+                  <SelectContent>
+                    {townsForCounty(details.county).map((tw) => (
+                      <SelectItem key={tw} value={tw}>{tw}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
 
               <div className="space-y-1.5">

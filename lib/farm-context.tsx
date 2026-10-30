@@ -115,6 +115,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
       return;
     }
 
+    try {
     // Check platform role
     const { data: platformUser } = await supabase
       .from('platform_users')
@@ -280,6 +281,20 @@ export function FarmProvider({ children }: { children: ReactNode }) {
       setSupportFarms([]);
     }
 
+    } catch {
+      // If any query throws (network failure, RLS error, etc.), don't leave the
+      // app stuck on the loading screen — reset to a safe empty state.
+      setFarms([]);
+      setSupportFarms([]);
+      setFarmState(null);
+      setRole(null);
+      setPlatformRole(null);
+      setOrganisation(null);
+      setIsOrgOwner(false);
+      setIsSupplier(false);
+      setIsDriver(false);
+      setActiveSupportSession(null);
+    }
     setLoading(false);
   };
 

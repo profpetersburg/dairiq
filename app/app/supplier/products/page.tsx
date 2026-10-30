@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Loader2, AlertTriangle, PackageOpen, Plus } from 'lucide-react';
+import { Loader2, AlertTriangle, PackageOpen, Plus, Camera } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -21,6 +21,7 @@ import {
   stockState, PRODUCT_CATEGORIES, type SupplierProduct,
 } from '@/lib/marketplace';
 import { cn } from '@/lib/utils';
+import { uploadProductImage } from '@/lib/marketplace-image';
 
 const EMPTY_FORM = {
   id: '',
@@ -111,18 +112,30 @@ export default function SupplierProductsPage() {
     if (!supplier) return;
     setUploading(true);
     try {
-      const ext = file.name.split('.').pop()?.toLowerCase() ?? 'jpg';
-      const path = `${supplier.id}/${crypto.randomUUID()}.${ext}`;
-      const { error } = await supabase.storage
-        .from('marketplace-products')
-        .upload(path, file, { upsert: false, contentType: file.type });
-      if (error) throw error;
-      setForm((prev) => ({ ...prev, image_path: path }));
+      const result = await uploadProductImage(supplier.id, file);
+      if ('error' in result) {
+        toast.error(
+          result.error === 'unsupported'
+            ? t('mp.prod.imageUnsupported')
+            : result.error === 'too-large'
+              ? t('mp.prod.imageTooLarge')
+              : t('mp.onb.uploadFailed')
+        );
+        return;
+      }
+      setForm((prev) => ({ ...prev, image_path: result.path }));
       toast.success(t('mp.prod.imageUploaded'));
     } catch {
       toast.error(t('mp.onb.uploadFailed'));
+    } finally {
+      setUploading(false);
     }
-    setUploading(false);
+  };
+
+  const onPickFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (file) uploadImage(file);
   };
 
   const save = async () => {
@@ -530,24 +543,42 @@ export default function SupplierProductsPage() {
                         className="h-16 w-16 rounded-lg object-cover"
                       />
                     )}
-                    <label className="cursor-pointer">
-                      <input
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp"
-                        className="hidden"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          if (file) uploadImage(file);
-                        }}
-                      />
-                      <span className="inline-flex items-center rounded-md border border-border px-3 py-2 text-sm font-medium transition-colors hover:bg-muted">
-                        {uploading ? (
-                          <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
-                        ) : null}
-                        {t('mp.prod.uploadImage')}
-                      </span>
-                    </label>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="cursor-pointer">
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          className="hidden"
+                          onChange={onPickFile}
+                        />
+                        <span className="inline-flex items-center rounded-md border border-border px-3 py-2 text-sm font-medium transition-colors hover:bg-muted">
+                          {uploading ? (
+                            <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                          ) : null}
+                          {t('mp.prod.uploadImage')}
+                        </span>
+                      </label>
+
+                      <label className="cursor-pointer">
+                        <input
+                          type="file"
+                          accept="image/*"
+                          capture="environment"
+                          className="hidden"
+                          onChange={onPickFile}
+                        />
+                        <span className="inline-flex items-center rounded-md border border-border px-3 py-2 text-sm font-medium transition-colors hover:bg-muted">
+                          {uploading ? (
+                            <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                          ) : (
+                            <Camera className="mr-1.5 h-4 w-4" />
+                          )}
+                          {t('mp.prod.takePhoto')}
+                        </span>
+                      </label>
+                    </div>
                   </div>
+                  <p className="text-xs text-muted-foreground">{t('mp.prod.imageHint')}</p>
                 </div>
 
                 <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2.5 sm:col-span-2">

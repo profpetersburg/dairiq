@@ -37,6 +37,7 @@ import {
   formatMoney, formatDate,
 } from '@/lib/marketplace';
 import { cn } from '@/lib/utils';
+import { KENYA_COUNTIES, townsForCounty } from '@/lib/kenya-locations';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { PushNotifications } from '@/components/driver/push-notifications';
 import { DriverPayoutRequest } from '@/components/driver/payout-request';
@@ -502,24 +503,33 @@ export default function DriverPortalPage() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="drv-town">{t('mp.drv.baseTown')}</Label>
-                <Input
-                  id="drv-town"
-                  name="address-level2"
-                  autoComplete="address-level2"
-                  value={form.baseTown}
-                  onChange={(e) => setForm({ ...form, baseTown: e.target.value })}
-                />
+                <Label htmlFor="drv-county">{t('mp.drv.baseCounty')}</Label>
+                <Select
+                  value={form.baseCounty}
+                  onValueChange={(v) => setForm({ ...form, baseCounty: v, baseTown: '' })}
+                >
+                  <SelectTrigger id="drv-county"><SelectValue placeholder="Select county" /></SelectTrigger>
+                  <SelectContent>
+                    {KENYA_COUNTIES.map((c) => (
+                      <SelectItem key={c} value={c}>{c}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="drv-county">{t('mp.drv.baseCounty')}</Label>
-                <Input
-                  id="drv-county"
-                  name="address-level1"
-                  autoComplete="address-level1"
-                  value={form.baseCounty}
-                  onChange={(e) => setForm({ ...form, baseCounty: e.target.value })}
-                />
+                <Label htmlFor="drv-town">{t('mp.drv.baseTown')}</Label>
+                <Select
+                  value={form.baseTown}
+                  onValueChange={(v) => setForm({ ...form, baseTown: v })}
+                  disabled={!form.baseCounty}
+                >
+                  <SelectTrigger id="drv-town"><SelectValue placeholder={form.baseCounty ? 'Select town' : 'Select county first'} /></SelectTrigger>
+                  <SelectContent>
+                    {townsForCounty(form.baseCounty).map((tw) => (
+                      <SelectItem key={tw} value={tw}>{tw}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="drv-id">{t('mp.drv.idNumber')}</Label>

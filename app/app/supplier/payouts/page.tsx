@@ -4,18 +4,27 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   Loader2, AlertTriangle, Wallet, CreditCard, Info, ShieldCheck, Clock,
+  ArrowDownToLine,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from '@/components/ui/dialog';
+import { toast } from 'sonner';
 import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState } from '@/components/ui/empty-state';
 import { usePreferences } from '@/lib/preferences-context';
 import { useSupplier } from '@/lib/use-supplier';
 import {
   fetchSupplierSettlements, fetchSupplierPayouts, fetchPayoutAccounts,
+  fetchSupplierAvailableBalance, requestSupplierPayout,
   formatMoney, formatDate,
   type Settlement, type PayoutRecord, type PayoutAccount,
+  type SupplierAvailableBalance,
 } from '@/lib/marketplace';
 
 const SETTLEMENT_TONE: Record<string, 'success' | 'info' | 'warning' | 'danger' | 'neutral'> = {
@@ -43,27 +52,36 @@ export default function SupplierPayoutsPage() {
   const [settlements, setSettlements] = useState<Settlement[]>([]);
   const [payouts, setPayouts] = useState<PayoutRecord[]>([]);
   const [accounts, setAccounts] = useState<PayoutAccount[]>([]);
+  const [balance, setBalance] = useState<SupplierAvailableBalance | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+
+  const [payoutOpen, setPayoutOpen] = useState(false);
+  const [payoutAmount, setPayoutAmount] = useState('');
+  const [payoutError, setPayoutError] = useState('');
+  const [payoutBusy, setPayoutBusy] = useState(false);
 
   const load = async () => {
     if (!supplier) return;
     setLoading(true);
     setFailed(false);
     try {
-      const [s, p, a] = await Promise.all([
+      const [s, p, a, b] = await Promise.all([
         fetchSupplierSettlements(supplier.id),
         fetchSupplierPayouts(supplier.id),
         fetchPayoutAccounts(supplier.id),
+        fetchSupplierAvailableBalance(),
       ]);
       setSettlements(s);
       setPayouts(p);
       setAccounts(a);
+      setBalance(b);
     } catch {
       setFailed(true);
       setSettlements([]);
       setPayouts([]);
       setAccounts([]);
+      setBalance(null);
     }
     setLoading(false);
   };
@@ -72,6 +90,36 @@ export default function SupplierPayoutsPage() {
     if (supplier) load();
     else setLoading(false);
   }, [supplier]);
+
+  const account = accounts.find((a) => a.is_default) ?? accounts[0] ?? null;
+  const availableAmount = balance?.available ?? 0;
+  const currency = balance?.currency ?? 'KES';
+  const canRequestPayout = availableAmount > 0 && account?.status === 'VERIFIED';
+
+  const openPayoutDialog = () => {
+    setPayoutAmount('');
+    setPayoutError('');
+    setPayoutOpen(true);
+  };
+
+  const submitPayout = async () => {
+    setPayoutError('');
+    const amount = Number(payoutAmount);
+    if (!amount || amount <= 0 || amount > availableAmount) {
+      setPayoutError(t('mp.pay.payoutInvalidAmount'));
+      return;
+    }
+    setPayoutBusy(true);
+    try {
+      await requestSupplierPayout(amount, account?.id ?? null);
+      toast.success(t('mp.pay.payoutRequestSent'));
+      setPayoutOpen(false);
+      await load();
+    } catch {
+      setPayoutError(t('mp.pay.payoutRequestFailed'));
+    }
+    setPayoutBusy(false);
+  };
 
   if (supplierLoading || loading) {
     return (
@@ -93,8 +141,6 @@ export default function SupplierPayoutsPage() {
     );
   }
 
-  const account = accounts.find((a) => a.is_default) ?? accounts[0] ?? null;
-
   return (
     <div className="mx-auto max-w-4xl space-y-5">
       <PageHeader title={t('mp.pay.title')} description={t('mp.pay.subtitle')} />
@@ -108,6 +154,64 @@ export default function SupplierPayoutsPage() {
           </CardContent>
         </Card>
       )}
+
+      {/* Available balance + payout request */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">{t('mp.pay.availableBalance')}</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="rounded-lg border border-success/20 bg-success/5 p-4">
+              <p className="text-xs text-muted-foreground">{t('mp.pay.availableBalance')}</p>
+              <p className="mt-1 font-display text-2xl font-bold tabular-nums text-success">
+                {formatMoney(availableAmount, currency)}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">{t('mp.pay.availableHint')}</p>
+            </div>
+            <div className="rounded-lg border border-border bg-muted/40 p-4">
+              <p className="text-xs text-muted-foreground">{t('mp.pay.pendingBalance')}</p>
+              <p className="mt-1 font-display text-2xl font-bold tabular-nums text-muted-foreground">
+                {formatMoney(balance?.pending ?? 0, currency)}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">{t('mp.pay.pendingHint')}</p>
+            </div>
+            <div className="rounded-lg border border-gold-500/30 bg-gold-50 p-4">
+              <p className="text-xs text-gold-700">{t('mp.pay.disputedBalance')}</p>
+              <p className="mt-1 font-display text-2xl font-bold tabular-nums text-gold-700">
+                {formatMoney(balance?.disputed ?? 0, currency)}
+              </p>
+              <p className="mt-1 text-xs text-gold-700">{t('mp.pay.disputedHint')}</p>
+            </div>
+          </div>
+
+          {(balance?.disputed ?? 0) > 0 && (
+            <div className="flex items-start gap-2 rounded-tile border border-gold-500/30 bg-gold-50 px-3 py-2.5">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gold-700" aria-hidden />
+              <p className="text-xs text-gold-900">{t('mp.pay.disputedNote')}</p>
+            </div>
+          )}
+
+          <div className="flex items-center justify-between rounded-tile border border-border bg-muted/40 px-3 py-2.5">
+            <p className="text-xs text-muted-foreground">{t('mp.pay.settledTotal')}</p>
+            <p className="text-sm font-semibold tabular-nums">
+              {formatMoney(balance?.settled_total ?? 0, currency)}
+            </p>
+          </div>
+
+          {availableAmount <= 0 && (
+            <p className="text-sm text-muted-foreground">{t('mp.pay.payoutNoBalance')}</p>
+          )}
+          {account && account.status !== 'VERIFIED' && availableAmount > 0 && (
+            <p className="text-sm text-muted-foreground">{t('mp.pay.payoutNoAccount')}</p>
+          )}
+
+          <Button onClick={openPayoutDialog} disabled={!canRequestPayout}>
+            <ArrowDownToLine className="mr-1.5 h-4 w-4" />
+            {t('mp.pay.requestPayout')}
+          </Button>
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>
@@ -264,6 +368,50 @@ export default function SupplierPayoutsPage() {
           )}
         </CardContent>
       </Card>
+
+      {/* Payout request dialog */}
+      <Dialog open={payoutOpen} onOpenChange={setPayoutOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t('mp.pay.payoutRequestTitle')}</DialogTitle>
+            <DialogDescription>{t('mp.pay.payoutRequestBody')}</DialogDescription>
+          </DialogHeader>
+
+          {payoutError && (
+            <p className="rounded-md border border-destructive/30 bg-destructive/5 px-2.5 py-1.5 text-sm text-destructive">
+              {payoutError}
+            </p>
+          )}
+
+          <div className="space-y-1.5">
+            <Label htmlFor="payout-amount">{t('mp.pay.payoutAmount')}</Label>
+            <Input
+              id="payout-amount"
+              type="number"
+              inputMode="decimal"
+              min="0"
+              step="0.01"
+              max={availableAmount}
+              placeholder={t('mp.pay.payoutAmountPlaceholder')}
+              value={payoutAmount}
+              onChange={(e) => setPayoutAmount(e.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">
+              {t('mp.pay.payoutMaxHint', { amount: formatMoney(availableAmount, currency) })}
+            </p>
+          </div>
+
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setPayoutOpen(false)}>
+              {t('mp.pay.payoutCancel')}
+            </Button>
+            <Button disabled={payoutBusy} onClick={submitPayout}>
+              {payoutBusy && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
+              {t('mp.pay.payoutSubmit')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
