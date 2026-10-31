@@ -137,6 +137,13 @@ export const navGroups: NavGroup[] = [
         supplierOnly: true,
       },
       {
+        href: '/app/supplier/alerts',
+        labelKey: 'nav.supplierAlerts',
+        icon: Bell,
+        descriptionKey: 'desc.supplierAlerts',
+        supplierOnly: true,
+      },
+      {
         href: '/app/supplier/onboarding',
         labelKey: 'nav.supplierKyc',
         icon: BadgeCheck,

@@ -7,7 +7,6 @@ import {
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
@@ -17,8 +16,17 @@ import {
   fetchMarketplaceReport, formatMoney, formatDate, type MarketplaceReport,
 } from '@/lib/marketplace';
 import { cn } from '@/lib/utils';
+import AttentionPanel from './attention-panel';
+import type { AttentionKind, AttentionLinkHint } from '@/lib/marketplace';
 
 type Period = '7' | '30' | '90';
+
+type AttentionRow = {
+  kind: AttentionKind;
+  key: string;
+  value: number;
+  tone: 'warning' | 'danger';
+};
 
 function periodStart(period: Period): string {
   const d = new Date();
@@ -79,7 +87,11 @@ function Section({
  * Phase 5 reporting. One server call returns the whole operating picture, so the screen
  * never has to stitch several queries together and risk showing inconsistent numbers.
  */
-export default function MarketplaceReportsTab() {
+export default function MarketplaceReportsTab({
+  onNavigate,
+}: {
+  onNavigate?: (hint: AttentionLinkHint) => void;
+}) {
   const { t } = usePreferences();
 
   const [period, setPeriod] = useState<Period>('30');
@@ -193,15 +205,15 @@ export default function MarketplaceReportsTab() {
     { key: 'mp.rep.funnelDisputed', value: funnel.disputed },
   ];
 
-  const attention: { key: string; value: number }[] = [
-    { key: 'mp.rep.stuckPaid', value: health.orders_stuck_paid },
-    { key: 'mp.rep.stuckDispatched', value: health.orders_stuck_dispatched },
-    { key: 'mp.rep.refundsWaiting', value: health.refunds_awaiting_decision },
-    { key: 'mp.rep.payoutsPending', value: health.payout_accounts_pending },
-    { key: 'mp.rep.lowRatings', value: health.unanswered_low_ratings },
-    { key: 'mp.rep.notifBacklog', value: health.notification_backlog },
-    { key: 'mp.rep.notifFailed', value: health.notification_failed },
-  ].filter((row) => row.value > 0);
+  const attention = ([
+    { kind: 'orders_stuck_paid', key: 'mp.rep.stuckPaid', value: health.orders_stuck_paid, tone: 'warning' },
+    { kind: 'orders_stuck_dispatched', key: 'mp.rep.stuckDispatched', value: health.orders_stuck_dispatched, tone: 'warning' },
+    { kind: 'refunds_awaiting_decision', key: 'mp.rep.refundsWaiting', value: health.refunds_awaiting_decision, tone: 'warning' },
+    { kind: 'payouts_pending', key: 'mp.rep.payoutsPending', value: health.payout_accounts_pending, tone: 'warning' },
+    { kind: 'low_ratings', key: 'mp.rep.lowRatings', value: health.unanswered_low_ratings, tone: 'warning' },
+    { kind: 'notif_backlog', key: 'mp.rep.notifBacklog', value: health.notification_backlog, tone: 'warning' },
+    { kind: 'notif_failed', key: 'mp.rep.notifFailed', value: health.notification_failed, tone: 'danger' },
+  ] as AttentionRow[]).filter((row) => row.value > 0);
 
   return (
     <div className="space-y-5">
@@ -331,28 +343,14 @@ export default function MarketplaceReportsTab() {
         ) : (
           <div className="space-y-2">
             {attention.map((row) => (
-              <div
-                key={row.key}
-                className={cn(
-                  'flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5',
-                  row.key === 'mp.rep.notifFailed'
-                    ? 'border-destructive/30 bg-destructive/5'
-                    : 'border-warning/30 bg-warning/5'
-                )}
-              >
-                <p className="text-sm">{t(row.key)}</p>
-                <Badge
-                  variant="outline"
-                  className={cn(
-                    'shrink-0 tabular-nums',
-                    row.key === 'mp.rep.notifFailed'
-                      ? 'border-destructive/30 text-destructive'
-                      : 'border-warning/30 text-warning'
-                  )}
-                >
-                  {row.value}
-                </Badge>
-              </div>
+              <AttentionPanel
+                key={row.kind}
+                kind={row.kind}
+                label={t(row.key)}
+                count={row.value}
+                tone={row.tone}
+                onNavigate={(hint) => onNavigate?.(hint)}
+              />
             ))}
           </div>
         )}

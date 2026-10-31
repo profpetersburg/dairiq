@@ -1948,6 +1948,70 @@ export async function fetchMarketplaceReport(
   return data as MarketplaceReport;
 }
 
+/** The kinds of trouble the "Needs attention" panel counts. */
+export type AttentionKind =
+  | 'orders_stuck_paid'
+  | 'orders_stuck_dispatched'
+  | 'refunds_awaiting_decision'
+  | 'payouts_pending'
+  | 'low_ratings'
+  | 'notif_backlog'
+  | 'notif_failed';
+
+/** Where an attention item is dealt with, so the panel can offer the right action. */
+export type AttentionLinkHint =
+  | 'disputes' | 'finance' | 'supplier-payouts' | 'suppliers' | 'reports';
+
+/**
+ * One flagged record behind an attention count. Every kind returns the same shape so
+ * the admin panel can render any of them the same way.
+ */
+export type MarketplaceAttentionItem = {
+  id: string;
+  title: string;
+  subtitle: string;
+  detail: string;
+  created_at: string;
+  link_type: 'order' | 'supplier_payout' | 'review' | 'notification';
+  link_id: string;
+  link_hint: AttentionLinkHint;
+  severity: 'WARNING' | 'CRITICAL';
+};
+
+/**
+ * The actual records behind one "Needs attention" count. Platform administrators only.
+ */
+export async function fetchMarketplaceAttentionItems(
+  kind: AttentionKind,
+  limit = 50
+): Promise<MarketplaceAttentionItem[]> {
+  const { data, error } = await supabase.rpc('marketplace_attention_items', {
+    p_kind: kind,
+    p_limit: limit,
+  });
+  if (error) throw error;
+  return (data ?? []) as MarketplaceAttentionItem[];
+}
+
+/** Puts a failed or skipped notification back on the queue. */
+export async function retryMarketplaceNotification(id: string): Promise<void> {
+  const { error } = await supabase.rpc('retry_marketplace_notification', { p_id: id });
+  if (error) throw error;
+}
+
+/** Takes a hopeless notification out of the queue. The row is kept as SKIPPED. */
+export async function discardMarketplaceNotification(id: string): Promise<void> {
+  const { error } = await supabase.rpc('discard_marketplace_notification', { p_id: id });
+  if (error) throw error;
+}
+
+/** Requeues every failed notification. Returns how many were put back. */
+export async function retryAllFailedNotifications(): Promise<number> {
+  const { data, error } = await supabase.rpc('retry_all_failed_notifications');
+  if (error) throw error;
+  return Number(data ?? 0);
+}
+
 // ---------------------------------------------------------------- refunds and reconciliation
 
 export type ReconciliationRow = {

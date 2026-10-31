@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { Loader2, AlertTriangle, PackageOpen, Plus } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Loader2, AlertTriangle, PackageOpen, Plus, PackageX } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -60,6 +60,7 @@ export default function SupplierProductsPage() {
   const [stockTarget, setStockTarget] = useState<SupplierProduct | null>(null);
   const [stockForm, setStockForm] = useState({ quantity: '', reason: '', type: 'RESTOCK' });
   const [stockSaving, setStockSaving] = useState(false);
+  const [onlyLowStock, setOnlyLowStock] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -238,6 +239,13 @@ export default function SupplierProductsPage() {
     setStockSaving(false);
   };
 
+  const lowStockCount = products.filter((p) => stockState(p) === 'low').length;
+  const outOfStockCount = products.filter((p) => stockState(p) === 'out').length;
+  const needsRestocking = lowStockCount + outOfStockCount;
+  const visibleProducts = onlyLowStock
+    ? products.filter((p) => stockState(p) !== 'ok')
+    : products;
+
   if (supplierLoading || loading) {
     return (
       <div className="flex items-center justify-center py-20">
@@ -288,6 +296,31 @@ export default function SupplierProductsPage() {
         </Card>
       )}
 
+      {needsRestocking > 0 && (
+        <Card className="border-warning/30 bg-warning/5">
+          <CardContent className="flex flex-wrap items-center gap-3 p-4">
+            <PackageX className="h-5 w-5 shrink-0 text-warning" aria-hidden />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium">
+                {lowStockCount > 0
+                  ? t('mp.prod.lowStockSummary', { count: lowStockCount })
+                  : t('mp.prod.outOfStockSummary', { count: outOfStockCount })}
+              </p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                {t('mp.prod.lowStockSummaryHint')}
+              </p>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setOnlyLowStock((v) => !v)}
+            >
+              {onlyLowStock ? t('mp.prod.showAllProducts') : t('mp.prod.showLowStockOnly')}
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
       {products.length === 0 && !failed ? (
         <Card>
           <CardContent className="flex flex-col items-center gap-3 py-14 text-center">
@@ -302,7 +335,7 @@ export default function SupplierProductsPage() {
         </Card>
       ) : (
         <div className="space-y-3">
-          {products.map((p) => {
+          {visibleProducts.map((p) => {
             const image = productImageUrl(p.image_path);
             const state = stockState(p);
             return (
@@ -345,12 +378,19 @@ export default function SupplierProductsPage() {
                     </p>
                     <p className="text-xs text-muted-foreground">
                       {t('mp.prod.stock')}: {formatQuantity(p.stock_on_hand)}
+                      {' · '}
+                      {t('mp.prod.available')}: {formatQuantity(p.stock_available)}
                       {Number(p.stock_reserved) > 0 && (
                         <span className="ml-1">
                           ({t('mp.prod.reservedNote', { count: formatQuantity(p.stock_reserved) })})
                         </span>
                       )}
                     </p>
+                    {p.low_stock_threshold != null && (
+                      <p className="text-xs text-muted-foreground">
+                        {t('mp.prod.lowStockThreshold')}: {formatQuantity(p.low_stock_threshold)}
+                      </p>
+                    )}
                   </div>
 
                   <div className="flex shrink-0 items-center gap-2">

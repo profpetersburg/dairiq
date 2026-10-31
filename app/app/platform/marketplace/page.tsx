@@ -587,7 +587,7 @@ export default function MarketplaceAdminPage() {
 
       {tab === 'support-kb' && <MarketplaceKnowledgeBaseTab />}
 
-      {tab === 'reports' && <MarketplaceReportsTab />}
+      {tab === 'reports' && <MarketplaceReportsTab onNavigate={setTab} />}
 
       {tab === 'suppliers' && (
         <Card>
