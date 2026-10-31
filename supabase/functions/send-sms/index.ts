@@ -6,15 +6,18 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client-Info, Apikey",
 };
 
-// Normalise phone number to E.164 international format (+<country_code><number>)
+// Normalise a phone number to E.164 (+2547XXXXXXXX). Kenyan numbers arrive in three
+// shapes depending on where the user typed them — 0712345678, 712345678 or
+// +254712345678 — and all three must reach Twilio as +254712345678. The local prefix
+// has to be replaced with the country code, never simply stripped: "+" + "712345678"
+// is not a dialable number and Twilio rejects it.
 function normalizePhone(raw: string): string {
   let phone = String(raw).replace(/\s/g, "").replace(/[-()]/g, "");
-  // Already has country code with +
   if (phone.startsWith("+")) return phone;
-  // Strip leading 0 and add + (common for local numbers — best effort)
-  if (phone.startsWith("0")) return "+" + phone.slice(1);
-  // Starts with a country code directly (no leading 0 or +)
-  if (phone.length >= 10 && !phone.startsWith("+")) return "+" + phone;
+  if (phone.startsWith("254")) return "+" + phone;
+  if (phone.startsWith("0")) return "+254" + phone.slice(1);
+  if (phone.length === 9) return "+254" + phone;
+  if (phone.length >= 10) return "+" + phone;
   return phone;
 }
 
@@ -37,17 +40,16 @@ Deno.serve(async (req: Request) => {
     const authToken = Deno.env.get("TWILIO_AUTH_TOKEN");
     const twilioFrom = Deno.env.get("TWILIO_PHONE_NUMBER");
 
+    const normalizedPhone = normalizePhone(phone_number);
+
     if (!accountSid || !authToken || !twilioFrom) {
-      console.log("[send-sms] Twilio not configured — skipping SMS to", phone_number);
+      console.log("[send-sms] Twilio not configured — skipping SMS to", normalizedPhone);
       return new Response(
-        JSON.stringify({ success: false, sent: false, reason: "SMS provider not configured" }),
+        JSON.stringify({ success: false, sent: false, to: normalizedPhone, reason: "SMS provider not configured" }),
         { headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
     }
 
-    const normalizedPhone = normalizePhone(phone_number);
-
-    // Log the attempt (without sensitive data)
     console.log(`[send-sms] Sending SMS ref=${reference || 'none'} to ${normalizedPhone}`);
 
     // Twilio REST API — works globally in 180+ countries
@@ -73,7 +75,7 @@ Deno.serve(async (req: Request) => {
       const errText = await smsResponse.text();
       console.error("[send-sms] Twilio API error:", smsResponse.status, errText);
       return new Response(
-        JSON.stringify({ success: false, sent: false, reason: "SMS API returned error" }),
+        JSON.stringify({ success: false, sent: false, to: normalizedPhone, reason: "SMS API returned error", error: errText.slice(0, 300) }),
         { headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
     }
@@ -82,7 +84,7 @@ Deno.serve(async (req: Request) => {
     console.log("[send-sms] SMS sent successfully to", normalizedPhone, "sid:", smsData.sid);
 
     return new Response(
-      JSON.stringify({ success: true, sent: true }),
+      JSON.stringify({ success: true, sent: true, to: normalizedPhone, provider_ref: smsData.sid }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
   } catch (err) {

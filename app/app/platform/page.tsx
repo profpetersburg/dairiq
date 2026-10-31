@@ -6,8 +6,9 @@ import {
   Shield, Building2, Users, Loader2, Ban, CheckCircle2, Search, Clock,
   Globe, CreditCard, ClipboardList, AlertTriangle, Eye, RotateCcw, Pencil, Save, X,
   UserPlus, Trash2, Crown, Mail, Phone, MapPin, ArrowUp, Beef, Plus, Minus,
-  ShieldCheck, KeyRound, Lock, Sparkles, ExternalLink, Receipt, Info,
+  ShieldCheck, KeyRound, Lock, Sparkles, ExternalLink, Receipt, Info, Send,
 } from 'lucide-react';
+import MessageTester from './message-tester';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -443,6 +444,7 @@ export default function PlatformAdminPage() {
           <TabsTrigger value="security">{t('platform.tab.security')}</TabsTrigger>
           <TabsTrigger value="site-settings">{t('platform.tab.siteSettings')}</TabsTrigger>
           <TabsTrigger value="audit">{t('platform.tab.audit')}</TabsTrigger>
+          <TabsTrigger value="messages">{t('platform.tab.messages')}</TabsTrigger>
         </TabsList>
 
         {/* Organisations */}
@@ -938,6 +940,11 @@ export default function PlatformAdminPage() {
               </Card>
             ))
           )}
+        </TabsContent>
+
+        {/* Message delivery test */}
+        <TabsContent value="messages" className="space-y-3">
+          <MessageTester />
         </TabsContent>
       </Tabs>
 

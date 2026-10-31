@@ -63,7 +63,7 @@
     },
     "send-sms": {
       "hasChanged": false,
-      "hash": "14e133566c42934ba73e7dd82e2ec7c32d366393f9221fd7518402b75122c426"
+      "hash": "5f3667bef261d44a3a0bd2b7f8a3ec4b097009d9f71b7f7b752151393e17df17"
     },
     "support-agent": {
       "hasChanged": false,
@@ -72,6 +72,10 @@
     "sync": {
       "hasChanged": false,
       "hash": "29a2e30eed86eb28bbc1b733660542badd852fbf6b9a40caa2ca1c41807c5182"
+    },
+    "admin-test-message": {
+      "hasChanged": false,
+      "hash": "414354109c7f835721e746e955dfc2179d72e1537f60ca5c526e87a3911b9938"
     }
   }
 }
