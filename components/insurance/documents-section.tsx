@@ -15,17 +15,22 @@ import { cn } from '@/lib/utils';
 import {
   uploadDocument, fetchDocuments, deleteDocument, getDocumentUploadUrl,
   REQUIRED_DOCUMENT_TYPES, DOCUMENT_LABELS,
-  type InsuranceDocument,
+  type InsuranceDocument, type InsuranceApplication,
 } from '@/lib/insurance';
+import { ProposalSigner } from './proposal-signer';
 
 const MAX_FILE_SIZE = 1024 * 1024; // 1 MiB
+
+const MANUAL_UPLOAD_TYPES = REQUIRED_DOCUMENT_TYPES.filter((t) => t !== 'signed_proposal');
 
 type UploadState = {
   [key: string]: 'idle' | 'uploading' | 'done' | 'error';
 };
 
-export function DocumentsSection({ applicationId, onAllConfirmed }: {
+export function DocumentsSection({ applicationId, application, farmName, onAllConfirmed }: {
   applicationId: string;
+  application: InsuranceApplication;
+  farmName: string;
   onAllConfirmed: (allConfirmed: boolean) => void;
 }) {
   const { t } = usePreferences();
@@ -72,21 +77,18 @@ export function DocumentsSection({ applicationId, onAllConfirmed }: {
     setUploadStates((prev) => ({ ...prev, [documentType]: 'uploading' }));
 
     try {
-      // Upload to Supabase storage
-    const filePath = `${applicationId}/${documentType}-${Date.now()}.pdf`;
+      const filePath = `${applicationId}/${documentType}-${Date.now()}.pdf`;
       const { error: uploadErr } = await supabase
         .storage
         .from('insurance-documents')
         .upload(filePath, file, { contentType: 'application/pdf', upsert: true });
       if (uploadErr) throw new Error(uploadErr.message);
 
-      // If replacing an existing document, delete the old record first
       const existing = getDocForType(documentType);
       if (existing) {
         await deleteDocument(existing.id);
       }
 
-      // Create document record and trigger Modela upload via edge function
       await uploadDocument(applicationId, filePath, file.name, file.size, documentType);
 
       setUploadStates((prev) => ({ ...prev, [documentType]: 'done' }));
@@ -140,8 +142,18 @@ export function DocumentsSection({ applicationId, onAllConfirmed }: {
     );
   }
 
+  const signedProposalDoc = getDocForType('signed_proposal');
+
   return (
     <>
+      {/* Proposal signer — generates, reviews, signs, and uploads the signed_proposal */}
+      <ProposalSigner
+        application={application}
+        farmName={farmName}
+        existingDoc={signedProposalDoc}
+        onSigned={loadDocuments}
+      />
+
       <Card>
         <CardHeader>
           <CardTitle className="text-base flex items-center gap-2">
@@ -149,7 +161,7 @@ export function DocumentsSection({ applicationId, onAllConfirmed }: {
             Supporting Documents
           </CardTitle>
           <CardDescription>
-            Upload all five mandatory documents. PDF only, max 1 MB each.
+            Upload all mandatory documents. PDF only, max 1 MB each.
             You can use your phone camera to scan documents.
           </CardDescription>
         </CardHeader>
@@ -162,7 +174,8 @@ export function DocumentsSection({ applicationId, onAllConfirmed }: {
             </Badge>
           </div>
 
-          {REQUIRED_DOCUMENT_TYPES.map((docType) => {
+          {/* Manual upload documents (exclude signed_proposal which is handled by ProposalSigner) */}
+          {MANUAL_UPLOAD_TYPES.map((docType) => {
             const doc = getDocForType(docType);
             const status = doc?.upload_status || 'pending';
             const isUploading = uploadStates[docType] === 'uploading';

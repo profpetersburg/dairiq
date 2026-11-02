@@ -73,6 +73,13 @@ export type InsuranceApplication = {
   policy_start_date: string | null;
   policy_end_date: string | null;
   policy_document_url: string | null;
+  proposal_signed: boolean;
+  signed_by_user_id: string | null;
+  signed_by_name: string | null;
+  signed_at: string | null;
+  signature_application_reference: string | null;
+  unsigned_proposal_path: string | null;
+  signed_proposal_path: string | null;
   created_at: string;
   updated_at: string;
 };

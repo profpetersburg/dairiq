@@ -82,7 +82,7 @@ export default function InsurancePage() {
   }
 
   if (view === 'detail' && selectedApp) {
-    return <DetailView application={selectedApp} onBack={() => { setView('list'); loadApplications(); }} />;
+    return <DetailView application={selectedApp} farmName={farm.name} onBack={() => { setView('list'); loadApplications(); }} />;
   }
 
   return (
@@ -173,7 +173,7 @@ function StatusBadge({ status, t }: { status: string; t: (k: string) => string }
 // ---------------------------------------------------------------------------
 // Application detail view (tracking, quote, payment, events)
 // ---------------------------------------------------------------------------
-function DetailView({ application, onBack }: { application: InsuranceApplication; onBack: () => void }) {
+function DetailView({ application, farmName, onBack }: { application: InsuranceApplication; farmName: string; onBack: () => void }) {
   const { t } = usePreferences();
   const [app, setApp] = useState(application);
   const [quote, setQuote] = useState<InsuranceQuote | null>(null);
@@ -300,7 +300,7 @@ function DetailView({ application, onBack }: { application: InsuranceApplication
 
       {/* Supporting documents — shown after submission, before quote request */}
       {showDocuments && (
-        <DocumentsSection applicationId={app.id} onAllConfirmed={setAllDocsConfirmed} />
+        <DocumentsSection applicationId={app.id} application={app} farmName={farmName} onAllConfirmed={setAllDocsConfirmed} />
       )}
 
       {/* Request quote — disabled until all 5 documents are confirmed */}
