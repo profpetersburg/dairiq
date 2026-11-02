@@ -13,12 +13,11 @@ const MODELA_BASE = Deno.env.get("MODELA_API_BASE_URL") || "https://www.modelain
 // demand and cached in the database (module-level state is NOT shared across
 // invocations). The cache row is a singleton keyed by a boolean PK.
 // ---------------------------------------------------------------------------
-async function getModelaToken(supabase: ReturnType<typeof createClient>): Promise<{ token: string; sandbox: boolean } | null> {
+async function getModelaToken(supabase: ReturnType<typeof createClient>): Promise<{ token: string; sandbox: boolean; error?: string } | null> {
   const username = Deno.env.get("MODELA_USERNAME");
   const password = Deno.env.get("MODELA_PASSWORD");
 
   if (!username || !password) {
-    // Sandbox mode: no credentials configured. The platform is pre-launch.
     return { token: "", sandbox: true };
   }
 
@@ -33,32 +32,41 @@ async function getModelaToken(supabase: ReturnType<typeof createClient>): Promis
     return { token: cached.token, sandbox: false };
   }
 
-  const res = await fetch(`${MODELA_BASE}/auth/token`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username, password }),
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${MODELA_BASE}/auth/token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username, password }),
+    });
+  } catch (e) {
+    return { token: "", sandbox: false, error: `Network error contacting Modela: ${(e as Error).message}` };
+  }
 
   if (!res.ok) {
     const errText = await res.text();
     console.error("[modela-proxy] Auth failed:", res.status, errText);
-    return null;
+    return { token: "", sandbox: false, error: `Modela auth HTTP ${res.status}: ${errText.slice(0, 300)}` };
   }
 
   const data = await res.json();
   const token = data.access || data.access_token || data.token;
   if (!token) {
     console.error("[modela-proxy] No token in auth response. Keys: " + Object.keys(data).join(", "));
-    return null;
+    return { token: "", sandbox: false, error: `No token field in auth response. Response keys: ${Object.keys(data).join(", ")}. Full response: ${JSON.stringify(data).slice(0, 300)}` };
   }
 
   // Token TTL is ~10 minutes; cache for 8 minutes to refresh before expiry
   const expiresAt = new Date(Date.now() + 8 * 60 * 1000).toISOString();
-  await supabase.from("modela_token_cache").upsert({
-    id: true,
-    token,
-    expires_at: expiresAt,
-  });
+  try {
+    await supabase.from("modela_token_cache").upsert({
+      id: true,
+      token,
+      expires_at: expiresAt,
+    });
+  } catch (e) {
+    console.error("[modela-proxy] Token cache write failed:", (e as Error).message);
+  }
 
   return { token, sandbox: false };
 }
@@ -213,6 +221,13 @@ Deno.serve(async (req: Request) => {
           report.authentication.detail = "Authentication failed — check MODELA_USERNAME and MODELA_PASSWORD";
           report.total_ms = Date.now() - startTimeTotal;
           try { await logRequest(admin, "connect (auth failed)", "POST", null, null, 401, "Auth failed", 0, "FAILED", report.total_ms); } catch {}
+          return json({ ...report, connected: false }, 200);
+        }
+
+        if (auth.error) {
+          report.authentication.detail = auth.error;
+          report.total_ms = Date.now() - startTimeTotal;
+          try { await logRequest(admin, "connect (auth error)", "POST", null, null, null, auth.error, 0, "FAILED", report.total_ms); } catch {}
           return json({ ...report, connected: false }, 200);
         }
 
