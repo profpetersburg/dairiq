@@ -672,8 +672,29 @@ Deno.serve(async (req: Request) => {
       const auth = await getModelaToken(admin);
       if (!auth) return json({ error: "Modela authentication failed" }, 502);
 
-      const { data: appRow } = await admin.from("insurance_applications").select("modela_order_id").eq("id", applicationId).maybeSingle();
+      const { data: appRow } = await admin.from("insurance_applications")
+        .select("modela_order_id, quote_idempotency_key, status")
+        .eq("id", applicationId)
+        .maybeSingle();
       if (!appRow?.modela_order_id) return json({ error: "Application must be submitted first" }, 400);
+
+      // Prevent duplicate requests: if a quote request is already pending or
+      // has been submitted to Modela, reject the duplicate call. The client
+      // must wait for the existing request to complete or fail before retrying.
+      if (appRow.status === "QUOTE_PENDING" || appRow.status === "UNDERWRITING") {
+        return json({ error: "A quote request is already in progress. Wait for it to complete before requesting again.", status: appRow.status }, 409);
+      }
+
+      // Generate an idempotency key on first request; reuse on retry.
+      // The key persists against the application so repeated clicks or
+      // failed-then-retried requests reuse the same key.
+      let idempotencyKey = appRow.quote_idempotency_key as string | null;
+      if (!idempotencyKey) {
+        idempotencyKey = `${applicationId}-quote-${Date.now()}-${crypto.randomUUID()}`;
+        await admin.from("insurance_applications")
+          .update({ quote_idempotency_key: idempotencyKey })
+          .eq("id", applicationId);
+      }
 
       if (auth.sandbox) {
         const mock = sandboxResponse("request-quote") as Record<string, unknown>;
@@ -704,9 +725,19 @@ Deno.serve(async (req: Request) => {
         return json(mock);
       }
 
+      // Mark as pending before sending to Modela to prevent duplicate submissions.
+      await admin.from("insurance_applications").update({
+        status: "QUOTE_PENDING",
+        quote_requested_at: new Date().toISOString(),
+      }).eq("id", applicationId);
+
       const res = await fetch(`${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/request-quote/`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${auth.token}`, "Content-Type": "application/json" },
+        headers: {
+          Authorization: `Bearer ${auth.token}`,
+          "Content-Type": "application/json",
+          "Idempotency-Key": idempotencyKey,
+        },
       });
 
       const elapsed = Date.now() - startTime;
@@ -714,46 +745,78 @@ Deno.serve(async (req: Request) => {
       let resData: Record<string, unknown> = {};
       try { resData = JSON.parse(resText); } catch { resData = { raw: resText }; }
 
-      await logRequest(admin, `POST /insurance/orders/${appRow.modela_order_id}/request-quote/`, "POST", applicationId, appRow.modela_order_id, res.status, res.ok ? null : resText.slice(0, 300), 0, res.ok ? "COMPLETED" : "FAILED", elapsed);
+      // Store the full error body for diagnostics.
+      await logRequest(admin, `POST /insurance/orders/${appRow.modela_order_id}/request-quote/`, "POST", applicationId, appRow.modela_order_id, res.status, res.ok ? null : resText.slice(0, 2000), 0, res.ok ? "COMPLETED" : "FAILED", elapsed);
 
       if (!res.ok) {
-        return json({ error: "Quote request failed", detail: resText.slice(0, 300) }, 502);
+        // Reset status so the user can retry. The idempotency key is preserved
+        // so a retry sends the same key — Modela deduplicates.
+        await admin.from("insurance_applications").update({
+          status: "SUBMITTED",
+        }).eq("id", applicationId);
+        return json({ error: "Quote request failed", detail: resText.slice(0, 1000), status: res.status, field_errors: resData }, 502);
       }
 
-      // Store the quote
-      const quote = resData.quote || resData;
-      await admin.from("insurance_quotes").insert({
-        application_id: applicationId,
-        quote_reference: quote.reference || null,
-        modela_quote_ref: quote.reference || quote.quote_ref || null,
-        status: "AVAILABLE",
-        insurer_name: quote.insurer_name || null,
-        premium: quote.premium || null,
-        modela_fee: quote.modela_fee || quote.fee || null,
-        fee_tax: quote.fee_tax || quote.tax || null,
-        total_payable: quote.total_payable || quote.total || null,
-        exclusions: quote.exclusions || [],
-        policy_conditions: quote.policy_conditions || {},
-        quote_expiry: quote.expiry || null,
-        insurer_response: resData,
-        responded_at: new Date().toISOString(),
-      });
+      // Determine the application lifecycle state from Modela's actual response.
+      // Do NOT assume HTTP 200 means the insurer has completed underwriting.
+      const modelaStatus = String(resData.status || resData.quote_status || "").toLowerCase();
+      let newStatus = "UNDERWRITING";
+      let eventDescription = "Quote request submitted to insurer, underwriting in progress";
+      let eventType = "quote_requested";
+
+      if (modelaStatus.includes("available") || modelaStatus.includes("ready") || resData.quote || resData.premium != null) {
+        newStatus = "QUOTATION_AVAILABLE";
+        eventDescription = "Insurer quotation received";
+        eventType = "quotation_available";
+      } else if (modelaStatus.includes("additional") || modelaStatus.includes("info")) {
+        newStatus = "ADDITIONAL_INFO_REQUIRED";
+        eventDescription = "Insurer requires additional information";
+        eventType = "additional_info_required";
+      } else if (modelaStatus.includes("rejected") || modelaStatus.includes("declined")) {
+        newStatus = "REJECTED";
+        eventDescription = "Insurer rejected the application";
+        eventType = "quote_rejected";
+      } else if (modelaStatus.includes("failed")) {
+        newStatus = "FAILED";
+        eventDescription = "Quote request failed";
+        eventType = "quote_failed";
+      }
+
+      // Store the quote only if one was actually returned.
+      if (newStatus === "QUOTATION_AVAILABLE") {
+        const quote = resData.quote || resData;
+        await admin.from("insurance_quotes").insert({
+          application_id: applicationId,
+          quote_reference: quote.reference || null,
+          modela_quote_ref: quote.reference || quote.quote_ref || null,
+          status: "AVAILABLE",
+          insurer_name: quote.insurer_name || null,
+          premium: quote.premium || null,
+          modela_fee: quote.modela_fee || quote.fee || null,
+          fee_tax: quote.fee_tax || quote.tax || null,
+          total_payable: quote.total_payable || quote.total || null,
+          exclusions: quote.exclusions || [],
+          policy_conditions: quote.policy_conditions || {},
+          quote_expiry: quote.expiry || null,
+          insurer_response: resData,
+          responded_at: new Date().toISOString(),
+        });
+      }
 
       await admin.from("insurance_applications").update({
-        status: "QUOTATION_AVAILABLE",
-        modela_status: "quotation_available",
-        quote_requested_at: new Date().toISOString(),
+        status: newStatus,
+        modela_status: modelaStatus || newStatus.toLowerCase(),
       }).eq("id", applicationId);
 
       await admin.rpc("record_insurance_event", {
         p_application_id: applicationId,
-        p_event_type: "quotation_available",
-        p_event_description: "Insurer quotation received",
-        p_modela_status: "quotation_available",
+        p_event_type: eventType,
+        p_event_description: eventDescription,
+        p_modela_status: modelaStatus || newStatus.toLowerCase(),
         p_event_data: resData,
       });
 
-      return json({ ...resData, sandbox: false });
+      return json({ ...resData, sandbox: false, application_status: newStatus });
     }
 
     // --- Pay (accept quote and trigger M-Pesa) ---

@@ -242,7 +242,7 @@ function DetailView({ application, onBack }: { application: InsuranceApplication
     );
   }
 
-  const canRequestQuote = app.status === 'SUBMITTED' || app.status === 'UNDERWRITING' || app.status === 'ADDITIONAL_INFO_REQUIRED';
+  const canRequestQuote = app.status === 'SUBMITTED' || app.status === 'UNDERWRITING' || app.status === 'ADDITIONAL_INFO_REQUIRED' || app.status === 'REJECTED' || app.status === 'FAILED';
   const canAcceptQuote = app.status === 'QUOTATION_AVAILABLE' && quote;
   const canCheckStatus = app.modela_order_id !== null;
 
@@ -284,6 +284,17 @@ function DetailView({ application, onBack }: { application: InsuranceApplication
       </Card>
 
       {/* Quote section */}
+      {app.status === 'QUOTE_PENDING' && (
+        <Card>
+          <CardContent className="pt-4">
+            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              {t('insurance.requestingQuote')}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {canRequestQuote && (
         <Card>
           <CardContent className="pt-4">
