@@ -18,6 +18,7 @@ import {
   type InsuranceApplication, type InsuranceQuote, type InsuranceEvent,
 } from '@/lib/insurance';
 import { ApplicationForm } from '@/components/insurance/application-form';
+import { DocumentsSection } from '@/components/insurance/documents-section';
 
 type View = 'list' | 'new' | 'edit-draft' | 'detail';
 
@@ -180,6 +181,7 @@ function DetailView({ application, onBack }: { application: InsuranceApplication
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState('');
   const [termsAccepted, setTermsAccepted] = useState(false);
+  const [allDocsConfirmed, setAllDocsConfirmed] = useState(false);
 
   const loadDetail = useCallback(async () => {
     setLoading(true);
@@ -242,9 +244,10 @@ function DetailView({ application, onBack }: { application: InsuranceApplication
     );
   }
 
-  const canRequestQuote = app.status === 'SUBMITTED' || app.status === 'UNDERWRITING' || app.status === 'ADDITIONAL_INFO_REQUIRED' || app.status === 'REJECTED' || app.status === 'FAILED';
+  const canRequestQuote = (app.status === 'SUBMITTED' || app.status === 'UNDERWRITING' || app.status === 'ADDITIONAL_INFO_REQUIRED' || app.status === 'REJECTED' || app.status === 'FAILED') && allDocsConfirmed;
   const canAcceptQuote = app.status === 'QUOTATION_AVAILABLE' && quote;
   const canCheckStatus = app.modela_order_id !== null;
+  const showDocuments = app.status !== 'DRAFT' && app.modela_order_id !== null;
 
   return (
     <div className="space-y-4 max-w-2xl mx-auto">
@@ -295,10 +298,22 @@ function DetailView({ application, onBack }: { application: InsuranceApplication
         </Card>
       )}
 
-      {canRequestQuote && (
+      {/* Supporting documents — shown after submission, before quote request */}
+      {showDocuments && (
+        <DocumentsSection applicationId={app.id} onAllConfirmed={setAllDocsConfirmed} />
+      )}
+
+      {/* Request quote — disabled until all 5 documents are confirmed */}
+      {(canRequestQuote || (app.status === 'SUBMITTED' && !allDocsConfirmed)) && app.status !== 'QUOTE_PENDING' && (
         <Card>
-          <CardContent className="pt-4">
-            <Button onClick={handleRequestQuote} disabled={!!actionLoading} className="w-full">
+          <CardContent className="pt-4 space-y-2">
+            {!allDocsConfirmed && (
+              <p className="text-xs text-muted-foreground flex items-start gap-1.5">
+                <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                Upload and confirm all five supporting documents above before requesting an insurer quote.
+              </p>
+            )}
+            <Button onClick={handleRequestQuote} disabled={!!actionLoading || !allDocsConfirmed} className="w-full">
               {actionLoading === 'quote' ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : <FileText className="h-4 w-4 mr-1.5" />}
               {actionLoading === 'quote' ? t('insurance.requestingQuote') : t('insurance.requestQuote')}
             </Button>

@@ -1,0 +1,309 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import {
+  FileText, Upload, Loader2, CheckCircle2, AlertCircle, Trash2,
+  FileCheck2, FileWarning, RefreshCw, Eye,
+} from 'lucide-react';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { supabase } from '@/lib/supabase';
+import { usePreferences } from '@/lib/preferences-context';
+import { toast } from 'sonner';
+import { cn } from '@/lib/utils';
+import {
+  uploadDocument, fetchDocuments, deleteDocument, getDocumentUploadUrl,
+  REQUIRED_DOCUMENT_TYPES, DOCUMENT_LABELS,
+  type InsuranceDocument,
+} from '@/lib/insurance';
+
+const MAX_FILE_SIZE = 1024 * 1024; // 1 MiB
+
+type UploadState = {
+  [key: string]: 'idle' | 'uploading' | 'done' | 'error';
+};
+
+export function DocumentsSection({ applicationId, onAllConfirmed }: {
+  applicationId: string;
+  onAllConfirmed: (allConfirmed: boolean) => void;
+}) {
+  const { t } = usePreferences();
+  const [documents, setDocuments] = useState<InsuranceDocument[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [uploadStates, setUploadStates] = useState<UploadState>({});
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewName, setPreviewName] = useState<string>('');
+  const [previewDocType, setPreviewDocType] = useState<string>('');
+
+  const loadDocuments = useCallback(async () => {
+    const docs = await fetchDocuments(applicationId);
+    setDocuments(docs);
+    const confirmedCount = REQUIRED_DOCUMENT_TYPES.filter((type) =>
+      docs.some((d) => d.document_type === type && d.upload_status === 'confirmed'),
+    ).length;
+    onAllConfirmed(confirmedCount === REQUIRED_DOCUMENT_TYPES.length);
+    setLoading(false);
+  }, [applicationId, onAllConfirmed]);
+
+  useEffect(() => { loadDocuments(); }, [loadDocuments]);
+
+  const getDocForType = (type: string): InsuranceDocument | undefined => {
+    return documents.find((d) => d.document_type === type);
+  };
+
+  const validateFile = (file: File): string | null => {
+    if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+      return 'Only PDF files are accepted.';
+    }
+    if (file.size > MAX_FILE_SIZE) {
+      return 'File exceeds the 1 MB maximum size.';
+    }
+    return null;
+  };
+
+  const handleFileSelect = async (documentType: string, file: File) => {
+    const validationError = validateFile(file);
+    if (validationError) {
+      toast.error(validationError);
+      return;
+    }
+
+    setUploadStates((prev) => ({ ...prev, [documentType]: 'uploading' }));
+
+    try {
+      // Upload to Supabase storage
+    const filePath = `${applicationId}/${documentType}-${Date.now()}.pdf`;
+      const { error: uploadErr } = await supabase
+        .storage
+        .from('insurance-documents')
+        .upload(filePath, file, { contentType: 'application/pdf', upsert: true });
+      if (uploadErr) throw new Error(uploadErr.message);
+
+      // If replacing an existing document, delete the old record first
+      const existing = getDocForType(documentType);
+      if (existing) {
+        await deleteDocument(existing.id);
+      }
+
+      // Create document record and trigger Modela upload via edge function
+      await uploadDocument(applicationId, filePath, file.name, file.size, documentType);
+
+      setUploadStates((prev) => ({ ...prev, [documentType]: 'done' }));
+      toast.success(`${DOCUMENT_LABELS[documentType]} uploaded successfully`);
+      await loadDocuments();
+    } catch (err) {
+      setUploadStates((prev) => ({ ...prev, [documentType]: 'error' }));
+      toast.error(`Upload failed: ${(err as Error).message}`);
+    }
+  };
+
+  const handleDelete = async (documentType: string) => {
+    const doc = getDocForType(documentType);
+    if (!doc) return;
+    try {
+      await deleteDocument(doc.id);
+      await supabase.storage.from('insurance-documents').remove([doc.file_path]);
+      toast.success('Document removed');
+      await loadDocuments();
+    } catch (err) {
+      toast.error(`Failed to remove: ${(err as Error).message}`);
+    }
+  };
+
+  const handlePreview = async (doc: InsuranceDocument) => {
+    try {
+      const url = await getDocumentUploadUrl(doc.file_path);
+      setPreviewUrl(url);
+      setPreviewName(doc.file_name);
+      setPreviewDocType(doc.document_type);
+    } catch (err) {
+      toast.error(`Could not preview: ${(err as Error).message}`);
+    }
+  };
+
+  const confirmedCount = REQUIRED_DOCUMENT_TYPES.filter((type) => {
+    const doc = getDocForType(type);
+    return doc?.upload_status === 'confirmed';
+  }).length;
+
+  if (loading) {
+    return (
+      <Card>
+        <CardContent className="pt-4">
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            Loading documents...
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <>
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base flex items-center gap-2">
+            <FileCheck2 className="h-4 w-4" />
+            Supporting Documents
+          </CardTitle>
+          <CardDescription>
+            Upload all five mandatory documents. PDF only, max 1 MB each.
+            You can use your phone camera to scan documents.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {/* Progress indicator */}
+          <div className="flex items-center gap-2 text-sm">
+            <span className="text-muted-foreground">Progress:</span>
+            <Badge variant={confirmedCount === REQUIRED_DOCUMENT_TYPES.length ? 'default' : 'secondary'}>
+              {confirmedCount} / {REQUIRED_DOCUMENT_TYPES.length} confirmed
+            </Badge>
+          </div>
+
+          {REQUIRED_DOCUMENT_TYPES.map((docType) => {
+            const doc = getDocForType(docType);
+            const status = doc?.upload_status || 'pending';
+            const isUploading = uploadStates[docType] === 'uploading';
+
+            return (
+              <DocumentRow
+                key={docType}
+                docType={docType}
+                label={DOCUMENT_LABELS[docType]}
+                doc={doc}
+                status={status}
+                isUploading={isUploading}
+                onFileSelect={(file) => handleFileSelect(docType, file)}
+                onDelete={() => handleDelete(docType)}
+                onPreview={() => doc && handlePreview(doc)}
+              />
+            );
+          })}
+        </CardContent>
+      </Card>
+
+      {/* Preview modal */}
+      {previewUrl && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          onClick={() => setPreviewUrl(null)}
+        >
+          <div
+            className="bg-background rounded-lg max-w-3xl w-full max-h-[90vh] overflow-hidden flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between p-3 border-b">
+              <div className="min-w-0">
+                <p className="text-sm font-medium truncate">{previewName}</p>
+                <p className="text-xs text-muted-foreground">{DOCUMENT_LABELS[previewDocType]}</p>
+              </div>
+              <Button variant="ghost" size="sm" onClick={() => setPreviewUrl(null)}>
+                Close
+              </Button>
+            </div>
+            <iframe src={previewUrl} className="w-full flex-1" style={{ minHeight: '60vh' }} title="Document preview" />
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function DocumentRow({
+  docType, label, doc, status, isUploading, onFileSelect, onDelete, onPreview,
+}: {
+  docType: string;
+  label: string;
+  doc: InsuranceDocument | undefined;
+  status: string;
+  isUploading: boolean;
+  onFileSelect: (file: File) => void;
+  onDelete: () => void;
+  onPreview: () => void;
+}) {
+  const inputId = `doc-input-${docType}`;
+
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) onFileSelect(file);
+    e.target.value = '';
+  };
+
+  const statusIcon = () => {
+    if (isUploading) return <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />;
+    if (status === 'confirmed') return <CheckCircle2 className="h-4 w-4 text-success" />;
+    if (status === 'rejected') return <FileWarning className="h-4 w-4 text-destructive" />;
+    if (status === 'uploading') return <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />;
+    if (status === 'pending') return <FileText className="h-4 w-4 text-muted-foreground" />;
+    return <Upload className="h-4 w-4 text-muted-foreground" />;
+  };
+
+  const statusLabel = () => {
+    if (isUploading) return 'Uploading...';
+    if (status === 'confirmed') return 'Confirmed by insurer';
+    if (status === 'rejected') return 'Rejected';
+    if (status === 'uploading') return 'Sending to insurer...';
+    if (status === 'pending') return 'Not uploaded yet';
+    return 'Awaiting upload';
+  };
+
+  return (
+    <div className={cn(
+      'rounded-lg border p-3 transition-colors',
+      status === 'confirmed' ? 'border-success/30 bg-success/5' :
+      status === 'rejected' ? 'border-destructive/30 bg-destructive/5' :
+      'border-border',
+    )}>
+      <div className="flex items-start gap-3">
+        <div className="shrink-0 mt-0.5">{statusIcon()}</div>
+        <div className="flex-1 min-w-0 space-y-1">
+          <p className="text-sm font-medium">{label}</p>
+          <p className="text-xs text-muted-foreground">{statusLabel()}</p>
+          {doc?.rejection_reason && (
+            <p className="text-xs text-destructive flex items-start gap-1">
+              <AlertCircle className="h-3 w-3 shrink-0 mt-0.5" />
+              {doc.rejection_reason}
+            </p>
+          )}
+          {doc && status === 'confirmed' && (
+            <p className="text-xs text-muted-foreground truncate">
+              {doc.file_name} · {(doc.file_size ? (doc.file_size / 1024).toFixed(0) : '?')} KB
+            </p>
+          )}
+        </div>
+        <div className="flex items-center gap-1 shrink-0">
+          {doc && status === 'confirmed' && (
+            <>
+              <Button variant="ghost" size="sm" onClick={onPreview} className="h-7 px-2">
+                <Eye className="h-3.5 w-3.5" />
+              </Button>
+              <Button variant="ghost" size="sm" onClick={onDelete} className="h-7 px-2 text-destructive hover:text-destructive">
+                <Trash2 className="h-3.5 w-3.5" />
+              </Button>
+            </>
+          )}
+          {(status === 'rejected' || status === 'pending' || !doc) && !isUploading && (
+            <label htmlFor={inputId}>
+              <Button variant="outline" size="sm" asChild disabled={isUploading} className="h-7 cursor-pointer">
+                <span>
+                  {status === 'rejected' ? <RefreshCw className="h-3.5 w-3.5 mr-1" /> : <Upload className="h-3.5 w-3.5 mr-1" />}
+                  {status === 'rejected' ? 'Replace' : doc ? 'Replace' : 'Upload'}
+                </span>
+              </Button>
+            </label>
+          )}
+          <input
+            id={inputId}
+            type="file"
+            accept="application/pdf,.pdf"
+            capture="environment"
+            className="hidden"
+            onChange={handleInputChange}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}

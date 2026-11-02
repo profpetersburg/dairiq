@@ -19,6 +19,9 @@ async function callProxy(action: string, body: Record<string, unknown> = {}) {
   const data = await response.json().catch(() => null);
   if (!response.ok || !data) {
     const baseMsg = data?.error || `Request failed (${response.status})`;
+    if (data?.missing_documents && Array.isArray(data.missing_documents) && data.missing_documents.length > 0) {
+      throw new Error(`${baseMsg} — missing documents: ${data.missing_documents.join(', ')}`);
+    }
     if (data?.field_errors && typeof data.field_errors === 'object') {
       const fieldMsgs = Object.entries(data.field_errors as Record<string, unknown>)
         .map(([field, errors]) => `${field}: ${Array.isArray(errors) ? errors.join(', ') : String(errors)}`)
@@ -318,21 +321,87 @@ export async function submitApplication(applicationId: string) {
   return callProxy('submit', { application_id: applicationId });
 }
 
-export async function uploadDocument(applicationId: string, filePath: string, fileName: string, fileSize: number) {
+export type InsuranceDocument = {
+  id: string;
+  application_id: string;
+  document_type: string;
+  file_path: string;
+  file_name: string;
+  file_size: number | null;
+  mime_type: string;
+  modela_document_id: string | null;
+  uploaded_to_modela_at: string | null;
+  upload_status: string;
+  rejection_reason: string | null;
+  created_at: string;
+};
+
+export const REQUIRED_DOCUMENT_TYPES = [
+  'identity',
+  'kra_pin',
+  'veterinary_health',
+  'signed_proposal',
+  'vaccination',
+] as const;
+
+export const DOCUMENT_LABELS: Record<string, string> = {
+  identity: 'National ID / Identity document',
+  kra_pin: 'KRA PIN certificate',
+  veterinary_health: 'Veterinary health certificate',
+  signed_proposal: 'Signed proposal form',
+  vaccination: 'Vaccination records',
+};
+
+export async function uploadDocument(
+  applicationId: string,
+  filePath: string,
+  fileName: string,
+  fileSize: number,
+  documentType: string,
+): Promise<InsuranceDocument> {
   const { data, error } = await supabase
     .from('insurance_documents')
     .insert({
       application_id: applicationId,
-      document_type: 'signed_proposal',
+      document_type: documentType,
       file_path: filePath,
       file_name: fileName,
       file_size: fileSize,
+      upload_status: 'pending',
     })
-    .select('id')
+    .select('*')
     .single();
   if (error) throw new Error(error.message);
 
-  return callProxy('upload', { application_id: applicationId, document_id: data.id });
+  await callProxy('upload', { application_id: applicationId, document_id: data.id });
+  return data as InsuranceDocument;
+}
+
+export async function fetchDocuments(applicationId: string): Promise<InsuranceDocument[]> {
+  const { data, error } = await supabase
+    .from('insurance_documents')
+    .select('*')
+    .eq('application_id', applicationId)
+    .order('created_at', { ascending: true });
+  if (error) throw new Error(error.message);
+  return (data || []) as InsuranceDocument[];
+}
+
+export async function deleteDocument(documentId: string): Promise<void> {
+  const { error } = await supabase
+    .from('insurance_documents')
+    .delete()
+    .eq('id', documentId);
+  if (error) throw new Error(error.message);
+}
+
+export async function getDocumentUploadUrl(filePath: string): Promise<string> {
+  const { data, error } = await supabase
+    .storage
+    .from('insurance-documents')
+    .createSignedUrl(filePath, 300);
+  if (error || !data?.signedUrl) throw new Error('Could not generate document preview URL');
+  return data.signedUrl;
 }
 
 export async function requestQuote(applicationId: string) {

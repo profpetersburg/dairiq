@@ -621,25 +621,38 @@ Deno.serve(async (req: Request) => {
       const { data: appRow } = await admin.from("insurance_applications").select("modela_order_id").eq("id", applicationId).maybeSingle();
       if (!appRow?.modela_order_id) return json({ error: "Application must be submitted before uploading documents" }, 400);
 
-      const { data: docRow } = await admin.from("insurance_documents").select("file_path, file_name").eq("id", document_id).maybeSingle();
+      const { data: docRow } = await admin.from("insurance_documents").select("file_path, file_name, document_type").eq("id", document_id).maybeSingle();
       if (!docRow) return json({ error: "Document not found" }, 404);
+
+      const docType = docRow.document_type || "signed_proposal";
+
+      // Mark as uploading so the frontend can show progress.
+      await admin.from("insurance_documents").update({ upload_status: "uploading", rejection_reason: null }).eq("id", document_id);
 
       // Download the file from storage
       const { data: fileData, error: downloadErr } = await admin.storage.from("insurance-documents").download(docRow.file_path);
-      if (downloadErr || !fileData) return json({ error: "Could not read the stored document" }, 500);
+      if (downloadErr || !fileData) {
+        await admin.from("insurance_documents").update({ upload_status: "pending" }).eq("id", document_id);
+        return json({ error: "Could not read the stored document" }, 500);
+      }
 
       if (auth.sandbox) {
         const mock = sandboxResponse("upload");
         await admin.from("insurance_documents").update({
           modela_document_id: "mock-doc-" + Date.now(),
           uploaded_to_modela_at: new Date().toISOString(),
+          upload_status: "confirmed",
+          rejection_reason: null,
         }).eq("id", document_id);
         return json(mock);
       }
 
-      // Upload to Modela as multipart form data
+      // Upload to Modela as multipart form data. The document_type field tells
+      // Modela which kind of document this is so it can validate against the
+      // product's required_documents list.
       const formData = new FormData();
       formData.append("file", new Blob([fileData], { type: "application/pdf" }), docRow.file_name);
+      formData.append("document_type", docType);
 
       const res = await fetch(`${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/documents/`, {
         method: "POST",
@@ -655,16 +668,23 @@ Deno.serve(async (req: Request) => {
       await logRequest(admin, `POST /insurance/orders/${appRow.modela_order_id}/documents/`, "POST", applicationId, appRow.modela_order_id, res.status, res.ok ? null : resText.slice(0, 300), 0, res.ok ? "COMPLETED" : "FAILED", elapsed);
 
       if (!res.ok) {
-        return json({ error: "Document upload failed", detail: resText.slice(0, 300) }, 502);
+        const reason = (resData.detail as string) || (resData.error as string) || resText.slice(0, 300);
+        await admin.from("insurance_documents").update({
+          upload_status: "rejected",
+          rejection_reason: reason,
+        }).eq("id", document_id);
+        return json({ error: "Document upload failed", detail: reason, document_type: docType }, 502);
       }
 
       const docId = resData.document_id as string || resData.id as string;
       await admin.from("insurance_documents").update({
         modela_document_id: docId,
         uploaded_to_modela_at: new Date().toISOString(),
+        upload_status: "confirmed",
+        rejection_reason: null,
       }).eq("id", document_id);
 
-      return json({ ...resData, sandbox: false });
+      return json({ ...resData, sandbox: false, document_type: docType });
     }
 
     // --- Request quote ---
@@ -683,6 +703,23 @@ Deno.serve(async (req: Request) => {
       // must wait for the existing request to complete or fail before retrying.
       if (appRow.status === "QUOTE_PENDING" || appRow.status === "UNDERWRITING") {
         return json({ error: "A quote request is already in progress. Wait for it to complete before requesting again.", status: appRow.status }, 409);
+      }
+
+      // Gate quote requests on mandatory document uploads. Modela rejects quote
+      // requests that are missing any of the required document kinds, so we
+      // check up front and return the list of missing types to the client.
+      const requiredDocTypes = ["identity", "kra_pin", "veterinary_health", "signed_proposal", "vaccination"];
+      const { data: confirmedDocs } = await admin.from("insurance_documents")
+        .select("document_type")
+        .eq("application_id", applicationId)
+        .eq("upload_status", "confirmed");
+      const confirmedTypes = new Set((confirmedDocs || []).map((d) => d.document_type));
+      const missingDocs = requiredDocTypes.filter((t) => !confirmedTypes.has(t));
+      if (missingDocs.length > 0) {
+        return json({
+          error: "All five mandatory documents must be uploaded and confirmed before requesting a quote.",
+          missing_documents: missingDocs,
+        }, 400);
       }
 
       // Generate an idempotency key on first request; reuse on retry.
@@ -754,7 +791,8 @@ Deno.serve(async (req: Request) => {
         await admin.from("insurance_applications").update({
           status: "SUBMITTED",
         }).eq("id", applicationId);
-        return json({ error: "Quote request failed", detail: resText.slice(0, 1000), status: res.status, field_errors: resData }, 502);
+        const missingDocs = resData.missing_documents as string[] | undefined;
+        return json({ error: "Quote request failed", detail: resText.slice(0, 1000), status: res.status, field_errors: resData, missing_documents: missingDocs }, 502);
       }
 
       // Determine the application lifecycle state from Modela's actual response.
