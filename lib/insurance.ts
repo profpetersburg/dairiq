@@ -18,7 +18,17 @@ async function callProxy(action: string, body: Record<string, unknown> = {}) {
 
   const data = await response.json().catch(() => null);
   if (!response.ok || !data) {
-    throw new Error(data?.error || `Request failed (${response.status})`);
+    const baseMsg = data?.error || `Request failed (${response.status})`;
+    if (data?.field_errors && typeof data.field_errors === 'object') {
+      const fieldMsgs = Object.entries(data.field_errors as Record<string, unknown>)
+        .map(([field, errors]) => `${field}: ${Array.isArray(errors) ? errors.join(', ') : String(errors)}`)
+        .join('; ');
+      throw new Error(`${baseMsg} — ${fieldMsgs}`);
+    }
+    if (data?.detail) {
+      throw new Error(`${baseMsg} — ${data.detail}`);
+    }
+    throw new Error(baseMsg);
   }
   return data;
 }

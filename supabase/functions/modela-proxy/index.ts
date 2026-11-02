@@ -419,29 +419,6 @@ Deno.serve(async (req: Request) => {
         .eq("application_id", applicationId)
         .order("sequence");
 
-      const payload = {
-        product_id: appRow.modela_product_id,
-        proposer: appRow.proposer,
-        farm: appRow.farm_details,
-        animals: (animals || []).map((a: Record<string, unknown>) => ({
-          reference: a.reference || a.tag,
-          identification: a.tag,
-          breed: a.breed,
-          age_months: a.age_months,
-          birth_date: a.birth_date,
-          sex: a.sex,
-          weight: a.weight,
-          declared_value: a.declared_value,
-          health_status: a.health_status,
-        })),
-        veterinary: appRow.veterinary,
-        risk_history: appRow.risk_history,
-        cover: appRow.cover,
-        declarations: appRow.declarations,
-        partner: "PartnerDairiQInsurer",
-        route: "Geminia",
-      };
-
       if (auth.sandbox) {
         const mock = sandboxResponse("submit", applicationId) as Record<string, unknown>;
         const mockOrderId = mock.order_id as string;
@@ -461,6 +438,114 @@ Deno.serve(async (req: Request) => {
         return json(mock);
       }
 
+      // Resolve the partner UUID from the identity endpoint.
+      // Modela requires a UUID here — the display name is not accepted.
+      let partnerUuid = "";
+      try {
+        const idRes = await fetch(`${MODELA_BASE}/insurance/orders/identity`, {
+          headers: { Authorization: `Bearer ${auth.token}` },
+        });
+        if (idRes.ok) {
+          const idData = await idRes.json();
+          // The identity endpoint returns the partner's UUID under various possible keys.
+          partnerUuid = String(idData.id || idData.partner_id || idData.uuid || idData.partner || "");
+        }
+      } catch (e) {
+        console.error("[modela-proxy] Identity lookup failed:", (e as Error).message);
+      }
+      if (!partnerUuid) {
+        return json({ error: "Could not resolve partner UUID from Modela identity endpoint. Ensure MODELA credentials are correct and the partner account is active." }, 502);
+      }
+
+      // Map the stored DB JSON objects into the structure Modela expects.
+      // The entire form data goes under "application"; top-level fields are
+      // partner (UUID), product (code), and application (nested object).
+      const proposer = (appRow.proposer || {}) as Record<string, unknown>;
+      const farmDetails = (appRow.farm_details || {}) as Record<string, unknown>;
+      const veterinary = (appRow.veterinary || {}) as Record<string, unknown>;
+      const riskHistory = (appRow.risk_history || {}) as Record<string, unknown>;
+      const cover = (appRow.cover || {}) as Record<string, unknown>;
+      const declarations = (appRow.declarations || {}) as Record<string, unknown>;
+
+      // Convert yes/no strings to booleans for Modela BooleanField fields.
+      const toBool = (v: unknown): boolean => v === true || v === "yes" || v === "Yes" || v === "true";
+
+      // Map risk_history field names from DB storage to Modela schema.
+      // The DB uses short names; Modela uses the full schema names from the
+      // product requirements response. Boolean fields must be actual booleans.
+      const riskHistoryMapped: Record<string, unknown> = {
+        animals_healthy: toBool(riskHistory.animals_healthy),
+        health_details: riskHistory.health_details || "",
+        disease_on_farm_last_12_months: toBool(riskHistory.disease_on_farm),
+        disease_details: riskHistory.disease_details || "",
+        treatment_records_kept: toBool(riskHistory.treatment_records_kept),
+        losses_last_24_months: riskHistory.losses_last_24_months || "",
+        previous_claims: riskHistory.previous_claims || "",
+        vaccinations: riskHistory.vaccinations || "",
+        purchase_distance_km: riskHistory.purchase_distance_km != null ? Number(riskHistory.purchase_distance_km) : 0,
+        other_uninsured_animals: riskHistory.other_uninsured_animals || "",
+        reason_uninsured: riskHistory.reason_uninsured || "",
+        additional_disclosures: riskHistory.additional_disclosures || "",
+      };
+
+      // Map cover: DB stores extension flags, Modela expects a list of extension strings.
+      const extensions: string[] = [];
+      if (cover.extension_theft) extensions.push("theft");
+      if (cover.extension_transit) extensions.push("transit");
+      if (cover.extension_calving) extensions.push("calving");
+
+      // Map declaration fields to Modela schema names. Booleans must be actual booleans.
+      const declarationMapped: Record<string, unknown> = {
+        accepted: toBool(declarations.confirmed),
+        sharing_with_geminia: toBool(declarations.consent),
+        accepted_at: declarations.consent_timestamp,
+        accepted_by: declarations.accepted_by || "",
+        capacity: declarations.capacity || "",
+      };
+
+      const payload = {
+        partner: partnerUuid,
+        product: appRow.modela_product_id,
+        application: {
+          proposer: {
+            name: proposer.name || "",
+            kra_pin: proposer.kra_pin || "",
+            postal_address: proposer.postal_address || "",
+            email: proposer.email || "",
+            phone: proposer.phone || "",
+            group_name: proposer.group_name || "",
+          },
+          farm: {
+            location: farmDetails.location || "",
+            years_operating: farmDetails.years_operating != null ? Number(farmDetails.years_operating) : 0,
+            handling_facilities: farmDetails.handling_facilities || "",
+            manager_name: farmDetails.manager_name || "",
+            manager_phone: farmDetails.manager_phone || "",
+          },
+          animals: (animals || []).map((a: Record<string, unknown>) => ({
+            reference: a.reference || a.tag || "",
+            identification: a.tag || "",
+            breed: a.breed || "",
+            age_months: a.age_months != null ? Number(a.age_months) : 0,
+            value: a.declared_value != null ? Number(a.declared_value) : 0,
+          })),
+          veterinary: {
+            name: veterinary.name || "",
+            address: veterinary.address || "",
+            phone: veterinary.phone || "",
+            last_visit: veterinary.last_visit || "",
+            distance_km: veterinary.distance_km != null ? Number(veterinary.distance_km) : 0,
+          },
+          risk_history: riskHistoryMapped,
+          cover: {
+            start: cover.start || "",
+            end: cover.end || "",
+            extensions,
+          },
+          declaration: declarationMapped,
+        },
+      };
+
       const res = await fetch(`${MODELA_BASE}/insurance/orders/`, {
         method: "POST",
         headers: {
@@ -476,10 +561,12 @@ Deno.serve(async (req: Request) => {
       let resData: Record<string, unknown> = {};
       try { resData = JSON.parse(resText); } catch { resData = { raw: resText }; }
 
-      await logRequest(admin, "POST /insurance/orders/", "POST", applicationId, resData.order_id as string || null, res.status, res.ok ? null : resText.slice(0, 300), 0, res.ok ? "COMPLETED" : "FAILED", elapsed);
+      // Store the full error body (not truncated) for diagnostics.
+      await logRequest(admin, "POST /insurance/orders/", "POST", applicationId, resData.order_id as string || null, res.status, res.ok ? null : resText.slice(0, 2000), 0, res.ok ? "COMPLETED" : "FAILED", elapsed);
 
       if (!res.ok) {
-        return json({ error: "Modela rejected the application", detail: resText.slice(0, 300) }, 502);
+        // Return the full structured error so the frontend can display per-field diagnostics.
+        return json({ error: "Modela rejected the application", detail: resText.slice(0, 1000), status: res.status, field_errors: resData }, 502);
       }
 
       const orderId = resData.order_id as string || resData.id as string;
