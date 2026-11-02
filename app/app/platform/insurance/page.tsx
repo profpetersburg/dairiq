@@ -84,6 +84,16 @@ export default function InsuranceAdminPage() {
         toast.error(t('insurance.admin.connectionFailed'));
       }
     } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Connection failed';
+      setReport({
+        authentication: { success: false, detail: msg },
+        identity: { success: false, detail: 'Skipped' },
+        products: { success: false, detail: 'Skipped' },
+        connected: false,
+        sandbox: false,
+        timestamp: new Date().toISOString(),
+        total_ms: 0,
+      });
       toast.error(t('insurance.admin.connectionFailed'));
     }
     setTesting(false);

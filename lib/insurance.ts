@@ -278,5 +278,20 @@ export type ConnectionReport = {
 };
 
 export async function connectModela(): Promise<ConnectionReport> {
-  return callProxy('connect', {}) as Promise<ConnectionReport>;
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) throw new Error('Not authenticated');
+
+  const response = await fetch(`${PROXY_URL}/connect`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${session.access_token}`,
+      apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    },
+    body: JSON.stringify({}),
+  });
+
+  const data = await response.json().catch(() => null);
+  if (!data) throw new Error('Connection test failed — no response from server');
+  return data as ConnectionReport;
 }

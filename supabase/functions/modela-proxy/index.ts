@@ -212,7 +212,7 @@ Deno.serve(async (req: Request) => {
         report.authentication.detail = "Authentication failed — check MODELA_USERNAME and MODELA_PASSWORD";
         report.total_ms = Date.now() - startTimeTotal;
         await logRequest(admin, "connect (auth failed)", "POST", null, null, 401, "Auth failed", 0, "FAILED", report.total_ms);
-        return json({ ...report, connected: false }, 502);
+        return json({ ...report, connected: false }, 200);
       }
 
       if (auth.sandbox) {
