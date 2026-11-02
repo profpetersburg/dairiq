@@ -16,6 +16,12 @@ verify_jwt = true
 [functions.admin-test-message]
 verify_jwt = true
 
+[functions.modela-proxy]
+verify_jwt = true
+
+[functions.modela-webhook]
+verify_jwt = false
+
 [functions.send-password-reset]
 verify_jwt = false
 

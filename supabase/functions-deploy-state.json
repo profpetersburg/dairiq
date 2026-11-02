@@ -1,6 +1,10 @@
 {
   "projectId": "71544312",
   "functions": {
+    "admin-test-message": {
+      "hasChanged": false,
+      "hash": "414354109c7f835721e746e955dfc2179d72e1537f60ca5c526e87a3911b9938"
+    },
     "auth-2fa": {
       "hasChanged": false,
       "hash": "75b169761b9b7430ba1b0139c138e11d9aa64cc5f1a373ac6d582863a6d5b568"
@@ -73,9 +77,13 @@
       "hasChanged": false,
       "hash": "29a2e30eed86eb28bbc1b733660542badd852fbf6b9a40caa2ca1c41807c5182"
     },
-    "admin-test-message": {
+    "modela-proxy": {
       "hasChanged": false,
-      "hash": "414354109c7f835721e746e955dfc2179d72e1537f60ca5c526e87a3911b9938"
+      "hash": "d94d140236a70e66ce4b933a2c64d7480639e6520c8fff7b6bf8567e1fc76396"
+    },
+    "modela-webhook": {
+      "hasChanged": false,
+      "hash": "ffddf33eda5f5b0828308d584d4c61b32e123bc8022cfa3803a27ef06f014d13"
     }
   }
 }

@@ -2,7 +2,7 @@ import {
   LayoutDashboard, Beef, Droplets, Heart, Stethoscope, Calculator, Bot,
   Settings, ShieldCheck, Shield, Globe, Building2, Wheat, Bell,
   Store, ShoppingBasket, PackageSearch, Truck, Wallet,
-  BadgeCheck, SlidersHorizontal, MapPin, Bike, Tag, Star,
+  BadgeCheck, SlidersHorizontal, MapPin, Bike, Tag, Star, Umbrella,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -54,6 +54,13 @@ export const navGroups: NavGroup[] = [
       { href: '/app/breeding', labelKey: 'nav.breeding', icon: Heart, descriptionKey: 'desc.breeding', farmOnly: true },
       { href: '/app/health', labelKey: 'nav.health', icon: Stethoscope, descriptionKey: 'desc.health', farmOnly: true },
       { href: '/app/food', labelKey: 'nav.feed', icon: Wheat, descriptionKey: 'desc.feed', farmOnly: true },
+      {
+        href: '/app/insurance',
+        labelKey: 'nav.insurance',
+        icon: Umbrella,
+        descriptionKey: 'desc.insurance',
+        farmOnly: true,
+      },
     ],
   },
   {
@@ -213,6 +220,13 @@ export const navGroups: NavGroup[] = [
         icon: Building2,
         descriptionKey: 'desc.organisation',
         ownerOrPlatform: true,
+      },
+      {
+        href: '/app/platform/insurance',
+        labelKey: 'nav.insuranceAdmin',
+        icon: Umbrella,
+        descriptionKey: 'desc.insuranceAdmin',
+        platformOnly: true,
       },
       {
         href: '/app/platform',

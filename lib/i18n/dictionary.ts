@@ -8,6 +8,7 @@ import { financeMessages } from './pages/finance';
 import { foodMessages } from './pages/food';
 import { healthMessages } from './pages/health';
 import { herdMessages } from './pages/herd';
+import { insuranceMessages } from './pages/insurance';
 import { marketplaceMessages } from './pages/marketplace';
 import { milkMessages } from './pages/milk';
 import { organisationMessages } from './pages/organisation';
@@ -43,6 +44,7 @@ const coreEn: Dictionary = {
   'nav.breeding': 'Breeding',
   'nav.health': 'Health',
   'nav.feed': 'Feed',
+  'nav.insurance': 'Insurance',
   'nav.finance': 'Finance',
   'nav.dataQuality': 'Data Quality',
   'nav.alerts': 'Alerts',
@@ -64,6 +66,7 @@ const coreEn: Dictionary = {
   'nav.marketplaceAdmin': 'Marketplace Admin',
   'nav.organisation': 'Organisation',
   'nav.platform': 'Platform',
+  'nav.insuranceAdmin': 'Insurance Admin',
   'nav.settings': 'Settings',
 
   // Navigation descriptions (search palette)
@@ -74,6 +77,7 @@ const coreEn: Dictionary = {
   'desc.breeding': 'Heat, AI and calving',
   'desc.health': 'Treatments and withdrawals',
   'desc.feed': 'Rations and inventory',
+  'desc.insurance': 'Livestock cover',
   'desc.finance': 'Revenue, costs and margin',
   'desc.dataQuality': 'Completeness checks',
   'desc.alerts': 'Thresholds and notifications',
@@ -95,6 +99,7 @@ const coreEn: Dictionary = {
   'desc.marketplaceAdmin': 'Commission and suppliers',
   'desc.organisation': 'Farms and billing',
   'desc.platform': 'Platform control',
+  'desc.insuranceAdmin': 'Insurance applications and policies',
   'desc.settings': 'Profile and account',
 
   // Roles
@@ -222,6 +227,7 @@ const coreSw: Dictionary = {
   'nav.breeding': 'Uzazi',
   'nav.health': 'Afya',
   'nav.feed': 'Chakula',
+  'nav.insurance': 'Bima',
   'nav.finance': 'Fedha',
   'nav.dataQuality': 'Ubora wa Data',
   'nav.alerts': 'Tahadhari',
@@ -243,6 +249,7 @@ const coreSw: Dictionary = {
   'nav.marketplaceAdmin': 'Usimamizi wa Soko',
   'nav.organisation': 'Taasisi',
   'nav.platform': 'Jukwaa',
+  'nav.insuranceAdmin': 'Usimamizi wa Bima',
   'nav.settings': 'Mipangilio',
 
   // Navigation descriptions (search palette)
@@ -253,6 +260,7 @@ const coreSw: Dictionary = {
   'desc.breeding': 'Joto, uzazi na kuzaa',
   'desc.health': 'Matibabu na kipindi cha kusubiri',
   'desc.feed': 'Milo na akiba',
+  'desc.insurance': 'Bima ya mifugo',
   'desc.finance': 'Mapato, gharama na faida',
   'desc.dataQuality': 'Ukaguzi wa ukamilifu wa data',
   'desc.alerts': 'Viwango na arifa',
@@ -274,6 +282,7 @@ const coreSw: Dictionary = {
   'desc.marketplaceAdmin': 'Kamisheni na wasambazaji',
   'desc.organisation': 'Shamba na malipo',
   'desc.platform': 'Udhibiti wa jukwaa',
+  'desc.insuranceAdmin': 'Maombi na sera za bima',
   'desc.settings': 'Wasifu na akaunti',
 
   // Roles
@@ -402,6 +411,7 @@ const pageMessages: PageMessages[] = [
   settingsMessages,
   verify2faMessages,
   marketplaceMessages,
+  insuranceMessages,
 ];
 
 function buildDictionary(core: Dictionary, language: Language): Dictionary {

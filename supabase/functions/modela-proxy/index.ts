@@ -1,0 +1,677 @@
+import { createClient } from "npm:@supabase/supabase-js@2.58.0";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client-Info, Apikey",
+};
+
+const MODELA_BASE = "https://www.modelainsurance.com/api/v1";
+
+// ---------------------------------------------------------------------------
+// Token management: Modela uses bearer-token auth. The token is fetched on
+// demand and cached in the database (module-level state is NOT shared across
+// invocations). The cache row is a singleton keyed by a boolean PK.
+// ---------------------------------------------------------------------------
+async function getModelaToken(supabase: ReturnType<typeof createClient>): Promise<{ token: string; sandbox: boolean } | null> {
+  const username = Deno.env.get("MODELA_USERNAME");
+  const password = Deno.env.get("MODELA_PASSWORD");
+
+  if (!username || !password) {
+    // Sandbox mode: no credentials configured. The platform is pre-launch.
+    return { token: "", sandbox: true };
+  }
+
+  // Check cache first
+  const { data: cached } = await supabase
+    .from("modela_token_cache")
+    .select("token, expires_at")
+    .eq("id", true)
+    .maybeSingle();
+
+  if (cached && cached.token && new Date(cached.expires_at) > new Date(Date.now() + 60000)) {
+    return { token: cached.token, sandbox: false };
+  }
+
+  const res = await fetch(`${MODELA_BASE}/auth/token/`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, password }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    console.error("[modela-proxy] Auth failed:", res.status, errText);
+    return null;
+  }
+
+  const data = await res.json();
+  const token = data.access_token || data.token;
+  if (!token) {
+    console.error("[modela-proxy] No token in auth response");
+    return null;
+  }
+
+  // Cache for 50 minutes (assume 60-min expiry, refresh early)
+  const expiresAt = new Date(Date.now() + 50 * 60 * 1000).toISOString();
+  await supabase.from("modela_token_cache").upsert({
+    id: true,
+    token,
+    expires_at: expiresAt,
+  });
+
+  return { token, sandbox: false };
+}
+
+// ---------------------------------------------------------------------------
+// Sandbox mock responses — clearly labelled, never presented as real.
+// ---------------------------------------------------------------------------
+function sandboxResponse(action: string, body?: unknown) {
+  const mock: Record<string, unknown> = {
+    sandbox: true,
+    mock: true,
+    message: "Modela API credentials are not configured. This is a labelled mock response — no real insurance transaction has been initiated.",
+  };
+
+  switch (action) {
+    case "products":
+      return {
+        ...mock,
+        products: [{
+          id: "mock-livestock-001",
+          name: "Geminia Livestock Insurance (Mock)",
+          description: "Mock product — not available for real cover. Modela is in the IRA licensing process.",
+          cover_options: [
+            { id: "death", name: "Death cover", required: true },
+            { id: "theft", name: "Theft cover", required: false },
+            { id: "disease", name: "Disease cover", required: false },
+          ],
+          required_fields: [
+            { name: "proposer_name", label: "Proposer full name", required: true, type: "text" },
+            { name: "proposer_phone", label: "Proposer phone (Kenyan)", required: true, type: "tel" },
+            { name: "proposer_email", label: "Proposer email", required: true, type: "email" },
+            { name: "proposer_id", label: "National ID number", required: true, type: "text" },
+            { name: "farm_name", label: "Farm name", required: true, type: "text" },
+            { name: "farm_location", label: "Farm location", required: true, type: "text" },
+            { name: "veterinary_name", label: "Veterinary surgeon name", required: true, type: "text" },
+            { name: "veterinary_contact", label: "Veterinary contact", required: false, type: "text" },
+          ],
+          required_documents: [
+            { type: "signed_proposal", label: "Signed insurance proposal (PDF, max 1 MiB)", required: true },
+          ],
+        }],
+      };
+    case "identity":
+      return { ...mock, identity: { partner_name: "DairiQ (Mock)", verified: false } };
+    case "submit":
+      return { ...mock, order_id: "mock-order-" + Date.now(), status: "submitted", reference: "mock-ref-" + Date.now() };
+    case "request-quote":
+      return { ...mock, quote: { reference: "mock-quote-" + Date.now(), status: "available", premium: 5000, modela_fee: 250, fee_tax: 37.5, total_payable: 5287.5, expiry: null } };
+    case "pay":
+      return { ...mock, payment: { reference: "mock-pay-" + Date.now(), status: "pending", message: "Mock M-Pesa prompt — no real charge" } };
+    case "status":
+      return { ...mock, status: "underwriting", order: { id: body, status: "underwriting" } };
+    case "events":
+      return { ...mock, events: [{ id: "mock-evt-1", type: "application_submitted", description: "Application submitted (mock)", occurred_at: new Date().toISOString() }] };
+    default:
+      return { ...mock, action };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Logging helper
+// ---------------------------------------------------------------------------
+async function logRequest(
+  supabase: ReturnType<typeof createClient>,
+  endpoint: string,
+  method: string,
+  applicationId: string | null,
+  modelaOrderId: string | null,
+  httpStatus: number | null,
+  error: string | null,
+  retryCount: number,
+  processingStatus: string,
+  responseTimeMs: number | null,
+) {
+  await supabase.rpc("log_integration_request", {
+    p_api_endpoint: endpoint,
+    p_request_method: method,
+    p_application_id: applicationId,
+    p_modela_order_id: modelaOrderId,
+    p_http_status: httpStatus,
+    p_error_details: error,
+    p_retry_count: retryCount,
+    p_processing_status: processingStatus,
+    p_response_time_ms: responseTimeMs,
+  });
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") {
+    return new Response(null, { status: 200, headers: corsHeaders });
+  }
+
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+
+  try {
+    const authHeader = req.headers.get("Authorization");
+    if (!authHeader || !authHeader.startsWith("Bearer ")) {
+      return json({ error: "Authentication required" }, 401);
+    }
+
+    const token = authHeader.replace("Bearer ", "");
+    const url = new URL(req.url);
+    const path = url.pathname.replace(/^\/functions\/v1\/modela-proxy\/?/, "");
+    const segments = path.split("/").filter(Boolean);
+    const action = segments[0] || "";
+
+    const userClient = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_ANON_KEY")!,
+      { global: { headers: { Authorization: `Bearer ${token}` } } },
+    );
+
+    const admin = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    );
+
+    const { data: { user }, error: authErr } = await userClient.auth.getUser();
+    if (authErr || !user) {
+      return json({ error: "Invalid session" }, 401);
+    }
+
+    const body = await req.json().catch(() => ({}));
+    const startTime = Date.now();
+
+    // --- Products (no ownership check needed; cached catalogue) ---
+    if (action === "products") {
+      const auth = await getModelaToken(admin);
+      if (!auth) return json({ error: "Modela authentication failed" }, 502);
+
+      if (auth.sandbox) {
+        const mock = sandboxResponse("products");
+        return json(mock);
+      }
+
+      const res = await fetch(`${MODELA_BASE}/insurance/orders/products/`, {
+        headers: { Authorization: `Bearer ${auth.token}` },
+      });
+      const elapsed = Date.now() - startTime;
+      await logRequest(admin, "GET /insurance/orders/products/", "GET", null, null, res.status, null, 0, res.ok ? "COMPLETED" : "FAILED", elapsed);
+
+      if (!res.ok) {
+        const errText = await res.text();
+        return json({ error: "Failed to retrieve products", detail: errText.slice(0, 300) }, 502);
+      }
+
+      const data = await res.json();
+      // Cache products in the database
+      const products = Array.isArray(data.products) ? data.products : (Array.isArray(data) ? data : []);
+      for (const p of products) {
+        await admin.from("insurance_products").upsert({
+          modela_product_id: p.id || p.product_id || String(p.id),
+          name: p.name || p.product_name || "Insurance product",
+          description: p.description || "",
+          cover_options: p.cover_options || [],
+          required_fields: p.required_fields || p.fields || [],
+          required_documents: p.required_documents || p.documents || [],
+          is_active: true,
+          raw: p,
+          cached_at: new Date().toISOString(),
+        }, { onConflict: "modela_product_id" });
+      }
+
+      return json({ products, sandbox: false });
+    }
+
+    // --- Identity verification (admin connection test) ---
+    if (action === "identity") {
+      const auth = await getModelaToken(admin);
+      if (!auth) return json({ error: "Modela authentication failed", connected: false }, 502);
+      if (auth.sandbox) return json({ ...sandboxResponse("identity"), connected: false, sandbox: true });
+
+      const res = await fetch(`${MODELA_BASE}/insurance/orders/identity/`, {
+        headers: { Authorization: `Bearer ${auth.token}` },
+      });
+      const elapsed = Date.now() - startTime;
+      await logRequest(admin, "GET /insurance/orders/identity/", "GET", null, null, res.status, null, 0, res.ok ? "COMPLETED" : "FAILED", elapsed);
+
+      if (!res.ok) {
+        const errText = await res.text();
+        return json({ error: "Identity check failed", detail: errText.slice(0, 300), connected: false }, 502);
+      }
+
+      const data = await res.json();
+      return json({ ...data, connected: true, sandbox: false });
+    }
+
+    // --- All other actions require an application_id ---
+    const applicationId = body.application_id || segments[1] || null;
+    if (!applicationId && ["submit", "upload", "request-quote", "pay", "status", "events"].includes(action)) {
+      return json({ error: "application_id is required" }, 400);
+    }
+
+    // Verify the caller owns this application (or is a platform admin)
+    if (applicationId) {
+      const { data: app, error: appErr } = await userClient.rpc("get_insurance_application", { p_application_id: applicationId });
+      if (appErr || !app || (Array.isArray(app) && app.length === 0)) {
+        return json({ error: "Application not found or access denied" }, 403);
+      }
+    }
+
+    // --- Submit application ---
+    if (action === "submit") {
+      const auth = await getModelaToken(admin);
+      if (!auth) return json({ error: "Modela authentication failed" }, 502);
+
+      // Get the application data
+      const { data: appRow } = await admin
+        .from("insurance_applications")
+        .select("*")
+        .eq("id", applicationId)
+        .maybeSingle();
+
+      if (!appRow) return json({ error: "Application not found" }, 404);
+
+      // Get the animals
+      const { data: animals } = await admin
+        .from("insurance_application_animals")
+        .select("*")
+        .eq("application_id", applicationId)
+        .order("sequence");
+
+      const payload = {
+        product_id: appRow.modela_product_id,
+        proposer: appRow.proposer,
+        farm: appRow.farm_details,
+        animals: (animals || []).map((a: Record<string, unknown>) => ({
+          tag: a.tag, breed: a.breed, sex: a.sex, birth_date: a.birth_date,
+          weight: a.weight, declared_value: a.declared_value, health_status: a.health_status,
+        })),
+        veterinary: appRow.veterinary,
+        risk_history: appRow.risk_history,
+        cover: appRow.cover,
+        declarations: appRow.declarations,
+      };
+
+      if (auth.sandbox) {
+        const mock = sandboxResponse("submit", applicationId) as Record<string, unknown>;
+        const mockOrderId = mock.order_id as string;
+        await admin.from("insurance_applications").update({
+          modela_order_id: mockOrderId,
+          status: "SUBMITTED",
+          modela_status: "submitted",
+          submitted_at: new Date().toISOString(),
+        }).eq("id", applicationId);
+        await admin.rpc("record_insurance_event", {
+          p_application_id: applicationId,
+          p_event_type: "application_submitted",
+          p_event_description: "Application submitted (sandbox mock)",
+          p_modela_status: "submitted",
+          p_event_data: mock,
+        });
+        return json(mock);
+      }
+
+      const res = await fetch(`${MODELA_BASE}/insurance/orders/`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${auth.token}`,
+          "Content-Type": "application/json",
+          "Idempotency-Key": appRow.idempotency_key,
+        },
+        body: JSON.stringify(payload),
+      });
+
+      const elapsed = Date.now() - startTime;
+      const resText = await res.text();
+      let resData: Record<string, unknown> = {};
+      try { resData = JSON.parse(resText); } catch { resData = { raw: resText }; }
+
+      await logRequest(admin, "POST /insurance/orders/", "POST", applicationId, resData.order_id as string || null, res.status, res.ok ? null : resText.slice(0, 300), 0, res.ok ? "COMPLETED" : "FAILED", elapsed);
+
+      if (!res.ok) {
+        return json({ error: "Modela rejected the application", detail: resText.slice(0, 300) }, 502);
+      }
+
+      const orderId = resData.order_id as string || resData.id as string;
+      await admin.from("insurance_applications").update({
+        modela_order_id: orderId,
+        status: "SUBMITTED",
+        modela_status: resData.status as string || "submitted",
+        submitted_at: new Date().toISOString(),
+        modela_response: resData,
+      }).eq("id", applicationId);
+
+      await admin.rpc("record_insurance_event", {
+        p_application_id: applicationId,
+        p_event_type: "application_submitted",
+        p_event_description: "Application submitted to Modela",
+        p_modela_status: resData.status as string || "submitted",
+        p_event_data: resData,
+      });
+
+      return json({ ...resData, sandbox: false });
+    }
+
+    // --- Upload document ---
+    if (action === "upload") {
+      const auth = await getModelaToken(admin);
+      if (!auth) return json({ error: "Modela authentication failed" }, 502);
+
+      const { document_id } = body;
+      if (!document_id) return json({ error: "document_id is required" }, 400);
+
+      const { data: appRow } = await admin.from("insurance_applications").select("modela_order_id").eq("id", applicationId).maybeSingle();
+      if (!appRow?.modela_order_id) return json({ error: "Application must be submitted before uploading documents" }, 400);
+
+      const { data: docRow } = await admin.from("insurance_documents").select("file_path, file_name").eq("id", document_id).maybeSingle();
+      if (!docRow) return json({ error: "Document not found" }, 404);
+
+      // Download the file from storage
+      const { data: fileData, error: downloadErr } = await admin.storage.from("insurance-documents").download(docRow.file_path);
+      if (downloadErr || !fileData) return json({ error: "Could not read the stored document" }, 500);
+
+      if (auth.sandbox) {
+        const mock = sandboxResponse("upload");
+        await admin.from("insurance_documents").update({
+          modela_document_id: "mock-doc-" + Date.now(),
+          uploaded_to_modela_at: new Date().toISOString(),
+        }).eq("id", document_id);
+        return json(mock);
+      }
+
+      // Upload to Modela as multipart form data
+      const formData = new FormData();
+      formData.append("file", new Blob([fileData], { type: "application/pdf" }), docRow.file_name);
+
+      const res = await fetch(`${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/documents/`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${auth.token}` },
+        body: formData,
+      });
+
+      const elapsed = Date.now() - startTime;
+      const resText = await res.text();
+      let resData: Record<string, unknown> = {};
+      try { resData = JSON.parse(resText); } catch { resData = { raw: resText }; }
+
+      await logRequest(admin, `POST /insurance/orders/${appRow.modela_order_id}/documents/`, "POST", applicationId, appRow.modela_order_id, res.status, res.ok ? null : resText.slice(0, 300), 0, res.ok ? "COMPLETED" : "FAILED", elapsed);
+
+      if (!res.ok) {
+        return json({ error: "Document upload failed", detail: resText.slice(0, 300) }, 502);
+      }
+
+      const docId = resData.document_id as string || resData.id as string;
+      await admin.from("insurance_documents").update({
+        modela_document_id: docId,
+        uploaded_to_modela_at: new Date().toISOString(),
+      }).eq("id", document_id);
+
+      return json({ ...resData, sandbox: false });
+    }
+
+    // --- Request quote ---
+    if (action === "request-quote") {
+      const auth = await getModelaToken(admin);
+      if (!auth) return json({ error: "Modela authentication failed" }, 502);
+
+      const { data: appRow } = await admin.from("insurance_applications").select("modela_order_id").eq("id", applicationId).maybeSingle();
+      if (!appRow?.modela_order_id) return json({ error: "Application must be submitted first" }, 400);
+
+      if (auth.sandbox) {
+        const mock = sandboxResponse("request-quote") as Record<string, unknown>;
+        const q = mock.quote as Record<string, unknown>;
+        await admin.from("insurance_quotes").insert({
+          application_id: applicationId,
+          quote_reference: q.reference as string,
+          status: "AVAILABLE",
+          premium: q.premium as number,
+          modela_fee: q.modela_fee as number,
+          fee_tax: q.fee_tax as number,
+          total_payable: q.total_payable as number,
+          insurer_response: mock,
+          responded_at: new Date().toISOString(),
+        });
+        await admin.from("insurance_applications").update({
+          status: "QUOTATION_AVAILABLE",
+          modela_status: "quotation_available",
+          quote_requested_at: new Date().toISOString(),
+        }).eq("id", applicationId);
+        await admin.rpc("record_insurance_event", {
+          p_application_id: applicationId,
+          p_event_type: "quotation_available",
+          p_event_description: "Quotation available (sandbox mock)",
+          p_modela_status: "quotation_available",
+          p_event_data: mock,
+        });
+        return json(mock);
+      }
+
+      const res = await fetch(`${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/request-quote/`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${auth.token}`, "Content-Type": "application/json" },
+      });
+
+      const elapsed = Date.now() - startTime;
+      const resText = await res.text();
+      let resData: Record<string, unknown> = {};
+      try { resData = JSON.parse(resText); } catch { resData = { raw: resText }; }
+
+      await logRequest(admin, `POST /insurance/orders/${appRow.modela_order_id}/request-quote/`, "POST", applicationId, appRow.modela_order_id, res.status, res.ok ? null : resText.slice(0, 300), 0, res.ok ? "COMPLETED" : "FAILED", elapsed);
+
+      if (!res.ok) {
+        return json({ error: "Quote request failed", detail: resText.slice(0, 300) }, 502);
+      }
+
+      // Store the quote
+      const quote = resData.quote || resData;
+      await admin.from("insurance_quotes").insert({
+        application_id: applicationId,
+        quote_reference: quote.reference || null,
+        modela_quote_ref: quote.reference || quote.quote_ref || null,
+        status: "AVAILABLE",
+        insurer_name: quote.insurer_name || null,
+        premium: quote.premium || null,
+        modela_fee: quote.modela_fee || quote.fee || null,
+        fee_tax: quote.fee_tax || quote.tax || null,
+        total_payable: quote.total_payable || quote.total || null,
+        exclusions: quote.exclusions || [],
+        policy_conditions: quote.policy_conditions || {},
+        quote_expiry: quote.expiry || null,
+        insurer_response: resData,
+        responded_at: new Date().toISOString(),
+      });
+
+      await admin.from("insurance_applications").update({
+        status: "QUOTATION_AVAILABLE",
+        modela_status: "quotation_available",
+        quote_requested_at: new Date().toISOString(),
+      }).eq("id", applicationId);
+
+      await admin.rpc("record_insurance_event", {
+        p_application_id: applicationId,
+        p_event_type: "quotation_available",
+        p_event_description: "Insurer quotation received",
+        p_modela_status: "quotation_available",
+        p_event_data: resData,
+      });
+
+      return json({ ...resData, sandbox: false });
+    }
+
+    // --- Pay (accept quote and trigger M-Pesa) ---
+    if (action === "pay") {
+      const auth = await getModelaToken(admin);
+      if (!auth) return json({ error: "Modela authentication failed" }, 502);
+
+      const { accepted_total, fee_accepted, terms_accepted, accepted_quote_ref } = body;
+      if (accepted_total == null || fee_accepted == null || terms_accepted == null || !accepted_quote_ref) {
+        return json({ error: "Missing required payment fields: accepted_total, fee_accepted, terms_accepted, accepted_quote_ref" }, 400);
+      }
+
+      const { data: appRow } = await admin.from("insurance_applications").select("modela_order_id").eq("id", applicationId).maybeSingle();
+      if (!appRow?.modela_order_id) return json({ error: "Application must be submitted first" }, 400);
+
+      if (auth.sandbox) {
+        const mock = sandboxResponse("pay") as Record<string, unknown>;
+        const payment = mock.payment as Record<string, unknown>;
+        await admin.from("insurance_applications").update({
+          status: "PAYMENT_INITIATED",
+          modela_status: "payment_initiated",
+          payment_initiated_at: new Date().toISOString(),
+          quote_accepted_at: new Date().toISOString(),
+        }).eq("id", applicationId);
+        await admin.from("insurance_quotes").update({
+          status: "ACCEPTED",
+          accepted_total,
+          fee_accepted,
+          terms_accepted,
+          accepted_quote_ref,
+          accepted_at: new Date().toISOString(),
+        }).eq("application_id", applicationId).order("created_at", { ascending: false }).limit(1);
+        await admin.rpc("record_insurance_event", {
+          p_application_id: applicationId,
+          p_event_type: "payment_initiated",
+          p_event_description: "M-Pesa prompt sent (sandbox mock)",
+          p_modela_status: "payment_initiated",
+          p_event_data: mock,
+        });
+        return json(mock);
+      }
+
+      const res = await fetch(`${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/pay/`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${auth.token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ accepted_total, fee_accepted, terms_accepted, accepted_quote_ref }),
+      });
+
+      const elapsed = Date.now() - startTime;
+      const resText = await res.text();
+      let resData: Record<string, unknown> = {};
+      try { resData = JSON.parse(resText); } catch { resData = { raw: resText }; }
+
+      await logRequest(admin, `POST /insurance/orders/${appRow.modela_order_id}/pay/`, "POST", applicationId, appRow.modela_order_id, res.status, res.ok ? null : resText.slice(0, 300), 0, res.ok ? "COMPLETED" : "FAILED", elapsed);
+
+      if (!res.ok) {
+        return json({ error: "Payment initiation failed", detail: resText.slice(0, 300) }, 502);
+      }
+
+      await admin.from("insurance_applications").update({
+        status: "PAYMENT_INITIATED",
+        modela_status: "payment_initiated",
+        payment_initiated_at: new Date().toISOString(),
+        quote_accepted_at: new Date().toISOString(),
+      }).eq("id", applicationId);
+
+      await admin.from("insurance_quotes").update({
+        status: "ACCEPTED",
+        accepted_total,
+        fee_accepted,
+        terms_accepted,
+        accepted_quote_ref,
+        accepted_at: new Date().toISOString(),
+      }).eq("application_id", applicationId).order("created_at", { ascending: false }).limit(1);
+
+      await admin.rpc("record_insurance_event", {
+        p_application_id: applicationId,
+        p_event_type: "payment_initiated",
+        p_event_description: "M-Pesa payment prompt sent",
+        p_modela_status: "payment_initiated",
+        p_event_data: resData,
+      });
+
+      return json({ ...resData, sandbox: false });
+    }
+
+    // --- Status (poll order) ---
+    if (action === "status") {
+      const auth = await getModelaToken(admin);
+      if (!auth) return json({ error: "Modela authentication failed" }, 502);
+
+      const { data: appRow } = await admin.from("insurance_applications").select("modela_order_id").eq("id", applicationId).maybeSingle();
+      if (!appRow?.modela_order_id) return json({ error: "Application has not been submitted" }, 400);
+
+      if (auth.sandbox) {
+        const mock = sandboxResponse("status", appRow.modela_order_id);
+        return json(mock);
+      }
+
+      const res = await fetch(`${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/`, {
+        headers: { Authorization: `Bearer ${auth.token}` },
+      });
+
+      const elapsed = Date.now() - startTime;
+      const resText = await res.text();
+      let resData: Record<string, unknown> = {};
+      try { resData = JSON.parse(resText); } catch { resData = { raw: resText }; }
+
+      await logRequest(admin, `GET /insurance/orders/${appRow.modela_order_id}/`, "GET", applicationId, appRow.modela_order_id, res.status, res.ok ? null : resText.slice(0, 300), 0, res.ok ? "COMPLETED" : "FAILED", elapsed);
+
+      if (!res.ok) {
+        return json({ error: "Status check failed", detail: resText.slice(0, 300) }, 502);
+      }
+
+      const modelaStatus = resData.status as string || "unknown";
+      await admin.rpc("sync_insurance_application_status", {
+        p_application_id: applicationId,
+        p_modela_status: modelaStatus,
+        p_modela_order_data: resData,
+      });
+
+      return json({ ...resData, sandbox: false });
+    }
+
+    // --- Events ---
+    if (action === "events") {
+      const auth = await getModelaToken(admin);
+      if (!auth) return json({ error: "Modela authentication failed" }, 502);
+
+      const { data: appRow } = await admin.from("insurance_applications").select("modela_order_id").eq("id", applicationId).maybeSingle();
+      if (!appRow?.modela_order_id) return json({ error: "Application has not been submitted" }, 400);
+
+      if (auth.sandbox) {
+        const mock = sandboxResponse("events");
+        return json(mock);
+      }
+
+      const res = await fetch(`${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/events/`, {
+        headers: { Authorization: `Bearer ${auth.token}` },
+      });
+
+      const elapsed = Date.now() - startTime;
+      const resText = await res.text();
+      let resData: Record<string, unknown> = {};
+      try { resData = JSON.parse(resText); } catch { resData = { raw: resText }; }
+
+      await logRequest(admin, `GET /insurance/orders/${appRow.modela_order_id}/events/`, "GET", applicationId, appRow.modela_order_id, res.status, res.ok ? null : resText.slice(0, 300), 0, res.ok ? "COMPLETED" : "FAILED", elapsed);
+
+      if (!res.ok) {
+        return json({ error: "Events fetch failed", detail: resText.slice(0, 300) }, 502);
+      }
+
+      // Persist events idempotently
+      const events = Array.isArray(resData.events) ? resData.events : (Array.isArray(resData) ? resData : []);
+      for (const evt of events) {
+        await admin.rpc("record_insurance_event", {
+          p_application_id: applicationId,
+          p_event_type: evt.type || evt.event_type || "unknown",
+          p_event_description: evt.description || "",
+          p_modela_event_id: evt.id || evt.event_id || null,
+          p_modela_status: evt.status || null,
+          p_event_data: evt,
+          p_occurred_at: evt.occurred_at || evt.timestamp || new Date().toISOString(),
+        });
+      }
+
+      return json({ events, sandbox: false });
+    }
+
+    return json({ error: `Unknown action: ${action}` }, 404);
+  } catch (err) {
+    console.error("[modela-proxy] Error:", (err as Error).message);
+    return json({ error: "Internal error" }, 500);
+  }
+});
