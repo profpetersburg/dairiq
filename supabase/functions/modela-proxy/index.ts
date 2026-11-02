@@ -127,6 +127,36 @@ function sandboxResponse(action: string, body?: unknown) {
 }
 
 // ---------------------------------------------------------------------------
+// Partner UUID resolution: Modela's identity endpoint returns a partners
+// array. We find the DairiQ partner and extract its UUID for use in order
+// submission. The display name must never be sent as the partner identifier.
+// ---------------------------------------------------------------------------
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function resolvePartnerUuid(token: string): Promise<string> {
+  const res = await fetch(`${MODELA_BASE}/insurance/orders/identity`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Identity endpoint returned HTTP ${res.status}: ${text.slice(0, 200)}`);
+  }
+  const data = await res.json();
+  const partners = Array.isArray(data.partners) ? data.partners : [];
+  const dairiq = partners.find(
+    (p: Record<string, unknown>) => String(p.name || "").toLowerCase().includes("dairiq"),
+  );
+  if (!dairiq) {
+    throw new Error(`No DairiQ partner found in identity response. Partners: ${JSON.stringify(partners.map((p: Record<string, unknown>) => p.name))}`);
+  }
+  const uuid = String(dairiq.id || "");
+  if (!uuid || !UUID_RE.test(uuid)) {
+    throw new Error(`DairiQ partner ID is not a valid UUID: "${uuid}"`);
+  }
+  return uuid;
+}
+
+// ---------------------------------------------------------------------------
 // Logging helper
 // ---------------------------------------------------------------------------
 async function logRequest(
@@ -442,19 +472,10 @@ Deno.serve(async (req: Request) => {
       // Modela requires a UUID here — the display name is not accepted.
       let partnerUuid = "";
       try {
-        const idRes = await fetch(`${MODELA_BASE}/insurance/orders/identity`, {
-          headers: { Authorization: `Bearer ${auth.token}` },
-        });
-        if (idRes.ok) {
-          const idData = await idRes.json();
-          // The identity endpoint returns the partner's UUID under various possible keys.
-          partnerUuid = String(idData.id || idData.partner_id || idData.uuid || idData.partner || "");
-        }
+        partnerUuid = await resolvePartnerUuid(auth.token);
       } catch (e) {
-        console.error("[modela-proxy] Identity lookup failed:", (e as Error).message);
-      }
-      if (!partnerUuid) {
-        return json({ error: "Could not resolve partner UUID from Modela identity endpoint. Ensure MODELA credentials are correct and the partner account is active." }, 502);
+        console.error("[modela-proxy] Partner UUID resolution failed:", (e as Error).message);
+        return json({ error: `Could not resolve partner UUID: ${(e as Error).message}` }, 502);
       }
 
       // Map the stored DB JSON objects into the structure Modela expects.
