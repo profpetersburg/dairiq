@@ -275,6 +275,7 @@ export type ConnectionReport = {
   sandbox: boolean;
   timestamp: string;
   total_ms: number;
+  debug?: { rawPath: string; action: string; credentialsConfigured: boolean };
 };
 
 export async function connectModela(): Promise<ConnectionReport> {
@@ -292,9 +293,10 @@ export async function connectModela(): Promise<ConnectionReport> {
   });
 
   const data = await response.json().catch(() => null);
-  if (!data) throw new Error('Connection test failed — no response from server');
+  if (!data) throw new Error(`Connection test failed — no response from server (HTTP ${response.status})`);
   if (!data.authentication) {
-    throw new Error(data.error || `Connection test failed (${response.status})`);
+    const debugInfo = data.debug ? ` [action=${data.debug.action}, path=${data.debug.rawPath}]` : '';
+    throw new Error(data.error || `Connection test failed (${response.status})${debugInfo}`);
   }
   return data as ConnectionReport;
 }

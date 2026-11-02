@@ -88,8 +88,8 @@ export default function InsuranceAdminPage() {
       const msg = err instanceof Error ? err.message : 'Connection failed';
       setReport({
         authentication: { success: false, detail: msg },
-        identity: { success: false, detail: 'Skipped' },
-        products: { success: false, detail: 'Skipped' },
+        identity: { success: false, detail: 'Skipped — authentication did not succeed' },
+        products: { success: false, detail: 'Skipped — authentication did not succeed' },
         connected: false,
         sandbox: false,
         timestamp: new Date().toISOString(),

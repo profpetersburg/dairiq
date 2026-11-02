@@ -170,10 +170,16 @@ Deno.serve(async (req: Request) => {
 
     const token = authHeader.replace("Bearer ", "");
     const url = new URL(req.url);
-    const path = url.pathname.replace(/^\/functions\/v1\/modela-proxy\/?/, "");
+    const rawPath = url.pathname;
+    // Strip the function prefix — handle both /functions/v1/modela-proxy/connect and /connect
+    const path = rawPath
+      .replace(/^\/functions\/v1\/modela-proxy\/?/, "")
+      .replace(/^\/modela-proxy\/?/, "");
     const segments = path.split("/").filter(Boolean);
     const body = await req.json().catch(() => ({}));
     const action = segments[0] || (body.action as string) || "";
+
+    console.log("[modela-proxy] Request:", { rawPath, path, segments, action, bodyKeys: Object.keys(body) });
 
     const userClient = createClient(
       Deno.env.get("SUPABASE_URL")!,
@@ -212,6 +218,7 @@ Deno.serve(async (req: Request) => {
         sandbox: false,
         timestamp: new Date().toISOString(),
         total_ms: 0,
+        debug: { rawPath, action, credentialsConfigured: !!(Deno.env.get("MODELA_USERNAME") && Deno.env.get("MODELA_PASSWORD")) },
       };
 
       try {
@@ -387,7 +394,7 @@ Deno.serve(async (req: Request) => {
     if (applicationId) {
       const { data: app, error: appErr } = await userClient.rpc("get_insurance_application", { p_application_id: applicationId });
       if (appErr || !app || (Array.isArray(app) && app.length === 0)) {
-        return json({ error: "Application not found or access denied" }, 403);
+        return json({ error: "Application not found or access denied", debug: { action, rawPath, applicationId } }, 403);
       }
     }
 
@@ -799,9 +806,9 @@ Deno.serve(async (req: Request) => {
       return json({ events, sandbox: false });
     }
 
-    return json({ error: `Unknown action: ${action}` }, 404);
+    return json({ error: `Unknown action: ${action}`, debug: { rawPath, segments, bodyKeys: Object.keys(body) } }, 404);
   } catch (err) {
     console.error("[modela-proxy] Error:", (err as Error).message);
-    return json({ error: "Internal error" }, 500);
+    return json({ error: "Internal error", detail: (err as Error).message }, 500);
   }
 });
