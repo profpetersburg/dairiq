@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   FileText, Loader2, PenTool, CheckCircle2, AlertCircle, Upload, Eye,
 } from 'lucide-react';
@@ -17,7 +17,7 @@ import {
   type InsuranceApplication, type InsuranceAnimal, type InsuranceDocument,
 } from '@/lib/insurance';
 import {
-  generateProposalPdf, generateSignedProposalPdf, blobToFile,
+  generateProposalPdf, generateSignedProposalPdf, blobToFile, validateProposal,
 } from '@/lib/proposal-pdf';
 import { SignaturePad } from './signature-pad';
 
@@ -51,6 +51,13 @@ export function ProposalSigner({
     setAnimals(a);
   }, [application.id]);
 
+  // Detect if application data changed after signing — invalidate the previous signature
+  const signatureInvalidated = useMemo(() => {
+    if (!application.proposal_signed) return false;
+    if (!application.signed_at || !application.updated_at) return false;
+    return new Date(application.updated_at) > new Date(application.signed_at);
+  }, [application.proposal_signed, application.signed_at, application.updated_at]);
+
   useEffect(() => {
     loadAnimals();
     const d = application.declarations as Record<string, unknown>;
@@ -61,6 +68,11 @@ export function ProposalSigner({
     setStage('generating');
     try {
       if (animals.length === 0) await loadAnimals();
+      // Check for missing mandatory fields before generating a submission-ready proposal
+      const issues = validateProposal({ application, animals, farmName });
+      if (issues.length > 0) {
+        toast.warning(`Proposal has ${issues.length} incomplete mandatory field(s). The PDF will be generated but cannot be submitted until these are resolved.`);
+      }
       const blob = generateProposalPdf({ application, animals, farmName });
       setUnsignedBlob(blob);
       const url = URL.createObjectURL(blob);
@@ -173,8 +185,8 @@ export function ProposalSigner({
     setStage('idle');
   };
 
-  // If already signed and confirmed, show a completion card
-  if (isAlreadySigned && stage === 'idle') {
+  // If already signed and confirmed (and not invalidated), show a completion card
+  if (isAlreadySigned && stage === 'idle' && !signatureInvalidated) {
     return (
       <Card className="border-success/30 bg-success/5">
         <CardContent className="pt-4">
@@ -209,6 +221,30 @@ export function ProposalSigner({
               View
             </Button>
           </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  // If signature was invalidated by data changes, show a re-sign prompt
+  if (signatureInvalidated && stage === 'idle') {
+    return (
+      <Card className="border-amber-300 bg-amber-50">
+        <CardContent className="pt-4">
+          <div className="flex items-start gap-3">
+            <AlertCircle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
+            <div className="flex-1 space-y-1">
+              <p className="text-sm font-medium">Signature needs to be renewed</p>
+              <p className="text-xs text-muted-foreground">
+                The application was changed after it was signed. Please review the updated
+                proposal and sign again.
+              </p>
+            </div>
+          </div>
+          <Button onClick={handleGenerate} className="w-full mt-3">
+            <FileText className="h-4 w-4 mr-1.5" />
+            Review & Re-sign Proposal
+          </Button>
         </CardContent>
       </Card>
     );
