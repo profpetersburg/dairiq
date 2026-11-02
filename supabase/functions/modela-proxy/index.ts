@@ -164,7 +164,8 @@ Deno.serve(async (req: Request) => {
     const url = new URL(req.url);
     const path = url.pathname.replace(/^\/functions\/v1\/modela-proxy\/?/, "");
     const segments = path.split("/").filter(Boolean);
-    const action = segments[0] || "";
+    const body = await req.json().catch(() => ({}));
+    const action = segments[0] || (body.action as string) || "";
 
     const userClient = createClient(
       Deno.env.get("SUPABASE_URL")!,
@@ -182,7 +183,6 @@ Deno.serve(async (req: Request) => {
       return json({ error: "Invalid session" }, 401);
     }
 
-    const body = await req.json().catch(() => ({}));
     const startTime = Date.now();
 
     // --- Connection test: auth + identity + products in one call ---

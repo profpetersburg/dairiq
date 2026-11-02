@@ -288,7 +288,7 @@ export async function connectModela(): Promise<ConnectionReport> {
       Authorization: `Bearer ${session.access_token}`,
       apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     },
-    body: JSON.stringify({}),
+    body: JSON.stringify({ action: "connect" }),
   });
 
   const data = await response.json().catch(() => null);
