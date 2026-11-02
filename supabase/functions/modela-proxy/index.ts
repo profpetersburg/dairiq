@@ -46,14 +46,14 @@ async function getModelaToken(supabase: ReturnType<typeof createClient>): Promis
   }
 
   const data = await res.json();
-  const token = data.access_token || data.token;
+  const token = data.access || data.access_token || data.token;
   if (!token) {
-    console.error("[modela-proxy] No token in auth response");
+    console.error("[modela-proxy] No token in auth response. Keys: " + Object.keys(data).join(", "));
     return null;
   }
 
-  // Cache for 50 minutes (assume 60-min expiry, refresh early)
-  const expiresAt = new Date(Date.now() + 50 * 60 * 1000).toISOString();
+  // Token TTL is ~10 minutes; cache for 8 minutes to refresh before expiry
+  const expiresAt = new Date(Date.now() + 8 * 60 * 1000).toISOString();
   await supabase.from("modela_token_cache").upsert({
     id: true,
     token,
@@ -255,20 +255,20 @@ Deno.serve(async (req: Request) => {
       await logRequest(admin, "GET /insurance/orders/products", "GET", null, null, prodRes.status, prodRes.ok ? null : prodText.slice(0, 300), 0, prodRes.ok ? "COMPLETED" : "FAILED", prodElapsed);
 
       if (prodRes.ok) {
-        const products = Array.isArray(prodData.products) ? prodData.products : (Array.isArray(prodData) ? prodData : []);
+        const products = Array.isArray(prodData) ? prodData : (Array.isArray(prodData.products) ? prodData.products : []);
         report.products = { success: true, detail: `Retrieved ${products.length} product(s)`, count: products.length, data: products };
 
-        // Cache products
         for (const p of products) {
+          const prod = p as Record<string, unknown>;
           await admin.from("insurance_products").upsert({
-            modela_product_id: p.id || p.product_id || String(p.id),
-            name: p.name || p.product_name || "Insurance product",
-            description: p.description || "",
-            cover_options: p.cover_options || [],
-            required_fields: p.required_fields || p.fields || [],
-            required_documents: p.required_documents || p.documents || [],
+            modela_product_id: String(prod.code || prod.id || prod.product_id),
+            name: String(prod.insurer ? `${prod.insurer} Livestock Insurance` : prod.name || "Insurance product"),
+            description: `Pricing: ${prod.pricing || "insurer_quote_required"}. Fee rate: ${prod.modela_fee_rate || "5%"}. Documents: ${Array.isArray(prod.document_kinds) ? prod.document_kinds.join(", ") : "—"}`,
+            cover_options: Array.isArray(prod.requirements) ? prod.requirements.filter((r: Record<string, unknown>) => String(r.path || "").startsWith("cover.")) : [],
+            required_fields: Array.isArray(prod.requirements) ? prod.requirements : [],
+            required_documents: Array.isArray(prod.document_kinds) ? prod.document_kinds.map((d: string) => ({ type: d, label: d, required: true })) : [],
             is_active: true,
-            raw: p,
+            raw: prod,
             cached_at: new Date().toISOString(),
           }, { onConflict: "modela_product_id" });
         }
@@ -303,18 +303,18 @@ Deno.serve(async (req: Request) => {
       }
 
       const data = await res.json();
-      // Cache products in the database
-      const products = Array.isArray(data.products) ? data.products : (Array.isArray(data) ? data : []);
+      const products = Array.isArray(data) ? data : (Array.isArray(data.products) ? data.products : []);
       for (const p of products) {
+        const prod = p as Record<string, unknown>;
         await admin.from("insurance_products").upsert({
-          modela_product_id: p.id || p.product_id || String(p.id),
-          name: p.name || p.product_name || "Insurance product",
-          description: p.description || "",
-          cover_options: p.cover_options || [],
-          required_fields: p.required_fields || p.fields || [],
-          required_documents: p.required_documents || p.documents || [],
+          modela_product_id: String(prod.code || prod.id || prod.product_id),
+          name: String(prod.insurer ? `${prod.insurer} Livestock Insurance` : prod.name || "Insurance product"),
+          description: `Pricing: ${prod.pricing || "insurer_quote_required"}. Fee rate: ${prod.modela_fee_rate || "5%"}. Documents: ${Array.isArray(prod.document_kinds) ? prod.document_kinds.join(", ") : "—"}`,
+          cover_options: Array.isArray(prod.requirements) ? prod.requirements.filter((r: Record<string, unknown>) => String(r.path || "").startsWith("cover.")) : [],
+          required_fields: Array.isArray(prod.requirements) ? prod.requirements : [],
+          required_documents: Array.isArray(prod.document_kinds) ? prod.document_kinds.map((d: string) => ({ type: d, label: d, required: true })) : [],
           is_active: true,
-          raw: p,
+          raw: prod,
           cached_at: new Date().toISOString(),
         }, { onConflict: "modela_product_id" });
       }
