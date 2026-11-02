@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import {
   Umbrella, Loader2, Shield, CheckCircle2, XCircle, AlertTriangle,
   RefreshCw, Activity, FileText, KeyRound, Building2, Package,
@@ -210,6 +211,15 @@ export default function InsuranceAdminPage() {
           )}
         </CardContent>
       </Card>
+
+      <div className="flex justify-end">
+        <Button asChild variant="outline" size="sm">
+          <Link href="/app/platform/insurance/logs">
+            <Activity className="h-4 w-4 mr-2" />
+            {t('insurance.admin.viewLogs')}
+          </Link>
+        </Button>
+      </div>
 
       <Tabs defaultValue="overview">
         <TabsList>

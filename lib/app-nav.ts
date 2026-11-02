@@ -2,7 +2,7 @@ import {
   LayoutDashboard, Beef, Droplets, Heart, Stethoscope, Calculator, Bot,
   Settings, ShieldCheck, Shield, Globe, Building2, Wheat, Bell,
   Store, ShoppingBasket, PackageSearch, Truck, Wallet,
-  BadgeCheck, SlidersHorizontal, MapPin, Bike, Tag, Star, Umbrella,
+  BadgeCheck, SlidersHorizontal, MapPin, Bike, Tag, Star, Umbrella, FileText,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -226,6 +226,13 @@ export const navGroups: NavGroup[] = [
         labelKey: 'nav.insuranceAdmin',
         icon: Umbrella,
         descriptionKey: 'desc.insuranceAdmin',
+        platformOnly: true,
+      },
+      {
+        href: '/app/platform/insurance/logs',
+        labelKey: 'nav.insuranceLogs',
+        icon: FileText,
+        descriptionKey: 'desc.insuranceLogs',
         platformOnly: true,
       },
       {

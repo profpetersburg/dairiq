@@ -67,6 +67,7 @@ const coreEn: Dictionary = {
   'nav.organisation': 'Organisation',
   'nav.platform': 'Platform',
   'nav.insuranceAdmin': 'Insurance Admin',
+  'nav.insuranceLogs': 'Integration Logs',
   'nav.settings': 'Settings',
 
   // Navigation descriptions (search palette)
@@ -100,6 +101,7 @@ const coreEn: Dictionary = {
   'desc.organisation': 'Farms and billing',
   'desc.platform': 'Platform control',
   'desc.insuranceAdmin': 'Insurance applications and policies',
+  'desc.insuranceLogs': 'Modela API request log',
   'desc.settings': 'Profile and account',
 
   // Roles
@@ -250,6 +252,7 @@ const coreSw: Dictionary = {
   'nav.organisation': 'Taasisi',
   'nav.platform': 'Jukwaa',
   'nav.insuranceAdmin': 'Usimamizi wa Bima',
+  'nav.insuranceLogs': 'Kumbukumbu za Muunganisho',
   'nav.settings': 'Mipangilio',
 
   // Navigation descriptions (search palette)
@@ -283,6 +286,7 @@ const coreSw: Dictionary = {
   'desc.organisation': 'Shamba na malipo',
   'desc.platform': 'Udhibiti wa jukwaa',
   'desc.insuranceAdmin': 'Maombi na sera za bima',
+  'desc.insuranceLogs': 'Kumbukumbu ya API ya Modela',
   'desc.settings': 'Wasifu na akaunti',
 
   // Roles
