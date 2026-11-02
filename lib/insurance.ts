@@ -293,5 +293,8 @@ export async function connectModela(): Promise<ConnectionReport> {
 
   const data = await response.json().catch(() => null);
   if (!data) throw new Error('Connection test failed — no response from server');
+  if (!data.authentication) {
+    throw new Error(data.error || `Connection test failed (${response.status})`);
+  }
   return data as ConnectionReport;
 }

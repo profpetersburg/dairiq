@@ -206,79 +206,98 @@ Deno.serve(async (req: Request) => {
         total_ms: 0,
       };
 
-      const auth = await getModelaToken(admin);
+      try {
+        const auth = await getModelaToken(admin);
 
-      if (!auth) {
-        report.authentication.detail = "Authentication failed — check MODELA_USERNAME and MODELA_PASSWORD";
-        report.total_ms = Date.now() - startTimeTotal;
-        await logRequest(admin, "connect (auth failed)", "POST", null, null, 401, "Auth failed", 0, "FAILED", report.total_ms);
-        return json({ ...report, connected: false }, 200);
-      }
+        if (!auth) {
+          report.authentication.detail = "Authentication failed — check MODELA_USERNAME and MODELA_PASSWORD";
+          report.total_ms = Date.now() - startTimeTotal;
+          try { await logRequest(admin, "connect (auth failed)", "POST", null, null, 401, "Auth failed", 0, "FAILED", report.total_ms); } catch {}
+          return json({ ...report, connected: false }, 200);
+        }
 
-      if (auth.sandbox) {
-        report.authentication = { success: false, detail: "Sandbox mode — MODELA_USERNAME/MODELA_PASSWORD not configured" };
-        report.identity = { success: false, detail: "Skipped (sandbox)" };
-        report.products = { success: false, detail: "Skipped (sandbox)" };
-        report.sandbox = true;
+        if (auth.sandbox) {
+          report.authentication = { success: false, detail: "Sandbox mode — MODELA_USERNAME/MODELA_PASSWORD not configured" };
+          report.identity = { success: false, detail: "Skipped (sandbox)" };
+          report.products = { success: false, detail: "Skipped (sandbox)" };
+          report.sandbox = true;
+          report.total_ms = Date.now() - startTimeTotal;
+          return json(report);
+        }
+
+        report.authentication = { success: true, detail: "Authenticated successfully" };
+
+        // Step 2: Identity
+        try {
+          const idStart = Date.now();
+          const idRes = await fetch(`${MODELA_BASE}/insurance/orders/identity`, {
+            headers: { Authorization: `Bearer ${auth.token}` },
+          });
+          const idElapsed = Date.now() - idStart;
+          const idText = await idRes.text();
+          let idData: Record<string, unknown> = {};
+          try { idData = JSON.parse(idText); } catch { idData = { raw: idText.slice(0, 200) }; }
+          try { await logRequest(admin, "GET /insurance/orders/identity", "GET", null, null, idRes.status, idRes.ok ? null : idText.slice(0, 300), 0, idRes.ok ? "COMPLETED" : "FAILED", idElapsed); } catch {}
+
+          if (idRes.ok) {
+            report.identity = { success: true, detail: "Partner identity verified", data: idData };
+          } else {
+            report.identity = { success: false, detail: `Identity check failed (HTTP ${idRes.status}): ${idText.slice(0, 200)}` };
+          }
+        } catch (e) {
+          report.identity = { success: false, detail: `Identity request error: ${(e as Error).message}` };
+        }
+
+        // Step 3: Products
+        try {
+          const prodStart = Date.now();
+          const prodRes = await fetch(`${MODELA_BASE}/insurance/orders/products`, {
+            headers: { Authorization: `Bearer ${auth.token}` },
+          });
+          const prodElapsed = Date.now() - prodStart;
+          const prodText = await prodRes.text();
+          let prodData: Record<string, unknown> = {};
+          try { prodData = JSON.parse(prodText); } catch { prodData = { raw: prodText.slice(0, 200) }; }
+          try { await logRequest(admin, "GET /insurance/orders/products", "GET", null, null, prodRes.status, prodRes.ok ? null : prodText.slice(0, 300), 0, prodRes.ok ? "COMPLETED" : "FAILED", prodElapsed); } catch {}
+
+          if (prodRes.ok) {
+            const products = Array.isArray(prodData) ? prodData : (Array.isArray(prodData.products) ? prodData.products : []);
+            report.products = { success: true, detail: `Retrieved ${products.length} product(s)`, count: products.length, data: products };
+
+            // Cache products — non-blocking, don't fail the test if caching has issues
+            try {
+              for (const p of products) {
+                const prod = p as Record<string, unknown>;
+                await admin.from("insurance_products").upsert({
+                  modela_product_id: String(prod.code || prod.id || prod.product_id),
+                  name: String(prod.insurer ? `${prod.insurer} Livestock Insurance` : prod.name || "Insurance product"),
+                  description: `Pricing: ${prod.pricing || "insurer_quote_required"}. Fee rate: ${prod.modela_fee_rate || "5%"}. Documents: ${Array.isArray(prod.document_kinds) ? prod.document_kinds.join(", ") : "—"}`,
+                  cover_options: Array.isArray(prod.requirements) ? prod.requirements.filter((r: Record<string, unknown>) => String(r.path || "").startsWith("cover.")) : [],
+                  required_fields: Array.isArray(prod.requirements) ? prod.requirements : [],
+                  required_documents: Array.isArray(prod.document_kinds) ? prod.document_kinds.map((d: string) => ({ type: d, label: d, required: true })) : [],
+                  is_active: true,
+                  raw: prod,
+                  cached_at: new Date().toISOString(),
+                }, { onConflict: "modela_product_id" });
+              }
+            } catch (cacheErr) {
+              console.error("[modela-proxy] Product caching failed:", (cacheErr as Error).message);
+            }
+          } else {
+            report.products = { success: false, detail: `Product discovery failed (HTTP ${prodRes.status}): ${prodText.slice(0, 200)}` };
+          }
+        } catch (e) {
+          report.products = { success: false, detail: `Products request error: ${(e as Error).message}` };
+        }
+
+        report.connected = report.authentication.success && report.identity.success && report.products.success;
         report.total_ms = Date.now() - startTimeTotal;
         return json(report);
+      } catch (e) {
+        report.authentication = { success: false, detail: `Unexpected error: ${(e as Error).message}` };
+        report.total_ms = Date.now() - startTimeTotal;
+        return json(report, 200);
       }
-
-      report.authentication = { success: true, detail: "Authenticated successfully" };
-
-      // Step 2: Identity
-      const idStart = Date.now();
-      const idRes = await fetch(`${MODELA_BASE}/insurance/orders/identity`, {
-        headers: { Authorization: `Bearer ${auth.token}` },
-      });
-      const idElapsed = Date.now() - idStart;
-      const idText = await idRes.text();
-      let idData: Record<string, unknown> = {};
-      try { idData = JSON.parse(idText); } catch { idData = { raw: idText.slice(0, 200) }; }
-      await logRequest(admin, "GET /insurance/orders/identity", "GET", null, null, idRes.status, idRes.ok ? null : idText.slice(0, 300), 0, idRes.ok ? "COMPLETED" : "FAILED", idElapsed);
-
-      if (idRes.ok) {
-        report.identity = { success: true, detail: "Partner identity verified", data: idData };
-      } else {
-        report.identity = { success: false, detail: `Identity check failed (HTTP ${idRes.status}): ${idText.slice(0, 200)}` };
-      }
-
-      // Step 3: Products
-      const prodStart = Date.now();
-      const prodRes = await fetch(`${MODELA_BASE}/insurance/orders/products`, {
-        headers: { Authorization: `Bearer ${auth.token}` },
-      });
-      const prodElapsed = Date.now() - prodStart;
-      const prodText = await prodRes.text();
-      let prodData: Record<string, unknown> = {};
-      try { prodData = JSON.parse(prodText); } catch { prodData = { raw: prodText.slice(0, 200) }; }
-      await logRequest(admin, "GET /insurance/orders/products", "GET", null, null, prodRes.status, prodRes.ok ? null : prodText.slice(0, 300), 0, prodRes.ok ? "COMPLETED" : "FAILED", prodElapsed);
-
-      if (prodRes.ok) {
-        const products = Array.isArray(prodData) ? prodData : (Array.isArray(prodData.products) ? prodData.products : []);
-        report.products = { success: true, detail: `Retrieved ${products.length} product(s)`, count: products.length, data: products };
-
-        for (const p of products) {
-          const prod = p as Record<string, unknown>;
-          await admin.from("insurance_products").upsert({
-            modela_product_id: String(prod.code || prod.id || prod.product_id),
-            name: String(prod.insurer ? `${prod.insurer} Livestock Insurance` : prod.name || "Insurance product"),
-            description: `Pricing: ${prod.pricing || "insurer_quote_required"}. Fee rate: ${prod.modela_fee_rate || "5%"}. Documents: ${Array.isArray(prod.document_kinds) ? prod.document_kinds.join(", ") : "—"}`,
-            cover_options: Array.isArray(prod.requirements) ? prod.requirements.filter((r: Record<string, unknown>) => String(r.path || "").startsWith("cover.")) : [],
-            required_fields: Array.isArray(prod.requirements) ? prod.requirements : [],
-            required_documents: Array.isArray(prod.document_kinds) ? prod.document_kinds.map((d: string) => ({ type: d, label: d, required: true })) : [],
-            is_active: true,
-            raw: prod,
-            cached_at: new Date().toISOString(),
-          }, { onConflict: "modela_product_id" });
-        }
-      } else {
-        report.products = { success: false, detail: `Product discovery failed (HTTP ${prodRes.status}): ${prodText.slice(0, 200)}` };
-      }
-
-      report.connected = report.authentication.success && report.identity.success && report.products.success;
-      report.total_ms = Date.now() - startTimeTotal;
-      return json(report);
     }
 
     // --- Products (no ownership check needed; cached catalogue) ---
