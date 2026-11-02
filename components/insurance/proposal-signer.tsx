@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   FileText, Loader2, PenTool, CheckCircle2, AlertCircle, Upload, Eye,
+  Keyboard, Pen,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -20,8 +21,11 @@ import {
   generateProposalPdf, generateSignedProposalPdf, blobToFile, validateProposal,
 } from '@/lib/proposal-pdf';
 import { SignaturePad } from './signature-pad';
+import { TypedSignature, type TypedSignatureData } from './typed-signature';
+import { cn } from '@/lib/utils';
 
 type Stage = 'idle' | 'generating' | 'reviewing' | 'signing' | 'uploading' | 'done';
+type SignMethod = 'typed_name' | 'handwritten';
 
 export function ProposalSigner({
   application,
@@ -39,10 +43,13 @@ export function ProposalSigner({
   const [animals, setAnimals] = useState<InsuranceAnimal[]>([]);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [unsignedBlob, setUnsignedBlob] = useState<Blob | null>(null);
-  const [signatureDataUrl, setSignatureDataUrl] = useState<string | null>(null);
+  const [signMethod, setSignMethod] = useState<SignMethod>('typed_name');
+  const [handwrittenDataUrl, setHandwrittenDataUrl] = useState<string | null>(null);
+  const [typedSignature, setTypedSignature] = useState<TypedSignatureData | null>(null);
   const [signedByName, setSignedByName] = useState('');
   const [confirmedAccuracy, setConfirmedAccuracy] = useState(false);
   const [authorisedSharing, setAuthorisedSharing] = useState(false);
+  const [intentConfirmed, setIntentConfirmed] = useState(false);
 
   const isAlreadySigned = application.proposal_signed || existingDoc?.upload_status === 'confirmed';
 
@@ -64,11 +71,15 @@ export function ProposalSigner({
     setSignedByName(String(d.accepted_by || ''));
   }, [loadAnimals, application]);
 
+  // Determine if we have a valid signature based on the selected method
+  const hasValidSignature = signMethod === 'typed_name'
+    ? (!!typedSignature && !!signedByName.trim())
+    : (!!handwrittenDataUrl && !!signedByName.trim());
+
   const handleGenerate = async () => {
     setStage('generating');
     try {
       if (animals.length === 0) await loadAnimals();
-      // Check for missing mandatory fields before generating a submission-ready proposal
       const issues = validateProposal({ application, animals, farmName });
       if (issues.length > 0) {
         toast.warning(`Proposal has ${issues.length} incomplete mandatory field(s). The PDF will be generated but cannot be submitted until these are resolved.`);
@@ -89,16 +100,23 @@ export function ProposalSigner({
   };
 
   const handleSign = async () => {
-    if (!signatureDataUrl) {
-      toast.error('Please provide your signature');
-      return;
-    }
     if (!signedByName.trim()) {
       toast.error('Please enter your name');
       return;
     }
-    if (!confirmedAccuracy || !authorisedSharing) {
-      toast.error('Please confirm both declarations to proceed');
+    if (!confirmedAccuracy || !authorisedSharing || !intentConfirmed) {
+      toast.error('Please confirm all declarations to proceed');
+      return;
+    }
+
+    const signatureDataUrl = signMethod === 'typed_name'
+      ? typedSignature?.dataUrl
+      : handwrittenDataUrl;
+
+    if (!signatureDataUrl) {
+      toast.error(signMethod === 'typed_name'
+        ? 'Please enter your name to generate the signature'
+        : 'Please draw your signature');
       return;
     }
 
@@ -109,7 +127,6 @@ export function ProposalSigner({
         hour: '2-digit', minute: '2-digit',
       });
 
-      // Generate signed PDF
       const signedBlob = generateSignedProposalPdf(
         { application, animals, farmName },
         {
@@ -117,10 +134,11 @@ export function ProposalSigner({
           signedByName: signedByName.trim(),
           signedAt,
           applicationReference: application.application_reference,
+          signatureMethod: signMethod,
+          signatureFontId: typedSignature?.fontId,
         },
       );
 
-      // Check file size (1 MiB limit)
       if (signedBlob.size > 1024 * 1024) {
         toast.error('The signed proposal exceeds the 1 MB limit. Please contact support.');
         setStage('signing');
@@ -145,7 +163,7 @@ export function ProposalSigner({
         .upload(signedPath, signedFile, { contentType: 'application/pdf' });
       if (signedErr) throw new Error(`Failed to store signed proposal: ${signedErr.message}`);
 
-      // Update application with signing audit trail
+      // Update application with signing audit trail (including method)
       const { error: updateErr } = await supabase
         .from('insurance_applications')
         .update({
@@ -156,6 +174,7 @@ export function ProposalSigner({
           signature_application_reference: application.application_reference,
           unsigned_proposal_path: unsignedPath,
           signed_proposal_path: signedPath,
+          signature_method: signMethod,
         })
         .eq('id', application.id);
       if (updateErr) throw new Error(`Failed to record signing: ${updateErr.message}`);
@@ -181,12 +200,18 @@ export function ProposalSigner({
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     setPreviewUrl(null);
     setUnsignedBlob(null);
-    setSignatureDataUrl(null);
+    setHandwrittenDataUrl(null);
+    setTypedSignature(null);
     setStage('idle');
   };
 
   // If already signed and confirmed (and not invalidated), show a completion card
   if (isAlreadySigned && stage === 'idle' && !signatureInvalidated) {
+    const methodLabel = application.signature_method === 'typed_name'
+      ? 'Typed name signature'
+      : application.signature_method === 'handwritten'
+        ? 'Handwritten signature'
+        : 'Electronic signature';
     return (
       <Card className="border-success/30 bg-success/5">
         <CardContent className="pt-4">
@@ -198,6 +223,7 @@ export function ProposalSigner({
                 Signed by {application.signed_by_name || 'applicant'}
                 {application.signed_at ? ` on ${new Date(application.signed_at).toLocaleDateString()}` : ''}
               </p>
+              <p className="text-xs text-muted-foreground">{methodLabel}</p>
               {existingDoc?.upload_status === 'confirmed' && (
                 <p className="text-xs text-success">Confirmed by insurer</p>
               )}
@@ -312,8 +338,9 @@ export function ProposalSigner({
 
           {stage === 'signing' && (
             <div className="space-y-4">
+              {/* Full name input — always required */}
               <div>
-                <Label className="text-xs">Your full name</Label>
+                <Label className="text-xs">Your full legal name</Label>
                 <Input
                   value={signedByName}
                   onChange={(e) => setSignedByName(e.target.value)}
@@ -322,12 +349,69 @@ export function ProposalSigner({
                 />
               </div>
 
+              {/* Signing method selector */}
               <div>
-                <Label className="text-xs mb-2 block">Electronic signature</Label>
-                <SignaturePad onChange={setSignatureDataUrl} />
+                <Label className="text-xs mb-2 block">Signing method</Label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSignMethod('typed_name')}
+                    className={cn(
+                      'flex items-center gap-2 rounded-lg border p-3 text-left transition-colors',
+                      signMethod === 'typed_name'
+                        ? 'border-primary bg-primary/5'
+                        : 'border-border hover:bg-muted/50',
+                    )}
+                  >
+                    <Keyboard className="h-4 w-4 shrink-0" />
+                    <div>
+                      <p className="text-sm font-medium">Type my name</p>
+                      <p className="text-xs text-muted-foreground">Recommended on mobile</p>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSignMethod('handwritten')}
+                    className={cn(
+                      'flex items-center gap-2 rounded-lg border p-3 text-left transition-colors',
+                      signMethod === 'handwritten'
+                        ? 'border-primary bg-primary/5'
+                        : 'border-border hover:bg-muted/50',
+                    )}
+                  >
+                    <Pen className="h-4 w-4 shrink-0" />
+                    <div>
+                      <p className="text-sm font-medium">Draw signature</p>
+                      <p className="text-xs text-muted-foreground">Use finger or stylus</p>
+                    </div>
+                  </button>
+                </div>
               </div>
 
+              {/* Signature area — changes based on selected method */}
+              <div>
+                <Label className="text-xs mb-2 block">
+                  {signMethod === 'typed_name' ? 'Signature preview' : 'Signature pad'}
+                </Label>
+                {signMethod === 'typed_name' ? (
+                  <TypedSignature
+                    name={signedByName}
+                    onChange={setTypedSignature}
+                  />
+                ) : (
+                  <SignaturePad onChange={setHandwrittenDataUrl} />
+                )}
+              </div>
+
+              {/* Consent declarations */}
               <div className="space-y-2 pt-2">
+                <label className="flex items-start gap-2">
+                  <Checkbox checked={intentConfirmed} onCheckedChange={(v) => setIntentConfirmed(!!v)} />
+                  <span className="text-sm font-medium">
+                    I intend this {signMethod === 'typed_name' ? 'typed name' : 'handwritten signature'} to be my
+                    electronic signature. I confirm that I have reviewed this insurance proposal and agree to sign it.
+                  </span>
+                </label>
                 <label className="flex items-start gap-2">
                   <Checkbox checked={confirmedAccuracy} onCheckedChange={(v) => setConfirmedAccuracy(!!v)} />
                   <span className="text-sm">
@@ -350,7 +434,7 @@ export function ProposalSigner({
                   size="sm"
                   className="flex-1"
                   onClick={handleSign}
-                  disabled={!signatureDataUrl || !signedByName.trim() || !confirmedAccuracy || !authorisedSharing}
+                  disabled={!hasValidSignature || !confirmedAccuracy || !authorisedSharing || !intentConfirmed}
                 >
                   <Upload className="h-3.5 w-3.5 mr-1.5" />
                   Sign & Upload to Insurer

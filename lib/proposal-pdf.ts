@@ -12,6 +12,8 @@ type SignatureData = {
   signedByName: string;
   signedAt: string;
   applicationReference: string;
+  signatureMethod: 'typed_name' | 'handwritten';
+  signatureFontId?: string;
 };
 
 // ---------------------------------------------------------------------------
@@ -856,7 +858,8 @@ export function generateSignedProposalPdf(data: ProposalData, signature: Signatu
   doc.setFontSize(7);
   doc.setFont('helvetica', 'normal');
   doc.setTextColor(...C_MUTED);
-  const auditText = `Electronically signed by ${signature.signedByName} on ${signature.signedAt} | Application Ref: ${signature.applicationReference}`;
+  const methodLabel = signature.signatureMethod === 'typed_name' ? 'Typed name signature' : 'Handwritten signature';
+  const auditText = `Electronically signed by ${signature.signedByName} on ${signature.signedAt} | Method: ${methodLabel} | Application Ref: ${signature.applicationReference}`;
   doc.text(doc.splitTextToSize(auditText, CONTENT_W), MARGIN, sigY + 60);
 
   return doc.output('blob');

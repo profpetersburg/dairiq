@@ -80,6 +80,7 @@ export type InsuranceApplication = {
   signature_application_reference: string | null;
   unsigned_proposal_path: string | null;
   signed_proposal_path: string | null;
+  signature_method: string | null;
   created_at: string;
   updated_at: string;
 };
