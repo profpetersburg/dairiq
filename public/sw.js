@@ -1,6 +1,6 @@
 // DairiQ Service Worker — offline-first PWA
 // Bump SW_VERSION on each deployment to force cache invalidation
-const SW_VERSION = 'dairiq-sw-1793639161740';
+const SW_VERSION = 'dairiq-sw-1793646269457';
 const APP_SHELL_CACHE = `${SW_VERSION}-shell`;
 const STATIC_CACHE = `${SW_VERSION}-static`;
 

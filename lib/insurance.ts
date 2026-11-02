@@ -266,3 +266,17 @@ export async function fetchEvents(applicationId: string) {
 export async function checkConnection() {
   return callProxy('identity', {});
 }
+
+export type ConnectionReport = {
+  authentication: { success: boolean; detail: string };
+  identity: { success: boolean; detail: string; data?: Record<string, unknown> };
+  products: { success: boolean; detail: string; count?: number; data?: unknown[] };
+  connected: boolean;
+  sandbox: boolean;
+  timestamp: string;
+  total_ms: number;
+};
+
+export async function connectModela(): Promise<ConnectionReport> {
+  return callProxy('connect', {}) as Promise<ConnectionReport>;
+}

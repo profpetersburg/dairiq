@@ -6,7 +6,7 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client-Info, Apikey",
 };
 
-const MODELA_BASE = "https://www.modelainsurance.com/api/v1";
+const MODELA_BASE = Deno.env.get("MODELA_API_BASE_URL") || "https://www.modelainsurance.com/api/v1";
 
 // ---------------------------------------------------------------------------
 // Token management: Modela uses bearer-token auth. The token is fetched on
@@ -33,7 +33,7 @@ async function getModelaToken(supabase: ReturnType<typeof createClient>): Promis
     return { token: cached.token, sandbox: false };
   }
 
-  const res = await fetch(`${MODELA_BASE}/auth/token/`, {
+  const res = await fetch(`${MODELA_BASE}/auth/token`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ username, password }),
@@ -185,6 +185,102 @@ Deno.serve(async (req: Request) => {
     const body = await req.json().catch(() => ({}));
     const startTime = Date.now();
 
+    // --- Connection test: auth + identity + products in one call ---
+    if (action === "connect") {
+      const startTimeTotal = Date.now();
+      const report: {
+        authentication: { success: boolean; detail: string };
+        identity: { success: boolean; detail: string; data?: Record<string, unknown> };
+        products: { success: boolean; detail: string; count?: number; data?: unknown[] };
+        connected: boolean;
+        sandbox: boolean;
+        timestamp: string;
+        total_ms: number;
+      } = {
+        authentication: { success: false, detail: "" },
+        identity: { success: false, detail: "" },
+        products: { success: false, detail: "" },
+        connected: false,
+        sandbox: false,
+        timestamp: new Date().toISOString(),
+        total_ms: 0,
+      };
+
+      const auth = await getModelaToken(admin);
+
+      if (!auth) {
+        report.authentication.detail = "Authentication failed — check MODELA_USERNAME and MODELA_PASSWORD";
+        report.total_ms = Date.now() - startTimeTotal;
+        await logRequest(admin, "connect (auth failed)", "POST", null, null, 401, "Auth failed", 0, "FAILED", report.total_ms);
+        return json({ ...report, connected: false }, 502);
+      }
+
+      if (auth.sandbox) {
+        report.authentication = { success: false, detail: "Sandbox mode — MODELA_USERNAME/MODELA_PASSWORD not configured" };
+        report.identity = { success: false, detail: "Skipped (sandbox)" };
+        report.products = { success: false, detail: "Skipped (sandbox)" };
+        report.sandbox = true;
+        report.total_ms = Date.now() - startTimeTotal;
+        return json(report);
+      }
+
+      report.authentication = { success: true, detail: "Authenticated successfully" };
+
+      // Step 2: Identity
+      const idStart = Date.now();
+      const idRes = await fetch(`${MODELA_BASE}/insurance/orders/identity`, {
+        headers: { Authorization: `Bearer ${auth.token}` },
+      });
+      const idElapsed = Date.now() - idStart;
+      const idText = await idRes.text();
+      let idData: Record<string, unknown> = {};
+      try { idData = JSON.parse(idText); } catch { idData = { raw: idText.slice(0, 200) }; }
+      await logRequest(admin, "GET /insurance/orders/identity", "GET", null, null, idRes.status, idRes.ok ? null : idText.slice(0, 300), 0, idRes.ok ? "COMPLETED" : "FAILED", idElapsed);
+
+      if (idRes.ok) {
+        report.identity = { success: true, detail: "Partner identity verified", data: idData };
+      } else {
+        report.identity = { success: false, detail: `Identity check failed (HTTP ${idRes.status}): ${idText.slice(0, 200)}` };
+      }
+
+      // Step 3: Products
+      const prodStart = Date.now();
+      const prodRes = await fetch(`${MODELA_BASE}/insurance/orders/products`, {
+        headers: { Authorization: `Bearer ${auth.token}` },
+      });
+      const prodElapsed = Date.now() - prodStart;
+      const prodText = await prodRes.text();
+      let prodData: Record<string, unknown> = {};
+      try { prodData = JSON.parse(prodText); } catch { prodData = { raw: prodText.slice(0, 200) }; }
+      await logRequest(admin, "GET /insurance/orders/products", "GET", null, null, prodRes.status, prodRes.ok ? null : prodText.slice(0, 300), 0, prodRes.ok ? "COMPLETED" : "FAILED", prodElapsed);
+
+      if (prodRes.ok) {
+        const products = Array.isArray(prodData.products) ? prodData.products : (Array.isArray(prodData) ? prodData : []);
+        report.products = { success: true, detail: `Retrieved ${products.length} product(s)`, count: products.length, data: products };
+
+        // Cache products
+        for (const p of products) {
+          await admin.from("insurance_products").upsert({
+            modela_product_id: p.id || p.product_id || String(p.id),
+            name: p.name || p.product_name || "Insurance product",
+            description: p.description || "",
+            cover_options: p.cover_options || [],
+            required_fields: p.required_fields || p.fields || [],
+            required_documents: p.required_documents || p.documents || [],
+            is_active: true,
+            raw: p,
+            cached_at: new Date().toISOString(),
+          }, { onConflict: "modela_product_id" });
+        }
+      } else {
+        report.products = { success: false, detail: `Product discovery failed (HTTP ${prodRes.status}): ${prodText.slice(0, 200)}` };
+      }
+
+      report.connected = report.authentication.success && report.identity.success && report.products.success;
+      report.total_ms = Date.now() - startTimeTotal;
+      return json(report);
+    }
+
     // --- Products (no ownership check needed; cached catalogue) ---
     if (action === "products") {
       const auth = await getModelaToken(admin);
@@ -195,11 +291,11 @@ Deno.serve(async (req: Request) => {
         return json(mock);
       }
 
-      const res = await fetch(`${MODELA_BASE}/insurance/orders/products/`, {
+      const res = await fetch(`${MODELA_BASE}/insurance/orders/products`, {
         headers: { Authorization: `Bearer ${auth.token}` },
       });
       const elapsed = Date.now() - startTime;
-      await logRequest(admin, "GET /insurance/orders/products/", "GET", null, null, res.status, null, 0, res.ok ? "COMPLETED" : "FAILED", elapsed);
+      await logRequest(admin, "GET /insurance/orders/products", "GET", null, null, res.status, null, 0, res.ok ? "COMPLETED" : "FAILED", elapsed);
 
       if (!res.ok) {
         const errText = await res.text();
@@ -232,11 +328,11 @@ Deno.serve(async (req: Request) => {
       if (!auth) return json({ error: "Modela authentication failed", connected: false }, 502);
       if (auth.sandbox) return json({ ...sandboxResponse("identity"), connected: false, sandbox: true });
 
-      const res = await fetch(`${MODELA_BASE}/insurance/orders/identity/`, {
+      const res = await fetch(`${MODELA_BASE}/insurance/orders/identity`, {
         headers: { Authorization: `Bearer ${auth.token}` },
       });
       const elapsed = Date.now() - startTime;
-      await logRequest(admin, "GET /insurance/orders/identity/", "GET", null, null, res.status, null, 0, res.ok ? "COMPLETED" : "FAILED", elapsed);
+      await logRequest(admin, "GET /insurance/orders/identity", "GET", null, null, res.status, null, 0, res.ok ? "COMPLETED" : "FAILED", elapsed);
 
       if (!res.ok) {
         const errText = await res.text();

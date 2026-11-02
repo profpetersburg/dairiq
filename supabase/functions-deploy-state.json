@@ -25,6 +25,14 @@
       "hasChanged": false,
       "hash": "2f68b81ea4e27c2c78156a21c9832425270f41ebb70f5236115d9dd339e03b14"
     },
+    "modela-proxy": {
+      "hasChanged": false,
+      "hash": "3787ceab8070b000068ef166d8b8b4996ec1f23549e3d97185cff452e94a1308"
+    },
+    "modela-webhook": {
+      "hasChanged": false,
+      "hash": "ffddf33eda5f5b0828308d584d4c61b32e123bc8022cfa3803a27ef06f014d13"
+    },
     "mpesa-callback": {
       "hasChanged": false,
       "hash": "4d11bc8999c89e5820c3c1eda32ba70a692ce2f118fd5fce78a5ac567f7b7cf5"
@@ -76,14 +84,6 @@
     "sync": {
       "hasChanged": false,
       "hash": "29a2e30eed86eb28bbc1b733660542badd852fbf6b9a40caa2ca1c41807c5182"
-    },
-    "modela-proxy": {
-      "hasChanged": false,
-      "hash": "d94d140236a70e66ce4b933a2c64d7480639e6520c8fff7b6bf8567e1fc76396"
-    },
-    "modela-webhook": {
-      "hasChanged": false,
-      "hash": "ffddf33eda5f5b0828308d584d4c61b32e123bc8022cfa3803a27ef06f014d13"
     }
   }
 }

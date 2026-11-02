@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   Umbrella, Loader2, Shield, CheckCircle2, XCircle, AlertTriangle,
-  RefreshCw, ExternalLink, Activity, FileText,
+  RefreshCw, Activity, FileText, KeyRound, Building2, Package,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -13,7 +13,7 @@ import { supabase } from '@/lib/supabase';
 import { useFarm } from '@/lib/farm-context';
 import { usePreferences } from '@/lib/preferences-context';
 import { toast } from 'sonner';
-import { checkConnection, type InsuranceApplication } from '@/lib/insurance';
+import { connectModela, type InsuranceApplication, type ConnectionReport } from '@/lib/insurance';
 
 type Overview = {
   total_applications: number;
@@ -48,8 +48,8 @@ export default function InsuranceAdminPage() {
   const [apps, setApps] = useState<InsuranceApplication[]>([]);
   const [logEntries, setLogEntries] = useState<LogEntry[]>([]);
   const [loading, setLoading] = useState(true);
-  const [connection, setConnection] = useState<{ connected: boolean; sandbox: boolean; identity?: Record<string, unknown> } | null>(null);
-  const [testingConnection, setTestingConnection] = useState(false);
+  const [report, setReport] = useState<ConnectionReport | null>(null);
+  const [testing, setTesting] = useState(false);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -71,27 +71,22 @@ export default function InsuranceAdminPage() {
     if (isPlatformAdmin) loadAll();
   }, [isPlatformAdmin, loadAll]);
 
-  const handleTestConnection = async () => {
-    setTestingConnection(true);
+  const handleConnect = async () => {
+    setTesting(true);
     try {
-      const result = await checkConnection();
-      setConnection({
-        connected: result.connected !== false,
-        sandbox: result.sandbox === true,
-        identity: result.identity || result,
-      });
+      const result = await connectModela();
+      setReport(result);
       if (result.sandbox) {
         toast.info(t('insurance.admin.sandbox'));
       } else if (result.connected) {
-        toast.success(t('insurance.admin.connected'));
+        toast.success(t('insurance.admin.allStepsPassed'));
       } else {
-        toast.error(t('insurance.admin.disconnected'));
+        toast.error(t('insurance.admin.connectionFailed'));
       }
     } catch (err) {
-      setConnection({ connected: false, sandbox: false });
-      toast.error(t('insurance.admin.disconnected'));
+      toast.error(t('insurance.admin.connectionFailed'));
     }
-    setTestingConnection(false);
+    setTesting(false);
   };
 
   if (!isPlatformAdmin) {
@@ -122,39 +117,87 @@ export default function InsuranceAdminPage() {
         <p className="text-sm text-muted-foreground mt-0.5">{t('insurance.adminSubtitle')}</p>
       </div>
 
-      {/* Connection status */}
+      {/* Connection test panel */}
       <Card>
-        <CardContent className="pt-4">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              {connection?.connected ? (
-                <CheckCircle2 className="h-5 w-5 text-success" />
-              ) : connection?.sandbox ? (
-                <AlertTriangle className="h-5 w-5 text-warning" />
-              ) : (
-                <XCircle className="h-5 w-5 text-muted-foreground" />
-              )}
-              <div>
-                <p className="text-sm font-medium">{t('insurance.admin.connection')}</p>
-                <p className="text-xs text-muted-foreground">
-                  {connection?.sandbox
-                    ? t('insurance.admin.sandbox')
-                    : connection?.connected
-                      ? t('insurance.admin.connected')
-                      : t('insurance.admin.disconnected')}
-                </p>
+        <CardHeader>
+          <CardTitle className="text-base flex items-center gap-2">
+            <RefreshCw className="h-4 w-4" />
+            {t('insurance.admin.connectionTest')}
+          </CardTitle>
+          <CardDescription>{t('insurance.admin.connectionTestHint')}</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <Button onClick={handleConnect} disabled={testing}>
+            {testing ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-2" />}
+            {testing ? t('insurance.admin.connecting') : t('insurance.admin.connectToModela')}
+          </Button>
+
+          {report && (
+            <div className="space-y-3 pt-2">
+              {/* Overall status */}
+              <div className="flex items-center gap-2 rounded-lg border p-3">
+                {report.sandbox ? (
+                  <AlertTriangle className="h-5 w-5 text-warning shrink-0" />
+                ) : report.connected ? (
+                  <CheckCircle2 className="h-5 w-5 text-success shrink-0" />
+                ) : (
+                  <XCircle className="h-5 w-5 text-destructive shrink-0" />
+                )}
+                <div className="flex-1">
+                  <p className="text-sm font-medium">
+                    {report.sandbox
+                      ? t('insurance.admin.sandbox')
+                      : report.connected
+                        ? t('insurance.admin.connected')
+                        : t('insurance.admin.disconnected')}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {new Date(report.timestamp).toLocaleString()} · {report.total_ms}ms
+                  </p>
+                </div>
               </div>
+
+              {/* Per-step results */}
+              <ConnectionStep
+                icon={KeyRound}
+                label={t('insurance.admin.stepAuth')}
+                success={report.authentication.success}
+                detail={report.authentication.detail}
+              />
+              <ConnectionStep
+                icon={Building2}
+                label={t('insurance.admin.stepIdentity')}
+                success={report.identity.success}
+                detail={report.identity.detail}
+              >
+                {report.identity.data && (
+                  <pre className="mt-2 text-xs bg-muted rounded p-2 overflow-auto max-h-32">
+                    {JSON.stringify(report.identity.data, null, 2)}
+                  </pre>
+                )}
+              </ConnectionStep>
+              <ConnectionStep
+                icon={Package}
+                label={t('insurance.admin.stepProducts')}
+                success={report.products.success}
+                detail={report.products.detail}
+              >
+                {report.products.data && report.products.data.length > 0 && (
+                  <div className="mt-2 space-y-1">
+                    {report.products.data.map((p, i) => {
+                      const prod = p as Record<string, unknown>;
+                      return (
+                        <div key={i} className="text-xs border rounded px-2 py-1.5">
+                          <span className="font-medium">{String(prod.name || prod.product_name || 'Product')}</span>
+                          <span className="text-muted-foreground ml-2">ID: {String(prod.id || prod.product_id || '—')}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </ConnectionStep>
             </div>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleTestConnection}
-              disabled={testingConnection}
-            >
-              {testingConnection ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5 mr-1" />}
-              {t('insurance.admin.testConnection')}
-            </Button>
-          </div>
+          )}
         </CardContent>
       </Card>
 
@@ -254,6 +297,36 @@ export default function InsuranceAdminPage() {
           )}
         </TabsContent>
       </Tabs>
+    </div>
+  );
+}
+
+function ConnectionStep({
+  icon: Icon,
+  label,
+  success,
+  detail,
+  children,
+}: {
+  icon: typeof KeyRound;
+  label: string;
+  success: boolean;
+  detail: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="rounded-lg border p-3 space-y-1">
+      <div className="flex items-center gap-2">
+        <Icon className="h-4 w-4 text-muted-foreground shrink-0" />
+        <span className="text-sm font-medium flex-1">{label}</span>
+        {success ? (
+          <CheckCircle2 className="h-4 w-4 text-success" />
+        ) : (
+          <XCircle className="h-4 w-4 text-destructive" />
+        )}
+      </div>
+      <p className="text-xs text-muted-foreground pl-6">{detail}</p>
+      {children}
     </div>
   );
 }
