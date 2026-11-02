@@ -68,11 +68,13 @@ export type InsuranceAnimal = {
   id: string;
   application_id: string;
   animal_id: string | null;
+  reference: string;
   tag: string;
   name: string;
   breed: string;
   sex: string;
   birth_date: string | null;
+  age_months: number | null;
   weight: number | null;
   declared_value: number | null;
   health_status: string;
@@ -119,6 +121,8 @@ export type Animal = {
   birth_date: string | null;
   weight: number | null;
   pregnant: boolean | null;
+  rfid: string | null;
+  group_name: string | null;
 };
 
 // Status labels for display
@@ -150,6 +154,20 @@ export async function fetchProducts(): Promise<InsuranceProduct[]> {
   return (data || []) as InsuranceProduct[];
 }
 
+export type AnimalEntry = {
+  animal_id: string | null;
+  reference: string;
+  tag: string;
+  name: string;
+  breed: string;
+  sex: string;
+  birth_date: string | null;
+  age_months: number | null;
+  weight: number | null;
+  declared_value: number | null;
+  health_status: string;
+};
+
 export async function createApplication(
   farmId: string,
   productId: string,
@@ -157,10 +175,10 @@ export async function createApplication(
   proposer: Record<string, unknown>,
   farmDetails: Record<string, unknown>,
   veterinary: Record<string, unknown>,
+  riskHistory: Record<string, unknown>,
   cover: Record<string, unknown>,
   declarations: Record<string, unknown>,
-  animalIds: string[],
-  animals: Animal[],
+  animalEntries: AnimalEntry[],
 ): Promise<string> {
   const { data: ref } = await supabase.rpc('generate_insurance_reference');
   const reference = ref as string;
@@ -178,6 +196,7 @@ export async function createApplication(
       proposer,
       farm_details: farmDetails,
       veterinary,
+      risk_history: riskHistory,
       cover,
       declarations,
       status: 'DRAFT',
@@ -187,24 +206,22 @@ export async function createApplication(
 
   if (appErr || !app) throw new Error(appErr?.message || 'Failed to create application');
 
-  // Insert animal snapshots
-  const animalRows = animalIds.map((animalId, i) => {
-    const a = animals.find((x) => x.id === animalId);
-    if (!a) return null;
-    return {
+  if (animalEntries.length > 0) {
+    const animalRows = animalEntries.map((a, i) => ({
       application_id: app.id,
-      animal_id: animalId,
+      animal_id: a.animal_id,
+      reference: a.reference,
       tag: a.tag,
-      name: a.name || '',
-      breed: a.breed || '',
-      sex: a.sex || '',
+      name: a.name,
+      breed: a.breed,
+      sex: a.sex,
       birth_date: a.birth_date,
+      age_months: a.age_months,
       weight: a.weight,
+      declared_value: a.declared_value,
+      health_status: a.health_status,
       sequence: i,
-    };
-  }).filter(Boolean);
-
-  if (animalRows.length > 0) {
+    }));
     const { error: animalErr } = await supabase
       .from('insurance_application_animals')
       .insert(animalRows);
@@ -212,6 +229,79 @@ export async function createApplication(
   }
 
   return app.id;
+}
+
+export async function updateApplicationDraft(
+  applicationId: string,
+  fields: {
+    proposer: Record<string, unknown>;
+    farm_details: Record<string, unknown>;
+    veterinary: Record<string, unknown>;
+    risk_history: Record<string, unknown>;
+    cover: Record<string, unknown>;
+    declarations: Record<string, unknown>;
+  },
+): Promise<void> {
+  const { error } = await supabase
+    .from('insurance_applications')
+    .update({
+      proposer: fields.proposer,
+      farm_details: fields.farm_details,
+      veterinary: fields.veterinary,
+      risk_history: fields.risk_history,
+      cover: fields.cover,
+      declarations: fields.declarations,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', applicationId);
+  if (error) throw new Error(error.message);
+}
+
+export async function replaceApplicationAnimals(
+  applicationId: string,
+  animalEntries: AnimalEntry[],
+): Promise<void> {
+  await supabase.from('insurance_application_animals').delete().eq('application_id', applicationId);
+  if (animalEntries.length > 0) {
+    const rows = animalEntries.map((a, i) => ({
+      application_id: applicationId,
+      animal_id: a.animal_id,
+      reference: a.reference,
+      tag: a.tag,
+      name: a.name,
+      breed: a.breed,
+      sex: a.sex,
+      birth_date: a.birth_date,
+      age_months: a.age_months,
+      weight: a.weight,
+      declared_value: a.declared_value,
+      health_status: a.health_status,
+      sequence: i,
+    }));
+    const { error } = await supabase.from('insurance_application_animals').insert(rows);
+    if (error) throw new Error(error.message);
+  }
+}
+
+export async function fetchApplicationAnimals(applicationId: string): Promise<InsuranceAnimal[]> {
+  const { data, error } = await supabase
+    .from('insurance_application_animals')
+    .select('*')
+    .eq('application_id', applicationId)
+    .order('sequence');
+  if (error) throw new Error(error.message);
+  return (data || []) as InsuranceAnimal[];
+}
+
+export async function fetchDraftApplications(farmId: string): Promise<InsuranceApplication[]> {
+  const { data, error } = await supabase
+    .from('insurance_applications')
+    .select('*')
+    .eq('farm_id', farmId)
+    .eq('status', 'DRAFT')
+    .order('updated_at', { ascending: false });
+  if (error) throw new Error(error.message);
+  return (data || []) as InsuranceApplication[];
 }
 
 export async function submitApplication(applicationId: string) {

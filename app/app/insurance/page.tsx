@@ -1,36 +1,29 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import {
   Umbrella, Loader2, Plus, ChevronRight, ArrowLeft, FileText, CheckCircle2,
-  Clock, AlertCircle, Shield, Upload, RefreshCw, Phone, XCircle,
+  Clock, AlertCircle, Shield, RefreshCw, Phone, Save,
 } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { supabase } from '@/lib/supabase';
 import { useFarm } from '@/lib/farm-context';
 import { usePreferences } from '@/lib/preferences-context';
 import { toast } from 'sonner';
-import { cn } from '@/lib/utils';
 import {
-  fetchProducts, createApplication, submitApplication, requestQuote,
-  acceptAndPay, pollStatus, fetchEvents,
-  type InsuranceProduct, type InsuranceApplication, type InsuranceQuote, type InsuranceEvent, type Animal,
+  requestQuote, acceptAndPay, pollStatus, fetchEvents,
+  type InsuranceApplication, type InsuranceQuote, type InsuranceEvent,
 } from '@/lib/insurance';
+import { ApplicationForm } from '@/components/insurance/application-form';
 
-type View = 'list' | 'new' | 'detail';
+type View = 'list' | 'new' | 'edit-draft' | 'detail';
 
 export default function InsurancePage() {
   const { t } = usePreferences();
   const { farm } = useFarm();
-  const router = useRouter();
   const [view, setView] = useState<View>('list');
   const [applications, setApplications] = useState<InsuranceApplication[]>([]);
   const [loading, setLoading] = useState(true);
@@ -63,7 +56,28 @@ export default function InsurancePage() {
   }
 
   if (view === 'new') {
-    return <NewApplicationView farmId={farm.id} farmName={farm.name} onBack={() => setView('list')} onCreated={(id) => { setView('detail'); loadApplications(); }} />;
+    return (
+      <ApplicationForm
+        farmId={farm.id}
+        farmName={farm.name}
+        farmLocation={farm.location || ''}
+        onBack={() => setView('list')}
+        onSubmitted={(id) => { setSelectedApp(null); setView('detail'); loadApplications(); }}
+      />
+    );
+  }
+
+  if (view === 'edit-draft' && selectedApp) {
+    return (
+      <ApplicationForm
+        farmId={farm.id}
+        farmName={farm.name}
+        farmLocation={farm.location || ''}
+        existingApplication={selectedApp}
+        onBack={() => { setView('list'); loadApplications(); }}
+        onSubmitted={(id) => { setSelectedApp(null); setView('detail'); loadApplications(); }}
+      />
+    );
   }
 
   if (view === 'detail' && selectedApp) {
@@ -104,18 +118,30 @@ export default function InsurancePage() {
             <Card
               key={app.id}
               className="p-4 cursor-pointer hover:border-primary/30 transition-colors"
-              onClick={() => { setSelectedApp(app); setView('detail'); }}
+              onClick={() => {
+                setSelectedApp(app);
+                if (app.status === 'DRAFT') {
+                  setView('edit-draft');
+                } else {
+                  setView('detail');
+                }
+              }}
             >
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <p className="font-medium truncate">{app.application_reference}</p>
                   <div className="flex items-center gap-2 mt-1">
                     <StatusBadge status={app.status} t={t} />
-                    {app.submitted_at && (
+                    {app.status === 'DRAFT' ? (
+                      <span className="text-xs text-primary flex items-center gap-1">
+                        <Save className="h-3 w-3" />
+                        {t('insurance.continueDraft')}
+                      </span>
+                    ) : app.submitted_at ? (
                       <span className="text-xs text-muted-foreground">
                         {new Date(app.submitted_at).toLocaleDateString()}
                       </span>
-                    )}
+                    ) : null}
                   </div>
                 </div>
                 <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
@@ -140,380 +166,6 @@ function StatusBadge({ status, t }: { status: string; t: (k: string) => string }
     <Badge variant={tone as 'default' | 'destructive' | 'secondary' | 'outline'} className="text-xs">
       {t(`insurance.status.${status}`)}
     </Badge>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// New application form
-// ---------------------------------------------------------------------------
-function NewApplicationView({
-  farmId, farmName, onBack, onCreated,
-}: {
-  farmId: string;
-  farmName: string;
-  onBack: () => void;
-  onCreated: (id: string) => void;
-}) {
-  const { t } = usePreferences();
-  const [products, setProducts] = useState<InsuranceProduct[]>([]);
-  const [animals, setAnimals] = useState<Animal[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [selectedProductId, setSelectedProductId] = useState('');
-  const [selectedAnimalIds, setSelectedAnimalIds] = useState<string[]>([]);
-  const [step, setStep] = useState(1);
-  const [submitting, setSubmitting] = useState(false);
-
-  // Form fields
-  const [proposerName, setProposerName] = useState('');
-  const [proposerPhone, setProposerPhone] = useState('');
-  const [proposerEmail, setProposerEmail] = useState('');
-  const [proposerId, setProposerId] = useState('');
-  const [farmLocation, setFarmLocation] = useState('');
-  const [vetName, setVetName] = useState('');
-  const [vetContact, setVetContact] = useState('');
-  const [coverType, setCoverType] = useState('death');
-  const [sumInsured, setSumInsured] = useState('');
-  const [declTruth, setDeclTruth] = useState(false);
-  const [declConsent, setDeclConsent] = useState(false);
-
-  useEffect(() => {
-    (async () => {
-      setLoading(true);
-      try {
-        const [prods, animalsRes] = await Promise.all([
-          fetchProducts(),
-          supabase.from('animals').select('id, tag, name, breed, sex, status, birth_date, weight, pregnant').eq('farm_id', farmId).order('tag'),
-        ]);
-        setProducts(prods);
-        setAnimals(animalsRes.data as Animal[] || []);
-      } catch (err) {
-        toast.error(t('insurance.productsFailed'));
-        console.error(err);
-      }
-      setLoading(false);
-    })();
-  }, [farmId, t]);
-
-  const selectedProduct = products.find((p) => p.id === selectedProductId);
-
-  const toggleAnimal = (id: string) => {
-    setSelectedAnimalIds((prev) => prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]);
-  };
-
-  const handleSubmit = async () => {
-    if (!selectedProduct) { toast.error(t('insurance.selectProduct')); return; }
-    if (selectedAnimalIds.length === 0) { toast.error(t('insurance.selectAtLeastOne')); return; }
-    if (!declTruth || !declConsent) { toast.error(t('insurance.missingDeclarations')); return; }
-    if (!proposerName || !proposerPhone || !proposerEmail) { toast.error(t('insurance.missingDeclarations')); return; }
-
-    setSubmitting(true);
-    try {
-      const proposer = { name: proposerName, phone: proposerPhone, email: proposerEmail, id_number: proposerId };
-      const farmDetails = { name: farmName, location: farmLocation };
-      const veterinary = { name: vetName, contact: vetContact };
-      const cover = { type: coverType, sum_insured: Number(sumInsured) || 0 };
-      const declarations = { truth: declTruth, consent: declConsent, date: new Date().toISOString() };
-
-      const id = await createApplication(
-        farmId, selectedProduct.id, selectedProduct.modela_product_id,
-        proposer, farmDetails, veterinary, cover, declarations,
-        selectedAnimalIds, animals,
-      );
-
-      // Submit to Modela
-      await submitApplication(id);
-      toast.success(t('insurance.submitSuccess', { ref: '—' }));
-      onCreated(id);
-    } catch (err) {
-      const msg = (err as Error).message;
-      // Draft was still created — show the error but let them see it
-      toast.error(`${t('insurance.submitFailed')} ${msg}`);
-      onBack();
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center py-20">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-      </div>
-    );
-  }
-
-  return (
-    <div className="space-y-4 max-w-2xl mx-auto">
-      <div className="flex items-center gap-2">
-        <Button variant="ghost" size="sm" onClick={onBack}>
-          <ArrowLeft className="h-4 w-4 mr-1" />
-          {t('insurance.back')}
-        </Button>
-      </div>
-
-      <div>
-        <h1 className="font-display text-2xl font-bold">{t('insurance.newApplication')}</h1>
-      </div>
-
-      {/* Sandbox warning */}
-      <SandboxWarning t={t} />
-
-      {/* Step indicator */}
-      <div className="flex items-center gap-2">
-        {[1, 2, 3].map((s) => (
-          <div key={s} className={cn(
-            'h-1.5 flex-1 rounded-full transition-colors',
-            s <= step ? 'bg-primary' : 'bg-muted',
-          )} />
-        ))}
-      </div>
-
-      {step === 1 && (
-        <>
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">{t('insurance.selectProduct')}</CardTitle>
-              <CardDescription>{t('insurance.selectProductHint')}</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              {products.length === 0 ? (
-                <p className="text-sm text-muted-foreground">{t('insurance.noProducts')}</p>
-              ) : (
-                products.map((p) => (
-                  <button
-                    key={p.id}
-                    onClick={() => setSelectedProductId(p.id)}
-                    className={cn(
-                      'w-full text-left rounded-lg border p-3 transition-colors',
-                      selectedProductId === p.id ? 'border-primary bg-primary/5' : 'border-border hover:bg-muted/50',
-                    )}
-                  >
-                    <p className="font-medium text-sm">{p.name}</p>
-                    {p.description && <p className="text-xs text-muted-foreground mt-0.5">{p.description}</p>}
-                  </button>
-                ))
-              )}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">{t('insurance.selectAnimals')}</CardTitle>
-              <CardDescription>{t('insurance.selectAnimalsHint')}</CardDescription>
-            </CardHeader>
-            <CardContent>
-              {animals.length === 0 ? (
-                <p className="text-sm text-muted-foreground">{t('insurance.noAnimals')}</p>
-              ) : (
-                <div className="space-y-1.5">
-                  {animals.map((a) => (
-                    <label
-                      key={a.id}
-                      className={cn(
-                        'flex items-center gap-3 rounded-lg border p-2.5 cursor-pointer transition-colors',
-                        selectedAnimalIds.includes(a.id) ? 'border-primary bg-primary/5' : 'border-border hover:bg-muted/50',
-                      )}
-                    >
-                      <Checkbox
-                        checked={selectedAnimalIds.includes(a.id)}
-                        onCheckedChange={() => toggleAnimal(a.id)}
-                      />
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium">{a.tag}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {a.breed || '—'} · {a.sex === 'F' ? 'Female' : a.sex === 'M' ? 'Male' : '—'}
-                        </p>
-                      </div>
-                    </label>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          <div className="flex justify-end">
-            <Button
-              disabled={!selectedProductId || selectedAnimalIds.length === 0}
-              onClick={() => setStep(2)}
-            >
-              {t('common.save')}
-              <ChevronRight className="h-4 w-4 ml-1" />
-            </Button>
-          </div>
-        </>
-      )}
-
-      {step === 2 && (
-        <>
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">{t('insurance.proposerDetails')}</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <div>
-                <Label htmlFor="prop-name">{t('insurance.proposerName')}</Label>
-                <Input id="prop-name" value={proposerName} onChange={(e) => setProposerName(e.target.value)} />
-              </div>
-              <div>
-                <Label htmlFor="prop-phone">{t('insurance.proposerPhone')}</Label>
-                <Input id="prop-phone" value={proposerPhone} onChange={(e) => setProposerPhone(e.target.value)} placeholder="0712 345 678" />
-              </div>
-              <div>
-                <Label htmlFor="prop-email">{t('insurance.proposerEmail')}</Label>
-                <Input id="prop-email" type="email" value={proposerEmail} onChange={(e) => setProposerEmail(e.target.value)} />
-              </div>
-              <div>
-                <Label htmlFor="prop-id">{t('insurance.proposerId')}</Label>
-                <Input id="prop-id" value={proposerId} onChange={(e) => setProposerId(e.target.value)} />
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">{t('insurance.farmDetails')}</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <div>
-                <Label htmlFor="farm-loc">{t('insurance.farmLocation')}</Label>
-                <Input id="farm-loc" value={farmLocation} onChange={(e) => setFarmLocation(e.target.value)} />
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">{t('insurance.veterinaryDetails')}</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <div>
-                <Label htmlFor="vet-name">{t('insurance.vetName')}</Label>
-                <Input id="vet-name" value={vetName} onChange={(e) => setVetName(e.target.value)} />
-              </div>
-              <div>
-                <Label htmlFor="vet-contact">{t('insurance.vetContact')}</Label>
-                <Input id="vet-contact" value={vetContact} onChange={(e) => setVetContact(e.target.value)} />
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">{t('insurance.coverDetails')}</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <div>
-                <Label htmlFor="cover-type">{t('insurance.coverType')}</Label>
-                <Select value={coverType} onValueChange={setCoverType}>
-                  <SelectTrigger id="cover-type"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="death">Death cover</SelectItem>
-                    <SelectItem value="theft">Theft cover</SelectItem>
-                    <SelectItem value="disease">Disease cover</SelectItem>
-                    <SelectItem value="comprehensive">Comprehensive</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <Label htmlFor="sum-insured">{t('insurance.sumInsured')}</Label>
-                <Input id="sum-insured" type="number" value={sumInsured} onChange={(e) => setSumInsured(e.target.value)} placeholder="0" />
-              </div>
-            </CardContent>
-          </Card>
-
-          <div className="flex justify-between">
-            <Button variant="ghost" onClick={() => setStep(1)}>
-              <ArrowLeft className="h-4 w-4 mr-1" />
-              {t('insurance.back')}
-            </Button>
-            <Button disabled={!proposerName || !proposerPhone || !proposerEmail} onClick={() => setStep(3)}>
-              {t('insurance.reviewAndSubmit')}
-              <ChevronRight className="h-4 w-4 ml-1" />
-            </Button>
-          </div>
-        </>
-      )}
-
-      {step === 3 && (
-        <>
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">{t('insurance.reviewAndSubmit')}</CardTitle>
-              <CardDescription>{t('insurance.reviewHint')}</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <ReviewSection label={t('insurance.selectProduct')} value={selectedProduct?.name || '—'} />
-              <ReviewSection label={t('insurance.proposerName')} value={proposerName} />
-              <ReviewSection label={t('insurance.proposerPhone')} value={proposerPhone} />
-              <ReviewSection label={t('insurance.proposerEmail')} value={proposerEmail} />
-              <ReviewSection label={t('insurance.farmLocation')} value={farmLocation} />
-              <ReviewSection label={t('insurance.vetName')} value={vetName} />
-              <ReviewSection label={t('insurance.selectAnimals')} value={`${selectedAnimalIds.length} animal(s)`} />
-              <ReviewSection label={t('insurance.sumInsured')} value={sumInsured ? `KES ${Number(sumInsured).toLocaleString()}` : '—'} />
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">{t('insurance.declarations')}</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <label className="flex items-start gap-2">
-                <Checkbox checked={declTruth} onCheckedChange={(v) => setDeclTruth(!!v)} />
-                <span className="text-sm">{t('insurance.declarationTruth')}</span>
-              </label>
-              <label className="flex items-start gap-2">
-                <Checkbox checked={declConsent} onCheckedChange={(v) => setDeclConsent(!!v)} />
-                <span className="text-sm">{t('insurance.declarationConsent')}</span>
-              </label>
-            </CardContent>
-          </Card>
-
-          <div className="flex justify-between">
-            <Button variant="ghost" onClick={() => setStep(2)}>
-              <ArrowLeft className="h-4 w-4 mr-1" />
-              {t('insurance.back')}
-            </Button>
-            <Button
-              disabled={submitting || !declTruth || !declConsent}
-              onClick={handleSubmit}
-            >
-              {submitting ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : <Shield className="h-4 w-4 mr-1.5" />}
-              {submitting ? t('insurance.submitting') : t('insurance.submit')}
-            </Button>
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
-
-function ReviewSection({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex justify-between gap-4 text-sm">
-      <span className="text-muted-foreground shrink-0">{label}</span>
-      <span className="font-medium text-right">{value}</span>
-    </div>
-  );
-}
-
-function SandboxWarning({ t }: { t: (k: string) => string }) {
-  const [isSandbox, setIsSandbox] = useState(false);
-  useEffect(() => {
-    // Products from sandbox have "Mock" in the name
-    (async () => {
-      try {
-        const prods = await fetchProducts();
-        if (prods.some((p) => p.name.includes('Mock'))) setIsSandbox(true);
-      } catch { /* ignore */ }
-    })();
-  }, []);
-  if (!isSandbox) return null;
-  return (
-    <div className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/5 px-3 py-2">
-      <AlertCircle className="h-4 w-4 text-warning shrink-0 mt-0.5" />
-      <p className="text-xs text-muted-foreground">{t('insurance.sandboxWarning')}</p>
-    </div>
   );
 }
 

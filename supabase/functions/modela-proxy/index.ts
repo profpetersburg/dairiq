@@ -424,13 +424,22 @@ Deno.serve(async (req: Request) => {
         proposer: appRow.proposer,
         farm: appRow.farm_details,
         animals: (animals || []).map((a: Record<string, unknown>) => ({
-          tag: a.tag, breed: a.breed, sex: a.sex, birth_date: a.birth_date,
-          weight: a.weight, declared_value: a.declared_value, health_status: a.health_status,
+          reference: a.reference || a.tag,
+          identification: a.tag,
+          breed: a.breed,
+          age_months: a.age_months,
+          birth_date: a.birth_date,
+          sex: a.sex,
+          weight: a.weight,
+          declared_value: a.declared_value,
+          health_status: a.health_status,
         })),
         veterinary: appRow.veterinary,
         risk_history: appRow.risk_history,
         cover: appRow.cover,
         declarations: appRow.declarations,
+        partner: "PartnerDairiQInsurer",
+        route: "Geminia",
       };
 
       if (auth.sandbox) {
