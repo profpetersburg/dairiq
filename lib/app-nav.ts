@@ -15,6 +15,8 @@ export type NavItem = {
   financeOnly?: boolean;
   ownerOrPlatform?: boolean;
   platformOnly?: boolean;
+  marketplaceAdminOnly?: boolean;
+  insuranceAdminOnly?: boolean;
   supplierOnly?: boolean;
   driverOnly?: boolean;
   farmOnly?: boolean;
@@ -174,7 +176,7 @@ export const navGroups: NavGroup[] = [
         labelKey: 'nav.marketplaceAdmin',
         icon: SlidersHorizontal,
         descriptionKey: 'desc.marketplaceAdmin',
-        platformOnly: true,
+        marketplaceAdminOnly: true,
       },
     ],
   },
@@ -226,14 +228,14 @@ export const navGroups: NavGroup[] = [
         labelKey: 'nav.insuranceAdmin',
         icon: Umbrella,
         descriptionKey: 'desc.insuranceAdmin',
-        platformOnly: true,
+        insuranceAdminOnly: true,
       },
       {
         href: '/app/platform/insurance/logs',
         labelKey: 'nav.insuranceLogs',
         icon: FileText,
         descriptionKey: 'desc.insuranceLogs',
-        platformOnly: true,
+        insuranceAdminOnly: true,
       },
       {
         href: '/app/platform',
@@ -255,6 +257,8 @@ export type NavAccess = {
   isAdmin: boolean;
   canAccessFinance: boolean;
   isPlatformAdmin: boolean;
+  isMarketplaceAdmin: boolean;
+  isInsuranceAdmin: boolean;
   isOrgOwner: boolean;
   isSupplier: boolean;
   isDriver: boolean;
@@ -266,6 +270,8 @@ export function isNavItemVisible(item: NavItem, access: NavAccess): boolean {
   if (item.adminOnly && !access.isAdmin) return false;
   if (item.ownerOrPlatform && !access.isOrgOwner && !access.isPlatformAdmin) return false;
   if (item.platformOnly && !access.isPlatformAdmin) return false;
+  if (item.marketplaceAdminOnly && !access.isMarketplaceAdmin) return false;
+  if (item.insuranceAdminOnly && !access.isInsuranceAdmin) return false;
   if (item.supplierOnly && !access.isSupplier) return false;
   if (item.driverOnly && !access.isDriver) return false;
   if (item.farmOnly && !access.isFarmMember) return false;

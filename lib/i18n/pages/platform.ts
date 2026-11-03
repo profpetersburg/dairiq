@@ -135,8 +135,9 @@ export const platformMessages: PageMessages = {
     'platform.addUser.roleBilling': 'Billing — manage plans & subscriptions',
     'platform.addUser.roleOperations': 'Operations — manage orgs & farms',
     'platform.addUser.roleAnalyst': 'Analyst — view-only access to all data',
+    'platform.addUser.roleSystemAdmin': 'System Admin — full platform operational access (Super Admins only)',
     'platform.addUser.roleHint':
-      'Super Admin role cannot be assigned here. Only the existing Super Admin can promote users.',
+      'Super Admin role cannot be assigned here. Only Super Admins can promote users. System Admin can only be assigned by Super Admins.',
     'platform.addUser.noUser':
       'No user found with that email. The person must create a DairiQ account first.',
     'platform.addUser.action': 'Add User',
@@ -172,6 +173,9 @@ export const platformMessages: PageMessages = {
     'platform.role.staff': 'Staff',
     'platform.role.veterinarian': 'Veterinarian',
     'platform.role.accountant': 'Accountant',
+    'platform.role.systemAdmin': 'System Admin',
+    'platform.role.marketplaceAdmin': 'Marketplace Admin',
+    'platform.role.insuranceAdmin': 'Insurance Admin',
 
     'platform.toast.deletePlanFailed': 'Failed to delete plan: {error}',
     'platform.toast.planDeleted': 'Plan "{name}" deleted',
@@ -195,6 +199,14 @@ export const platformMessages: PageMessages = {
     'platform.toast.bulkOff': 'Mandatory 2FA cleared for {count} platform admins',
     'platform.toast.bulkFailed': 'Failed to update 2FA settings',
     'platform.allCount': 'all',
+
+    'platform.grant.marketplaceAdmin': 'Grant Marketplace Admin',
+    'platform.grant.insuranceAdmin': 'Grant Insurance Admin',
+    'platform.revokeGrants': 'Revoke Admin Grants',
+    'platform.toast.grantAdded': '{grant} access granted to {name}',
+    'platform.toast.grantRevoked': 'Admin grants revoked for {name}',
+    'platform.toast.grantAddFailed': 'Failed to grant access: {error}',
+    'platform.toast.grantRevokeFailed': 'Failed to revoke grants: {error}',
 
     'platform.security.mandatoryTitle': 'Mandatory Two-Factor Authentication',
     'platform.security.mandatoryDesc':
@@ -416,8 +428,9 @@ export const platformMessages: PageMessages = {
     'platform.addUser.roleBilling': 'Malipo — kusimamia mipango na usajili',
     'platform.addUser.roleOperations': 'Uendeshaji — kusimamia taasisi na shamba',
     'platform.addUser.roleAnalyst': 'Mchambuzi — ufikiaji wa kuona tu kwa data yote',
+    'platform.addUser.roleSystemAdmin': 'Msimamizi wa Mfumo — ufikiaji kamili wa uendeshaji wa jukwaa (Wasimamizi Wakuu pekee)',
     'platform.addUser.roleHint':
-      'Wajibu wa Msimamizi Mkuu hauwezi kupewa hapa. Ni Msimamizi Mkuu aliyeopo pekee anayeweza kupandisha watumiaji.',
+      'Wajibu wa Msimamizi Mkuu hauwezi kupewa hapa. Ni Wasimamizi Wakuu pekee wanaoweza kupandisha watumiaji. Msimamizi wa Mfumo anaweza kupewa na Wasimamizi Wakuu pekee.',
     'platform.addUser.noUser':
       'Hakuna mtumiaji aliyepatikana na barua pepe hiyo. Mtu huyo lazima atengeneze akaunti ya DairiQ kwanza.',
     'platform.addUser.action': 'Ongeza Mtumiaji',
@@ -453,6 +466,9 @@ export const platformMessages: PageMessages = {
     'platform.role.staff': 'Mfanyakazi',
     'platform.role.veterinarian': 'Daktari wa Mifugo',
     'platform.role.accountant': 'Mhasibu',
+    'platform.role.systemAdmin': 'Msimamizi wa Mfumo',
+    'platform.role.marketplaceAdmin': 'Msimamizi wa Soko',
+    'platform.role.insuranceAdmin': 'Msimamizi wa Bima',
 
     'platform.toast.deletePlanFailed': 'Imeshindwa kufuta mpango: {error}',
     'platform.toast.planDeleted': 'Mpango "{name}" umefutwa',
@@ -477,6 +493,14 @@ export const platformMessages: PageMessages = {
     'platform.toast.bulkOff': '2FA ya lazima imeondolewa kwa wasimamizi wa jukwaa: {count}',
     'platform.toast.bulkFailed': 'Imeshindwa kusasisha mipangilio ya 2FA',
     'platform.allCount': 'wote',
+
+    'platform.grant.marketplaceAdmin': 'Toa Usimamizi wa Soko',
+    'platform.grant.insuranceAdmin': 'Toa Usimamizi wa Bima',
+    'platform.revokeGrants': 'Ondoa Ruhusa za Usimamizi',
+    'platform.toast.grantAdded': 'Ufikiaji wa {grant} umetolewa kwa {name}',
+    'platform.toast.grantRevoked': 'Ruhusa za usimamizi zimeondolewa kwa {name}',
+    'platform.toast.grantAddFailed': 'Imeshindwa kutoa ufikiaji: {error}',
+    'platform.toast.grantRevokeFailed': 'Imeshindwa kuondoa ruhusa: {error}',
 
     'platform.security.mandatoryTitle': 'Uthibitishaji wa Hatua Mbili wa Lazima',
     'platform.security.mandatoryDesc':

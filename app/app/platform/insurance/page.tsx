@@ -44,7 +44,7 @@ type LogEntry = {
 
 export default function InsuranceAdminPage() {
   const { t } = usePreferences();
-  const { isPlatformAdmin } = useFarm();
+  const { isInsuranceAdmin } = useFarm();
   const [overview, setOverview] = useState<Overview | null>(null);
   const [apps, setApps] = useState<InsuranceApplication[]>([]);
   const [logEntries, setLogEntries] = useState<LogEntry[]>([]);
@@ -69,8 +69,8 @@ export default function InsuranceAdminPage() {
   }, []);
 
   useEffect(() => {
-    if (isPlatformAdmin) loadAll();
-  }, [isPlatformAdmin, loadAll]);
+    if (isInsuranceAdmin) loadAll();
+  }, [isInsuranceAdmin, loadAll]);
 
   const handleConnect = async () => {
     setTesting(true);
@@ -100,7 +100,7 @@ export default function InsuranceAdminPage() {
     setTesting(false);
   };
 
-  if (!isPlatformAdmin) {
+  if (!isInsuranceAdmin) {
     return (
       <div className="flex flex-col items-center justify-center py-20 text-center">
         <Shield className="h-12 w-12 text-muted-foreground mb-4" />

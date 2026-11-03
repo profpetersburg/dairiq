@@ -600,6 +600,27 @@ function PermissionsMatrix() {
     { label: 'admin.perm.aiInsights', roles: { FARM_OWNER: true, FARM_ADMIN: true, FARM_MANAGER: true, STAFF: false, VETERINARIAN: false, ACCOUNTANT: false } },
   ];
 
+  const marketplacePermissions = [
+    { label: 'admin.perm.mpView', roles: { FARM_OWNER: true, FARM_ADMIN: true, FARM_MANAGER: true, STAFF: false, VETERINARIAN: false, ACCOUNTANT: false } },
+    { label: 'admin.perm.mpOrders', roles: { FARM_OWNER: true, FARM_ADMIN: true, FARM_MANAGER: true, STAFF: false, VETERINARIAN: false, ACCOUNTANT: false } },
+    { label: 'admin.perm.mpListings', roles: { FARM_OWNER: true, FARM_ADMIN: true, FARM_MANAGER: false, STAFF: false, VETERINARIAN: false, ACCOUNTANT: false } },
+    { label: 'admin.perm.mpSuppliers', roles: { FARM_OWNER: true, FARM_ADMIN: true, FARM_MANAGER: false, STAFF: false, VETERINARIAN: false, ACCOUNTANT: false } },
+    { label: 'admin.perm.mpDeliveries', roles: { FARM_OWNER: true, FARM_ADMIN: true, FARM_MANAGER: true, STAFF: false, VETERINARIAN: false, ACCOUNTANT: false } },
+    { label: 'admin.perm.mpReports', roles: { FARM_OWNER: true, FARM_ADMIN: true, FARM_MANAGER: false, STAFF: false, VETERINARIAN: false, ACCOUNTANT: true } },
+    { label: 'admin.perm.mpAdmin', roles: { FARM_OWNER: false, FARM_ADMIN: false, FARM_MANAGER: false, STAFF: false, VETERINARIAN: false, ACCOUNTANT: false } },
+  ];
+
+  const insurancePermissions = [
+    { label: 'admin.perm.insView', roles: { FARM_OWNER: true, FARM_ADMIN: true, FARM_MANAGER: true, STAFF: false, VETERINARIAN: false, ACCOUNTANT: false } },
+    { label: 'admin.perm.insApplications', roles: { FARM_OWNER: true, FARM_ADMIN: true, FARM_MANAGER: false, STAFF: false, VETERINARIAN: false, ACCOUNTANT: false } },
+    { label: 'admin.perm.insDocuments', roles: { FARM_OWNER: true, FARM_ADMIN: true, FARM_MANAGER: false, STAFF: false, VETERINARIAN: false, ACCOUNTANT: false } },
+    { label: 'admin.perm.insQuotes', roles: { FARM_OWNER: true, FARM_ADMIN: true, FARM_MANAGER: false, STAFF: false, VETERINARIAN: false, ACCOUNTANT: false } },
+    { label: 'admin.perm.insPolicies', roles: { FARM_OWNER: true, FARM_ADMIN: true, FARM_MANAGER: false, STAFF: false, VETERINARIAN: false, ACCOUNTANT: false } },
+    { label: 'admin.perm.insClaims', roles: { FARM_OWNER: true, FARM_ADMIN: true, FARM_MANAGER: false, STAFF: false, VETERINARIAN: false, ACCOUNTANT: false } },
+    { label: 'admin.perm.insReports', roles: { FARM_OWNER: true, FARM_ADMIN: true, FARM_MANAGER: false, STAFF: false, VETERINARIAN: false, ACCOUNTANT: true } },
+    { label: 'admin.perm.insAdmin', roles: { FARM_OWNER: false, FARM_ADMIN: false, FARM_MANAGER: false, STAFF: false, VETERINARIAN: false, ACCOUNTANT: false } },
+  ];
+
   return (
     <Card>
       <CardHeader>
@@ -610,6 +631,7 @@ function PermissionsMatrix() {
         <CardDescription>{t('admin.perm.subtitle')}</CardDescription>
       </CardHeader>
       <CardContent>
+        <p className="mb-4 text-sm font-medium text-muted-foreground">{t('admin.perm.groupFarm')}</p>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
@@ -647,6 +669,86 @@ function PermissionsMatrix() {
             </tbody>
           </table>
         </div>
+
+        <p className="mb-4 mt-6 text-sm font-medium text-muted-foreground">{t('admin.perm.groupMarketplace')}</p>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-border">
+                <th className="text-left px-3 py-2.5 font-medium text-muted-foreground sticky left-0 bg-card">{t('admin.perm.permission')}</th>
+                {roles.map((r) => {
+                  const config = roleConfig[r];
+                  const Icon = config.icon;
+                  return (
+                    <th key={r} className="px-3 py-2.5 text-center min-w-[80px]">
+                      <div className="flex flex-col items-center gap-1">
+                        <Icon className={cn('h-4 w-4', config.color)} aria-hidden />
+                        <span className="text-xs font-medium">{t('admin.role.' + r, config.label)}</span>
+                      </div>
+                    </th>
+                  );
+                })}
+              </tr>
+            </thead>
+            <tbody>
+              {marketplacePermissions.map((perm, i) => (
+                <tr key={i} className="border-b border-border/50 hover:bg-muted/30">
+                  <td className="px-3 py-2.5 text-left sticky left-0 bg-card">{t(perm.label)}</td>
+                  {roles.map((r) => (
+                    <td key={r} className="px-3 py-2.5 text-center">
+                      {perm.roles[r as keyof typeof perm.roles] ? (
+                        <CheckCircle2 className="h-4 w-4 text-leaf-600 mx-auto" aria-hidden />
+                      ) : (
+                        <XCircle className="h-4 w-4 text-muted-foreground/40 mx-auto" aria-hidden />
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-2 text-xs text-muted-foreground">{t('admin.perm.mpAdminHint')}</p>
+
+        <p className="mb-4 mt-6 text-sm font-medium text-muted-foreground">{t('admin.perm.groupInsurance')}</p>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-border">
+                <th className="text-left px-3 py-2.5 font-medium text-muted-foreground sticky left-0 bg-card">{t('admin.perm.permission')}</th>
+                {roles.map((r) => {
+                  const config = roleConfig[r];
+                  const Icon = config.icon;
+                  return (
+                    <th key={r} className="px-3 py-2.5 text-center min-w-[80px]">
+                      <div className="flex flex-col items-center gap-1">
+                        <Icon className={cn('h-4 w-4', config.color)} aria-hidden />
+                        <span className="text-xs font-medium">{t('admin.role.' + r, config.label)}</span>
+                      </div>
+                    </th>
+                  );
+                })}
+              </tr>
+            </thead>
+            <tbody>
+              {insurancePermissions.map((perm, i) => (
+                <tr key={i} className="border-b border-border/50 hover:bg-muted/30">
+                  <td className="px-3 py-2.5 text-left sticky left-0 bg-card">{t(perm.label)}</td>
+                  {roles.map((r) => (
+                    <td key={r} className="px-3 py-2.5 text-center">
+                      {perm.roles[r as keyof typeof perm.roles] ? (
+                        <CheckCircle2 className="h-4 w-4 text-leaf-600 mx-auto" aria-hidden />
+                      ) : (
+                        <XCircle className="h-4 w-4 text-muted-foreground/40 mx-auto" aria-hidden />
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-2 text-xs text-muted-foreground">{t('admin.perm.insAdminHint')}</p>
       </CardContent>
     </Card>
   );

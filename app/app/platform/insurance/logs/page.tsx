@@ -46,7 +46,7 @@ type LogStats = {
 };
 
 export default function IntegrationLogsPage() {
-  const { isPlatformAdmin } = useFarm();
+  const { isInsuranceAdmin } = useFarm();
   const { t } = usePreferences();
 
   const [entries, setEntries] = useState<LogEntry[]>([]);
@@ -101,10 +101,10 @@ export default function IntegrationLogsPage() {
   }, [statusFilter, methodFilter, endpointSearch, sinceDate]);
 
   useEffect(() => {
-    if (isPlatformAdmin) load();
-  }, [isPlatformAdmin, load]);
+    if (isInsuranceAdmin) load();
+  }, [isInsuranceAdmin, load]);
 
-  if (!isPlatformAdmin) {
+  if (!isInsuranceAdmin) {
     return (
       <div className="flex flex-col items-center justify-center py-20 text-center">
         <AlertTriangle className="h-12 w-12 text-muted-foreground mb-4" />

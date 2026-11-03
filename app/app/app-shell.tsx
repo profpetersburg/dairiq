@@ -61,7 +61,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, loading, signOut, twoFactorRequired, twoFactorVerified, twoFactorChecked } = useAuth();
   const {
     farm, farms, setFarm, loading: farmLoading, role, isAdmin, canAccessFinance,
-    isPlatformAdmin, isOrgOwner, isSupplier, isDriver, activeSupportSession, endSupportSession, subscription,
+    isPlatformAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, activeSupportSession, endSupportSession, subscription,
   } = useFarm();
   const { isOnline } = useOffline();
   const { t, startTour } = usePreferences();
@@ -72,8 +72,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const isFarmMember = farms.length > 0 || !!farm;
   const access = useMemo(
-    () => ({ isAdmin, canAccessFinance, isPlatformAdmin, isOrgOwner, isSupplier, isDriver, isFarmMember }),
-    [isAdmin, canAccessFinance, isPlatformAdmin, isOrgOwner, isSupplier, isDriver, isFarmMember]
+    () => ({ isAdmin, canAccessFinance, isPlatformAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, isFarmMember }),
+    [isAdmin, canAccessFinance, isPlatformAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, isFarmMember]
   );
 
   const visibleGroups = useMemo(

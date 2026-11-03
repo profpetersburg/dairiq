@@ -18,6 +18,7 @@ import {
 import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
 import { usePreferences } from '@/lib/preferences-context';
+import { useFarm } from '@/lib/farm-context';
 import {
   formatMoney, formatDate, kycDocumentUrl, supplierStatusTone,
   type Supplier, type KycDocument, type CommissionConfig, type AuditEvent,
@@ -65,6 +66,7 @@ const EMPTY_CONFIG: ConfigForm = {
 
 export default function MarketplaceAdminPage() {
   const { t } = usePreferences();
+  const { isMarketplaceAdmin } = useFarm();
   const [tab, setTab] = useState<Tab>('commission');
 
   const [configs, setConfigs] = useState<CommissionConfig[]>([]);
@@ -274,6 +276,15 @@ export default function MarketplaceAdminPage() {
     return (
       <div className="flex items-center justify-center py-20">
         <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  if (!isMarketplaceAdmin) {
+    return (
+      <div className="flex flex-col items-center justify-center py-20 text-center">
+        <ShieldCheck className="h-12 w-12 text-muted-foreground mb-4" />
+        <p className="text-muted-foreground">{t('platform.accessRestricted')}</p>
       </div>
     );
   }

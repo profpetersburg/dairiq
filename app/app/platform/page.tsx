@@ -98,6 +98,8 @@ type PlatformUserRow = {
   created_at: string;
   email?: string;
   two_factor_required?: boolean;
+  has_marketplace_admin?: boolean;
+  has_insurance_admin?: boolean;
 };
 
 type OrgMemberRow = {
@@ -120,6 +122,7 @@ type FarmMemberRow = {
 
 const platformRoleKeys: Record<string, string> = {
   SUPER_ADMIN: 'platform.role.superAdmin',
+  SYSTEM_ADMIN: 'platform.role.systemAdmin',
   PLATFORM_SUPPORT: 'platform.role.support',
   PLATFORM_BILLING: 'platform.role.billing',
   PLATFORM_OPERATIONS: 'platform.role.operations',
@@ -136,10 +139,9 @@ const paymentFilterLabels: Record<string, string> = {
 
 export default function PlatformAdminPage() {
   const { t } = usePreferences();
-  const { isPlatformAdmin, platformRole, setFarm, refreshFarms } = useFarm();
+  const { isPlatformAdmin, platformRole, isSuperAdmin, isSystemAdmin, canManagePlatformUsers, setFarm, refreshFarms } = useFarm();
   const { user } = useAuth();
   const router = useRouter();
-  const isSuperAdmin = platformRole === 'SUPER_ADMIN';
   const [orgs, setOrgs] = useState<OrgRow[]>([]);
   const [plans, setPlans] = useState<PlanRow[]>([]);
   const [subscriptions, setSubscriptions] = useState<SubscriptionRow[]>([]);
@@ -164,6 +166,7 @@ export default function PlatformAdminPage() {
   const [platformUsers, setPlatformUsers] = useState<PlatformUserRow[]>([]);
   const [orgMembers2fa, setOrgMembers2fa] = useState<OrgMemberRow[]>([]);
   const [farmMembers2fa, setFarmMembers2fa] = useState<FarmMemberRow[]>([]);
+  const [adminGrants, setAdminGrants] = useState<{ user_id: string; grant_type: string; granted_by_name: string; granted_at: string }[]>([]);
   const [addPlatformUserOpen, setAddPlatformUserOpen] = useState(false);
   const [newPlatformEmail, setNewPlatformEmail] = useState('');
   const [newPlatformRole, setNewPlatformRole] = useState('PLATFORM_SUPPORT');
@@ -172,11 +175,12 @@ export default function PlatformAdminPage() {
 
   const fetchAll = useCallback(async () => {
     setLoading(true);
-    const [orgsRes, plansRes, auditRes, platformUsersRes, subsRes, paymentsRes, orgMembersRes, farmMembersRes] = await Promise.all([
+    const [orgsRes, plansRes, auditRes, platformUsersRes, adminGrantsRes, subsRes, paymentsRes, orgMembersRes, farmMembersRes] = await Promise.all([
       supabase.from('organisations').select('*').order('created_at', { ascending: false }),
       supabase.from('subscription_plans').select('*').order('monthly_price', { ascending: true }),
       supabase.from('platform_audit_log').select('*').order('created_at', { ascending: false }).limit(50),
       supabase.rpc('get_platform_users_with_email'),
+      supabase.rpc('list_platform_admin_grants'),
       supabase.from('org_subscriptions').select('*, subscription_plans!org_subscriptions_plan_id_fkey(name, monthly_price, currency), organisations(name)').order('started_at', { ascending: false }),
       supabase.from('payments').select('*, organisations(name), subscription_plans!payments_plan_id_fkey(name)').order('created_at', { ascending: false }).limit(100),
       supabase.rpc('get_org_members_with_2fa'),
@@ -200,6 +204,19 @@ export default function PlatformAdminPage() {
     setPayments(paymentsRes.data || []);
     setOrgMembers2fa(orgMembersRes.data || []);
     setFarmMembers2fa(farmMembersRes.data || []);
+
+    if (platformUsersRes.data) {
+      const grants = (adminGrantsRes.data || []) as any[];
+      const enriched = platformUsersRes.data.map((pu: any) => ({
+        ...pu,
+        has_marketplace_admin: grants.some((g: any) => g.user_id === pu.user_id && g.grant_type === 'MARKETPLACE_ADMIN'),
+        has_insurance_admin: grants.some((g: any) => g.user_id === pu.user_id && g.grant_type === 'INSURANCE_ADMIN'),
+      }));
+      setPlatformUsers(enriched as PlatformUserRow[]);
+    } else {
+      setPlatformUsers([]);
+    }
+    setAdminGrants((adminGrantsRes.data || []) as any[]);
 
     // Fetch platform stats via SECURITY DEFINER function (bypasses RLS)
     setStatsLoading(true);
@@ -817,7 +834,7 @@ export default function PlatformAdminPage() {
             <div>
               <p className="text-sm text-muted-foreground">{t('platform.superUsers.desc')}</p>
             </div>
-            {platformRole === 'SUPER_ADMIN' && (
+            {canManagePlatformUsers && (
               <Button size="sm" onClick={() => { setAddPlatformUserOpen(true); setNewPlatformEmail(''); setNewPlatformRole('PLATFORM_SUPPORT'); setPlatformUserError(''); }}>
                 <UserPlus className="h-4 w-4 mr-1.5" />
                 {t('platform.addUser.title')}
@@ -834,19 +851,31 @@ export default function PlatformAdminPage() {
                     <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 shrink-0">
                       {pu.platform_role === 'SUPER_ADMIN' ? (
                         <Crown className="h-5 w-5 text-warning" />
+                      ) : pu.platform_role === 'SYSTEM_ADMIN' ? (
+                        <ShieldCheck className="h-5 w-5 text-primary" />
                       ) : (
                         <Shield className="h-5 w-5 text-primary" />
                       )}
                     </div>
                     <div className="min-w-0">
                       <p className="font-medium truncate">{pu.email || t('platform.userFallback', { id: pu.user_id.slice(0, 8) })}</p>
-                      <div className="flex items-center gap-2 mt-0.5">
+                      <div className="flex flex-wrap items-center gap-2 mt-0.5">
                         <Badge
                           variant={pu.platform_role === 'SUPER_ADMIN' ? 'default' : 'secondary'}
                           className="text-xs"
                         >
                           {t(platformRoleKeys[pu.platform_role], pu.platform_role)}
                         </Badge>
+                        {pu.has_marketplace_admin && (
+                          <Badge variant="outline" className="border-brand-200 bg-brand-50 text-xs text-brand-700">
+                            {t('platform.role.marketplaceAdmin')}
+                          </Badge>
+                        )}
+                        {pu.has_insurance_admin && (
+                          <Badge variant="outline" className="border-leaf-200 bg-leaf-50 text-xs text-leaf-700">
+                            {t('platform.role.insuranceAdmin')}
+                          </Badge>
+                        )}
                         {pu.user_id === user?.id && (
                           <Badge variant="outline" className="text-xs">{t('platform.you')}</Badge>
                         )}
@@ -856,32 +885,83 @@ export default function PlatformAdminPage() {
                       </div>
                     </div>
                   </div>
-                  {platformRole === 'SUPER_ADMIN' && pu.user_id !== user?.id && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="text-destructive hover:text-destructive"
-                      disabled={pu.platform_role === 'SUPER_ADMIN'}
-                      onClick={async () => {
-                        const { error } = await supabase.from('platform_users').delete().eq('id', pu.id);
-                        if (error) {
-                          setPlatformUserError(error.message);
-                          return;
-                        }
-                        await supabase.from('platform_audit_log').insert({
-                          user_id: user?.id,
-                          action: 'PLATFORM_USER_REMOVED',
-                          entity_type: 'platform_users',
-                          entity_id: pu.id,
-                          reason: `Removed ${pu.email || pu.user_id} (${pu.platform_role})`,
-                        });
-                        fetchAll();
-                      }}
-                    >
-                      <Trash2 className="h-3.5 w-3.5 mr-1" />
-                      {t('platform.remove')}
-                    </Button>
-                  )}
+                  <div className="flex items-center gap-2 shrink-0">
+                    {isSuperAdmin && pu.user_id !== user?.id && pu.platform_role !== 'SUPER_ADMIN' && (
+                      <>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={pu.platform_role === 'SYSTEM_ADMIN'}
+                          onClick={async () => {
+                            const { error } = await supabase.rpc('grant_platform_admin', {
+                              p_target_user_id: pu.user_id,
+                              p_grant_type: pu.has_marketplace_admin ? 'INSURANCE_ADMIN' : 'MARKETPLACE_ADMIN',
+                            });
+                            if (error) {
+                              setPlatformUserError(error.message);
+                              return;
+                            }
+                            toast.success(t('platform.toast.grantAdded', {
+                              grant: t(`platform.role.${pu.has_marketplace_admin ? 'insuranceAdmin' : 'marketplaceAdmin'}`),
+                            }));
+                            fetchAll();
+                          }}
+                        >
+                          {pu.has_marketplace_admin
+                            ? t('platform.grant.insuranceAdmin')
+                            : t('platform.grant.marketplaceAdmin')}
+                        </Button>
+                        {(pu.has_marketplace_admin || pu.has_insurance_admin) && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="text-muted-foreground"
+                            onClick={async () => {
+                              const grants = [
+                                ...(pu.has_marketplace_admin ? ['MARKETPLACE_ADMIN'] : []),
+                                ...(pu.has_insurance_admin ? ['INSURANCE_ADMIN'] : []),
+                              ];
+                              for (const g of grants) {
+                                await supabase.rpc('revoke_platform_admin', {
+                                  p_target_user_id: pu.user_id,
+                                  p_grant_type: g,
+                                });
+                              }
+                              toast.success(t('platform.toast.grantRevoked'));
+                              fetchAll();
+                            }}
+                          >
+                            {t('platform.revokeGrants')}
+                          </Button>
+                        )}
+                      </>
+                    )}
+                    {canManagePlatformUsers && pu.user_id !== user?.id && pu.platform_role !== 'SUPER_ADMIN' && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="text-destructive hover:text-destructive"
+                        onClick={async () => {
+                          const { error } = await supabase.from('platform_users').delete().eq('id', pu.id);
+                          if (error) {
+                            setPlatformUserError(error.message);
+                            return;
+                          }
+                          await supabase.from('platform_audit_log').insert({
+                            user_id: user?.id,
+                            action: 'PLATFORM_USER_REMOVED',
+                            entity_type: 'platform_users',
+                            entity_id: pu.id,
+                            reason: `Removed ${pu.email || pu.user_id} (${pu.platform_role})`,
+                          });
+                          fetchAll();
+                        }}
+                      >
+                        <Trash2 className="h-3.5 w-3.5 mr-1" />
+                        {t('platform.remove')}
+                      </Button>
+                    )}
+                  </div>
                 </div>
               </Card>
             ))
@@ -980,6 +1060,9 @@ export default function PlatformAdminPage() {
                   <SelectItem value="PLATFORM_BILLING">{t('platform.addUser.roleBilling')}</SelectItem>
                   <SelectItem value="PLATFORM_OPERATIONS">{t('platform.addUser.roleOperations')}</SelectItem>
                   <SelectItem value="PLATFORM_ANALYST">{t('platform.addUser.roleAnalyst')}</SelectItem>
+                  {isSuperAdmin && (
+                    <SelectItem value="SYSTEM_ADMIN">{t('platform.addUser.roleSystemAdmin')}</SelectItem>
+                  )}
                 </SelectContent>
               </Select>
               <p className="text-xs text-muted-foreground">{t('platform.addUser.roleHint')}</p>
@@ -998,27 +1081,15 @@ export default function PlatformAdminPage() {
                 if (!newPlatformEmail.trim() || !user) return;
                 setPlatformUserLoading(true);
                 setPlatformUserError('');
-                const { data: userId, error: rpcErr } = await supabase.rpc('get_user_id_by_email', { user_email: newPlatformEmail.trim().toLowerCase() });
-                if (rpcErr || !userId) {
-                  setPlatformUserError(t('platform.addUser.noUser'));
+                const { data, error: rpcErr } = await supabase.rpc('add_platform_user', {
+                  p_email: newPlatformEmail.trim().toLowerCase(),
+                  p_role: newPlatformRole,
+                });
+                if (rpcErr || (data && data.success === false)) {
+                  setPlatformUserError(data?.error || rpcErr?.message || t('platform.addUser.noUser'));
                   setPlatformUserLoading(false);
                   return;
                 }
-                const { error: insertErr } = await supabase.from('platform_users').insert({
-                  user_id: userId,
-                  platform_role: newPlatformRole,
-                });
-                if (insertErr) {
-                  setPlatformUserError(insertErr.message);
-                  setPlatformUserLoading(false);
-                  return;
-                }
-                await supabase.from('platform_audit_log').insert({
-                  user_id: user.id,
-                  action: 'PLATFORM_USER_ADDED',
-                  entity_type: 'platform_users',
-                  reason: `Added ${newPlatformEmail.trim()} as ${newPlatformRole}`,
-                });
                 setAddPlatformUserOpen(false);
                 setNewPlatformEmail('');
                 setPlatformUserLoading(false);

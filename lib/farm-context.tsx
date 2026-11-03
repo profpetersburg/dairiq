@@ -15,7 +15,7 @@ export type Farm = {
 
 export type FarmRole = 'FARM_OWNER' | 'FARM_ADMIN' | 'FARM_MANAGER' | 'STAFF' | 'VETERINARIAN' | 'ACCOUNTANT';
 
-export type PlatformRole = 'SUPER_ADMIN' | 'PLATFORM_SUPPORT' | 'PLATFORM_BILLING' | 'PLATFORM_OPERATIONS' | 'PLATFORM_ANALYST' | null;
+export type PlatformRole = 'SUPER_ADMIN' | 'SYSTEM_ADMIN' | 'PLATFORM_SUPPORT' | 'PLATFORM_BILLING' | 'PLATFORM_OPERATIONS' | 'PLATFORM_ANALYST' | null;
 
 export type Organisation = {
   id: string;
@@ -52,6 +52,11 @@ type FarmContextType = {
   canManageUsers: boolean;
   platformRole: PlatformRole;
   isPlatformAdmin: boolean;
+  isSuperAdmin: boolean;
+  isSystemAdmin: boolean;
+  isMarketplaceAdmin: boolean;
+  isInsuranceAdmin: boolean;
+  canManagePlatformUsers: boolean;
   organisation: Organisation | null;
   isOrgOwner: boolean;
   isSupplier: boolean;
@@ -75,6 +80,11 @@ const FarmContext = createContext<FarmContextType>({
   canManageUsers: false,
   platformRole: null,
   isPlatformAdmin: false,
+  isSuperAdmin: false,
+  isSystemAdmin: false,
+  isMarketplaceAdmin: false,
+  isInsuranceAdmin: false,
+  canManagePlatformUsers: false,
   organisation: null,
   isOrgOwner: false,
   isSupplier: false,
@@ -95,6 +105,8 @@ export function FarmProvider({ children }: { children: ReactNode }) {
   const [isOrgOwner, setIsOrgOwner] = useState(false);
   const [isSupplier, setIsSupplier] = useState(false);
   const [isDriver, setIsDriver] = useState(false);
+  const [hasMarketplaceAdmin, setHasMarketplaceAdmin] = useState(false);
+  const [hasInsuranceAdmin, setHasInsuranceAdmin] = useState(false);
   const [activeSupportSession, setActiveSupportSession] = useState<SupportSession>(null);
   const [supportFarms, setSupportFarms] = useState<Farm[]>([]);
   const [subscription, setSubscription] = useState<SubscriptionStatus>(null);
@@ -110,6 +122,8 @@ export function FarmProvider({ children }: { children: ReactNode }) {
       setIsOrgOwner(false);
       setIsSupplier(false);
       setIsDriver(false);
+      setHasMarketplaceAdmin(false);
+      setHasInsuranceAdmin(false);
       setActiveSupportSession(null);
       setLoading(false);
       return;
@@ -123,6 +137,23 @@ export function FarmProvider({ children }: { children: ReactNode }) {
       .eq('user_id', user.id)
       .maybeSingle();
     setPlatformRole((platformUser?.platform_role as PlatformRole) || null);
+
+    // Check admin grants (marketplace admin, insurance admin)
+    let hasMarketplaceAdmin = false;
+    let hasInsuranceAdmin = false;
+    if (platformUser) {
+      const { data: grants } = await supabase
+        .from('platform_admin_grants')
+        .select('grant_type')
+        .eq('user_id', user.id)
+        .is('revoked_at', null);
+      if (grants) {
+        hasMarketplaceAdmin = grants.some((g) => g.grant_type === 'MARKETPLACE_ADMIN');
+        hasInsuranceAdmin = grants.some((g) => g.grant_type === 'INSURANCE_ADMIN');
+      }
+    }
+    setHasMarketplaceAdmin(hasMarketplaceAdmin);
+    setHasInsuranceAdmin(hasInsuranceAdmin);
 
     const { data: supplierRow } = await supabase
       .from('suppliers')
@@ -293,6 +324,8 @@ export function FarmProvider({ children }: { children: ReactNode }) {
       setIsOrgOwner(false);
       setIsSupplier(false);
       setIsDriver(false);
+      setHasMarketplaceAdmin(false);
+      setHasInsuranceAdmin(false);
       setActiveSupportSession(null);
     }
     setLoading(false);
@@ -319,6 +352,11 @@ export function FarmProvider({ children }: { children: ReactNode }) {
   const canAccessFinance = isAdmin || role === 'ACCOUNTANT';
   const canManageUsers = isAdmin;
   const isPlatformAdmin = platformRole !== null;
+  const isSuperAdmin = platformRole === 'SUPER_ADMIN';
+  const isSystemAdmin = platformRole === 'SYSTEM_ADMIN';
+  const isMarketplaceAdmin = isSuperAdmin || isSystemAdmin || hasMarketplaceAdmin;
+  const isInsuranceAdmin = isSuperAdmin || isSystemAdmin || hasInsuranceAdmin;
+  const canManagePlatformUsers = isSuperAdmin || isSystemAdmin;
 
   const endSupportSession = async () => {
     if (!activeSupportSession || !user) return;
@@ -337,7 +375,9 @@ export function FarmProvider({ children }: { children: ReactNode }) {
     <FarmContext.Provider value={{
       farm, farms, supportFarms, loading, setFarm, refreshFarms,
       role, isAdmin, isOwner, canAccessFinance, canManageUsers,
-      platformRole, isPlatformAdmin, organisation, isOrgOwner, isSupplier, isDriver,
+      platformRole, isPlatformAdmin, isSuperAdmin, isSystemAdmin,
+      isMarketplaceAdmin, isInsuranceAdmin, canManagePlatformUsers,
+      organisation, isOrgOwner, isSupplier, isDriver,
       subscription, activeSupportSession, endSupportSession,
     }}>
       {children}
