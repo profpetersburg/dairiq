@@ -671,15 +671,17 @@ Deno.serve(async (req: Request) => {
         return json(mock);
       }
 
-      // Upload to Modela as multipart form data. The document_type field tells
-      // Modela which kind of document this is so it can validate against the
-      // product's required_documents list. The Idempotency-Key header is
-      // required by Modela for document uploads — it deduplicates retries.
-      // Content-Type is intentionally omitted so fetch sets the multipart
-      // boundary automatically.
+      // Upload to Modela as multipart form data. The "kind" field tells
+      // Modela which kind of document this is — confirmed by testing against
+      // the live API (the product schema uses "document_kinds" but the
+      // multipart upload field is singular "kind"). The Idempotency-Key
+      // header is required by Modela for document uploads — it deduplicates
+      // retries. Content-Type is intentionally omitted so fetch sets the
+      // multipart boundary automatically.
+      console.log("[modela-proxy] Upload kind:", docType, "file_name:", docRow.file_name, "order_id:", appRow.modela_order_id);
       const formData = new FormData();
       formData.append("file", new Blob([fileData], { type: "application/pdf" }), docRow.file_name);
-      formData.append("document_type", docType);
+      formData.append("kind", docType);
 
       const res = await fetch(`${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/documents/`, {
         method: "POST",
