@@ -27,7 +27,7 @@
     },
     "modela-proxy": {
       "hasChanged": false,
-      "hash": "cb64aa491c38ef12c599bdd86e9c6bbc08b1c8cf3f36ce0314da62983ff952a4"
+      "hash": "d20fa178e2d3a82fecba2a2cc7c4e2c868b1a2c357f05caf1b001af220f2ffff"
     },
     "modela-webhook": {
       "hasChanged": false,
@@ -85,9 +85,9 @@
       "hasChanged": false,
       "hash": "29a2e30eed86eb28bbc1b733660542badd852fbf6b9a40caa2ca1c41807c5182"
     },
-    "test-modela-upload": {
+    "modela-probe": {
       "hasChanged": false,
-      "hash": "19f606f064e820ae1f52e6c23f8697513ddaa093ba8ed01202e87a45b9627ca6"
+      "hash": "82b9e16848ab9e124dc1fbfcdaa71829cda7ee8e838298eb1800f4bc015cd72d"
     }
   }
 }

@@ -115,6 +115,7 @@ export type InsuranceQuote = {
   accepted_total: number | null;
   accepted_quote_ref: string | null;
   exclusions: unknown[];
+  policy_conditions: Record<string, unknown> | null;
   quote_expiry: string | null;
   requested_at: string;
   responded_at: string | null;
@@ -451,8 +452,42 @@ export async function pollStatus(applicationId: string) {
   return callProxy('status', { application_id: applicationId });
 }
 
+export type PollResponse = {
+  sandbox: boolean;
+  order: Record<string, unknown>;
+  events: Array<Record<string, unknown>>;
+  application_status: string;
+  modela_status: string;
+  carrier_request_status: string | null;
+  status_message: string | null;
+  quote_available: boolean;
+  quote: InsuranceQuote | null;
+  poll_interval_ms: number;
+};
+
+export async function pollOrder(applicationId: string): Promise<PollResponse> {
+  return callProxy('poll', { application_id: applicationId }) as Promise<PollResponse>;
+}
+
 export async function fetchEvents(applicationId: string) {
   return callProxy('events', { application_id: applicationId });
+}
+
+export const EVENT_KIND_LABELS: Record<string, string> = {
+  submitted: 'Application submitted',
+  document_received: 'Document received',
+  carrier_request_queued: 'Insurer quote request queued',
+  carrier_request_sent: 'Insurer quote request sent',
+  carrier_quote_received: 'Insurer quote received',
+  carrier_quote_declined: 'Insurer declined to quote',
+  additional_info_required: 'Additional information required',
+  payment_initiated: 'Payment initiated',
+  payment_confirmed: 'Payment confirmed',
+  policy_issued: 'Policy issued',
+};
+
+export function formatEventLabel(eventType: string): string {
+  return EVENT_KIND_LABELS[eventType] || eventType.replace(/_/g, ' ');
 }
 
 export async function checkConnection() {

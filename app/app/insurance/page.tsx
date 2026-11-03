@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Umbrella, Loader2, Plus, ChevronRight, ArrowLeft, FileText, CheckCircle2,
   Clock, AlertCircle, Shield, RefreshCw, Phone, Save,
@@ -14,8 +14,9 @@ import { useFarm } from '@/lib/farm-context';
 import { usePreferences } from '@/lib/preferences-context';
 import { toast } from 'sonner';
 import {
-  requestQuote, acceptAndPay, pollStatus, fetchEvents,
+  requestQuote, acceptAndPay, pollOrder,
   type InsuranceApplication, type InsuranceQuote, type InsuranceEvent,
+  formatEventLabel,
 } from '@/lib/insurance';
 import { ApplicationForm } from '@/components/insurance/application-form';
 import { DocumentsSection } from '@/components/insurance/documents-section';
@@ -182,6 +183,10 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
   const [actionLoading, setActionLoading] = useState('');
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [allDocsConfirmed, setAllDocsConfirmed] = useState(false);
+  const [polling, setPolling] = useState(false);
+  const [lastPolledAt, setLastPolledAt] = useState<Date | null>(null);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const loadDetail = useCallback(async () => {
     setLoading(true);
@@ -198,12 +203,66 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
 
   useEffect(() => { loadDetail(); }, [loadDetail]);
 
+  // Automatic polling: while underwriting (SUBMITTED with carrier request sent,
+  // or UNDERWRITING), poll the Modela order periodically. Stop when a quote
+  // becomes available, is declined, or the order reaches a terminal state.
+  const doPoll = useCallback(async () => {
+    if (!app.modela_order_id) return;
+    setPolling(true);
+    try {
+      const result = await pollOrder(app.id);
+      setLastPolledAt(new Date());
+      setStatusMessage(result.status_message || null);
+      await loadDetail();
+
+      // Determine if we should continue polling
+      const shouldContinue =
+        !result.quote_available &&
+        result.application_status !== 'QUOTATION_AVAILABLE' &&
+        result.application_status !== 'REJECTED' &&
+        result.application_status !== 'CANCELLED' &&
+        result.application_status !== 'EXPIRED' &&
+        result.application_status !== 'ACTIVE' &&
+        result.application_status !== 'POLICY_ISSUED' &&
+        (result.carrier_request_status === 'queued' || result.carrier_request_status === 'sent');
+
+      if (shouldContinue && result.poll_interval_ms > 0) {
+        pollTimerRef.current = setTimeout(() => { doPoll(); }, result.poll_interval_ms);
+      } else {
+        setPolling(false);
+      }
+    } catch (err) {
+      // On error, wait longer before retrying
+      pollTimerRef.current = setTimeout(() => { doPoll(); }, 60000);
+    }
+  }, [app.id, app.modela_order_id, loadDetail]);
+
+  // Start polling automatically when the application is in underwriting
+  useEffect(() => {
+    const isUnderwriting =
+      app.modela_order_id &&
+      (app.status === 'SUBMITTED' || app.status === 'UNDERWRITING');
+
+    if (isUnderwriting && !polling && !pollTimerRef.current) {
+      doPoll();
+    }
+
+    return () => {
+      if (pollTimerRef.current) {
+        clearTimeout(pollTimerRef.current);
+        pollTimerRef.current = null;
+      }
+    };
+  }, [app.status, app.modela_order_id, polling, doPoll]);
+
   const handleRequestQuote = async () => {
     setActionLoading('quote');
     try {
       await requestQuote(app.id);
       await loadDetail();
-      toast.success(t('insurance.quoteAvailable'));
+      // Start polling after requesting a quote
+      setTimeout(() => { doPoll(); }, 2000);
+      toast.success(t('insurance.quoteRequested'));
     } catch (err) {
       toast.error((err as Error).message);
     }
@@ -223,13 +282,10 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
     setActionLoading('');
   };
 
-  const handleCheckStatus = async () => {
+  const handleManualPoll = async () => {
     setActionLoading('status');
     try {
-      await pollStatus(app.id);
-      await fetchEvents(app.id);
-      await loadDetail();
-      toast.success(t('insurance.status'));
+      await doPoll();
     } catch (err) {
       toast.error((err as Error).message);
     }
@@ -248,6 +304,7 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
   const canAcceptQuote = app.status === 'QUOTATION_AVAILABLE' && quote;
   const canCheckStatus = app.modela_order_id !== null;
   const showDocuments = app.status !== 'DRAFT' && app.modela_order_id !== null;
+  const isUnderwriting = app.status === 'SUBMITTED' || app.status === 'UNDERWRITING';
 
   return (
     <div className="space-y-4 max-w-2xl mx-auto">
@@ -270,6 +327,13 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
             <StatusBadge status={app.status} t={t} />
           </div>
 
+          {statusMessage && (
+            <div className="flex items-start gap-2 rounded-lg border border-primary/20 bg-primary/5 px-3 py-2">
+              <Shield className="h-4 w-4 text-primary shrink-0 mt-0.5" />
+              <p className="text-sm">{statusMessage}</p>
+            </div>
+          )}
+
           {app.additional_info_requested && Object.keys(app.additional_info_requested).length > 0 && (
             <div className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/5 px-3 py-2">
               <AlertCircle className="h-4 w-4 text-warning shrink-0 mt-0.5" />
@@ -277,10 +341,26 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
             </div>
           )}
 
+          {/* Underwriting progress indicator */}
+          {isUnderwriting && app.modela_order_id && (
+            <div className="flex items-center gap-2 text-sm text-muted-foreground rounded-lg bg-muted/50 px-3 py-2">
+              {polling ? <Loader2 className="h-4 w-4 animate-spin text-primary" /> : <Clock className="h-4 w-4" />}
+              <div className="flex-1">
+                <p className="font-medium text-foreground">{t('insurance.underwritingInProgress')}</p>
+                <p className="text-xs">
+                  {polling
+                    ? t('insurance.pollingActive')
+                    : t('insurance.pollingPaused')}
+                  {lastPolledAt && ` · ${t('insurance.lastChecked')}: ${lastPolledAt.toLocaleTimeString()}`}
+                </p>
+              </div>
+            </div>
+          )}
+
           {canCheckStatus && (
-            <Button variant="outline" size="sm" onClick={handleCheckStatus} disabled={!!actionLoading}>
-              {actionLoading === 'status' ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5 mr-1" />}
-              {actionLoading === 'status' ? t('insurance.checkingStatus') : t('insurance.checkStatus')}
+            <Button variant="outline" size="sm" onClick={handleManualPoll} disabled={!!actionLoading || polling}>
+              {actionLoading === 'status' || polling ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5 mr-1" />}
+              {actionLoading === 'status' || polling ? t('insurance.checkingStatus') : t('insurance.checkStatus')}
             </Button>
           )}
         </CardContent>
@@ -327,6 +407,12 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
             <CardTitle className="text-base">{t('insurance.quoteAvailable')}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
+            {quote.quote_reference && (
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">{t('insurance.quoteReference')}</span>
+                <span className="font-medium font-mono text-xs">{quote.quote_reference}</span>
+              </div>
+            )}
             {quote.insurer_name && (
               <div className="flex justify-between text-sm">
                 <span className="text-muted-foreground">{t('insurance.underwriter')}</span>
@@ -349,6 +435,28 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
               <span className="font-medium">{t('insurance.totalPayable')}</span>
               <span className="font-bold text-lg">KES {quote.total_payable?.toLocaleString() || '—'}</span>
             </div>
+            {quote.quote_expiry && (
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">{t('insurance.quoteExpiry')}</span>
+                <span className="font-medium">{new Date(quote.quote_expiry).toLocaleDateString()}</span>
+              </div>
+            )}
+            {Array.isArray(quote.exclusions) && quote.exclusions.length > 0 && (
+              <div className="pt-2 space-y-1">
+                <p className="text-sm font-medium">{t('insurance.exclusions')}</p>
+                <ul className="text-xs text-muted-foreground space-y-1 pl-4 list-disc">
+                  {quote.exclusions.map((exc: unknown, i: number) => (
+                    <li key={i}>{typeof exc === 'string' ? exc : JSON.stringify(exc)}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {quote.policy_conditions && Object.keys(quote.policy_conditions).length > 0 && (
+              <div className="pt-2 space-y-1">
+                <p className="text-sm font-medium">{t('insurance.conditions')}</p>
+                <p className="text-xs text-muted-foreground">{JSON.stringify(quote.policy_conditions)}</p>
+              </div>
+            )}
 
             {canAcceptQuote && (
               <>
@@ -420,7 +528,7 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
                 <div key={evt.id} className="flex items-start gap-2 text-sm">
                   <Clock className="h-3.5 w-3.5 text-muted-foreground shrink-0 mt-0.5" />
                   <div className="min-w-0">
-                    <p className="font-medium">{evt.event_type.replace(/_/g, ' ')}</p>
+                    <p className="font-medium">{formatEventLabel(evt.event_type)}</p>
                     {evt.event_description && <p className="text-xs text-muted-foreground">{evt.event_description}</p>}
                     <p className="text-xs text-muted-foreground">{new Date(evt.occurred_at).toLocaleString()}</p>
                   </div>

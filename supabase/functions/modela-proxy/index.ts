@@ -975,8 +975,11 @@ Deno.serve(async (req: Request) => {
       return json({ ...resData, sandbox: false });
     }
 
-    // --- Status (poll order) ---
-    if (action === "status") {
+    // --- Combined poll (status + events in one call) ---
+    // This is the primary action for the frontend polling loop. It fetches
+    // both the order and its events in parallel, syncs status to the DB,
+    // records new events, and returns a normalized response.
+    if (action === "poll" || action === "status") {
       const auth = await getModelaToken(admin);
       if (!auth) return json({ error: "Modela authentication failed" }, 502);
 
@@ -988,32 +991,99 @@ Deno.serve(async (req: Request) => {
         return json(mock);
       }
 
-      const res = await fetch(`${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/`, {
-        headers: { Authorization: `Bearer ${auth.token}` },
-      });
+      // Fetch order and events in parallel
+      const [orderRes, eventsRes] = await Promise.all([
+        fetch(`${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/`, {
+          headers: { Authorization: `Bearer ${auth.token}` },
+        }),
+        fetch(`${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/events/`, {
+          headers: { Authorization: `Bearer ${auth.token}` },
+        }),
+      ]);
 
       const elapsed = Date.now() - startTime;
-      const resText = await res.text();
-      let resData: Record<string, unknown> = {};
-      try { resData = JSON.parse(resText); } catch { resData = { raw: resText }; }
+      const orderText = await orderRes.text();
+      let orderData: Record<string, unknown> = {};
+      try { orderData = JSON.parse(orderText); } catch { orderData = { raw: orderText }; }
 
-      await logRequest(admin, `GET /insurance/orders/${appRow.modela_order_id}/`, "GET", applicationId, appRow.modela_order_id, res.status, res.ok ? null : resText.slice(0, 300), 0, res.ok ? "COMPLETED" : "FAILED", elapsed);
+      const eventsText = await eventsRes.text();
+      let eventsData: Record<string, unknown> = {};
+      try { eventsData = JSON.parse(eventsText); } catch { eventsData = { raw: eventsText }; }
 
-      if (!res.ok) {
-        return json({ error: "Status check failed", detail: resText.slice(0, 300) }, 502);
+      await logRequest(admin, `GET /insurance/orders/${appRow.modela_order_id}/`, "GET", applicationId, appRow.modela_order_id, orderRes.status, orderRes.ok ? null : orderText.slice(0, 300), 0, orderRes.ok ? "COMPLETED" : "FAILED", elapsed);
+      await logRequest(admin, `GET /insurance/orders/${appRow.modela_order_id}/events/`, "GET", applicationId, appRow.modela_order_id, eventsRes.status, eventsRes.ok ? null : eventsText.slice(0, 300), 0, eventsRes.ok ? "COMPLETED" : "FAILED", elapsed);
+
+      if (!orderRes.ok) {
+        return json({ error: "Status check failed", detail: orderText.slice(0, 300) }, 502);
       }
 
-      const modelaStatus = resData.status as string || "unknown";
+      // Sync the application status from the real Modela order response.
+      // The DB function handles the carrier_request_status → UNDERWRITING
+      // and insurer_premium → QUOTATION_AVAILABLE mapping.
+      const modelaStatus = orderData.status as string || "unknown";
       await admin.rpc("sync_insurance_application_status", {
         p_application_id: applicationId,
         p_modela_status: modelaStatus,
-        p_modela_order_data: resData,
+        p_modela_order_data: orderData,
       });
 
-      return json({ ...resData, sandbox: false });
+      // Persist events idempotently — Modela returns a flat array of
+      // {id, kind, data, created_at} objects.
+      const events = Array.isArray(eventsData) ? eventsData : (Array.isArray((eventsData as Record<string, unknown>).events) ? (eventsData as Record<string, unknown>).events : []);
+      const eventKindLabels: Record<string, string> = {
+        submitted: "Application submitted",
+        document_received: "Document received",
+        carrier_request_queued: "Insurer quote request queued",
+        carrier_request_sent: "Insurer quote request sent",
+        carrier_quote_received: "Insurer quote received",
+        carrier_quote_declined: "Insurer declined to quote",
+        additional_info_required: "Additional information required",
+        payment_initiated: "Payment initiated",
+        payment_confirmed: "Payment confirmed",
+        policy_issued: "Policy issued",
+      };
+      for (const evt of events as Record<string, unknown>[]) {
+        const kind = String(evt.kind || "unknown");
+        const evtId = evt.id != null ? String(evt.id) : null;
+        await admin.rpc("record_insurance_event", {
+          p_application_id: applicationId,
+          p_event_type: kind,
+          p_event_description: eventKindLabels[kind] || kind.replace(/_/g, " "),
+          p_modela_event_id: evtId,
+          p_modela_status: null,
+          p_event_data: evt,
+          p_occurred_at: evt.created_at || new Date().toISOString(),
+        });
+      }
+
+      // Read back the synced application status and quote
+      const { data: syncedApp } = await admin.from("insurance_applications")
+        .select("status, modela_status")
+        .eq("id", applicationId).maybeSingle();
+      const { data: syncedQuote } = await admin.from("insurance_quotes")
+        .select("*").eq("application_id", applicationId)
+        .order("created_at", { ascending: false }).limit(1).maybeSingle();
+
+      // Determine if a quote is available
+      const insurerPremium = orderData.insurer_premium as number | null;
+      const carrierQuoteRef = orderData.carrier_quote_ref as string | null;
+      const quoteAvailable = insurerPremium != null && !!carrierQuoteRef && carrierQuoteRef !== "";
+
+      return json({
+        sandbox: false,
+        order: orderData,
+        events: events,
+        application_status: syncedApp?.status || "SUBMITTED",
+        modela_status: modelaStatus,
+        carrier_request_status: orderData.carrier_request_status || null,
+        status_message: orderData.status_message || null,
+        quote_available: quoteAvailable,
+        quote: syncedQuote || null,
+        poll_interval_ms: quoteAvailable ? 0 : (orderData.carrier_request_status === "queued" ? 15000 : 30000),
+      });
     }
 
-    // --- Events ---
+    // --- Events only (standalone) ---
     if (action === "events") {
       const auth = await getModelaToken(admin);
       if (!auth) return json({ error: "Modela authentication failed" }, 502);
@@ -1041,17 +1111,30 @@ Deno.serve(async (req: Request) => {
         return json({ error: "Events fetch failed", detail: resText.slice(0, 300) }, 502);
       }
 
-      // Persist events idempotently
-      const events = Array.isArray(resData.events) ? resData.events : (Array.isArray(resData) ? resData : []);
-      for (const evt of events) {
+      const events = Array.isArray(resData) ? resData : (Array.isArray((resData as Record<string, unknown>).events) ? (resData as Record<string, unknown>).events : []);
+      const eventKindLabels: Record<string, string> = {
+        submitted: "Application submitted",
+        document_received: "Document received",
+        carrier_request_queued: "Insurer quote request queued",
+        carrier_request_sent: "Insurer quote request sent",
+        carrier_quote_received: "Insurer quote received",
+        carrier_quote_declined: "Insurer declined to quote",
+        additional_info_required: "Additional information required",
+        payment_initiated: "Payment initiated",
+        payment_confirmed: "Payment confirmed",
+        policy_issued: "Policy issued",
+      };
+      for (const evt of events as Record<string, unknown>[]) {
+        const kind = String(evt.kind || "unknown");
+        const evtId = evt.id != null ? String(evt.id) : null;
         await admin.rpc("record_insurance_event", {
           p_application_id: applicationId,
-          p_event_type: evt.type || evt.event_type || "unknown",
-          p_event_description: evt.description || "",
-          p_modela_event_id: evt.id || evt.event_id || null,
-          p_modela_status: evt.status || null,
+          p_event_type: kind,
+          p_event_description: eventKindLabels[kind] || kind.replace(/_/g, " "),
+          p_modela_event_id: evtId,
+          p_modela_status: null,
           p_event_data: evt,
-          p_occurred_at: evt.occurred_at || evt.timestamp || new Date().toISOString(),
+          p_occurred_at: evt.created_at || new Date().toISOString(),
         });
       }
 
