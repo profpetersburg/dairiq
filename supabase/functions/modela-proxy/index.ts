@@ -621,10 +621,30 @@ Deno.serve(async (req: Request) => {
       const { data: appRow } = await admin.from("insurance_applications").select("modela_order_id").eq("id", applicationId).maybeSingle();
       if (!appRow?.modela_order_id) return json({ error: "Application must be submitted before uploading documents" }, 400);
 
-      const { data: docRow } = await admin.from("insurance_documents").select("file_path, file_name, document_type").eq("id", document_id).maybeSingle();
+      const { data: docRow } = await admin.from("insurance_documents").select("file_path, file_name, document_type, upload_status, modela_idempotency_key").eq("id", document_id).maybeSingle();
       if (!docRow) return json({ error: "Document not found" }, 404);
 
       const docType = docRow.document_type || "signed_proposal";
+
+      // Prevent concurrent uploads: if this document is already being
+      // uploaded, reject the duplicate call. This guards against
+      // double-clicks and race conditions without blocking legitimate
+      // retries of a previously failed upload.
+      if (docRow.upload_status === "uploading") {
+        return json({ error: "This document is already being uploaded. Please wait for the current upload to complete." }, 409);
+      }
+
+      // Generate an idempotency key on first upload; reuse on retry.
+      // The key persists against the document record so repeated calls
+      // for the same document (e.g. after a transient failure) send the
+      // same key — Modela deduplicates.
+      let idempotencyKey = docRow.modela_idempotency_key as string | null;
+      if (!idempotencyKey) {
+        idempotencyKey = `${document_id}-upload-${crypto.randomUUID()}`;
+        await admin.from("insurance_documents")
+          .update({ modela_idempotency_key: idempotencyKey })
+          .eq("id", document_id);
+      }
 
       // Mark as uploading so the frontend can show progress.
       await admin.from("insurance_documents").update({ upload_status: "uploading", rejection_reason: null }).eq("id", document_id);
@@ -649,14 +669,20 @@ Deno.serve(async (req: Request) => {
 
       // Upload to Modela as multipart form data. The document_type field tells
       // Modela which kind of document this is so it can validate against the
-      // product's required_documents list.
+      // product's required_documents list. The Idempotency-Key header is
+      // required by Modela for document uploads — it deduplicates retries.
+      // Content-Type is intentionally omitted so fetch sets the multipart
+      // boundary automatically.
       const formData = new FormData();
       formData.append("file", new Blob([fileData], { type: "application/pdf" }), docRow.file_name);
       formData.append("document_type", docType);
 
       const res = await fetch(`${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/documents/`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${auth.token}` },
+        headers: {
+          Authorization: `Bearer ${auth.token}`,
+          "Idempotency-Key": idempotencyKey,
+        },
         body: formData,
       });
 
@@ -669,8 +695,10 @@ Deno.serve(async (req: Request) => {
 
       if (!res.ok) {
         const reason = (resData.detail as string) || (resData.error as string) || resText.slice(0, 300);
+        // Reset to pending so the user can retry. The idempotency key is
+        // preserved so a retry sends the same key — Modela deduplicates.
         await admin.from("insurance_documents").update({
-          upload_status: "rejected",
+          upload_status: "pending",
           rejection_reason: reason,
         }).eq("id", document_id);
         return json({ error: "Document upload failed", detail: reason, document_type: docType }, 502);

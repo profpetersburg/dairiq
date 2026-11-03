@@ -14,7 +14,7 @@ import { usePreferences } from '@/lib/preferences-context';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import {
-  uploadDocument, fetchDocuments, deleteDocument, getDocumentUploadUrl,
+  uploadDocument, retryDocumentUpload, fetchDocuments, deleteDocument, getDocumentUploadUrl,
   REQUIRED_DOCUMENT_TYPES, DOCUMENT_LABELS,
   type InsuranceDocument, type InsuranceApplication,
 } from '@/lib/insurance';
@@ -116,6 +116,21 @@ export function DocumentsSection({ applicationId, application, farmName, onAllCo
     }
   };
 
+  const handleRetry = async (docType: string) => {
+    const doc = getDocForType(docType);
+    if (!doc) return;
+    setUploadStates((prev) => ({ ...prev, [docType]: 'uploading' }));
+    try {
+      await retryDocumentUpload(applicationId, doc.id);
+      setUploadStates((prev) => ({ ...prev, [docType]: 'done' }));
+      toast.success(`${DOCUMENT_LABELS[docType]} uploaded successfully`);
+      await loadDocuments();
+    } catch (err) {
+      setUploadStates((prev) => ({ ...prev, [docType]: 'error' }));
+      toast.error(`Upload failed: ${(err as Error).message}`);
+    }
+  };
+
   const handlePreview = async (doc: InsuranceDocument) => {
     try {
       const url = await getDocumentUploadUrl(doc.file_path);
@@ -192,6 +207,7 @@ export function DocumentsSection({ applicationId, application, farmName, onAllCo
                 status={status}
                 isUploading={isUploading}
                 onFileSelect={(file) => handleFileSelect(docType, file)}
+                onRetry={() => handleRetry(docType)}
                 onDelete={() => handleDelete(docType)}
                 onPreview={() => doc && handlePreview(doc)}
               />
@@ -228,7 +244,7 @@ export function DocumentsSection({ applicationId, application, farmName, onAllCo
 }
 
 function DocumentRow({
-  docType, label, doc, status, isUploading, onFileSelect, onDelete, onPreview,
+  docType, label, doc, status, isUploading, onFileSelect, onRetry, onDelete, onPreview,
 }: {
   docType: string;
   label: string;
@@ -236,6 +252,7 @@ function DocumentRow({
   status: string;
   isUploading: boolean;
   onFileSelect: (file: File) => void;
+  onRetry: () => void;
   onDelete: () => void;
   onPreview: () => void;
 }) {
@@ -300,12 +317,24 @@ function DocumentRow({
               </Button>
             </>
           )}
-          {(status === 'rejected' || status === 'pending' || !doc) && !isUploading && (
+          {doc && status === 'pending' && !isUploading && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={onRetry}
+              disabled={isUploading}
+              className="h-7"
+            >
+              <RefreshCw className="h-3.5 w-3.5 mr-1" />
+              Retry
+            </Button>
+          )}
+          {(status === 'rejected' || !doc) && !isUploading && (
             <label htmlFor={inputId}>
               <Button variant="outline" size="sm" asChild disabled={isUploading} className="h-7 cursor-pointer">
                 <span>
                   {status === 'rejected' ? <RefreshCw className="h-3.5 w-3.5 mr-1" /> : <Upload className="h-3.5 w-3.5 mr-1" />}
-                  {status === 'rejected' ? 'Replace' : doc ? 'Replace' : 'Upload'}
+                  {status === 'rejected' ? 'Replace' : 'Upload'}
                 </span>
               </Button>
             </label>

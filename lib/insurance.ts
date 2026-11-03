@@ -341,6 +341,7 @@ export type InsuranceDocument = {
   uploaded_to_modela_at: string | null;
   upload_status: string;
   rejection_reason: string | null;
+  modela_idempotency_key: string | null;
   created_at: string;
 };
 
@@ -381,8 +382,22 @@ export async function uploadDocument(
     .single();
   if (error) throw new Error(error.message);
 
-  await callProxy('upload', { application_id: applicationId, document_id: data.id });
+  try {
+    await callProxy('upload', { application_id: applicationId, document_id: data.id });
+  } catch (err) {
+    // If the upload fails, the document record stays in 'pending' status
+    // with the rejection reason set. The user can retry, which will reuse
+    // the same document_id (and thus the same idempotency key on the server).
+    throw err;
+  }
   return data as InsuranceDocument;
+}
+
+export async function retryDocumentUpload(
+  applicationId: string,
+  documentId: string,
+): Promise<void> {
+  await callProxy('upload', { application_id: applicationId, document_id: documentId });
 }
 
 export async function fetchDocuments(applicationId: string): Promise<InsuranceDocument[]> {
