@@ -147,7 +147,7 @@ export function ProposalSigner({
       }
 
       // Store unsigned version
-      const unsignedPath = `${application.id}/proposal-unsigned-${Date.now()}.pdf`;
+      const unsignedPath = `${user?.id}/${application.id}/proposal-unsigned-${Date.now()}.pdf`;
       const unsignedFile = await blobToFile(unsignedBlob!, `proposal-unsigned-${application.application_reference}.pdf`);
       const { error: unsignedErr } = await supabase
         .storage
@@ -156,7 +156,7 @@ export function ProposalSigner({
       if (unsignedErr) throw new Error(`Failed to store unsigned proposal: ${unsignedErr.message}`);
 
       // Store signed version
-      const signedPath = `${application.id}/proposal-signed-${Date.now()}.pdf`;
+      const signedPath = `${user?.id}/${application.id}/proposal-signed-${Date.now()}.pdf`;
       const signedFile = await blobToFile(signedBlob, `proposal-signed-${application.application_reference}.pdf`);
       const { error: signedErr } = await supabase
         .storage

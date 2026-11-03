@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { supabase } from '@/lib/supabase';
+import { useAuth } from '@/lib/auth-context';
 import { usePreferences } from '@/lib/preferences-context';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
@@ -34,6 +35,7 @@ export function DocumentsSection({ applicationId, application, farmName, onAllCo
   onAllConfirmed: (allConfirmed: boolean) => void;
 }) {
   const { t } = usePreferences();
+  const { user } = useAuth();
   const [documents, setDocuments] = useState<InsuranceDocument[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploadStates, setUploadStates] = useState<UploadState>({});
@@ -77,7 +79,8 @@ export function DocumentsSection({ applicationId, application, farmName, onAllCo
     setUploadStates((prev) => ({ ...prev, [documentType]: 'uploading' }));
 
     try {
-      const filePath = `${applicationId}/${documentType}-${Date.now()}.pdf`;
+      if (!user) throw new Error('You must be signed in to upload documents.');
+      const filePath = `${user.id}/${applicationId}/${documentType}-${Date.now()}.pdf`;
       const { error: uploadErr } = await supabase
         .storage
         .from('insurance-documents')
