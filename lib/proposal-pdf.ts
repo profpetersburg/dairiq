@@ -523,7 +523,7 @@ function drawHeaderBand(doc: jsPDF, appRef: string, genDate: string): void {
   doc.setFontSize(14);
   doc.setFont('helvetica', 'bold');
   doc.setTextColor(255, 255, 255);
-  doc.text('DairiQ – Geminia Livestock Insurance Proposal', MARGIN, 18);
+  doc.text('Geminia Livestock Insurance Proposal', MARGIN, 18);
   doc.setFontSize(8);
   doc.setFont('helvetica', 'normal');
   doc.setTextColor(200, 210, 220);
@@ -531,7 +531,7 @@ function drawHeaderBand(doc: jsPDF, appRef: string, genDate: string): void {
   doc.text(`Generated: ${genDate}`, MARGIN + CONTENT_W, 32, { align: 'right' });
   doc.setFontSize(7);
   doc.setTextColor(180, 190, 200);
-  doc.text('Insurer: Geminia Insurance Company Limited  |  Platform: DairiQ', MARGIN + CONTENT_W, 40, { align: 'right' });
+  doc.text('Geminia Insurance Company Limited', MARGIN + CONTENT_W, 40, { align: 'right' });
 }
 
 function drawFooter(doc: jsPDF, pageNum: number, totalPages: number, appRef: string, genDate: string): void {
@@ -539,7 +539,7 @@ function drawFooter(doc: jsPDF, pageNum: number, totalPages: number, appRef: str
   doc.setFont('helvetica', 'normal');
   doc.setTextColor(...C_MUTED);
   doc.text(
-    `DairiQ – Geminia Livestock Insurance Proposal  |  Ref: ${appRef}  |  Generated ${genDate}`,
+    `Geminia Livestock Insurance Proposal  |  Ref: ${appRef}  |  Generated ${genDate}`,
     MARGIN, PAGE_H - 14,
   );
   doc.text(`Page ${pageNum} of ${totalPages}`, MARGIN + CONTENT_W, PAGE_H - 14, { align: 'right' });
