@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   FileText, Loader2, PenTool, CheckCircle2, AlertCircle, Upload, Eye,
-  Keyboard, Pen,
+  Keyboard, Pen, Maximize2, X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -50,6 +50,7 @@ export function ProposalSigner({
   const [confirmedAccuracy, setConfirmedAccuracy] = useState(false);
   const [authorisedSharing, setAuthorisedSharing] = useState(false);
   const [intentConfirmed, setIntentConfirmed] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
   const isAlreadySigned = application.proposal_signed || existingDoc?.upload_status === 'confirmed';
 
@@ -321,8 +322,16 @@ export function ProposalSigner({
 
           {stage === 'reviewing' && previewUrl && (
             <div className="space-y-3">
-              <div className="rounded-lg border border-border overflow-hidden">
+              <div className="relative rounded-lg border border-border overflow-hidden">
                 <iframe src={previewUrl} className="w-full" style={{ height: '400px' }} title="Proposal preview" />
+                <button
+                  type="button"
+                  onClick={() => setIsFullscreen(true)}
+                  className="absolute top-2 right-2 rounded-md bg-black/60 text-white p-1.5 hover:bg-black/80 transition-colors"
+                  title="View fullscreen"
+                >
+                  <Maximize2 className="h-4 w-4" />
+                </button>
               </div>
               <div className="flex gap-2">
                 <Button variant="outline" size="sm" onClick={handleClose}>
@@ -463,6 +472,54 @@ export function ProposalSigner({
           )}
         </CardContent>
       </Card>
+
+      {/* Fullscreen proposal preview overlay */}
+      {isFullscreen && previewUrl && (
+        <div
+          className="fixed inset-0 z-[100] bg-black/90 flex flex-col"
+          onClick={() => setIsFullscreen(false)}
+        >
+          <div
+            className="flex items-center justify-between px-4 py-3 bg-black/80 text-white shrink-0"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <span className="text-sm font-medium truncate">
+              Insurance Proposal — {application.application_reference}
+            </span>
+            <div className="flex items-center gap-2 shrink-0">
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  setIsFullscreen(false);
+                  handleProceedToSign();
+                }}
+              >
+                <PenTool className="h-3.5 w-3.5 mr-1.5" />
+                Proceed to Sign
+              </Button>
+              <button
+                type="button"
+                onClick={() => setIsFullscreen(false)}
+                className="rounded-md p-1.5 hover:bg-white/20 transition-colors"
+                title="Close fullscreen"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+          </div>
+          <div
+            className="flex-1 overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <iframe
+              src={previewUrl}
+              className="w-full h-full border-0"
+              title="Proposal fullscreen preview"
+            />
+          </div>
+        </div>
+      )}
     </>
   );
 }
