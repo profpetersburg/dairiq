@@ -3,13 +3,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   FileText, Loader2, PenTool, CheckCircle2, AlertCircle, Upload, Eye,
-  Keyboard, Pen, Maximize2, X, Download, Printer,
+  Maximize2, X, Download, Printer, FileCheck2, Info,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Label } from '@/components/ui/label';
-import { Input } from '@/components/ui/input';
 import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth-context';
@@ -18,14 +15,12 @@ import {
   type InsuranceApplication, type InsuranceAnimal, type InsuranceDocument,
 } from '@/lib/insurance';
 import {
-  generateProposalPdf, generateSignedProposalPdf, blobToFile, validateProposal,
+  generateProposalPdf, blobToFile, validateProposal,
 } from '@/lib/proposal-pdf';
-import { SignaturePad } from './signature-pad';
-import { TypedSignature, type TypedSignatureData } from './typed-signature';
+import { validatePdfBytes, isPdfExtension, checkFileSize, MAX_PAGES } from '@/lib/pdf-validation';
 import { cn } from '@/lib/utils';
 
-type Stage = 'idle' | 'generating' | 'reviewing' | 'signing' | 'uploading' | 'done';
-type SignMethod = 'typed_name' | 'handwritten';
+type Stage = 'idle' | 'generating' | 'reviewing' | 'uploading' | 'done';
 
 export function ProposalSigner({
   application,
@@ -43,23 +38,17 @@ export function ProposalSigner({
   const [animals, setAnimals] = useState<InsuranceAnimal[]>([]);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [unsignedBlob, setUnsignedBlob] = useState<Blob | null>(null);
-  const [signMethod, setSignMethod] = useState<SignMethod>('typed_name');
-  const [handwrittenDataUrl, setHandwrittenDataUrl] = useState<string | null>(null);
-  const [typedSignature, setTypedSignature] = useState<TypedSignatureData | null>(null);
-  const [signedByName, setSignedByName] = useState('');
-  const [confirmedAccuracy, setConfirmedAccuracy] = useState(false);
-  const [authorisedSharing, setAuthorisedSharing] = useState(false);
-  const [intentConfirmed, setIntentConfirmed] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [uploadingScanned, setUploadingScanned] = useState(false);
 
-  const isAlreadySigned = application.proposal_signed || existingDoc?.upload_status === 'confirmed';
+  const isAlreadyUploaded = existingDoc?.upload_status === 'confirmed' || existingDoc?.upload_status === 'pending' || existingDoc?.upload_status === 'uploading';
 
   const loadAnimals = useCallback(async () => {
     const a = await fetchApplicationAnimals(application.id);
     setAnimals(a);
   }, [application.id]);
 
-  // Detect if application data changed after signing — invalidate the previous signature
+  // Detect if application data changed after the signed proposal was uploaded
   const signatureInvalidated = useMemo(() => {
     if (!application.proposal_signed) return false;
     if (!application.signed_at || !application.updated_at) return false;
@@ -68,14 +57,7 @@ export function ProposalSigner({
 
   useEffect(() => {
     loadAnimals();
-    const d = application.declarations as Record<string, unknown>;
-    setSignedByName(String(d.accepted_by || ''));
-  }, [loadAnimals, application]);
-
-  // Determine if we have a valid signature based on the selected method
-  const hasValidSignature = signMethod === 'typed_name'
-    ? (!!typedSignature && !!signedByName.trim())
-    : (!!handwrittenDataUrl && !!signedByName.trim());
+  }, [loadAnimals]);
 
   const handleGenerate = async () => {
     setStage('generating');
@@ -93,107 +75,6 @@ export function ProposalSigner({
     } catch (err) {
       toast.error(`Failed to generate proposal: ${(err as Error).message}`);
       setStage('idle');
-    }
-  };
-
-  const handleProceedToSign = () => {
-    setStage('signing');
-  };
-
-  const handleSign = async () => {
-    if (!signedByName.trim()) {
-      toast.error('Please enter your name');
-      return;
-    }
-    if (!confirmedAccuracy || !authorisedSharing || !intentConfirmed) {
-      toast.error('Please confirm all declarations to proceed');
-      return;
-    }
-
-    const signatureDataUrl = signMethod === 'typed_name'
-      ? typedSignature?.dataUrl
-      : handwrittenDataUrl;
-
-    if (!signatureDataUrl) {
-      toast.error(signMethod === 'typed_name'
-        ? 'Please enter your name to generate the signature'
-        : 'Please draw your signature');
-      return;
-    }
-
-    setStage('uploading');
-    try {
-      const signedAt = new Date().toLocaleString('en-GB', {
-        year: 'numeric', month: 'long', day: 'numeric',
-        hour: '2-digit', minute: '2-digit',
-      });
-
-      const signedBlob = generateSignedProposalPdf(
-        { application, animals, farmName },
-        {
-          signatureDataUrl,
-          signedByName: signedByName.trim(),
-          signedAt,
-          applicationReference: application.application_reference,
-          signatureMethod: signMethod,
-          signatureFontId: typedSignature?.fontId,
-        },
-      );
-
-      if (signedBlob.size > 1024 * 1024) {
-        toast.error('The signed proposal exceeds the 1 MB limit. Please contact support.');
-        setStage('signing');
-        return;
-      }
-
-      // Store unsigned version
-      const unsignedPath = `${user?.id}/${application.id}/proposal-unsigned-${Date.now()}.pdf`;
-      const unsignedFile = await blobToFile(unsignedBlob!, `proposal-unsigned-${application.application_reference}.pdf`);
-      const { error: unsignedErr } = await supabase
-        .storage
-        .from('insurance-documents')
-        .upload(unsignedPath, unsignedFile, { contentType: 'application/pdf' });
-      if (unsignedErr) throw new Error(`Failed to store unsigned proposal: ${unsignedErr.message}`);
-
-      // Store signed version
-      const signedPath = `${user?.id}/${application.id}/proposal-signed-${Date.now()}.pdf`;
-      const signedFile = await blobToFile(signedBlob, `proposal-signed-${application.application_reference}.pdf`);
-      const { error: signedErr } = await supabase
-        .storage
-        .from('insurance-documents')
-        .upload(signedPath, signedFile, { contentType: 'application/pdf' });
-      if (signedErr) throw new Error(`Failed to store signed proposal: ${signedErr.message}`);
-
-      // Update application with signing audit trail (including method)
-      const { error: updateErr } = await supabase
-        .from('insurance_applications')
-        .update({
-          proposal_signed: true,
-          signed_by_user_id: user?.id || null,
-          signed_by_name: signedByName.trim(),
-          signed_at: new Date().toISOString(),
-          signature_application_reference: application.application_reference,
-          unsigned_proposal_path: unsignedPath,
-          signed_proposal_path: signedPath,
-          signature_method: signMethod,
-        })
-        .eq('id', application.id);
-      if (updateErr) throw new Error(`Failed to record signing: ${updateErr.message}`);
-
-      // Replace existing signed_proposal document if any
-      if (existingDoc) {
-        await deleteDocument(existingDoc.id);
-      }
-
-      // Upload signed PDF to Modela as signed_proposal document type
-      await uploadDocument(application.id, signedPath, signedFile.name, signedFile.size, 'signed_proposal');
-
-      setStage('done');
-      toast.success('Proposal signed and uploaded to insurer');
-      onSigned();
-    } catch (err) {
-      toast.error(`Signing failed: ${(err as Error).message}`);
-      setStage('signing');
     }
   };
 
@@ -239,36 +120,112 @@ export function ProposalSigner({
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     setPreviewUrl(null);
     setUnsignedBlob(null);
-    setHandwrittenDataUrl(null);
-    setTypedSignature(null);
     setStage('idle');
   };
 
-  // If already signed and confirmed (and not invalidated), show a completion card
-  if (isAlreadySigned && stage === 'idle' && !signatureInvalidated) {
-    const methodLabel = application.signature_method === 'typed_name'
-      ? 'Typed name signature'
-      : application.signature_method === 'handwritten'
-        ? 'Handwritten signature'
-        : 'Electronic signature';
+  // Upload a scanned handwritten-signed proposal PDF
+  const handleScannedUpload = async (file: File) => {
+    if (!isPdfExtension(file.name)) {
+      toast.error('Only PDF files are accepted.');
+      return;
+    }
+
+    const sizeErr = checkFileSize(file);
+    if (sizeErr) {
+      toast.error(sizeErr);
+      return;
+    }
+
+    setUploadingScanned(true);
+    try {
+      const validation = await validatePdfBytes(file);
+      if (!validation.valid) {
+        toast.error(validation.errors[0] || 'The PDF did not pass validation.');
+        setUploadingScanned(false);
+        return;
+      }
+
+      // Store the unsigned generated proposal for record-keeping
+      let unsignedPath: string | null = null;
+      if (unsignedBlob) {
+        unsignedPath = `${user?.id}/${application.id}/proposal-unsigned-${Date.now()}.pdf`;
+        const unsignedFile = await blobToFile(unsignedBlob, `proposal-unsigned-${application.application_reference}.pdf`);
+        const { error: unsignedErr } = await supabase
+          .storage
+          .from('insurance-documents')
+          .upload(unsignedPath, unsignedFile, { contentType: 'application/pdf' });
+        if (unsignedErr) {
+          console.warn('Failed to store unsigned proposal:', unsignedErr.message);
+          unsignedPath = null;
+        }
+      }
+
+      // Store the scanned signed proposal
+      const signedPath = `${user?.id}/${application.id}/proposal-signed-${Date.now()}.pdf`;
+      const signedFile = await blobToFile(file, `proposal-signed-${application.application_reference}.pdf`);
+      const { error: signedErr } = await supabase
+        .storage
+        .from('insurance-documents')
+        .upload(signedPath, signedFile, { contentType: 'application/pdf' });
+      if (signedErr) throw new Error(`Failed to store signed proposal: ${signedErr.message}`);
+
+      // Update application with signing audit trail
+      const { error: updateErr } = await supabase
+        .from('insurance_applications')
+        .update({
+          proposal_signed: true,
+          signed_by_user_id: user?.id || null,
+          signed_at: new Date().toISOString(),
+          signature_application_reference: application.application_reference,
+          unsigned_proposal_path: unsignedPath,
+          signed_proposal_path: signedPath,
+          signature_method: 'handwritten_scanned',
+        })
+        .eq('id', application.id);
+      if (updateErr) throw new Error(`Failed to record signing: ${updateErr.message}`);
+
+      // Replace existing signed_proposal document if any
+      if (existingDoc) {
+        await deleteDocument(existingDoc.id);
+      }
+
+      // Upload scanned signed PDF to Modela as signed_proposal document type
+      await uploadDocument(application.id, signedPath, signedFile.name, signedFile.size, 'signed_proposal');
+
+      setStage('done');
+      toast.success('Signed proposal uploaded to insurer');
+      onSigned();
+    } catch (err) {
+      toast.error(`Upload failed: ${(err as Error).message}`);
+    } finally {
+      setUploadingScanned(false);
+    }
+  };
+
+  // If already uploaded and confirmed (and not invalidated), show a completion card
+  if (isAlreadyUploaded && stage === 'idle' && !signatureInvalidated) {
+    const statusLabel = existingDoc?.upload_status === 'confirmed'
+      ? 'Confirmed by insurer'
+      : existingDoc?.upload_status === 'uploading'
+        ? 'Sending to insurer...'
+        : existingDoc?.upload_status === 'rejected'
+          ? 'Rejected by insurer'
+          : 'Uploaded, awaiting insurer confirmation';
+
     return (
       <Card className="border-success/30 bg-success/5">
         <CardContent className="pt-4">
           <div className="flex items-start gap-3">
             <CheckCircle2 className="h-5 w-5 text-success shrink-0 mt-0.5" />
             <div className="flex-1 space-y-1">
-              <p className="text-sm font-medium">Proposal signed and uploaded</p>
+              <p className="text-sm font-medium">Signed proposal uploaded</p>
               <p className="text-xs text-muted-foreground">
-                Signed by {application.signed_by_name || 'applicant'}
-                {application.signed_at ? ` on ${new Date(application.signed_at).toLocaleDateString()}` : ''}
+                {application.signed_at ? `Uploaded on ${new Date(application.signed_at).toLocaleDateString()}` : ''}
               </p>
-              <p className="text-xs text-muted-foreground">{methodLabel}</p>
-              {existingDoc?.upload_status === 'confirmed' && (
-                <p className="text-xs text-success">Confirmed by insurer</p>
-              )}
-              {existingDoc?.upload_status === 'rejected' && (
+              <p className="text-xs text-muted-foreground">{statusLabel}</p>
+              {existingDoc?.upload_status === 'rejected' && existingDoc.rejection_reason && (
                 <p className="text-xs text-destructive">
-                  Rejected by insurer: {existingDoc.rejection_reason}
+                  Rejected: {existingDoc.rejection_reason}
                 </p>
               )}
             </div>
@@ -291,7 +248,7 @@ export function ProposalSigner({
     );
   }
 
-  // If signature was invalidated by data changes, show a re-sign prompt
+  // If signature was invalidated by data changes, show a re-upload prompt
   if (signatureInvalidated && stage === 'idle') {
     return (
       <Card className="border-amber-300 bg-amber-50">
@@ -299,16 +256,16 @@ export function ProposalSigner({
           <div className="flex items-start gap-3">
             <AlertCircle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
             <div className="flex-1 space-y-1">
-              <p className="text-sm font-medium">Signature needs to be renewed</p>
+              <p className="text-sm font-medium">Signed proposal needs to be renewed</p>
               <p className="text-xs text-muted-foreground">
-                The application was changed after it was signed. Please review the updated
-                proposal and sign again.
+                The application was changed after the proposal was signed. Please download
+                the updated proposal, sign it by hand, and re-upload the scanned copy.
               </p>
             </div>
           </div>
           <Button onClick={handleGenerate} className="w-full mt-3">
             <FileText className="h-4 w-4 mr-1.5" />
-            Review & Re-sign Proposal
+            Generate Updated Proposal
           </Button>
         </CardContent>
       </Card>
@@ -324,8 +281,9 @@ export function ProposalSigner({
             Geminia Insurance Proposal
           </CardTitle>
           <CardDescription>
-            Generate the insurer proposal form from your application data, review it,
-            and sign electronically. The signed PDF is uploaded to the insurer automatically.
+            Generate the insurer proposal form, print and sign it by hand,
+            then scan and upload the signed copy. Digitally signed PDFs are
+            not accepted by the insurer.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -339,15 +297,37 @@ export function ProposalSigner({
                     <p className="text-xs text-muted-foreground">
                       All your application details are compiled into a professional PDF
                       matching the Geminia livestock insurance proposal form.
-                      Review, sign, and submit without printing.
                     </p>
+                  </div>
+                </div>
+                <div className="flex items-start gap-2 pt-1">
+                  <Info className="h-4 w-4 text-blue-500 shrink-0 mt-0.5" />
+                  <div className="text-xs text-muted-foreground space-y-1">
+                    <p className="font-medium text-foreground">How to complete your proposal:</p>
+                    <p>1. Generate and download the proposal PDF below.</p>
+                    <p>2. Print the proposal and sign it by hand.</p>
+                    <p>3. Scan the signed document (or take a clear photo).</p>
+                    <p>4. Upload the scanned signed PDF using the upload button.</p>
+                    <p>PDF only, max 1 MiB, max {MAX_PAGES} pages.</p>
                   </div>
                 </div>
               </div>
               <Button onClick={handleGenerate} className="w-full">
                 <FileText className="h-4 w-4 mr-1.5" />
-                Generate & Review Proposal
+                Generate Proposal
               </Button>
+
+              {/* Upload scanned signed proposal directly (if proposal was already generated/downloaded) */}
+              <div className="pt-2 border-t">
+                <p className="text-xs text-muted-foreground mb-2">
+                  Already printed and signed? Upload your scanned signed proposal:
+                </p>
+                <ScannedUploadButton
+                  onFile={handleScannedUpload}
+                  disabled={uploadingScanned}
+                  isUploading={uploadingScanned}
+                />
+              </div>
             </>
           )}
 
@@ -373,7 +353,7 @@ export function ProposalSigner({
               </div>
               <div className="flex flex-wrap gap-2">
                 <Button variant="outline" size="sm" onClick={handleClose}>
-                  Cancel
+                  Close
                 </Button>
                 <Button variant="outline" size="sm" onClick={handleDownload}>
                   <Download className="h-3.5 w-3.5 mr-1.5" />
@@ -383,117 +363,23 @@ export function ProposalSigner({
                   <Printer className="h-3.5 w-3.5 mr-1.5" />
                   Print
                 </Button>
-                <Button size="sm" className="flex-1 min-w-[140px]" onClick={handleProceedToSign}>
-                  <PenTool className="h-3.5 w-3.5 mr-1.5" />
-                  Proceed to Sign
-                </Button>
-              </div>
-            </div>
-          )}
-
-          {stage === 'signing' && (
-            <div className="space-y-4">
-              {/* Full name input — always required */}
-              <div>
-                <Label className="text-xs">Your full legal name</Label>
-                <Input
-                  value={signedByName}
-                  onChange={(e) => setSignedByName(e.target.value)}
-                  placeholder="Enter your name as it appears on the proposal"
-                  className="mt-1"
-                />
               </div>
 
-              {/* Signing method selector */}
-              <div>
-                <Label className="text-xs mb-2 block">Signing method</Label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setSignMethod('typed_name')}
-                    className={cn(
-                      'flex items-center gap-2 rounded-lg border p-3 text-left transition-colors',
-                      signMethod === 'typed_name'
-                        ? 'border-primary bg-primary/5'
-                        : 'border-border hover:bg-muted/50',
-                    )}
-                  >
-                    <Keyboard className="h-4 w-4 shrink-0" />
-                    <div>
-                      <p className="text-sm font-medium">Type my name</p>
-                      <p className="text-xs text-muted-foreground">Recommended on mobile</p>
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSignMethod('handwritten')}
-                    className={cn(
-                      'flex items-center gap-2 rounded-lg border p-3 text-left transition-colors',
-                      signMethod === 'handwritten'
-                        ? 'border-primary bg-primary/5'
-                        : 'border-border hover:bg-muted/50',
-                    )}
-                  >
-                    <Pen className="h-4 w-4 shrink-0" />
-                    <div>
-                      <p className="text-sm font-medium">Draw signature</p>
-                      <p className="text-xs text-muted-foreground">Use finger or stylus</p>
-                    </div>
-                  </button>
+              {/* Upload scanned signed proposal */}
+              <div className="pt-3 border-t space-y-2">
+                <div className="flex items-start gap-2">
+                  <Info className="h-4 w-4 text-blue-500 shrink-0 mt-0.5" />
+                  <div className="text-xs text-muted-foreground">
+                    <p className="font-medium text-foreground">Next steps:</p>
+                    <p>Print this proposal, sign it by hand, then scan the signed copy
+                    and upload it below. The scanned PDF will be submitted to the insurer.</p>
+                  </div>
                 </div>
-              </div>
-
-              {/* Signature area — changes based on selected method */}
-              <div>
-                <Label className="text-xs mb-2 block">
-                  {signMethod === 'typed_name' ? 'Signature preview' : 'Signature pad'}
-                </Label>
-                {signMethod === 'typed_name' ? (
-                  <TypedSignature
-                    name={signedByName}
-                    onChange={setTypedSignature}
-                  />
-                ) : (
-                  <SignaturePad onChange={setHandwrittenDataUrl} />
-                )}
-              </div>
-
-              {/* Consent declarations */}
-              <div className="space-y-2 pt-2">
-                <label className="flex items-start gap-2">
-                  <Checkbox checked={intentConfirmed} onCheckedChange={(v) => setIntentConfirmed(!!v)} />
-                  <span className="text-sm font-medium">
-                    I intend this {signMethod === 'typed_name' ? 'typed name' : 'handwritten signature'} to be my
-                    electronic signature. I confirm that I have reviewed this insurance proposal and agree to sign it.
-                  </span>
-                </label>
-                <label className="flex items-start gap-2">
-                  <Checkbox checked={confirmedAccuracy} onCheckedChange={(v) => setConfirmedAccuracy(!!v)} />
-                  <span className="text-sm">
-                    I confirm that the information in this proposal is accurate and complete to the best of my knowledge.
-                  </span>
-                </label>
-                <label className="flex items-start gap-2">
-                  <Checkbox checked={authorisedSharing} onCheckedChange={(v) => setAuthorisedSharing(!!v)} />
-                  <span className="text-sm">
-                    I authorise DairiQ to share this proposal and supporting information with Geminia Insurance Company.
-                  </span>
-                </label>
-              </div>
-
-              <div className="flex gap-2 pt-1">
-                <Button variant="outline" size="sm" onClick={() => setStage('reviewing')}>
-                  Back
-                </Button>
-                <Button
-                  size="sm"
-                  className="flex-1"
-                  onClick={handleSign}
-                  disabled={!hasValidSignature || !confirmedAccuracy || !authorisedSharing || !intentConfirmed}
-                >
-                  <Upload className="h-3.5 w-3.5 mr-1.5" />
-                  Sign & Upload to Insurer
-                </Button>
+                <ScannedUploadButton
+                  onFile={handleScannedUpload}
+                  disabled={uploadingScanned}
+                  isUploading={uploadingScanned}
+                />
               </div>
             </div>
           )}
@@ -501,18 +387,20 @@ export function ProposalSigner({
           {stage === 'uploading' && (
             <div className="flex items-center justify-center py-6">
               <Loader2 className="h-5 w-5 animate-spin mr-2" />
-              <span className="text-sm text-muted-foreground">Signing and uploading to insurer...</span>
+              <span className="text-sm text-muted-foreground">Uploading signed proposal to insurer...</span>
             </div>
           )}
 
           {stage === 'done' && (
-            <div className="flex items-start gap-3 py-2">
-              <CheckCircle2 className="h-5 w-5 text-success shrink-0" />
-              <div className="space-y-1">
-                <p className="text-sm font-medium">Proposal signed and uploaded</p>
-                <p className="text-xs text-muted-foreground">
-                  Your signed proposal has been sent to the insurer for confirmation.
-                </p>
+            <div className="space-y-3">
+              <div className="flex items-start gap-3 py-2">
+                <CheckCircle2 className="h-5 w-5 text-success shrink-0" />
+                <div className="space-y-1">
+                  <p className="text-sm font-medium">Signed proposal uploaded</p>
+                  <p className="text-xs text-muted-foreground">
+                    Your scanned signed proposal has been sent to the insurer for confirmation.
+                  </p>
+                </div>
               </div>
             </div>
           )}
@@ -549,17 +437,6 @@ export function ProposalSigner({
               >
                 <Printer className="h-5 w-5" />
               </button>
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => {
-                  setIsFullscreen(false);
-                  handleProceedToSign();
-                }}
-              >
-                <PenTool className="h-3.5 w-3.5 mr-1.5" />
-                Proceed to Sign
-              </Button>
               <button
                 type="button"
                 onClick={() => setIsFullscreen(false)}
@@ -582,6 +459,51 @@ export function ProposalSigner({
           </div>
         </div>
       )}
+    </>
+  );
+}
+
+function ScannedUploadButton({
+  onFile,
+  disabled,
+  isUploading,
+}: {
+  onFile: (file: File) => void;
+  disabled: boolean;
+  isUploading: boolean;
+}) {
+  const inputId = 'scanned-proposal-upload';
+  return (
+    <>
+      <input
+        id={inputId}
+        type="file"
+        accept="application/pdf,.pdf"
+        capture="environment"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) onFile(file);
+          e.target.value = '';
+        }}
+      />
+      <label htmlFor={inputId}>
+        <Button variant="default" size="sm" asChild disabled={disabled} className="w-full cursor-pointer">
+          <span>
+            {isUploading ? (
+              <>
+                <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
+                Uploading...
+              </>
+            ) : (
+              <>
+                <Upload className="h-3.5 w-3.5 mr-1.5" />
+                Upload Scanned Signed Proposal
+              </>
+            )}
+          </span>
+        </Button>
+      </label>
     </>
   );
 }

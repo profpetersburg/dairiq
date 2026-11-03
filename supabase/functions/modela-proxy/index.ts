@@ -105,7 +105,11 @@ function sandboxResponse(action: string, body?: unknown) {
             { name: "veterinary_contact", label: "Veterinary contact", required: false, type: "text" },
           ],
           required_documents: [
+            { type: "identity", label: "National ID / Identity document (PDF, max 1 MiB)", required: true },
+            { type: "kra_pin", label: "KRA PIN certificate (PDF, max 1 MiB)", required: true },
+            { type: "veterinary_health", label: "Veterinary health certificate (PDF, max 1 MiB)", required: true },
             { type: "signed_proposal", label: "Signed insurance proposal (PDF, max 1 MiB)", required: true },
+            { type: "vaccination", label: "Vaccination records (PDF, max 1 MiB)", required: true },
           ],
         }],
       };

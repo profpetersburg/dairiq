@@ -18,9 +18,8 @@ import {
   REQUIRED_DOCUMENT_TYPES, DOCUMENT_LABELS,
   type InsuranceDocument, type InsuranceApplication,
 } from '@/lib/insurance';
+import { validatePdfBytes, isPdfExtension, checkFileSize, MAX_PAGES, MAX_FILE_SIZE } from '@/lib/pdf-validation';
 import { ProposalSigner } from './proposal-signer';
-
-const MAX_FILE_SIZE = 1024 * 1024; // 1 MiB
 
 const MANUAL_UPLOAD_TYPES = REQUIRED_DOCUMENT_TYPES.filter((t) => t !== 'signed_proposal');
 
@@ -59,26 +58,30 @@ export function DocumentsSection({ applicationId, application, farmName, onAllCo
     return documents.find((d) => d.document_type === type);
   };
 
-  const validateFile = (file: File): string | null => {
-    if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
-      return 'Only PDF files are accepted.';
-    }
-    if (file.size > MAX_FILE_SIZE) {
-      return 'File exceeds the 1 MB maximum size.';
-    }
-    return null;
-  };
-
   const handleFileSelect = async (documentType: string, file: File) => {
-    const validationError = validateFile(file);
-    if (validationError) {
-      toast.error(validationError);
+    // Quick extension/size pre-checks for instant feedback
+    if (!isPdfExtension(file.name)) {
+      toast.error('Only PDF files are accepted.');
+      return;
+    }
+    const sizeErr = checkFileSize(file);
+    if (sizeErr) {
+      toast.error(sizeErr);
       return;
     }
 
     setUploadStates((prev) => ({ ...prev, [documentType]: 'uploading' }));
 
     try {
+      // Full byte-level PDF validation: magic bytes, encryption, page count, corruption
+      const validation = await validatePdfBytes(file);
+      if (!validation.valid) {
+        const firstError = validation.errors[0] || 'The PDF did not pass validation.';
+        toast.error(firstError);
+        setUploadStates((prev) => ({ ...prev, [documentType]: 'error' }));
+        return;
+      }
+
       if (!user) throw new Error('You must be signed in to upload documents.');
       const filePath = `${user.id}/${applicationId}/${documentType}-${Date.now()}.pdf`;
       const { error: uploadErr } = await supabase
@@ -164,7 +167,7 @@ export function DocumentsSection({ applicationId, application, farmName, onAllCo
 
   return (
     <>
-      {/* Proposal signer — generates, reviews, signs, and uploads the signed_proposal */}
+      {/* Proposal signer — generates, downloads, prints; farmer signs by hand and uploads scanned copy */}
       <ProposalSigner
         application={application}
         farmName={farmName}
@@ -179,7 +182,7 @@ export function DocumentsSection({ applicationId, application, farmName, onAllCo
             Supporting Documents
           </CardTitle>
           <CardDescription>
-            Upload all mandatory documents. PDF only, max 1 MB each.
+            Upload all mandatory documents. PDF only, max 1 MiB, max {MAX_PAGES} pages each.
             You can use your phone camera to scan documents.
           </CardDescription>
         </CardHeader>
@@ -188,7 +191,7 @@ export function DocumentsSection({ applicationId, application, farmName, onAllCo
           <div className="flex items-center gap-2 text-sm">
             <span className="text-muted-foreground">Progress:</span>
             <Badge variant={confirmedCount === REQUIRED_DOCUMENT_TYPES.length ? 'default' : 'secondary'}>
-              {confirmedCount} / {REQUIRED_DOCUMENT_TYPES.length} confirmed
+              {confirmedCount} / {REQUIRED_DOCUMENT_TYPES.length} confirmed by insurer
             </Badge>
           </div>
 
@@ -276,10 +279,10 @@ function DocumentRow({
   const statusLabel = () => {
     if (isUploading) return 'Uploading...';
     if (status === 'confirmed') return 'Confirmed by insurer';
-    if (status === 'rejected') return 'Rejected';
+    if (status === 'rejected') return 'Rejected by insurer';
     if (status === 'uploading') return 'Sending to insurer...';
-    if (status === 'pending') return 'Not uploaded yet';
-    return 'Awaiting upload';
+    if (status === 'pending') return 'Awaiting insurer confirmation';
+    return 'Not uploaded yet';
   };
 
   return (
@@ -287,6 +290,7 @@ function DocumentRow({
       'rounded-lg border p-3 transition-colors',
       status === 'confirmed' ? 'border-success/30 bg-success/5' :
       status === 'rejected' ? 'border-destructive/30 bg-destructive/5' :
+      status === 'uploading' ? 'border-primary/30 bg-primary/5' :
       'border-border',
     )}>
       <div className="flex items-start gap-3">
@@ -294,13 +298,16 @@ function DocumentRow({
         <div className="flex-1 min-w-0 space-y-1">
           <p className="text-sm font-medium">{label}</p>
           <p className="text-xs text-muted-foreground">{statusLabel()}</p>
+          {!doc && !isUploading && (
+            <p className="text-xs text-muted-foreground">PDF only, max 1 MiB, max {MAX_PAGES} pages</p>
+          )}
           {doc?.rejection_reason && (
             <p className="text-xs text-destructive flex items-start gap-1">
               <AlertCircle className="h-3 w-3 shrink-0 mt-0.5" />
               {doc.rejection_reason}
             </p>
           )}
-          {doc && status === 'confirmed' && (
+          {doc && (status === 'confirmed' || status === 'pending') && (
             <p className="text-xs text-muted-foreground truncate">
               {doc.file_name} · {(doc.file_size ? (doc.file_size / 1024).toFixed(0) : '?')} KB
             </p>
@@ -334,7 +341,7 @@ function DocumentRow({
               <Button variant="outline" size="sm" asChild disabled={isUploading} className="h-7 cursor-pointer">
                 <span>
                   {status === 'rejected' ? <RefreshCw className="h-3.5 w-3.5 mr-1" /> : <Upload className="h-3.5 w-3.5 mr-1" />}
-                  {status === 'rejected' ? 'Replace' : 'Upload'}
+                  {status === 'rejected' ? 'Replace' : doc ? 'Replace' : 'Upload'}
                 </span>
               </Button>
             </label>
