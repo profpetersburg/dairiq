@@ -29,6 +29,9 @@ export type SubscriptionStatus = {
   billing_cycle: string;
   trial_ends_at: string | null;
   renews_at: string | null;
+  paid_through_at: string | null;
+  grace_period_ends_at: string | null;
+  has_access: boolean;
 } | null;
 
 export type SupportSession = {
@@ -62,6 +65,7 @@ type FarmContextType = {
   isSupplier: boolean;
   isDriver: boolean;
   subscription: SubscriptionStatus;
+  subscriptionAccessRestricted: boolean;
   activeSupportSession: SupportSession;
   endSupportSession: () => Promise<void>;
 };
@@ -90,6 +94,7 @@ const FarmContext = createContext<FarmContextType>({
   isSupplier: false,
   isDriver: false,
   subscription: null,
+  subscriptionAccessRestricted: false,
   activeSupportSession: null,
   endSupportSession: async () => {},
 });
@@ -110,6 +115,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
   const [activeSupportSession, setActiveSupportSession] = useState<SupportSession>(null);
   const [supportFarms, setSupportFarms] = useState<Farm[]>([]);
   const [subscription, setSubscription] = useState<SubscriptionStatus>(null);
+  const [subscriptionAccessRestricted, setSubscriptionAccessRestricted] = useState(false);
 
   const loadFarms = async () => {
     if (!user) {
@@ -285,22 +291,31 @@ export function FarmProvider({ children }: { children: ReactNode }) {
           .maybeSingle();
         setIsOrgOwner(orgMembership?.role === 'ORG_OWNER');
 
-        // Fetch subscription status
+        // Fetch subscription status with entitlement check
         const { data: sub } = await supabase
           .from('org_subscriptions')
-          .select('status, billing_cycle, trial_ends_at, renews_at, subscription_plans!org_subscriptions_plan_id_fkey(name)')
+          .select('status, billing_cycle, trial_ends_at, renews_at, paid_through_at, grace_period_ends_at, subscription_plans!org_subscriptions_plan_id_fkey(name)')
           .eq('org_id', activeFarm.org_id)
           .maybeSingle();
         if (sub) {
+          const { data: entitlement } = await supabase.rpc('check_subscription_entitlement', {
+            p_org_id: activeFarm.org_id,
+          });
+          const hasAccess = entitlement?.has_access ?? false;
           setSubscription({
             status: sub.status,
             plan_name: (sub.subscription_plans as any)?.name || '—',
             billing_cycle: sub.billing_cycle,
             trial_ends_at: sub.trial_ends_at,
             renews_at: sub.renews_at,
+            paid_through_at: sub.paid_through_at,
+            grace_period_ends_at: sub.grace_period_ends_at,
+            has_access: hasAccess,
           });
+          setSubscriptionAccessRestricted(!hasAccess);
         } else {
           setSubscription(null);
+          setSubscriptionAccessRestricted(false);
         }
       }
     } else {
@@ -308,6 +323,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
       setOrganisation(null);
       setIsOrgOwner(false);
       setSubscription(null);
+      setSubscriptionAccessRestricted(false);
       setActiveSupportSession(null);
       setSupportFarms([]);
     }
@@ -378,7 +394,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
       platformRole, isPlatformAdmin, isSuperAdmin, isSystemAdmin,
       isMarketplaceAdmin, isInsuranceAdmin, canManagePlatformUsers,
       organisation, isOrgOwner, isSupplier, isDriver,
-      subscription, activeSupportSession, endSupportSession,
+      subscription, subscriptionAccessRestricted, activeSupportSession, endSupportSession,
     }}>
       {children}
     </FarmContext.Provider>

@@ -970,6 +970,19 @@ export default function SettingsPage() {
                 </div>
               )}
 
+              {subscription.status === 'ACTIVE' && subscription.grace_period_ends_at && (
+                <div className="rounded-lg bg-warning/5 border border-warning/30 p-3">
+                  <p className="text-sm font-medium text-warning">{t('sub.grace.title')}</p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    {t('sub.grace.body', {
+                      days: Math.max(0, Math.ceil(
+                        (new Date(subscription.grace_period_ends_at).getTime() - Date.now()) / 86400000
+                      )),
+                    })}
+                  </p>
+                </div>
+              )}
+
               {subscription.status === 'ACTIVE' && (
                 <Button
                   variant="outline"

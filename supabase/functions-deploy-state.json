@@ -84,6 +84,10 @@
     "sync": {
       "hasChanged": false,
       "hash": "29a2e30eed86eb28bbc1b733660542badd852fbf6b9a40caa2ca1c41807c5182"
+    },
+    "subscription-notifications": {
+      "hasChanged": false,
+      "hash": "d3684ea23a2baed2febe802f8396025b35da0282e6a86e94c76493b9da8cba5c"
     }
   }
 }

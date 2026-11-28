@@ -25,6 +25,7 @@ import { SupportChatWidget } from '@/components/support/support-chat-widget';
 import { Toaster } from '@/components/ui/sonner';
 import { useAuth } from '@/lib/auth-context';
 import { useFarm, type FarmRole } from '@/lib/farm-context';
+import { SubscriptionRestrictionScreen } from '@/components/app/subscription-restriction';
 import { useOffline } from '@/lib/offline/offline-context';
 import { usePreferences } from '@/lib/preferences-context';
 import { SyncStatusBar } from '@/components/offline/sync-status-bar';
@@ -61,7 +62,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, loading, signOut, twoFactorRequired, twoFactorVerified, twoFactorChecked } = useAuth();
   const {
     farm, farms, setFarm, loading: farmLoading, role, isAdmin, canAccessFinance,
-    isPlatformAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, activeSupportSession, endSupportSession, subscription,
+    isPlatformAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, activeSupportSession, endSupportSession, subscription, subscriptionAccessRestricted,
   } = useFarm();
   const { isOnline } = useOffline();
   const { t, startTour } = usePreferences();
@@ -156,6 +157,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   if (pathname === '/app/verify-2fa') {
     return <>{children}</>;
+  }
+
+  // Subscription access restriction: when the org's subscription has expired
+  // and access is restricted, show a dedicated screen that allows the user to
+  // reach billing/support but blocks all farm management features.
+  // Platform admins, suppliers, and drivers are not subject to this check.
+  const isSubjectToSubscription = isFarmMember && !isPlatformAdmin && !isSupplier && !isDriver;
+  const allowedPathsDuringRestriction = ['/app/settings', '/app/help', '/app/contact'];
+  if (
+    isSubjectToSubscription &&
+    subscriptionAccessRestricted &&
+    !allowedPathsDuringRestriction.includes(pathname)
+  ) {
+    return <SubscriptionRestrictionScreen subscription={subscription} />;
   }
 
   const roleBadge = role ? roleBadgeConfig[role] : null;
