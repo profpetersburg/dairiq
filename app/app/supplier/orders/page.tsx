@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Loader2, AlertTriangle, ShoppingCart, ArrowRight, Truck, PackageOpen,
 } from 'lucide-react';
@@ -38,6 +38,7 @@ export default function SupplierOrdersPage() {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [acting, setActing] = useState<string | null>(null);
+  const actingRef = useRef<string | null>(null);
   const [rejecting, setRejecting] = useState<MarketplaceOrder | null>(null);
   const [rejectReason, setRejectReason] = useState('');
 
@@ -73,6 +74,8 @@ export default function SupplierOrdersPage() {
   }, [items]);
 
   const advance = async (order: MarketplaceOrder, next: OrderStatus, reason?: string) => {
+    if (actingRef.current) return;
+    actingRef.current = order.id;
     setActing(order.id);
     const { error } = await supabase.rpc('transition_order_status', {
       p_order_id: order.id,
@@ -87,6 +90,7 @@ export default function SupplierOrdersPage() {
       setRejectReason('');
       await load();
     }
+    actingRef.current = null;
     setActing(null);
   };
 
