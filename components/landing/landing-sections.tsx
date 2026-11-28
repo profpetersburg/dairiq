@@ -10,7 +10,6 @@ import { HowItWorks } from './how-it-works';
 import { AISpotlight } from './ai-spotlight';
 import { OfflineSection } from './offline';
 import { MarketplaceSection } from './marketplace-section';
-import { VeterinaryShowcase } from './veterinary-showcase';
 import { Pricing } from './pricing';
 import { Testimonials } from './testimonials';
 import { FAQ } from './faq';
@@ -37,7 +36,6 @@ export function LandingSections({ lang }: { lang: Language }) {
         <AISpotlight lang={lang} />
         <OfflineSection lang={lang} />
         <MarketplaceSection lang={lang} />
-        <VeterinaryShowcase lang={lang} />
         <Pricing lang={lang} />
         <Testimonials lang={lang} />
         <FAQ lang={lang} />
