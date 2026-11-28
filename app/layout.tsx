@@ -1,19 +1,7 @@
 import './globals.css';
 import type { Metadata } from 'next';
-import { Inter, Sora } from 'next/font/google';
 import { ServiceWorkerRegistration } from '@/components/offline/sw-registration';
 import { InstallPrompt } from '@/components/offline/install-prompt';
-
-const inter = Inter({
-  subsets: ['latin'],
-  variable: '--font-inter',
-  display: 'swap',
-});
-const sora = Sora({
-  subsets: ['latin'],
-  variable: '--font-sora',
-  display: 'swap',
-});
 
 const SITE_URL = 'https://dairiq.com';
 const SITE_NAME = 'DairiQ';
@@ -124,8 +112,14 @@ export default function RootLayout({
         <link rel="alternate" hrefLang="en" href="https://dairiq.com/" />
         <link rel="alternate" hrefLang="sw" href="https://dairiq.com/sw" />
         <link rel="alternate" hrefLang="x-default" href="https://dairiq.com/" />
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=DM+Sans:wght@400;500;700&display=swap"
+        />
       </head>
-      <body className={`${inter.variable} ${sora.variable} font-sans antialiased`}>
+      <body className="font-sans antialiased">
         {children}
         <InstallPrompt />
         <ServiceWorkerRegistration />

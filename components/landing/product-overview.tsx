@@ -96,7 +96,7 @@ export function ProductOverview({ lang }: { lang: Language }) {
 
               <div className={`relative ${group.reverse ? 'lg:col-start-1 lg:row-start-1' : ''}`}>
                 <div
-                  className="pointer-events-none absolute -inset-3 rounded-[1.5rem] bg-gradient-to-br from-brand-300/20 via-transparent to-leaf-300/10 blur-xl"
+                  className="pointer-events-none absolute -inset-3 rounded-[1.5rem] bg-brand-100/50 blur-xl"
                   aria-hidden="true"
                 />
                 <div className="relative overflow-hidden rounded-panel border border-border bg-card shadow-float">

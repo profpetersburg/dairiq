@@ -197,7 +197,7 @@ export default function Verify2FAPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 bg-gradient-to-br from-primary/5 via-background to-accent/5">
+    <div className="min-h-screen flex items-center justify-center px-4 bg-background">
       <div className="w-full max-w-md">
         <Link href="/" className="mb-8 flex items-center justify-center" aria-label="DairiQ home">
           <Logo />

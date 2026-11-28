@@ -169,7 +169,7 @@ export function Navbar({ lang }: { lang: Language }) {
 
       <div className="relative h-0.5 w-full overflow-hidden bg-transparent">
         <div
-          className="h-full bg-gradient-to-r from-primary via-leaf-500 to-accent transition-[width] duration-150 ease-out"
+          className="h-full bg-primary transition-[width] duration-150 ease-out"
           style={{ width: `${progress}%` }}
         />
       </div>

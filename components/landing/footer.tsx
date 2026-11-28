@@ -57,36 +57,41 @@ export function Footer({ lang }: { lang: Language }) {
   const { openSettings } = useCookieConsent();
 
   return (
-    <footer className="border-t border-border bg-surface">
+    <footer className="bg-brand-900 text-dark-text">
       <div className="mx-auto max-w-shell px-4 py-16 sm:px-6 lg:px-8">
         <div className="grid gap-10 lg:grid-cols-12">
           <div className="lg:col-span-4">
             <Link href="/" className="group inline-flex" aria-label="DairiQ home">
               <Logo />
             </Link>
-            <p className="mt-4 max-w-sm text-sm leading-relaxed text-muted-foreground text-pretty">
+            <p className="mt-4 max-w-sm text-sm leading-relaxed text-dark-text text-pretty">
               {t('footer.tagline')}
             </p>
 
             <div className="mt-6 flex flex-wrap gap-3">
-              <Button size="sm" className="group" asChild>
+              <Button size="sm" variant="accent" className="group" asChild>
                 <Link href="/join">
                   {t('footer.startFree')}
                   <ArrowRight className="ml-1.5 h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
                 </Link>
               </Button>
-              <Button size="sm" variant="outline" asChild>
+              <Button
+                size="sm"
+                variant="outline"
+                className="border-primary-foreground/40 text-primary-foreground hover:border-primary-foreground/70 hover:bg-white/10 hover:text-primary-foreground"
+                asChild
+              >
                 <Link href="#demo">{t('footer.liveDemo')}</Link>
               </Button>
             </div>
 
-            <div className="mt-6 space-y-2 text-sm text-muted-foreground">
+            <div className="mt-6 space-y-2 text-sm text-dark-text">
               <p className="flex items-center gap-2">
-                <Mail className="h-4 w-4 text-brand-600" aria-hidden="true" />
+                <Mail className="h-4 w-4 text-accent" aria-hidden="true" />
                 hello@dairiq.com
               </p>
               <p className="flex items-center gap-2">
-                <MapPin className="h-4 w-4 text-brand-600" aria-hidden="true" />
+                <MapPin className="h-4 w-4 text-accent" aria-hidden="true" />
                 Nairobi, Kenya
               </p>
             </div>
@@ -94,7 +99,7 @@ export function Footer({ lang }: { lang: Language }) {
 
           {footerSections.map((section) => (
             <div key={section.titleKey} className="lg:col-span-2">
-              <h4 className="mb-4 font-display text-sm font-semibold tracking-tight">
+              <h4 className="mb-4 font-display text-sm font-bold tracking-tight text-white">
                 {t(section.titleKey)}
               </h4>
               <ul className="space-y-2.5">
@@ -102,7 +107,7 @@ export function Footer({ lang }: { lang: Language }) {
                   <li key={link.key}>
                     <Link
                       href={link.href}
-                      className="text-sm text-muted-foreground transition-colors hover:text-brand-700"
+                      className="text-sm text-dark-text transition-colors hover:text-white hover:underline"
                     >
                       {t(link.key)}
                     </Link>
@@ -113,26 +118,26 @@ export function Footer({ lang }: { lang: Language }) {
           ))}
         </div>
 
-        <div className="mt-12 flex flex-col items-center justify-between gap-4 border-t border-border pt-8 sm:flex-row">
-          <p className="text-xs text-muted-foreground">
+        <div className="mt-12 flex flex-col items-center justify-between gap-4 border-t border-white/15 pt-8 sm:flex-row">
+          <p className="text-xs text-dark-text">
             {t('footer.rights', { year: new Date().getFullYear() })}
           </p>
-          <div className="flex flex-wrap items-center justify-center gap-4 text-xs text-muted-foreground">
+          <div className="flex flex-wrap items-center justify-center gap-4 text-xs text-dark-text">
             <span className="flex items-center gap-1.5">
-              <WifiOff className="h-3.5 w-3.5 text-leaf-600" aria-hidden="true" />
+              <WifiOff className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
               {t('footer.offlineReady')}
             </span>
             <span className="flex items-center gap-1.5">
-              <ShieldCheck className="h-3.5 w-3.5 text-leaf-600" aria-hidden="true" />
+              <ShieldCheck className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
               {t('footer.private')}
             </span>
             <span>{t('footer.mpesa')}</span>
             <span>{t('footer.multiCurrency')}</span>
             <button
               onClick={openSettings}
-              className="flex items-center gap-1.5 transition-colors hover:text-foreground"
+              className="flex items-center gap-1.5 transition-colors hover:text-white"
             >
-              <Cookie className="h-3.5 w-3.5 text-leaf-600" aria-hidden="true" />
+              <Cookie className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
               Cookie settings
             </button>
           </div>

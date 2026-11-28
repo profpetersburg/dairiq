@@ -450,8 +450,8 @@ function CowTrendChart({ farmId, animals, selectedCow, onSelectCow }: { farmId: 
                         className={cn(
                           'w-full rounded-t-md transition-all relative',
                           r.isToday
-                            ? 'bg-gradient-to-t from-primary to-primary/60 hover:from-primary hover:to-primary/80'
-                            : 'bg-gradient-to-t from-primary/60 to-primary/20 hover:from-primary/80 hover:to-primary/40',
+                            ? 'bg-primary hover:brightness-95'
+                            : 'bg-primary/40 hover:bg-primary/60',
                         )}
                         style={{ height: `${Math.max(h, 2)}%` }}
                       >

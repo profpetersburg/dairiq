@@ -83,7 +83,7 @@ export function AISpotlight({ lang }: { lang: Language }) {
           </div>
 
           <div className="relative">
-            <div className="pointer-events-none absolute -inset-4 rounded-[2rem] bg-gradient-to-br from-gold-400/20 via-transparent to-brand-400/10 blur-2xl" aria-hidden="true" />
+            <div className="pointer-events-none absolute -inset-4 rounded-[2rem] bg-gold-100/40 blur-2xl" aria-hidden="true" />
             <div className="relative overflow-hidden rounded-panel border border-border bg-card shadow-float">
               <div className="flex items-center gap-3 border-b border-border px-5 py-4">
                 <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-gold-50">

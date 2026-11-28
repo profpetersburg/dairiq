@@ -80,7 +80,7 @@ export function MarketplaceSection({ lang }: { lang: Language }) {
                   width={600}
                   height={192}
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-card via-card/30 to-transparent" />
+                <div className="absolute inset-0 bg-card/85" />
                 <span className={`absolute left-4 top-4 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${card.accent}`}>
                   <card.icon className="h-3 w-3" aria-hidden="true" />
                   {t(card.tagKey)}
