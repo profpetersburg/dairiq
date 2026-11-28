@@ -62,6 +62,8 @@ export const vetMessages: PageMessages = {
     'vet.onb.submittedBody': 'Our team is reviewing your credentials. Farms can appoint you once approved.',
     'vet.onb.rejectedBody': 'Your application was not approved. Update your details and documents, then submit again.',
     'vet.onb.required': 'Full name, registration number, county and qualification are required.',
+    'vet.onb.back': 'Back',
+    'vet.onb.next': 'Continue',
     'vet.onb.status': 'Verification status',
 
     // Verification statuses and document statuses
@@ -342,6 +344,8 @@ export const vetMessages: PageMessages = {
     'vet.onb.submittedBody': 'Timu yetu inakagua hati zako. Mashamba yanaweza kukuajiri mara tu unapoidhinishwa.',
     'vet.onb.rejectedBody': 'Maombi yako hayakuidhinishwa. Sasisha taarifa na hati zako, kisha uwasilishe tena.',
     'vet.onb.required': 'Jina kamili, namba ya usajili, kaunti na elimu ni lazima.',
+    'vet.onb.back': 'Rudi',
+    'vet.onb.next': 'Endelea',
     'vet.onb.status': 'Hali ya uthibitisho',
 
     'vet.status.DRAFT': 'Rasimu',

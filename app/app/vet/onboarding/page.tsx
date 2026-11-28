@@ -223,7 +223,7 @@ export default function VetOnboardingPage() {
       setProfile(updated);
       toast.success(t('vet.onb.submitted'));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('vet.onb.submitFailed'));
+      setError(e instanceof Error && e.message ? e.message : t('vet.onb.submitFailed'));
     } finally {
       setSubmitting(false);
     }
