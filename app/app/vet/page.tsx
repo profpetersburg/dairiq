@@ -19,6 +19,7 @@ import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth-context';
 import { usePreferences } from '@/lib/preferences-context';
+import { VetMessagesSection } from '@/components/vet/vet-chat';
 import {
   fetchMyVetProfile, fetchMyVetFarms, fetchVetConsultations, createConsultation,
   saveConsultation, vetStatusTone, fetchVetServiceRequests, respondToServiceRequest,
@@ -118,6 +119,11 @@ export default function VetWorkspacePage() {
         <h1 className="font-display text-2xl font-bold">{t('nav.vetPortal')}</h1>
         <p className="mt-0.5 text-sm text-muted-foreground">{t('desc.vetPortal')}</p>
       </div>
+
+      <section className="space-y-3">
+        <h2 className="font-display text-lg font-bold">{t('vet.chat.title')}</h2>
+        <VetMessagesSection />
+      </section>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">{t('vet.admin.approved')}</p><p className="mt-1 font-display text-2xl font-bold" data-numeric>{acceptedFarms.length}</p></CardContent></Card>

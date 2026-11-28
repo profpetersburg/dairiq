@@ -4,6 +4,8 @@ import { useEffect, useState, useCallback } from 'react';
 import { Plus, Stethoscope, Loader2, AlertCircle, Droplets, Beef, Pencil, Trash2 } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { VetCareSection, DiseaseSection } from '@/components/vet/farm-vet-health';
+import { VetMessagesSection } from '@/components/vet/vet-chat';
+import { VetContactLauncher } from '@/components/vet/vet-contact-actions';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -128,6 +130,7 @@ export default function HealthPage() {
         <TabsTrigger value="records">{t('health.tab.records')}</TabsTrigger>
         <TabsTrigger value="vet">{t('health.tab.vet')}</TabsTrigger>
         <TabsTrigger value="disease">{t('health.tab.disease')}</TabsTrigger>
+        <TabsTrigger value="messages">{t('health.tab.messages')}</TabsTrigger>
       </TabsList>
 
       <TabsContent value="records" className="mt-4 space-y-4">
@@ -318,6 +321,16 @@ export default function HealthPage() {
 
       <TabsContent value="disease" className="mt-4">
         <DiseaseSection farmId={farm.id} animals={animals} />
+      </TabsContent>
+
+      <TabsContent value="messages" className="mt-4 space-y-4">
+        <VetMessagesSection />
+        <Card>
+          <CardContent className="space-y-3 p-4">
+            <p className="text-sm font-medium">{t('vet.chat.contactVet')}</p>
+            <VetContactLauncher farmId={farm.id} farmName={farm.name} animalId={null} />
+          </CardContent>
+        </Card>
       </TabsContent>
       </Tabs>
     </div>

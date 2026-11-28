@@ -548,10 +548,11 @@ export async function fetchFarmVetLinks(farmId: string): Promise<{
   status: string;
   vet_name: string | null;
   vet_county: string | null;
+  vet_phone: string | null;
 }[]> {
   const { data, error } = await supabase
     .from('farm_veterinarians')
-    .select('id, veterinarian_user_id, relationship_type, status, veterinarian_profiles(full_name, county)')
+    .select('id, veterinarian_user_id, relationship_type, status, veterinarian_profiles(full_name, county, phone)')
     .eq('farm_id', farmId)
     .order('created_at', { ascending: false });
   if (error) throw error;
@@ -562,6 +563,7 @@ export async function fetchFarmVetLinks(farmId: string): Promise<{
     status: row.status,
     vet_name: row.veterinarian_profiles?.full_name ?? null,
     vet_county: row.veterinarian_profiles?.county ?? null,
+    vet_phone: row.veterinarian_profiles?.phone ?? null,
   }));
 }
 

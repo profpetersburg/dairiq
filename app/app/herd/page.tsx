@@ -42,6 +42,7 @@ import { fetchRecords, createRecord, updateRecord, deleteRecord } from '@/lib/of
 import { toast } from 'sonner';
 import { validateAnimal, logAudit, logOverride, ValidationIssue } from '@/lib/validation';
 import { ValidationConfirmDialog } from '@/components/validation-confirm-dialog';
+import { VetContactLauncher } from '@/components/vet/vet-contact-actions';
 import { usePreferences } from '@/lib/preferences-context';
 
 type Animal = {
@@ -217,6 +218,7 @@ export default function HerdPage() {
       {selected && (
         <AnimalDetailDialog
           animal={selected}
+          farmId={farm.id}
           onClose={() => setSelected(null)}
           canEdit={!!isAdmin}
           onStatusChange={(id, status) => {
@@ -565,8 +567,9 @@ function EditAnimalDialog({ animal, farmId, onClose, onSaved }: { animal: Animal
   );
 }
 
-function AnimalDetailDialog({ animal, onClose, onStatusChange, canEdit, onEdit, onDelete }: {
+function AnimalDetailDialog({ animal, farmId, onClose, onStatusChange, canEdit, onEdit, onDelete }: {
   animal: Animal;
+  farmId: string;
   onClose: () => void;
   onStatusChange: (id: string, status: string) => void;
   canEdit: boolean;
@@ -655,6 +658,12 @@ function AnimalDetailDialog({ animal, onClose, onStatusChange, canEdit, onEdit, 
               </Button>
             </div>
           )}
+          <div className="rounded-lg border border-border bg-surface p-3">
+            <p className="text-xs font-medium text-muted-foreground">{t('vet.chat.contactVet')}</p>
+            <div className="mt-2">
+              <VetContactLauncher farmId={farmId} animalId={animal.id} animalTag={animal.tag} onStarted={() => onClose()} />
+            </div>
+          </div>
         </div>
       </DialogContent>
     </Dialog>

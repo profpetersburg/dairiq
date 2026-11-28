@@ -17,6 +17,8 @@ import {
 import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
 import { respondToFarmVetLink } from '@/lib/vet';
+import { VetContactActions } from '@/components/vet/vet-contact-actions';
+import { useFarm } from '@/lib/farm-context';
 import { usePreferences } from '@/lib/preferences-context';
 import {
   fetchVetDirectory, requestFarmVetConnection, fetchFarmVetLinks,
@@ -34,6 +36,7 @@ const SEVERITIES = ['WATCH', 'OUTBREAK'] as const;
 
 export function VetCareSection({ farmId }: { farmId: string }) {
   const { t } = usePreferences();
+  const { farm } = useFarm();
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [directory, setDirectory] = useState<VetDirectoryEntry[]>([]);
@@ -130,6 +133,15 @@ export function VetCareSection({ farmId }: { farmId: string }) {
                   )}>
                     {t(`vet.relStatus.${l.status}`)}
                   </Badge>
+                  {l.status === 'ACCEPTED' && (
+                    <VetContactActions
+                      farmId={farmId}
+                      farmName={farm?.name}
+                      vetUserId={l.veterinarian_user_id}
+                      vetName={l.vet_name ?? '—'}
+                      vetPhone={l.vet_phone ?? null}
+                    />
+                  )}
                   {(l.status === 'PENDING' || l.status === 'ACCEPTED') && (
                     <Button
                       size="sm"
@@ -185,6 +197,15 @@ export function VetCareSection({ farmId }: { farmId: string }) {
                     {t(`vet.prio.${r.priority}`)}
                   </Badge>
                   <Badge variant="outline" className="text-xs">{t(`vet.requestStatus.${r.status}`)}</Badge>
+                  {r.status === 'ACCEPTED' && r.veterinarian_user_id && (
+                    <VetContactActions
+                      farmId={farmId}
+                      farmName={farm?.name}
+                      vetUserId={r.veterinarian_user_id}
+                      vetName="—"
+                      vetPhone={null}
+                    />
+                  )}
                   {r.status === 'PENDING' && (
                     <Button
                       size="sm"
