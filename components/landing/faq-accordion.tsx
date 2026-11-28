@@ -9,7 +9,7 @@ import {
 import type { Language } from '@/lib/i18n/dictionary';
 import { landingT } from '@/lib/i18n/landing/dictionary';
 
-const FAQ_IDS = ['1', '2', '3', '4', '5', '6', '7', '8'];
+const FAQ_IDS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14'];
 
 export function FAQAccordion({ lang }: { lang: Language }) {
   return (

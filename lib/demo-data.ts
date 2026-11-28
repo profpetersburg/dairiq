@@ -274,6 +274,7 @@ export const features = [
   { icon: 'Milk', title: 'Milk Production', description: 'Record by session (morning, afternoon, evening). Track quality metrics, lactation curves, and detect drops automatically.' },
   { icon: 'Heart', title: 'Breeding & Pregnancy', description: 'Heat detection, AI records, pregnancy checks, calving. AI-powered heat prediction based on historical patterns.' },
   { icon: 'Stethoscope', title: 'Animal Health', description: 'Disease, treatment, vaccination tracking with automatic milk withdrawal management. Never sell contaminated milk.' },
+  { icon: 'HeartPulse', title: 'Veterinary & Animal Health', description: 'Connect with verified veterinarians, request services, and keep every diagnosis, prescription and follow-up in one digital health record.' },
   { icon: 'Wheat', title: 'Feed & Rations', description: 'Track feed inventory, create ration plans, calculate cost per cow and cost per litre. AI flags feed-related production drops.' },
   { icon: 'Calculator', title: 'Farm Profitability', description: 'Revenue, expenses, cost per litre, profit per cow. Know exactly which animals and activities generate value.' },
   { icon: 'Bot', title: 'AI Farm Assistant', description: 'Ask questions in plain language. Get answers from your actual data. Daily intelligence briefing every morning.' },

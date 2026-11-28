@@ -28,6 +28,9 @@ export const featuresMessages: PageMessages = {
     'features.item.ai': 'AI Farm Assistant',
     'features.item.aiDesc':
       'Ask questions in plain language. Get answers from your actual data. Daily intelligence briefing every morning.',
+    'features.item.vet': 'Veterinary & Animal Health',
+    'features.item.vetDesc':
+      'Connect with verified veterinarians, request services, and keep every diagnosis, prescription and follow-up in one digital health record.',
     'features.item.offline': 'Offline-First',
     'features.item.offlineDesc':
       'Full data capture without internet. Sync with conflict detection when connection returns. No record ever lost.',
@@ -70,6 +73,9 @@ export const featuresMessages: PageMessages = {
     'features.item.ai': 'Msaidizi wa Shamba wa AI',
     'features.item.aiDesc':
       'Uliza maswali kwa lugha ya kawaida. Pata majibu kutoka kwenye data yako halisi. Muhtasari wa maarifa kila asubuhi.',
+    'features.item.vet': 'Mifugo na Afya ya Wanyama',
+    'features.item.vetDesc':
+      'Unganisha na wauguzi waliothibitishwa, oomba huduma, na uhifadhi kila utambuzi, dozi na ufuatiliaji kwenye rekodi moja ya afya.',
     'features.item.offline': 'Inafanya Kazi Bila Mtandao',
     'features.item.offlineDesc':
       'Kukusanya data kamili bila mtandao. Inasawazisha na kutambua migongano mtandao unaporejea. Hakuna rekodi inayopotea.',

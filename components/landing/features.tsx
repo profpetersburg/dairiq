@@ -1,6 +1,6 @@
 import {
   Beef, Milk, Heart, Stethoscope, Wheat, Calculator, Bot, WifiOff, ArrowRight,
-  CloudOff, RefreshCw, CheckCircle2,
+  CloudOff, RefreshCw, CheckCircle2, HeartPulse,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { features } from '@/lib/demo-data';
@@ -8,10 +8,10 @@ import { landingT } from '@/lib/i18n/landing/dictionary';
 import type { Language } from '@/lib/i18n/dictionary';
 
 const iconMap: Record<string, React.ElementType> = {
-  Beef, Milk, Heart, Stethoscope, Wheat, Calculator, Bot, WifiOff,
+  Beef, Milk, Heart, Stethoscope, Wheat, Calculator, Bot, WifiOff, HeartPulse,
 };
 
-const featureIds = ['herd', 'milk', 'breeding', 'health', 'feed', 'finance', 'ai', 'offline'];
+const featureIds = ['herd', 'milk', 'breeding', 'health', 'vet', 'feed', 'finance', 'ai', 'offline'];
 
 export function Features({ lang }: { lang: Language }) {
   const t = (key: string, params?: Record<string, string | number>) => landingT(lang, key, params);
