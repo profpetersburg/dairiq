@@ -21,6 +21,8 @@ const ALERT_TYPES = [
   'PAYOUT_FAILED',
   'PAYOUT_ACCOUNT_VERIFIED',
   'PAYOUT_ACCOUNT_REJECTED',
+  'KYC_APPROVED',
+  'KYC_REJECTED',
 ] as const;
 
 type AlertType = (typeof ALERT_TYPES)[number];

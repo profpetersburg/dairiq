@@ -5,6 +5,10 @@ import type { Language } from '@/lib/i18n/dictionary';
 import { landingT } from '@/lib/i18n/landing/dictionary';
 import { PricingPlans, type PricingCardData } from './pricing-plans';
 
+// Always fetch fresh plan data from the database so price changes are
+// reflected immediately rather than served from the Next.js render cache.
+export const revalidate = 0;
+
 type Plan = {
   id: string;
   name: string;

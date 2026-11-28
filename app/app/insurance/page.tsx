@@ -187,6 +187,7 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
   const [lastPolledAt, setLastPolledAt] = useState<Date | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelledRef = useRef(false);
 
   const loadDetail = useCallback(async () => {
     setLoading(true);
@@ -207,13 +208,15 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
   // or UNDERWRITING), poll the Modela order periodically. Stop when a quote
   // becomes available, is declined, or the order reaches a terminal state.
   const doPoll = useCallback(async () => {
-    if (!app.modela_order_id) return;
+    if (!app.modela_order_id || cancelledRef.current) return;
     setPolling(true);
     try {
       const result = await pollOrder(app.id);
+      if (cancelledRef.current) return;
       setLastPolledAt(new Date());
       setStatusMessage(result.status_message || null);
       await loadDetail();
+      if (cancelledRef.current) return;
 
       // Determine if we should continue polling
       const shouldContinue =
@@ -226,19 +229,22 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
         result.application_status !== 'POLICY_ISSUED' &&
         (result.carrier_request_status === 'queued' || result.carrier_request_status === 'sent');
 
-      if (shouldContinue && result.poll_interval_ms > 0) {
+      if (shouldContinue && result.poll_interval_ms > 0 && !cancelledRef.current) {
         pollTimerRef.current = setTimeout(() => { doPoll(); }, result.poll_interval_ms);
       } else {
         setPolling(false);
       }
     } catch (err) {
-      // On error, wait longer before retrying
+      if (cancelledRef.current) return;
       pollTimerRef.current = setTimeout(() => { doPoll(); }, 60000);
     }
   }, [app.id, app.modela_order_id, loadDetail]);
 
-  // Start polling automatically when the application is in underwriting
+  // Start polling automatically when the application is in underwriting.
+  // Cleans up on unmount or navigation: cancels the cancelled flag so
+  // in-flight fetches and scheduled retries stop, and clears the timer.
   useEffect(() => {
+    cancelledRef.current = false;
     const isUnderwriting =
       app.modela_order_id &&
       (app.status === 'SUBMITTED' || app.status === 'UNDERWRITING');
@@ -248,6 +254,7 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
     }
 
     return () => {
+      cancelledRef.current = true;
       if (pollTimerRef.current) {
         clearTimeout(pollTimerRef.current);
         pollTimerRef.current = null;
@@ -260,8 +267,10 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
     try {
       await requestQuote(app.id);
       await loadDetail();
-      // Start polling after requesting a quote
-      setTimeout(() => { doPoll(); }, 2000);
+      // Start polling after requesting a quote — tracked so cleanup cancels it
+      if (!cancelledRef.current) {
+        pollTimerRef.current = setTimeout(() => { doPoll(); }, 2000);
+      }
       toast.success(t('insurance.quoteRequested'));
     } catch (err) {
       toast.error((err as Error).message);
