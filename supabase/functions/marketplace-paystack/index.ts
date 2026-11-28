@@ -13,9 +13,13 @@ function json(body: unknown, status = 200) {
   });
 }
 
+// When `channel` is "all" (or anything not in the map) we send no `channels`
+// field to Paystack, so the hosted checkout shows every method enabled on the
+// account (card, M-Pesa, Apple Pay, bank transfer, etc.) — matching the
+// subscription checkout behaviour. Specific channels can still be requested.
 const CHANNELS: Record<string, string[]> = {
-  apple_pay: ["apple_pay", "card"],
-  card: ["card", "apple_pay"],
+  card: ["card"],
+  apple_pay: ["apple_pay"],
 };
 
 Deno.serve(async (req: Request) => {
@@ -105,18 +109,25 @@ Deno.serve(async (req: Request) => {
       ? callbackOrigin
       : Deno.env.get("SITE_URL") || "";
 
+    const initBody: Record<string, unknown> = {
+      email: user.email,
+      amount: Math.round(amount * 100),
+      currency: order.currency,
+      reference,
+      callback_url: origin ? `${origin}/app/marketplace/orders/${orderId}` : undefined,
+      metadata: { kind: "marketplace", order_id: orderId, payment_id: payment.id },
+    };
+
+    // Only restrict channels when a specific one is requested. For "all" or
+    // unspecified, omit the field so Paystack shows every available method.
+    if (channel && CHANNELS[channel]) {
+      initBody.channels = CHANNELS[channel];
+    }
+
     const initRes = await fetch("https://api.paystack.co/transaction/initialize", {
       method: "POST",
       headers: { Authorization: `Bearer ${paystackSecret}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        email: user.email,
-        amount: Math.round(amount * 100),
-        currency: order.currency,
-        reference,
-        channels: CHANNELS[channel] ?? CHANNELS.card,
-        callback_url: origin ? `${origin}/app/marketplace/orders/${orderId}` : undefined,
-        metadata: { kind: "marketplace", order_id: orderId, payment_id: payment.id },
-      }),
+      body: JSON.stringify(initBody),
     });
     const initData = await initRes.json();
 

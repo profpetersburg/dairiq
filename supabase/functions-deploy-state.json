@@ -23,7 +23,7 @@
     },
     "marketplace-paystack": {
       "hasChanged": false,
-      "hash": "2f68b81ea4e27c2c78156a21c9832425270f41ebb70f5236115d9dd339e03b14"
+      "hash": "9aaefd61d776f395a0f5a0c82295abb04f4ac552274caef3e4bf20f59a56819e"
     },
     "modela-proxy": {
       "hasChanged": false,
@@ -84,10 +84,6 @@
     "sync": {
       "hasChanged": false,
       "hash": "29a2e30eed86eb28bbc1b733660542badd852fbf6b9a40caa2ca1c41807c5182"
-    },
-    "modela-probe": {
-      "hasChanged": false,
-      "hash": "82b9e16848ab9e124dc1fbfcdaa71829cda7ee8e838298eb1800f4bc015cd72d"
     }
   }
 }

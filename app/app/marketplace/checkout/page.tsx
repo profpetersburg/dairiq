@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
   MapPin, Loader2, CheckCircle2, AlertTriangle, Truck, CreditCard,
-  Smartphone, ShoppingBasket, PackageOpen, ArrowLeft, Apple, ExternalLink,
+  Smartphone, ShoppingBasket, PackageOpen, ArrowLeft, ExternalLink,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -30,7 +30,7 @@ import {
 import { cn } from '@/lib/utils';
 
 type Stage = 'form' | 'paying' | 'placed';
-type PayMethod = 'mpesa' | 'apple_pay' | 'card';
+type PayMethod = 'mpesa' | 'paystack';
 
 declare global {
   interface Window {
@@ -53,7 +53,6 @@ export default function CheckoutPage() {
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [locating, setLocating] = useState(false);
   const [method, setMethod] = useState<PayMethod>('mpesa');
-  const [applePayAvailable, setApplePayAvailable] = useState(false);
   const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null);
   const [phone, setPhone] = useState('');
   const [error, setError] = useState('');
@@ -69,14 +68,6 @@ export default function CheckoutPage() {
   const existingOrderId = searchParams.get('order');
 
   const supplierId = basket?.supplierId ?? null;
-
-  useEffect(() => {
-    try {
-      setApplePayAvailable(Boolean(window.ApplePaySession?.canMakePayments()));
-    } catch {
-      setApplePayAvailable(false);
-    }
-  }, []);
 
   useEffect(() => {
     if (!supplierId) return;
@@ -177,7 +168,7 @@ export default function CheckoutPage() {
     }
 
     // Opened during the click so the browser does not block it as an unrequested popup.
-    const payWindow = method !== 'mpesa' ? window.open('', '_blank') : null;
+    const payWindow = method === 'paystack' ? window.open('', '_blank') : null;
 
     setSubmitting(true);
     try {
@@ -230,7 +221,7 @@ export default function CheckoutPage() {
         body: JSON.stringify({
           action: 'initialize',
           orderId,
-          channel: method === 'apple_pay' ? 'apple_pay' : 'card',
+          channel: 'all',
           callbackOrigin: window.location.origin,
         }),
       });
@@ -419,7 +410,7 @@ export default function CheckoutPage() {
               <p className="font-mono text-sm font-semibold" data-numeric>{order.order_number}</p>
             )}
 
-            {method !== 'mpesa' && (
+            {method === 'paystack' && (
               <div className="space-y-3 pt-2">
                 {stage === 'paying' && (
                   <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground" aria-busy="true">
@@ -440,16 +431,13 @@ export default function CheckoutPage() {
                   <Button
                     disabled={paying}
                     onClick={() => order && startPaystackPayment(order.id, window.open('', '_blank'))}
-                    className={method === 'apple_pay' ? 'bg-black text-white hover:bg-black/85' : undefined}
                   >
                     {paying ? (
                       <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden />
-                    ) : method === 'apple_pay' ? (
-                      <Apple className="mr-1.5 h-4 w-4" aria-hidden />
                     ) : (
                       <CreditCard className="mr-1.5 h-4 w-4" aria-hidden />
                     )}
-                    {method === 'apple_pay' ? t('mp.checkout.payApplePay') : t('mp.checkout.payNow')}
+                    {t('mp.checkout.payNow')}
                   </Button>
                 )}
               </div>
@@ -525,10 +513,7 @@ export default function CheckoutPage() {
 
   const methodOptions: { id: PayMethod; label: string; icon: typeof CreditCard }[] = [
     { id: 'mpesa', label: t('mp.checkout.mpesa'), icon: Smartphone },
-    ...(applePayAvailable
-      ? [{ id: 'apple_pay' as const, label: t('mp.checkout.applePay'), icon: Apple }]
-      : []),
-    { id: 'card', label: t('mp.checkout.card'), icon: CreditCard },
+    { id: 'paystack', label: t('mp.checkout.paystack'), icon: CreditCard },
   ];
 
   return (
@@ -647,7 +632,7 @@ export default function CheckoutPage() {
               <div
                 role="radiogroup"
                 aria-label={t('mp.checkout.paymentTitle')}
-                className={cn('grid gap-2', methodOptions.length === 3 ? 'grid-cols-3' : 'grid-cols-2')}
+                className="grid gap-2 grid-cols-2"
               >
                 {methodOptions.map(({ id, label, icon: Icon }) => (
                   <button
@@ -659,9 +644,7 @@ export default function CheckoutPage() {
                     className={cn(
                       'flex min-h-touch items-center justify-center gap-2 rounded-tile border px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                       method === id
-                        ? id === 'apple_pay'
-                          ? 'border-black bg-black text-white'
-                          : 'border-brand-200 bg-brand-50 text-brand-700'
+                        ? 'border-brand-200 bg-brand-50 text-brand-700'
                         : 'border-border hover:bg-muted'
                     )}
                   >
@@ -671,9 +654,9 @@ export default function CheckoutPage() {
                 ))}
               </div>
 
-              {method !== 'mpesa' && (
+              {method === 'paystack' && (
                 <p className="text-xs text-muted-foreground">
-                  {method === 'apple_pay' ? t('mp.checkout.applePayNote') : t('mp.checkout.cardNote')}
+                  {t('mp.checkout.paystackNote')}
                 </p>
               )}
 
@@ -756,7 +739,7 @@ export default function CheckoutPage() {
               )}
 
               <Button
-                className={cn('w-full', method === 'apple_pay' && 'bg-black text-white hover:bg-black/85')}
+                className="w-full"
                 onClick={handlePlaceOrder}
                 disabled={submitting}
               >
@@ -764,11 +747,6 @@ export default function CheckoutPage() {
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />
                     {t('mp.checkout.placing')}
-                  </>
-                ) : method === 'apple_pay' ? (
-                  <>
-                    <Apple className="mr-1.5 h-4 w-4" aria-hidden />
-                    {t('mp.checkout.placeApplePay')}
                   </>
                 ) : (
                   <>
