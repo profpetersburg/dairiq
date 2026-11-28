@@ -78,7 +78,7 @@ export const sharedMessages: PageMessages = {
     'footer.joinFarm': 'Join as a Farm',
     'footer.joinSupplier': 'Join as a Supplier',
     'footer.joinDriver': 'Join as a Driver',
-    'footer.joinVeterinarian': 'Join as a Veterinarian',
+    'footer.joinVeterinarian': 'I am a veterinarian',
   },
   sw: {
     // Navbar
@@ -157,6 +157,6 @@ export const sharedMessages: PageMessages = {
     'footer.joinFarm': 'Jiunge kama Shamba',
     'footer.joinSupplier': 'Jiunge kama Msambazaji',
     'footer.joinDriver': 'Jiunge kama Dereva',
-    'footer.joinVeterinarian': 'Jiunge kama Daktari wa Mifugo',
+    'footer.joinVeterinarian': 'Mimi ni daktari wa mifugo',
   },
 };
