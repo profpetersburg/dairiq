@@ -128,6 +128,23 @@ export default function SignUpPage() {
       }
     }
 
+    // A vet account is only recognised as such once a veterinarian profile row
+    // exists — create the draft row up front so onboarding can collect the
+    // professional details into it.
+    if (data.user && intent === 'veterinarian') {
+      const { error: vetError } = await supabase.from('veterinarian_profiles').insert({
+        user_id: data.user.id,
+        full_name: '',
+        registration_number: '',
+        qualification: '',
+      });
+      if (vetError) {
+        setError('Account created but vet profile setup failed. Contact support to continue.');
+        setLoading(false);
+        return;
+      }
+    }
+
     router.push(afterSignupPath);
   };
 
