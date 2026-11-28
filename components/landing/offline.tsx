@@ -64,7 +64,7 @@ export function OfflineSection({ lang }: { lang: Language }) {
           </div>
 
           <div className="relative">
-            <div className="pointer-events-none absolute -inset-4 rounded-[2rem] bg-brand-100/50 blur-2xl" aria-hidden="true" />
+            <div className="pointer-events-none absolute -inset-4 rounded-[2rem] bg-gradient-to-br from-brand-400/15 via-transparent to-leaf-400/10 blur-2xl" aria-hidden="true" />
             <Card className="relative p-6 shadow-float">
               <div className="mb-6 flex items-center justify-between">
                 <div className="flex items-center gap-2">

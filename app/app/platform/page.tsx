@@ -1625,7 +1625,7 @@ function ContactSettings({ canEdit }: { canEdit: boolean }) {
                 {promoText && (
                   <div className="space-y-1">
                     <Label>{t('platform.promo.preview')}</Label>
-                    <div className="relative bg-primary text-primary-foreground rounded-lg overflow-hidden">
+                    <div className="relative bg-gradient-to-r from-primary to-primary/80 text-primary-foreground rounded-lg overflow-hidden">
                       <div className="mx-auto max-w-7xl px-4">
                         <div className="flex items-center justify-center gap-3 py-2.5 text-center">
                           <Sparkles className="h-4 w-4 shrink-0 animate-pulse" />

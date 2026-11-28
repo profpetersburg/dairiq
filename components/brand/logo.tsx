@@ -16,7 +16,7 @@ export function LogoMark({ className }: { className?: string }) {
       )}
     >
       <span className="font-display leading-none">Q</span>
-      <span className="pointer-events-none absolute inset-0 rounded-xl bg-white/10" />
+      <span className="pointer-events-none absolute inset-0 rounded-xl bg-gradient-to-br from-white/25 via-transparent to-black/10" />
     </div>
   );
 }

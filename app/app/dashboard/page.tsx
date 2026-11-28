@@ -145,7 +145,7 @@ export default function DashboardPage() {
         </>
       )}
 
-      <div className="relative overflow-hidden rounded-panel bg-brand-700 p-5 text-primary-foreground shadow-elevate lg:p-6">
+      <div className="relative overflow-hidden rounded-panel bg-gradient-to-br from-brand-700 via-brand-600 to-brand-700 p-5 text-primary-foreground shadow-elevate lg:p-6">
         <div className="absolute inset-0 bg-dot opacity-10" aria-hidden="true" />
         <div
           className="pointer-events-none absolute -right-10 -top-16 h-56 w-56 rounded-full bg-accent/25 blur-3xl"
@@ -274,8 +274,8 @@ export default function DashboardPage() {
                       <div className="flex flex-1 items-end">
                         <div
                           className={cn(
-                            'relative w-full rounded-t-md transition-colors duration-150',
-                            isLast ? 'bg-primary' : 'bg-primary/40'
+                            'relative w-full rounded-t-md bg-gradient-to-t transition-all duration-300',
+                            isLast ? 'from-primary to-brand-400' : 'from-primary/40 to-brand-200'
                           )}
                           style={{ height: `${Math.max(h, 2)}%` }}
                         >

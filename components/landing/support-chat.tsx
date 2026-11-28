@@ -228,7 +228,7 @@ export function LandingSupportChat({ lang }: { lang: Language }) {
             role="dialog"
             aria-label={t('ls.support.title')}
           >
-            <div className="flex items-start justify-between gap-2 border-b border-border bg-brand-800 px-4 py-3 text-white">
+            <div className="flex items-start justify-between gap-2 border-b border-border bg-gradient-to-br from-brand-700 to-brand-800 px-4 py-3 text-white">
               <div className="min-w-0">
                 <p className="flex items-center gap-1.5 text-sm font-semibold">
                   <Headset className="h-4 w-4" aria-hidden />

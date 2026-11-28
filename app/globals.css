@@ -16,76 +16,55 @@
 */
 @layer base {
   :root {
-    /* --- Theme palette (2026 restyle) ----------------------------------
-       Anchored on the spec: bg #F6F8F4, surface #FFFFFF, border #DCE6DE,
-       text #0F2A20 / muted #3F5148, green-800 #0F3D2E, green-600 #2F7D57,
-       accent #F2B632 on dark text. Ramps are re-anchored to these stops. */
-    --bg: 90 22% 96%;
-    --surface: 0 0% 100%;
-    --border-base: 132 17% 88%;
-    --text-base: 158 47% 11%;
-    --text-muted-base: 150 12% 28%;
-    --green-900: 158 47% 11%;
-    --green-800: 160 61% 15%;
-    --green-600: 151 45% 34%;
-    --green-100: 133 19% 91%;
-    --accent-base: 41 88% 57%;
-    --accent-soft: 44 92% 90%;
-    --accent-soft-foreground: 41 100% 15%;
-    --success-bg: 141 42% 91%;
-    --success-text: 147 60% 20%;
-    --dark-section-card: 160 57% 20%;
-    --dark-section-text: 140 18% 80%;
-
     /* --- Brand: deep agricultural green ------------------------------- */
-    --brand-50: 133 19% 96%;
-    --brand-100: var(--green-100);
-    --brand-200: 133 17% 82%;
-    --brand-300: 133 16% 66%;
-    --brand-400: 151 42% 46%;
-    --brand-500: 151 44% 40%;
-    --brand-600: var(--green-600);
-    --brand-700: 152 46% 26%;
-    --brand-800: var(--green-800);
-    --brand-900: var(--green-900);
-    --brand-950: 158 48% 6%;
+    --brand-50: 152 44% 96%;
+    --brand-100: 152 42% 90%;
+    --brand-200: 152 38% 80%;
+    --brand-300: 152 34% 66%;
+    --brand-400: 152 36% 48%;
+    --brand-500: 152 48% 34%;
+    --brand-600: 152 56% 26%;
+    --brand-700: 152 60% 20%;
+    --brand-800: 152 62% 15%;
+    --brand-900: 152 60% 11%;
+    --brand-950: 152 58% 7%;
 
     /* --- Leaf: fresh growth green -------------------------------------- */
-    --leaf-50: 133 19% 96%;
-    --leaf-100: var(--green-100);
-    --leaf-200: 133 17% 82%;
-    --leaf-300: 133 16% 66%;
-    --leaf-400: 151 42% 46%;
-    --leaf-500: 151 44% 40%;
-    --leaf-600: var(--green-600);
-    --leaf-700: 152 46% 26%;
-    --leaf-800: var(--green-800);
-    --leaf-900: var(--green-900);
+    --leaf-50: 138 52% 96%;
+    --leaf-100: 138 50% 90%;
+    --leaf-200: 138 46% 79%;
+    --leaf-300: 138 44% 64%;
+    --leaf-400: 138 48% 47%;
+    --leaf-500: 138 56% 36%;
+    --leaf-600: 138 62% 28%;
+    --leaf-700: 138 64% 22%;
+    --leaf-800: 138 62% 17%;
+    --leaf-900: 138 58% 13%;
 
     /* --- Gold: milk, grain and farm produce ---------------------------- */
-    --gold-50: 44 92% 96%;
-    --gold-100: 44 90% 88%;
-    --gold-200: 44 86% 80%;
-    --gold-300: 43 84% 68%;
-    --gold-400: var(--accent-base);
-    --gold-500: 41 84% 50%;
-    --gold-600: 36 80% 40%;
+    --gold-50: 42 92% 96%;
+    --gold-100: 42 90% 88%;
+    --gold-200: 42 86% 76%;
+    --gold-300: 42 84% 64%;
+    --gold-400: 40 82% 54%;
+    --gold-500: 38 80% 46%;
+    --gold-600: 34 78% 38%;
     --gold-700: 30 74% 30%;
     --gold-800: 28 68% 23%;
     --gold-900: 26 62% 17%;
 
-    /* --- Neutral: cool sage off-white through charcoal ----------------- */
-    --neutral-50: var(--bg);
-    --neutral-100: 90 20% 94%;
-    --neutral-200: var(--border-base);
-    --neutral-300: 132 15% 78%;
-    --neutral-400: 150 8% 58%;
-    --neutral-500: 150 10% 44%;
-    --neutral-600: var(--text-muted-base);
-    --neutral-700: 158 30% 22%;
-    --neutral-800: 158 42% 14%;
-    --neutral-900: var(--text-base);
-    --neutral-950: 158 47% 7%;
+    /* --- Neutral: warm off-white through charcoal ---------------------- */
+    --neutral-50: 40 30% 98%;
+    --neutral-100: 40 22% 95%;
+    --neutral-200: 40 16% 90%;
+    --neutral-300: 40 12% 82%;
+    --neutral-400: 40 10% 66%;
+    --neutral-500: 40 8% 50%;
+    --neutral-600: 40 8% 38%;
+    --neutral-700: 150 12% 27%;
+    --neutral-800: 150 16% 17%;
+    --neutral-900: 150 20% 12%;
+    --neutral-950: 150 24% 7%;
 
     /* --- Status ramps -------------------------------------------------- */
     --info-50: 205 90% 96%;
@@ -101,53 +80,57 @@
     --danger-700: 0 68% 34%;
 
     /* --- Semantic tokens (existing component API) ---------------------- */
-    --background: var(--bg);
-    --foreground: var(--text-base);
-    --card: var(--surface);
-    --card-foreground: var(--text-base);
-    --popover: var(--surface);
-    --popover-foreground: var(--text-base);
-    --primary: var(--green-600);
-    --primary-foreground: 0 0% 100%;
-    --secondary: var(--green-100);
-    --secondary-foreground: var(--green-800);
-    --muted: 90 20% 94%;
-    --muted-foreground: var(--text-muted-base);
-    --accent: var(--accent-base);
-    --accent-foreground: var(--text-base);
+    --background: var(--neutral-50);
+    --foreground: var(--neutral-900);
+    --card: 0 0% 100%;
+    --card-foreground: var(--neutral-900);
+    --popover: 0 0% 100%;
+    --popover-foreground: var(--neutral-900);
+    --primary: var(--brand-600);
+    --primary-foreground: var(--neutral-50);
+    --secondary: var(--brand-50);
+    --secondary-foreground: var(--brand-700);
+    --muted: var(--neutral-100);
+    --muted-foreground: var(--neutral-600);
+    --accent: var(--gold-400);
+    --accent-foreground: var(--neutral-900);
     --destructive: var(--danger-500);
-    --destructive-foreground: 0 0% 100%;
-    --success: var(--green-600);
-    --success-foreground: 0 0% 100%;
-    --warning: var(--accent-base);
-    --warning-foreground: var(--text-base);
+    --destructive-foreground: var(--neutral-50);
+    --success: var(--leaf-600);
+    --success-foreground: var(--neutral-50);
+    --warning: var(--gold-500);
+    --warning-foreground: var(--neutral-900);
     --info: var(--info-500);
-    --info-foreground: 0 0% 100%;
+    --info-foreground: var(--neutral-50);
 
-    --border: var(--border-base);
-    --input: var(--border-base);
-    --ring: var(--green-600);
+    --border: var(--neutral-200);
+    --input: var(--neutral-200);
+    --ring: var(--brand-500);
 
     /* Surface tint used by page backgrounds and inset panels */
-    --surface-tint: 90 20% 97%;
+    --surface: 40 24% 97%;
 
     /* --- Data visualisation -------------------------------------------- */
-    --chart-1: var(--green-600);
-    --chart-2: var(--accent-base);
+    --chart-1: var(--brand-500);
+    --chart-2: var(--gold-400);
     --chart-3: var(--info-500);
-    --chart-4: 151 42% 46%;
+    --chart-4: var(--leaf-400);
     --chart-5: var(--danger-400);
 
-    /* --- Shape, depth and motion ---------------------------------------
-       Cards read as flat white panels with a 1px border; the only allowed
-       depth is the soft hero/feature shadow. Motion is 150ms colour only. */
+    /* --- Shape, depth and motion --------------------------------------- */
     --radius: 0.75rem;
-    --radius-tile: 1.25rem;
-    --radius-panel: 1.5rem;
+    --radius-tile: 1rem;
+    --radius-panel: 1.25rem;
 
-    --elevation-1: 0 0 #0000;
-    --elevation-2: 0 2px 8px rgba(15, 61, 46, 0.06);
-    --elevation-3: 0 24px 60px rgba(15, 61, 46, 0.12);
+    --shadow-color: 150 24% 12%;
+    --elevation-1: 0 1px 2px hsl(var(--shadow-color) / 0.05);
+    --elevation-2:
+      0 1px 2px hsl(var(--shadow-color) / 0.04),
+      0 3px 8px -2px hsl(var(--shadow-color) / 0.07);
+    --elevation-3:
+      0 1px 2px hsl(var(--shadow-color) / 0.04),
+      0 6px 16px -4px hsl(var(--shadow-color) / 0.09),
+      0 16px 40px -12px hsl(var(--shadow-color) / 0.1);
 
     --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
   }
@@ -187,9 +170,7 @@
     --chart-4: var(--leaf-300);
     --chart-5: var(--danger-400);
 
-    --elevation-1: 0 0 #0000;
-    --elevation-2: 0 2px 8px rgba(15, 61, 46, 0.08);
-    --elevation-3: 0 24px 60px rgba(15, 61, 46, 0.2);
+    --shadow-color: 150 40% 2%;
   }
 }
 
@@ -207,12 +188,10 @@
     scroll-margin-top: 5.5rem;
   }
   h1, h2, h3 {
-    font-family: var(--font-sora), 'Sora', system-ui, sans-serif;
-    line-height: 1.08;
-    letter-spacing: -0.02em;
+    line-height: 1.2;
   }
   p {
-    line-height: 1.55;
+    line-height: 1.5;
   }
   /* Financial figures and dashboard statistics line up in columns */
   .tabular,
@@ -250,18 +229,31 @@
     mask-image: radial-gradient(ellipse 60% 60% at 50% 40%, #000 20%, transparent 75%);
   }
 
-  /* Decorative wash behind hero and CTA sections — flat per theme rules */
+  /* Layered "aurora" glow used behind hero and CTA sections */
   .bg-aurora {
-    background-color: hsl(var(--green-100) / 0.4);
+    background-image:
+      radial-gradient(ellipse 55% 60% at 15% 0%, hsl(var(--brand-500) / 0.2), transparent 60%),
+      radial-gradient(ellipse 45% 50% at 85% 10%, hsl(var(--gold-400) / 0.18), transparent 60%),
+      radial-gradient(ellipse 60% 50% at 50% 100%, hsl(var(--leaf-500) / 0.12), transparent 65%);
   }
 
   .text-gradient-primary {
-    color: hsl(var(--green-600));
+    background-image: linear-gradient(
+      135deg,
+      hsl(var(--brand-700)) 0%,
+      hsl(var(--leaf-600)) 58%,
+      hsl(var(--gold-500)) 130%
+    );
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
   }
 
-  /* Solid panel used where the old theme had a translucent one */
+  /* Frosted panel that reads correctly on light and dark */
   .glass {
-    background-color: hsl(var(--surface) / 0.94);
+    background-color: hsl(var(--card) / 0.72);
+    backdrop-filter: blur(14px) saturate(160%);
+    -webkit-backdrop-filter: blur(14px) saturate(160%);
   }
 
   /* Depth scale — replaces ad-hoc shadow values across the app */
@@ -275,7 +267,7 @@
     box-shadow: var(--elevation-1);
   }
 
-  /* Highlighted-card ring — flat accent hairline per theme rules */
+  /* Animated gradient ring for highlighted cards */
   .ring-gradient {
     position: relative;
   }
@@ -285,21 +277,16 @@
     inset: -1px;
     border-radius: inherit;
     padding: 1px;
-    background: hsl(var(--accent-base) / 0.55);
+    background: linear-gradient(
+      135deg,
+      hsl(var(--brand-500) / 0.6),
+      hsl(var(--gold-400) / 0.5),
+      hsl(var(--brand-500) / 0.15)
+    );
     -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
     -webkit-mask-composite: xor;
     mask-composite: exclude;
     pointer-events: none;
-  }
-
-  /* Small section label: 13px uppercase bold, wide tracking, green-600 */
-  .eyebrow {
-    font-size: 0.8125rem;
-    line-height: 1.3;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.12em;
-    color: hsl(var(--green-600));
   }
 
   .animate-fade-up {

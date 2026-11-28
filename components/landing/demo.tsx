@@ -128,7 +128,7 @@ export function Demo({ lang }: { lang: Language }) {
 
   return (
     <section id="demo" className="relative border-y border-border py-20 lg:py-28">
-      <div className="pointer-events-none absolute inset-0 bg-surface" aria-hidden="true" />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-background via-muted/20 to-background" aria-hidden="true" />
       <div className="relative mx-auto max-w-shell px-4 sm:px-6 lg:px-8">
         <div className="mx-auto mb-12 max-w-2xl text-center">
           <Badge variant="secondary" className="mb-4 gap-2">
@@ -230,7 +230,7 @@ function StatCard({ label, value, sub, trend, icon: Icon, accent }: { label: str
 function DashboardView({ t }: { t: TFn }) {
   return (
     <div className="space-y-4 animate-fade-in">
-      <div className="rounded-tile bg-brand-700 p-5 text-primary-foreground">
+      <div className="rounded-tile bg-gradient-to-r from-brand-700 to-brand-600 p-5 text-primary-foreground">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-sm text-primary-foreground/80">{t('demo.greeting')}, {dailyBriefing.farmName}</p>
@@ -261,7 +261,7 @@ function DashboardView({ t }: { t: TFn }) {
               const h = (d.litres / max) * 100;
               return (
                 <div key={d.day} className="flex-1 flex flex-col items-center gap-1">
-                  <div className="w-full rounded-t-md bg-primary transition-colors hover:bg-brand-700" style={{ height: `${h}%` }} />
+                  <div className="w-full rounded-t-md bg-gradient-to-t from-primary to-primary/50 transition-all hover:from-primary hover:to-primary/70" style={{ height: `${h}%` }} />
                   <span className="text-[10px] text-muted-foreground">{d.day}</span>
                 </div>
               );

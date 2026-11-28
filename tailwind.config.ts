@@ -20,8 +20,8 @@ const config: Config = {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['var(--font-inter)', 'Inter', 'system-ui', 'sans-serif'],
-        display: ['var(--font-sora)', 'Sora', 'system-ui', 'sans-serif'],
+        sans: ['var(--font-inter)', 'system-ui', 'sans-serif'],
+        display: ['var(--font-sora)', 'system-ui', 'sans-serif'],
         mono: ['var(--font-mono)', 'monospace'],
       },
       backgroundImage: {
@@ -35,11 +35,10 @@ const config: Config = {
         sm: 'calc(var(--radius) - 4px)',
         tile: 'var(--radius-tile)',
         panel: 'var(--radius-panel)',
-        /* Buttons are fully-rounded pills per theme spec. */
-        pill: '999px',
-        /* Cards sit at 20px per theme spec; legacy radii folded onto the scale. */
-        '2xl': '1.25rem',
-        '3xl': '1.5rem',
+        /* Legacy radii folded onto the design-system scale so older screens
+           inherit the same corner language without being rewritten. */
+        '2xl': 'var(--radius-tile)',
+        '3xl': 'var(--radius-panel)',
       },
       boxShadow: {
         /* Legacy depth folded onto the three-step elevation scale. */
@@ -94,13 +93,6 @@ const config: Config = {
           DEFAULT: 'hsl(var(--info))',
           foreground: 'hsl(var(--info-foreground))',
         },
-        /* Theme-specific tokens (2026 restyle) */
-        'accent-soft': 'hsl(var(--accent-soft))',
-        'accent-soft-foreground': 'hsl(var(--accent-soft-foreground))',
-        'success-bg': 'hsl(var(--success-bg))',
-        'success-text': 'hsl(var(--success-text))',
-        'dark-card': 'hsl(var(--dark-section-card))',
-        'dark-text': 'hsl(var(--dark-section-text))',
         border: 'hsl(var(--border))',
         input: 'hsl(var(--input))',
         ring: 'hsl(var(--ring))',
@@ -118,7 +110,8 @@ const config: Config = {
         infoRamp: ramp('info', [50, 400, 500, 600, 700]),
         danger: ramp('danger', [50, 400, 500, 600, 700]),
       },
-      /* Google Fonts loaded in app/layout.tsx and mapped by family name. */
+      /* 8px spacing rhythm — Tailwind's default scale already matches, these are
+         the named steps the design system documents. */
       spacing: {
         gutter: '1.25rem',
         'section-sm': '3rem',

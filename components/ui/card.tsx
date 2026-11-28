@@ -6,12 +6,12 @@ import { cn } from '@/lib/utils';
 const cardVariants = cva('bg-card text-card-foreground', {
   variants: {
     variant: {
-      default: 'rounded-[20px] border border-border',
-      elevated: 'rounded-[20px] border border-border shadow-float',
+      default: 'rounded-tile border border-border shadow-hairline',
+      elevated: 'rounded-tile border border-border shadow-elevate',
       interactive:
-        'rounded-[20px] border border-border transition-[border-color,background-color] duration-150 ease-smooth hover:border-primary/40 hover:bg-brand-100/40',
-      plain: 'rounded-[20px]',
-      inset: 'rounded-[20px] border border-border bg-surface',
+        'rounded-tile border border-border shadow-hairline transition-[box-shadow,border-color,transform] duration-300 ease-smooth hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-elevate',
+      plain: 'rounded-tile',
+      inset: 'rounded-tile border border-border bg-surface',
     },
   },
   defaultVariants: { variant: 'default' },
@@ -47,7 +47,7 @@ const CardTitle = React.forwardRef<
   <h3
     ref={ref}
     className={cn(
-      'font-display text-lg font-bold leading-tight tracking-[-0.02em]',
+      'font-display text-lg font-semibold leading-tight tracking-tight',
       className
     )}
     {...props}
