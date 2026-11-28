@@ -481,10 +481,11 @@ export async function fetchSupplierOrders(supplierId: string): Promise<Marketpla
   return (data ?? []) as MarketplaceOrder[];
 }
 
-export async function fetchMyOrders(): Promise<MarketplaceOrder[]> {
+export async function fetchMyOrders(buyerUserId: string): Promise<MarketplaceOrder[]> {
   const { data, error } = await supabase
     .from('marketplace_orders')
     .select('*')
+    .eq('buyer_user_id', buyerUserId)
     .order('created_at', { ascending: false });
   if (error) throw error;
   return (data ?? []) as MarketplaceOrder[];

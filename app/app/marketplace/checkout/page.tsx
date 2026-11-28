@@ -274,6 +274,12 @@ export default function CheckoutPage() {
     setPaying(true);
     setPayMessage('');
     try {
+      // Reconcile any stale pending payments for this order before retrying
+      await supabase.rpc('reconcile_stale_marketplace_payments', {
+        p_stale_minutes: 5,
+        p_order_id: orderId,
+      });
+
       const { data: session } = await supabase.auth.getSession();
       const token = session?.session?.access_token;
       if (!token) {
@@ -307,7 +313,7 @@ export default function CheckoutPage() {
   const pollPayment = useCallback((orderId: string, provider: 'mpesa' | 'paystack' = 'mpesa') => {
     if (pollRef.current) clearInterval(pollRef.current);
     let attempts = 0;
-    const maxAttempts = provider === 'paystack' ? 100 : 20;
+    const maxAttempts = provider === 'paystack' ? 100 : 60;
     pollRef.current = setInterval(async () => {
       attempts += 1;
       if (provider === 'paystack') {
@@ -451,6 +457,18 @@ export default function CheckoutPage() {
 
             {method === 'mpesa' && (
               <div className="space-y-3 pt-2">
+                {stage === 'placed' && !paying && (
+                  <div className="space-y-1.5 text-left">
+                    <Label htmlFor="retry-phone">{t('mp.checkout.phone')}</Label>
+                    <Input
+                      id="retry-phone"
+                      inputMode="tel"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      placeholder={t('mp.checkout.phonePlaceholder')}
+                    />
+                  </div>
+                )}
                 {stage === 'paying' || paying ? (
                   <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground" aria-busy="true">
                     <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
@@ -460,9 +478,27 @@ export default function CheckoutPage() {
                 {payMessage && (
                   <p className="text-sm text-muted-foreground">{payMessage}</p>
                 )}
+                {error && (
+                  <div className="flex items-start gap-2 rounded-tile border border-danger-500/25 bg-danger-50 px-3 py-2" role="alert">
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-danger-600" aria-hidden />
+                    <p className="text-xs text-danger-700">{error}</p>
+                  </div>
+                )}
                 {stage === 'placed' && !paying && (
-                  <Button onClick={() => order && initiatePayment(order.id)}>
-                    <Smartphone className="mr-1.5 h-4 w-4" aria-hidden />
+                  <Button
+                    onClick={() => {
+                      if (!phone.trim()) {
+                        setError(t('mp.checkout.missingPhone'));
+                        return;
+                      }
+                      if (!/^(?:\+?254|0)?7\d{8}$/.test(phone.replace(/\s/g, ''))) {
+                        setError(t('mp.checkout.invalidPhone'));
+                        return;
+                      }
+                      setError('');
+                      if (order) initiatePayment(order.id);
+                    }}
+                  >                    <Smartphone className="mr-1.5 h-4 w-4" aria-hidden />
                     {t('mp.checkout.payNow')}
                   </Button>
                 )}

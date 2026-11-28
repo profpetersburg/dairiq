@@ -34,7 +34,6 @@ export default function Verify2FAPage() {
   const [currentMethod, setCurrentMethod] = useState(method);
   const [sending, setSending] = useState(false);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
-  const otpSentRef = useRef(false);
 
   // Extract session ID from JWT
   const getSessionId = async () => {
@@ -48,12 +47,19 @@ export default function Verify2FAPage() {
     }
   };
 
-  // Send OTP on mount — guarded against double-firing (React StrictMode / multiple auth events)
+  // Send OTP on mount — guarded against double-firing across remounts.
+  // Uses sessionStorage so a redirect-loop remount (e.g. from token refresh
+  // changing jti) does not trigger a duplicate OTP send.
   useEffect(() => {
-    if (userId && !otpSentRef.current) {
-      otpSentRef.current = true;
+    const otpSentKey = `2fa_otp_sent_${userId}`;
+    if (userId && !sessionStorage.getItem(otpSentKey)) {
+      sessionStorage.setItem(otpSentKey, '1');
       sendOtp('login');
     }
+    return () => {
+      // Clean up the flag when the user successfully verifies and navigates away.
+      // We don't clean up on every unmount (that would re-enable sends on remount).
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId]);
 
@@ -129,6 +135,7 @@ export default function Verify2FAPage() {
       if (result.error) {
         setError(result.error);
       } else if (result.success) {
+        sessionStorage.removeItem(`2fa_otp_sent_${userId}`);
         await refreshTwoFactorStatus();
         router.push('/app/dashboard');
       } else {
@@ -167,6 +174,7 @@ export default function Verify2FAPage() {
       if (result.error) {
         setRecoveryError(result.error);
       } else if (result.success) {
+        sessionStorage.removeItem(`2fa_otp_sent_${userId}`);
         await refreshTwoFactorStatus();
         router.push('/app/dashboard');
       } else {

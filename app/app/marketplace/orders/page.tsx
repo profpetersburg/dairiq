@@ -12,6 +12,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState } from '@/components/ui/empty-state';
 import { toast } from 'sonner';
 import { usePreferences } from '@/lib/preferences-context';
+import { useAuth } from '@/lib/auth-context';
 import { useBasket, type BasketLine } from '@/lib/marketplace-basket';
 import {
   fetchMyOrders, fetchOrderItems, formatMoney, formatDate, orderStatusTone,
@@ -20,6 +21,7 @@ import {
 
 export default function MyOrdersPage() {
   const { t } = usePreferences();
+  const { user } = useAuth();
   const { addItem, replaceBasket } = useBasket();
 
   const [orders, setOrders] = useState<MarketplaceOrder[]>([]);
@@ -29,10 +31,11 @@ export default function MyOrdersPage() {
   const [reordering, setReordering] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    if (!user) return;
     setLoading(true);
     setFailed(false);
     try {
-      const rows = await fetchMyOrders();
+      const rows = await fetchMyOrders(user.id);
       setOrders(rows);
       setItems(await fetchOrderItems(rows.map((o) => o.id)));
     } catch {
@@ -41,7 +44,7 @@ export default function MyOrdersPage() {
       setItems([]);
     }
     setLoading(false);
-  }, []);
+  }, [user]);
 
   useEffect(() => {
     load();

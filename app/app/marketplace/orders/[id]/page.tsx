@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -20,6 +20,7 @@ import {
 import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
 import { usePreferences } from '@/lib/preferences-context';
+import { useAuth } from '@/lib/auth-context';
 import {
   fetchOrderItems, fetchOrderPayments, fetchOrderRating, submitOrderRating,
   formatMoney, formatQuantity, formatDate,
@@ -100,6 +101,7 @@ export default function OrderDetailPage() {
   const params = useParams<{ id: string }>();
   const orderId = params?.id;
   const { t } = usePreferences();
+  const { user } = useAuth();
 
   const [order, setOrder] = useState<MarketplaceOrder | null>(null);
   const [items, setItems] = useState<OrderItem[]>([]);
@@ -108,6 +110,7 @@ export default function OrderDetailPage() {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [acting, setActing] = useState(false);
+  const actingRef = useRef(false);
   const [showCancel, setShowCancel] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
   const [showDispute, setShowDispute] = useState(false);
@@ -125,7 +128,7 @@ export default function OrderDetailPage() {
   const [ratingSaving, setRatingSaving] = useState(false);
 
   const load = useCallback(async () => {
-    if (!orderId) return;
+    if (!orderId || !user) return;
     setLoading(true);
     setFailed(false);
     try {
@@ -133,6 +136,7 @@ export default function OrderDetailPage() {
         .from('marketplace_orders')
         .select('*')
         .eq('id', orderId)
+        .eq('buyer_user_id', user.id)
         .maybeSingle();
       if (error) throw error;
       if (!data) {
@@ -164,7 +168,7 @@ export default function OrderDetailPage() {
       setFailed(true);
     }
     setLoading(false);
-  }, [orderId]);
+  }, [orderId, user]);
 
   useEffect(() => {
     load();
@@ -172,6 +176,8 @@ export default function OrderDetailPage() {
 
   const transition = async (status: MarketplaceOrder['status'], reason?: string) => {
     if (!order) return;
+    if (actingRef.current) return;
+    actingRef.current = true;
     setActing(true);
     const { error } = await supabase.rpc('transition_order_status', {
       p_order_id: order.id,
@@ -197,6 +203,7 @@ export default function OrderDetailPage() {
       setDisputeCategory('');
       await load();
     }
+    actingRef.current = false;
     setActing(false);
   };
 
@@ -226,10 +233,12 @@ export default function OrderDetailPage() {
 
   const saveReview = async () => {
     if (!order) return;
+    if (actingRef.current) return;
     if (reviewRating < 1) {
       setRatingError(t('mp.review.errorRating'));
       return;
     }
+    actingRef.current = true;
     setRatingSaving(true);
     try {
       await submitOrderRating({
@@ -245,6 +254,7 @@ export default function OrderDetailPage() {
     } catch {
       setRatingError(t('mp.review.errorSave'));
     }
+    actingRef.current = false;
     setRatingSaving(false);
   };
 

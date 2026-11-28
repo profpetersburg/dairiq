@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -64,6 +64,7 @@ export default function SupplierOrderDetailPage() {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [acting, setActing] = useState(false);
+  const actingRef = useRef(false);
   const [showCancel, setShowCancel] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
   const [assignOpen, setAssignOpen] = useState(false);
@@ -77,11 +78,14 @@ export default function SupplierOrderDetailPage() {
     setLoading(true);
     setFailed(false);
     try {
-      const { data, error } = await supabase
+      let query = supabase
         .from('marketplace_orders')
         .select('*')
-        .eq('id', orderId)
-        .maybeSingle();
+        .eq('id', orderId);
+      if (supplier?.id) {
+        query = query.eq('supplier_id', supplier.id);
+      }
+      const { data, error } = await query.maybeSingle();
       if (error) throw error;
       if (!data) {
         setOrder(null);
@@ -124,7 +128,7 @@ export default function SupplierOrderDetailPage() {
       setFailed(true);
     }
     setLoading(false);
-  }, [orderId]);
+  }, [orderId, supplier]);
 
   useEffect(() => {
     load();
@@ -139,6 +143,8 @@ export default function SupplierOrderDetailPage() {
 
   const advance = async (next: MarketplaceOrder['status'], reason?: string) => {
     if (!order) return;
+    if (actingRef.current) return;
+    actingRef.current = true;
     setActing(true);
     const { error } = await supabase.rpc('transition_order_status', {
       p_order_id: order.id,
@@ -157,16 +163,19 @@ export default function SupplierOrderDetailPage() {
       setCancelReason('');
       await load();
     }
+    actingRef.current = false;
     setActing(false);
   };
 
   const assign = async () => {
     if (!order) return;
+    if (actingRef.current) return;
     setAssignError('');
     if (!assignDriverId) {
       setAssignError(t('mp.sd.selectDriverPlaceholder'));
       return;
     }
+    actingRef.current = true;
     setActing(true);
     try {
       await assignOrderToDriver({
@@ -185,6 +194,7 @@ export default function SupplierOrderDetailPage() {
     } catch {
       setAssignError(t('mp.sd.assignFailed'));
     }
+    actingRef.current = false;
     setActing(false);
   };
 
