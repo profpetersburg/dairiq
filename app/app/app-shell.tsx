@@ -31,6 +31,7 @@ import { usePreferences } from '@/lib/preferences-context';
 import { SyncStatusBar } from '@/components/offline/sync-status-bar';
 import { InstallButton } from '@/components/offline/install-prompt';
 import { navGroups, isNavItemVisible } from '@/lib/app-nav';
+import { canEditVetProfile } from '@/lib/vet';
 import { cn } from '@/lib/utils';
 
 const roleBadgeConfig: Record<FarmRole, { labelKey: string; color: string }> = {
@@ -62,7 +63,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, loading, signOut, twoFactorRequired, twoFactorVerified, twoFactorChecked } = useAuth();
   const {
     farm, farms, setFarm, loading: farmLoading, role, isAdmin, canAccessFinance,
-    isPlatformAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, isVeterinarian, activeSupportSession, endSupportSession, subscription, subscriptionAccessRestricted,
+    isPlatformAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, isVeterinarian, vetVerificationStatus, activeSupportSession, endSupportSession, subscription, subscriptionAccessRestricted,
   } = useFarm();
   const { isOnline } = useOffline();
   const { t, startTour } = usePreferences();
@@ -72,6 +73,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
 
   const isFarmMember = farms.length > 0 || !!farm;
+  // A veterinarian-only account has no other workspace: no farm membership,
+  // supplier or driver profile, or admin role. It may only reach the vet
+  // portal, vet onboarding, and its own settings.
+  const isVeterinarianOnlyAccount =
+    isVeterinarian && !isFarmMember && !isSupplier && !isDriver && !isPlatformAdmin && !isMarketplaceAdmin;
+  const vetOnboardingIncomplete = canEditVetProfile(vetVerificationStatus ?? undefined);
+
   const access = useMemo(
     () => ({ isAdmin, canAccessFinance, isPlatformAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, isFarmMember, isVeterinarian }),
     [isAdmin, canAccessFinance, isPlatformAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, isFarmMember, isVeterinarian]
@@ -127,6 +135,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }, msUntilExpiry);
     return () => clearTimeout(timer);
   }, [activeSupportSession, router]);
+
+  // Veterinarian-only accounts are scoped to the vet portal, onboarding and
+  // settings: redirect every other app route to their vet home.
+  useEffect(() => {
+    if (!isVeterinarianOnlyAccount) return;
+    const allowed =
+      pathname === '/app/vet' ||
+      pathname === '/app/vet/onboarding' ||
+      pathname === '/app/settings' ||
+      pathname.startsWith('/app/help') ||
+      pathname.startsWith('/app/contact');
+    if (allowed) return;
+    router.replace(vetOnboardingIncomplete ? '/app/vet/onboarding' : '/app/vet');
+  }, [isVeterinarianOnlyAccount, vetOnboardingIncomplete, pathname, router]);
 
   if (loading || (user && !twoFactorChecked) || (user && farmLoading && !farm)) {
     return (
@@ -333,7 +355,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <aside className="hidden w-64 flex-col border-r border-border bg-card lg:flex">
         <div className="flex h-16 items-center border-b border-border px-5">
-          <Link href={isSupplier ? '/app/supplier' : isDriver ? '/app/driver' : isVeterinarian && !farm ? '/app/vet/onboarding' : '/app/dashboard'} className="group rounded-lg" aria-label="DairiQ home">
+          <Link href={isSupplier ? '/app/supplier' : isDriver ? '/app/driver' : isVeterinarianOnlyAccount ? (vetOnboardingIncomplete ? '/app/vet/onboarding' : '/app/vet') : '/app/dashboard'} className="group rounded-lg" aria-label="DairiQ home">
             <Logo />
           </Link>
         </div>
@@ -348,7 +370,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setSidebarOpen(false)} />
           <aside className="relative flex h-full w-72 animate-slide-in-right flex-col border-r border-border bg-card">
             <div className="flex h-16 items-center justify-between border-b border-border px-4">
-              <Link href={isSupplier ? '/app/supplier' : isDriver ? '/app/driver' : isVeterinarian && !farm ? '/app/vet/onboarding' : '/app/dashboard'} className="group" onClick={() => setSidebarOpen(false)}>
+              <Link href={isSupplier ? '/app/supplier' : isDriver ? '/app/driver' : isVeterinarianOnlyAccount ? (vetOnboardingIncomplete ? '/app/vet/onboarding' : '/app/vet') : '/app/dashboard'} className="group" onClick={() => setSidebarOpen(false)}>
                 <Logo />
               </Link>
               <button
@@ -381,7 +403,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             >
               <Menu className="h-5 w-5" />
             </button>
-            <Link href={isSupplier ? '/app/supplier' : isDriver ? '/app/driver' : isVeterinarian && !farm ? '/app/vet/onboarding' : '/app/dashboard'} className="group lg:hidden">
+            <Link href={isSupplier ? '/app/supplier' : isDriver ? '/app/driver' : isVeterinarianOnlyAccount ? (vetOnboardingIncomplete ? '/app/vet/onboarding' : '/app/vet') : '/app/dashboard'} className="group lg:hidden">
               <LogoMark className="h-8 w-8 rounded-lg text-base" />
             </Link>
             <Breadcrumbs pathname={pathname} />

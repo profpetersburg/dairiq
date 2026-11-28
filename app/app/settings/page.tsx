@@ -30,7 +30,7 @@ const currencies = ['KES', 'USD', 'UGX', 'TZS', 'RWF', 'ZAR', 'GBP', 'EUR'];
 export default function SettingsPage() {
   const { user, signOut, twoFactorRequired } = useAuth();
   const { t, startTour } = usePreferences();
-  const { farms, farm, setFarm, refreshFarms, isAdmin, isOrgOwner, isPlatformAdmin, platformRole, role, organisation, isSupplier, isDriver } = useFarm();
+  const { farms, farm, setFarm, refreshFarms, isAdmin, isOrgOwner, isPlatformAdmin, platformRole, role, organisation, isSupplier, isDriver, isVeterinarian } = useFarm();
   const router = useRouter();
   const searchParams = useSearchParams();
   const [farmName, setFarmName] = useState('');
@@ -89,10 +89,12 @@ export default function SettingsPage() {
   const [cancelMessage, setCancelMessage] = useState('');
   const [cancelError, setCancelError] = useState('');
 
-  // Supplier and driver accounts are standalone portals: they never own a farm
-  // or organisation subscription, so billing-related sections are hidden.
+  // Supplier, driver and veterinarian accounts are standalone portals: they
+  // never own a farm or organisation subscription, so billing-related sections
+  // are hidden.
   const isFarmMember = farms.length > 0 || !!farm;
-  const isNonSubscriberAccount = (isSupplier || isDriver) && !isFarmMember && !isOrgOwner && !isPlatformAdmin;
+  const isNonSubscriberAccount =
+    (isSupplier || isDriver || isVeterinarian) && !isFarmMember && !isOrgOwner && !isPlatformAdmin;
 
   const fetchPaymentHistory = useCallback(async () => {
     if (isNonSubscriberAccount) return;

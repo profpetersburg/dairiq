@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import { supabase } from '@/lib/supabase';
+import type { VetVerificationStatus } from '@/lib/vet';
 import { useAuth } from '@/lib/auth-context';
 
 export type Farm = {
@@ -65,6 +66,7 @@ type FarmContextType = {
   isSupplier: boolean;
   isDriver: boolean;
   isVeterinarian: boolean;
+  vetVerificationStatus: VetVerificationStatus | null;
   subscription: SubscriptionStatus;
   subscriptionAccessRestricted: boolean;
   activeSupportSession: SupportSession;
@@ -95,6 +97,7 @@ const FarmContext = createContext<FarmContextType>({
   isSupplier: false,
   isDriver: false,
   isVeterinarian: false,
+  vetVerificationStatus: null,
   subscription: null,
   subscriptionAccessRestricted: false,
   activeSupportSession: null,
@@ -113,6 +116,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
   const [isSupplier, setIsSupplier] = useState(false);
   const [isDriver, setIsDriver] = useState(false);
   const [isVeterinarian, setIsVeterinarian] = useState(false);
+  const [vetVerificationStatus, setVetVerificationStatus] = useState<VetVerificationStatus | null>(null);
   const [hasMarketplaceAdmin, setHasMarketplaceAdmin] = useState(false);
   const [hasInsuranceAdmin, setHasInsuranceAdmin] = useState(false);
   const [activeSupportSession, setActiveSupportSession] = useState<SupportSession>(null);
@@ -132,6 +136,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
       setIsSupplier(false);
       setIsDriver(false);
       setIsVeterinarian(false);
+      setVetVerificationStatus(null);
       setHasMarketplaceAdmin(false);
       setHasInsuranceAdmin(false);
       setActiveSupportSession(null);
@@ -181,6 +186,9 @@ export function FarmProvider({ children }: { children: ReactNode }) {
       .maybeSingle();
     setIsVeterinarian(
       Boolean(vetRow) && vetRow!.verification_status !== 'REJECTED'
+    );
+    setVetVerificationStatus(
+      vetRow ? (vetRow.verification_status as VetVerificationStatus) : null
     );
 
     // A driver workspace is only for users with an explicitly granted driver
@@ -356,6 +364,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
       setIsSupplier(false);
       setIsDriver(false);
       setIsVeterinarian(false);
+      setVetVerificationStatus(null);
       setHasMarketplaceAdmin(false);
       setHasInsuranceAdmin(false);
       setActiveSupportSession(null);
@@ -409,7 +418,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
       role, isAdmin, isOwner, canAccessFinance, canManageUsers,
       platformRole, isPlatformAdmin, isSuperAdmin, isSystemAdmin,
       isMarketplaceAdmin, isInsuranceAdmin, canManagePlatformUsers,
-      organisation, isOrgOwner, isSupplier, isDriver, isVeterinarian,
+      organisation, isOrgOwner, isSupplier, isDriver, isVeterinarian, vetVerificationStatus,
       subscription, subscriptionAccessRestricted, activeSupportSession, endSupportSession,
     }}>
       {children}

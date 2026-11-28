@@ -23,6 +23,7 @@ export type NavItem = {
   buyerOnly?: boolean;
   vetOnly?: boolean;
   vetOnboardingOnly?: boolean;
+  hideForVet?: boolean;
 };
 
 export type NavGroup = {
@@ -159,12 +160,14 @@ export const navGroups: NavGroup[] = [
         labelKey: 'nav.supplierKyc',
         icon: BadgeCheck,
         descriptionKey: 'desc.supplierKyc',
+        hideForVet: true,
       },
       {
         href: '/app/marketplace/deliveries',
         labelKey: 'nav.myDeliveries',
         icon: Truck,
         descriptionKey: 'desc.myDeliveries',
+        hideForVet: true,
       },
       {
         href: '/app/driver',
@@ -312,6 +315,9 @@ export function isNavItemVisible(item: NavItem, access: NavAccess): boolean {
   if (item.driverOnly && !access.isDriver) return false;
   if (item.farmOnly && !access.isFarmMember) return false;
   if (item.buyerOnly && access.isSupplier && !access.isFarmMember) return false;
+  // Veterinarians are scoped to the vet portal, onboarding and settings only:
+  // no marketplace buying, supplier verification or delivery tracking.
+  if (access.isVeterinarian && (item.buyerOnly || item.hideForVet)) return false;
   if (item.vetOnly && !access.isVeterinarian) return false;
   if (item.vetOnboardingOnly && !access.isVeterinarian) return false;
   return true;
