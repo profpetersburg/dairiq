@@ -1,0 +1,658 @@
+import { supabase } from '@/lib/supabase';
+import { isOnline } from '@/lib/offline/data-access';
+import { enqueueOperation } from '@/lib/offline/sync-engine';
+
+export type VetVerificationStatus =
+  | 'DRAFT' | 'PENDING' | 'UNDER_REVIEW' | 'APPROVED' | 'REJECTED' | 'SUSPENDED' | 'DEACTIVATED';
+
+export type VetDocumentType = 'REGISTRATION_CERTIFICATE' | 'QUALIFICATION' | 'ID_DOCUMENT' | 'OTHER';
+
+export type VetDocumentStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+
+export type VetProfile = {
+  id: string;
+  user_id: string;
+  full_name: string | null;
+  photo_path: string | null;
+  phone: string | null;
+  country: string | null;
+  county: string | null;
+  sub_county: string | null;
+  town: string | null;
+  registration_number: string | null;
+  qualification: string | null;
+  institution: string | null;
+  year_of_qualification: number | null;
+  specialisation: string | null;
+  years_experience: number | null;
+  areas_of_practice: string[] | null;
+  bio: string | null;
+  services_offered: string[] | null;
+  preferred_locations: string[] | null;
+  consultation_fee: number | null;
+  emergency_available: boolean;
+  availability_hours: string | null;
+  verification_status: VetVerificationStatus;
+  rejection_reason: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  review_notes: string | null;
+  updated_at: string;
+  created_at: string;
+};
+
+export type VetDocument = {
+  id: string;
+  veterinarian_profile_id: string;
+  document_type: VetDocumentType;
+  storage_path: string;
+  file_name: string;
+  mime_type: string | null;
+  file_size_bytes: number | null;
+  status: VetDocumentStatus;
+  review_notes: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+};
+
+const MARKETPLACE_EDITABLE_STATUSES: VetVerificationStatus[] = ['DRAFT', 'PENDING', 'UNDER_REVIEW', 'REJECTED'];
+
+export function canEditVetProfile(status: VetVerificationStatus | undefined): boolean {
+  return status === undefined || MARKETPLACE_EDITABLE_STATUSES.includes(status);
+}
+
+export function vetStatusTone(status: VetVerificationStatus): string {
+  switch (status) {
+    case 'APPROVED':
+      return 'border-leaf-200 bg-leaf-50 text-leaf-700';
+    case 'REJECTED':
+    case 'SUSPENDED':
+    case 'DEACTIVATED':
+      return 'border-danger-500/25 bg-danger-50 text-danger-700';
+    case 'PENDING':
+    case 'UNDER_REVIEW':
+      return 'border-gold-500/30 bg-gold-50 text-gold-700';
+    default:
+      return 'border-border bg-muted text-muted-foreground';
+  }
+}
+
+export function docStatusTone(status: VetDocumentStatus): string {
+  switch (status) {
+    case 'APPROVED':
+      return 'border-leaf-200 bg-leaf-50 text-leaf-700';
+    case 'REJECTED':
+      return 'border-danger-500/25 bg-danger-50 text-danger-700';
+    default:
+      return 'border-gold-500/30 bg-gold-50 text-gold-700';
+  }
+}
+
+export const VET_DOCUMENT_TYPES: VetDocumentType[] = [
+  'REGISTRATION_CERTIFICATE',
+  'QUALIFICATION',
+  'ID_DOCUMENT',
+  'OTHER',
+];
+
+export const VET_AREAS_OF_PRACTICE = [
+  'Herd Health',
+  'Reproduction',
+  'Dairy Nutrition',
+  'Surgery',
+  'Laboratory',
+  'Poultry',
+  'Other',
+] as const;
+
+export const VET_SERVICES_OFFERED = [
+  'Routine Visits',
+  'Emergency Call-out',
+  'Vaccination',
+  'AI Services',
+  'Lab Testing',
+  'Surgery',
+  'Herd Health Planning',
+  'Training',
+] as const;
+
+export const MAX_VET_DOC_BYTES = 10 * 1024 * 1024;
+
+export async function fetchMyVetProfile(): Promise<VetProfile | null> {
+  const { data, error } = await supabase.from('veterinarian_profiles').select('*').maybeSingle();
+  if (error) throw error;
+  return (data as VetProfile) ?? null;
+}
+
+export async function saveVetProfile(
+  profile: Partial<VetProfile> & { user_id: string }
+): Promise<VetProfile> {
+  const { data, error } = await supabase
+    .from('veterinarian_profiles')
+    .upsert(profile, { onConflict: 'user_id' })
+    .select()
+    .single();
+  if (error) throw error;
+  return data as VetProfile;
+}
+
+export async function fetchVetDocuments(profileId: string): Promise<VetDocument[]> {
+  const { data, error } = await supabase
+    .from('veterinarian_documents')
+    .select('*')
+    .eq('veterinarian_profile_id', profileId)
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return (data ?? []) as VetDocument[];
+}
+
+/** Short-lived signed URL for a private vet document. */
+export async function vetDocumentUrl(storagePath: string): Promise<string | null> {
+  const { data, error } = await supabase.storage.from('vet-documents').createSignedUrl(storagePath, 120);
+  if (error) return null;
+  return data?.signedUrl ?? null;
+}
+
+export async function submitVetApplication(userId: string): Promise<VetProfile> {
+  const { data, error } = await supabase.rpc('submit_vet_application', { p_vet_user_id: userId });
+  if (error) throw error;
+  return data as VetProfile;
+}
+
+// ── Farm relationships & consultations ─────────────────────────────────────────
+
+export type VetFarm = {
+  farm_id: string;
+  farm_name: string;
+  farm_location: string | null;
+  relationship_type: 'APPOINTMENT' | 'SERVICE_REQUEST' | 'TEMPORARY';
+  status: 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'REVOKED' | 'ENDED';
+  responded_at: string | null;
+};
+
+export type VetConsultation = {
+  id: string;
+  farm_id: string;
+  veterinarian_user_id: string;
+  animal_id: string | null;
+  scheduled_at: string;
+  completed_at: string | null;
+  reason: string;
+  findings: string | null;
+  status: 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+  cancellation_reason: string | null;
+  animals: { tag: string; name: string } | null;
+  farms: { name: string } | null;
+};
+
+export type WithdrawalPeriod = {
+  id: string;
+  farm_id: string;
+  animal_id: string;
+  withdrawal_type: 'MILK' | 'MEAT';
+  starts_on: string;
+  ends_on: string;
+  source_type: 'TREATMENT' | 'VACCINATION' | 'PROCEDURE';
+  notes: string | null;
+  animals: { tag: string; name: string } | null;
+};
+
+export type DiagnosisInput = {
+  animal_id: string;
+  diagnosis: string;
+  severity: 'MILD' | 'MODERATE' | 'SEVERE' | 'CRITICAL';
+  notes?: string;
+};
+
+export type TreatmentInput = {
+  animal_id: string;
+  drug_name: string;
+  dosage?: string;
+  route?: 'ORAL' | 'INJECTION' | 'TOPICAL' | 'INTRAMAMMARY' | 'INTRAUTERINE' | 'OTHER';
+  frequency?: string;
+  instructions?: string;
+  withdrawal_days_milk?: number;
+  withdrawal_days_meat?: number;
+};
+
+export type VaccinationInput = {
+  animal_id: string;
+  vaccine_name: string;
+  batch_number?: string;
+  dose?: string;
+  vaccination_date?: string;
+  next_due_date?: string;
+  withdrawal_days_milk?: number;
+};
+
+export type ProcedureInput = {
+  animal_id: string;
+  procedure_type: string;
+  procedure_date?: string;
+  outcome?: 'SUCCESSFUL' | 'COMPLICATION' | 'FAILED' | 'PENDING';
+  notes?: string;
+};
+
+export type LabTestInput = {
+  animal_id: string;
+  lab_name?: string;
+  sample_type?: string;
+  test_name: string;
+  result_text?: string;
+  result_value?: number;
+  result_unit?: string;
+  is_abnormal?: boolean;
+};
+
+export type FollowupInput = {
+  animal_id: string;
+  followup_type: 'RECHECK' | 'MEDICATION_COMPLETE' | 'LAB_TEST' | 'OTHER';
+  due_date: string;
+  instructions?: string;
+};
+
+export async function fetchMyVetFarms(vetUserId: string): Promise<VetFarm[]> {
+  const { data, error } = await supabase
+    .from('farm_veterinarians')
+    .select('farm_id, relationship_type, status, responded_at, farms(name, location)')
+    .eq('veterinarian_user_id', vetUserId)
+    .order('responded_at', { ascending: false });
+  if (error) throw error;
+  return (data ?? []).map((row: any) => ({
+    farm_id: row.farm_id,
+    farm_name: row.farms?.name ?? '—',
+    farm_location: row.farms?.location ?? null,
+    relationship_type: row.relationship_type,
+    status: row.status,
+    responded_at: row.responded_at,
+  }));
+}
+
+export async function fetchVetConsultations(farmIds: string[]): Promise<VetConsultation[]> {
+  if (farmIds.length === 0) return [];
+  const { data, error } = await supabase
+    .from('vet_consultations')
+    .select('*, animals(tag, name), farms(name)')
+    .in('farm_id', farmIds)
+    .order('scheduled_at', { ascending: false })
+    .limit(100);
+  if (error) throw error;
+  return (data ?? []) as unknown as VetConsultation[];
+}
+
+export async function createConsultation(input: {
+  farm_id: string;
+  veterinarian_user_id: string;
+  animal_id: string | null;
+  scheduled_at: string;
+  reason: string;
+}): Promise<VetConsultation> {
+  const { data, error } = await supabase
+    .from('vet_consultations')
+    .insert(input)
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data as unknown as VetConsultation;
+}
+
+export type ConsultationSaveResult = {
+  consultation_id: string;
+  health_event_ids: string[];
+  withdrawal_period_ids: string[];
+  animal_statuses: Record<string, string>;
+};
+
+export async function saveConsultation(params: {
+  consultationId: string;
+  findings: string;
+  diagnoses: DiagnosisInput[];
+  treatments: TreatmentInput[];
+  vaccinations: VaccinationInput[];
+  procedures: ProcedureInput[];
+  labTests: LabTestInput[];
+  followups: FollowupInput[];
+  clientRequestId?: string;
+}): Promise<ConsultationSaveResult> {
+  if (!isOnline()) {
+    await enqueueOperation('vet_consultation_save', params.consultationId, 'CREATE', {
+      consultation_id: params.consultationId,
+      findings: params.findings || null,
+      diagnoses: params.diagnoses,
+      treatments: params.treatments,
+      vaccinations: params.vaccinations,
+      procedures: params.procedures,
+      lab_tests: params.labTests,
+      followups: params.followups,
+      client_request_id: params.clientRequestId ?? crypto.randomUUID(),
+    });
+    return {
+      consultation_id: params.consultationId,
+      health_event_ids: [],
+      withdrawal_period_ids: [],
+      animal_statuses: {},
+    };
+  }
+  const { data, error } = await supabase.rpc('save_vet_consultation', {
+    p_consultation_id: params.consultationId,
+    p_findings: params.findings || null,
+    p_diagnoses: params.diagnoses.length ? params.diagnoses : null,
+    p_treatments: params.treatments.length ? params.treatments : null,
+    p_vaccinations: params.vaccinations.length ? params.vaccinations : null,
+    p_procedures: params.procedures.length ? params.procedures : null,
+    p_lab_tests: params.labTests.length ? params.labTests : null,
+    p_followups: params.followups.length ? params.followups : null,
+    p_client_request_id: params.clientRequestId ?? null,
+  });
+  if (error) throw error;
+  return data as ConsultationSaveResult;
+}
+
+export async function fetchFarmWithdrawals(farmId: string): Promise<WithdrawalPeriod[]> {
+  const { data, error } = await supabase
+    .from('animal_withdrawal_periods')
+    .select('*, animals(tag, name)')
+    .eq('farm_id', farmId)
+    .order('ends_on', { ascending: false })
+    .limit(100);
+  if (error) throw error;
+  return (data ?? []) as unknown as WithdrawalPeriod[];
+}
+
+// ── Service requests ─────────────────────────────────────────────────────────
+
+export type VetServiceRequest = {
+  id: string;
+  farm_id: string;
+  veterinarian_user_id: string;
+  requested_by: string;
+  service_type: string;
+  priority: 'ROUTINE' | 'URGENT' | 'EMERGENCY';
+  description: string | null;
+  preferred_date: string | null;
+  status: 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'COMPLETED' | 'CANCELLED';
+  response_note: string | null;
+  responded_at: string | null;
+  created_at: string;
+  farms: { name: string } | null;
+};
+
+export type VetAppointment = {
+  id: string;
+  farm_id: string;
+  veterinarian_user_id: string;
+  service_request_id: string | null;
+  consultation_id: string | null;
+  animal_id: string | null;
+  title: string;
+  scheduled_at: string;
+  duration_minutes: number;
+  status: 'SCHEDULED' | 'CONFIRMED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED' | 'NO_SHOW';
+  notes: string | null;
+  animals: { tag: string; name: string } | null;
+  farms: { name: string } | null;
+};
+
+export async function fetchVetServiceRequests(
+  filter: { vetUserId?: string; farmId?: string },
+): Promise<VetServiceRequest[]> {
+  let query = supabase
+    .from('vet_service_requests')
+    .select('*, farms(name)')
+    .order('created_at', { ascending: false })
+    .limit(100);
+  if (filter.vetUserId) query = query.eq('veterinarian_user_id', filter.vetUserId);
+  if (filter.farmId) query = query.eq('farm_id', filter.farmId);
+  const { data, error } = await query;
+  if (error) throw error;
+  return (data ?? []) as unknown as VetServiceRequest[];
+}
+
+export async function respondToServiceRequest(
+  requestId: string,
+  status: 'ACCEPTED' | 'DECLINED' | 'COMPLETED',
+  responseNote?: string,
+): Promise<void> {
+  const { error } = await supabase
+    .from('vet_service_requests')
+    .update({
+      status,
+      response_note: responseNote ?? null,
+      responded_at: new Date().toISOString(),
+    })
+    .eq('id', requestId);
+  if (error) throw error;
+}
+
+export async function createServiceRequest(input: {
+  farm_id: string;
+  veterinarian_user_id: string;
+  service_type: string;
+  priority: VetServiceRequest['priority'];
+  description?: string;
+  preferred_date?: string;
+}): Promise<VetServiceRequest> {
+  const { data, error } = await supabase
+    .from('vet_service_requests')
+    .insert(input)
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data as unknown as VetServiceRequest;
+}
+
+export async function cancelServiceRequest(requestId: string): Promise<void> {
+  const { error } = await supabase
+    .from('vet_service_requests')
+    .update({ status: 'CANCELLED', responded_at: new Date().toISOString() })
+    .eq('id', requestId);
+  if (error) throw error;
+}
+
+// ── Appointments ─────────────────────────────────────────────────────────────
+
+export async function fetchVetAppointments(
+  filter: { vetUserId?: string; farmId?: string },
+): Promise<VetAppointment[]> {
+  let query = supabase
+    .from('vet_appointments')
+    .select('*, animals(tag, name), farms(name)')
+    .order('scheduled_at', { ascending: false })
+    .limit(100);
+  if (filter.vetUserId) query = query.eq('veterinarian_user_id', filter.vetUserId);
+  if (filter.farmId) query = query.eq('farm_id', filter.farmId);
+  const { data, error } = await query;
+  if (error) throw error;
+  return (data ?? []) as unknown as VetAppointment[];
+}
+
+export async function createAppointment(input: {
+  farm_id: string;
+  veterinarian_user_id: string;
+  service_request_id?: string;
+  animal_id?: string | null;
+  title: string;
+  scheduled_at: string;
+  duration_minutes?: number;
+  notes?: string;
+}): Promise<VetAppointment> {
+  const { data, error } = await supabase
+    .from('vet_appointments')
+    .insert(input)
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data as unknown as VetAppointment;
+}
+
+export async function updateAppointmentStatus(
+  appointmentId: string,
+  status: VetAppointment['status'],
+): Promise<void> {
+  const { error } = await supabase
+    .from('vet_appointments')
+    .update({ status })
+    .eq('id', appointmentId);
+  if (error) throw error;
+}
+
+// ── Vet directory (farmers discover approved vets) ───────────────────────────
+
+export type VetDirectoryEntry = {
+  user_id: string;
+  full_name: string | null;
+  county: string | null;
+  sub_county: string | null;
+  town: string | null;
+  specialisation: string | null;
+  years_experience: number | null;
+  areas_of_practice: string[] | null;
+  services_offered: string[] | null;
+  emergency_available: boolean;
+  consultation_fee: number | null;
+  photo_path: string | null;
+};
+
+export async function fetchVetDirectory(county?: string): Promise<VetDirectoryEntry[]> {
+  let query = supabase
+    .from('veterinarian_directory')
+    .select('*')
+    .order('full_name');
+  if (county) query = query.eq('county', county);
+  const { data, error } = await query;
+  if (error) throw error;
+  return (data ?? []) as VetDirectoryEntry[];
+}
+
+export async function requestFarmVetConnection(
+  farmId: string,
+  vetUserId: string,
+  relationshipType: 'APPOINTMENT' | 'SERVICE_REQUEST' | 'TEMPORARY',
+): Promise<void> {
+  const { error } = await supabase.from('farm_veterinarians').insert({
+    farm_id: farmId,
+    veterinarian_user_id: vetUserId,
+    relationship_type: relationshipType,
+    requested_by: (await supabase.auth.getUser()).data.user?.id,
+    status: 'PENDING',
+  });
+  if (error) throw error;
+}
+
+export async function fetchFarmVetLinks(farmId: string): Promise<{
+  id: string;
+  veterinarian_user_id: string;
+  relationship_type: string;
+  status: string;
+  vet_name: string | null;
+  vet_county: string | null;
+}[]> {
+  const { data, error } = await supabase
+    .from('farm_veterinarians')
+    .select('id, veterinarian_user_id, relationship_type, status, veterinarian_profiles(full_name, county)')
+    .eq('farm_id', farmId)
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return (data ?? []).map((row: any) => ({
+    id: row.id,
+    veterinarian_user_id: row.veterinarian_user_id,
+    relationship_type: row.relationship_type,
+    status: row.status,
+    vet_name: row.veterinarian_profiles?.full_name ?? null,
+    vet_county: row.veterinarian_profiles?.county ?? null,
+  }));
+}
+
+export async function respondToFarmVetLink(
+  linkId: string,
+  status: 'ACCEPTED' | 'DECLINED' | 'REVOKED' | 'ENDED',
+): Promise<void> {
+  const { error } = await supabase
+    .from('farm_veterinarians')
+    .update({ status, responded_at: new Date().toISOString() })
+    .eq('id', linkId);
+  if (error) throw error;
+}
+
+// ── Disease incidents ────────────────────────────────────────────────────────
+
+export type DiseaseIncident = {
+  id: string;
+  farm_id: string;
+  disease_name: string;
+  reported_at: string;
+  first_detected_on: string | null;
+  severity: 'WATCH' | 'OUTBREAK' | 'RESOLVED';
+  status: 'OPEN' | 'UNDER_CONTROL' | 'RESOLVED';
+  affected_count: number;
+  animal_ids: string[] | null;
+  symptoms: string | null;
+  reporting_veterinarian_user_id: string | null;
+  notified_authorities: boolean;
+  notes: string | null;
+};
+
+export async function fetchDiseaseIncidents(farmId: string): Promise<DiseaseIncident[]> {
+  const { data, error } = await supabase
+    .from('animal_disease_incidents')
+    .select('*')
+    .eq('farm_id', farmId)
+    .order('reported_at', { ascending: false })
+    .limit(50);
+  if (error) throw error;
+  return (data ?? []) as DiseaseIncident[];
+}
+
+export async function createDiseaseIncident(input: {
+  farm_id: string;
+  disease_name: string;
+  first_detected_on?: string;
+  severity: DiseaseIncident['severity'];
+  affected_count: number;
+  animal_ids?: string[];
+  symptoms?: string;
+  reporting_veterinarian_user_id?: string | null;
+  notes?: string;
+}): Promise<DiseaseIncident> {
+  const { data, error } = await supabase
+    .from('animal_disease_incidents')
+    .insert(input)
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data as unknown as DiseaseIncident;
+}
+
+export async function updateIncidentStatus(
+  incidentId: string,
+  status: DiseaseIncident['status'],
+  severity?: DiseaseIncident['severity'],
+  notifiedAuthorities?: boolean,
+): Promise<void> {
+  const updates: Record<string, unknown> = { status };
+  if (severity) updates.severity = severity;
+  if (notifiedAuthorities !== undefined) updates.notified_authorities = notifiedAuthorities;
+  const { error } = await supabase
+    .from('animal_disease_incidents')
+    .update(updates)
+    .eq('id', incidentId);
+  if (error) throw error;
+}
+
+// ── Client-callable alert wrapper (appointments etc.) ────────────────────────
+
+export async function raiseVetAlert(
+  farmId: string,
+  alertType: 'vet_appointment' | 'vet_service_request' | 'vet_outbreak' | 'vet_consultation_complete' | 'vet_withdrawal',
+  subject: string,
+  message: string,
+): Promise<void> {
+  const { error } = await supabase.rpc('raise_vet_alert', {
+    p_farm_id: farmId,
+    p_alert_type: alertType,
+    p_subject: subject,
+    p_message: message,
+  });
+  if (error) throw error;
+}

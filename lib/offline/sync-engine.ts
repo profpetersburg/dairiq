@@ -282,6 +282,14 @@ type MutationResult = {
 async function sendMutationToServer(entry: SyncQueueEntry): Promise<MutationResult> {
   const { entity, operation, payload, idempotency_key } = entry;
 
+  // The consultation-save RPC enforces its own idempotency via client_request_id,
+  // so bypass the generic sync_idempotency table for it.
+  if (entity === 'vet_consultation_save') {
+    const { error } = await supabase.rpc('save_vet_consultation', payload);
+    if (error) return { success: false, error: error.message };
+    return { success: true };
+  }
+
   // Check if the server already processed this idempotency key
   const { data: existing } = await supabase
     .from('sync_idempotency')

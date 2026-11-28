@@ -21,6 +21,8 @@ export type NavItem = {
   driverOnly?: boolean;
   farmOnly?: boolean;
   buyerOnly?: boolean;
+  vetOnly?: boolean;
+  vetOnboardingOnly?: boolean;
 };
 
 export type NavGroup = {
@@ -178,6 +180,39 @@ export const navGroups: NavGroup[] = [
         descriptionKey: 'desc.marketplaceAdmin',
         marketplaceAdminOnly: true,
       },
+      {
+        href: '/app/platform/vet-verification',
+        labelKey: 'nav.vetVerification',
+        icon: ShieldCheck,
+        descriptionKey: 'desc.vetVerification',
+        platformOnly: true,
+      },
+      {
+        href: '/app/vet/onboarding',
+        labelKey: 'nav.vetOnboarding',
+        icon: BadgeCheck,
+        descriptionKey: 'desc.vetOnboarding',
+        vetOnboardingOnly: true,
+      },
+    ],
+  },
+  {
+    labelKey: 'nav.group.vet',
+    items: [
+      {
+        href: '/app/vet',
+        labelKey: 'nav.vetPortal',
+        icon: Stethoscope,
+        descriptionKey: 'desc.vetPortal',
+        vetOnly: true,
+      },
+      {
+        href: '/app/vet/onboarding',
+        labelKey: 'nav.vetOnboarding',
+        icon: BadgeCheck,
+        descriptionKey: 'desc.vetOnboarding',
+        vetOnboardingOnly: true,
+      },
     ],
   },
   {
@@ -263,6 +298,7 @@ export type NavAccess = {
   isSupplier: boolean;
   isDriver: boolean;
   isFarmMember: boolean;
+  isVeterinarian: boolean;
 };
 
 export function isNavItemVisible(item: NavItem, access: NavAccess): boolean {
@@ -276,5 +312,7 @@ export function isNavItemVisible(item: NavItem, access: NavAccess): boolean {
   if (item.driverOnly && !access.isDriver) return false;
   if (item.farmOnly && !access.isFarmMember) return false;
   if (item.buyerOnly && access.isSupplier && !access.isFarmMember) return false;
+  if (item.vetOnly && !access.isVeterinarian) return false;
+  if (item.vetOnboardingOnly && !access.isVeterinarian) return false;
   return true;
 }

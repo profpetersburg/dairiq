@@ -64,6 +64,7 @@ type FarmContextType = {
   isOrgOwner: boolean;
   isSupplier: boolean;
   isDriver: boolean;
+  isVeterinarian: boolean;
   subscription: SubscriptionStatus;
   subscriptionAccessRestricted: boolean;
   activeSupportSession: SupportSession;
@@ -93,6 +94,7 @@ const FarmContext = createContext<FarmContextType>({
   isOrgOwner: false,
   isSupplier: false,
   isDriver: false,
+  isVeterinarian: false,
   subscription: null,
   subscriptionAccessRestricted: false,
   activeSupportSession: null,
@@ -110,6 +112,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
   const [isOrgOwner, setIsOrgOwner] = useState(false);
   const [isSupplier, setIsSupplier] = useState(false);
   const [isDriver, setIsDriver] = useState(false);
+  const [isVeterinarian, setIsVeterinarian] = useState(false);
   const [hasMarketplaceAdmin, setHasMarketplaceAdmin] = useState(false);
   const [hasInsuranceAdmin, setHasInsuranceAdmin] = useState(false);
   const [activeSupportSession, setActiveSupportSession] = useState<SupportSession>(null);
@@ -128,6 +131,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
       setIsOrgOwner(false);
       setIsSupplier(false);
       setIsDriver(false);
+      setIsVeterinarian(false);
       setHasMarketplaceAdmin(false);
       setHasInsuranceAdmin(false);
       setActiveSupportSession(null);
@@ -167,6 +171,17 @@ export function FarmProvider({ children }: { children: ReactNode }) {
       .eq('user_id', user.id)
       .maybeSingle();
     setIsSupplier(Boolean(supplierRow));
+
+    // A vet workspace is only for users with a veterinarian profile on file —
+    // farm membership alone never grants it.
+    const { data: vetRow } = await supabase
+      .from('veterinarian_profiles')
+      .select('user_id, verification_status')
+      .eq('user_id', user.id)
+      .maybeSingle();
+    setIsVeterinarian(
+      Boolean(vetRow) && vetRow!.verification_status !== 'REJECTED'
+    );
 
     // A driver workspace is only for users with an explicitly granted driver
     // profile — being a farmer or supplier never implies it.
@@ -340,6 +355,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
       setIsOrgOwner(false);
       setIsSupplier(false);
       setIsDriver(false);
+      setIsVeterinarian(false);
       setHasMarketplaceAdmin(false);
       setHasInsuranceAdmin(false);
       setActiveSupportSession(null);
@@ -393,7 +409,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
       role, isAdmin, isOwner, canAccessFinance, canManageUsers,
       platformRole, isPlatformAdmin, isSuperAdmin, isSystemAdmin,
       isMarketplaceAdmin, isInsuranceAdmin, canManagePlatformUsers,
-      organisation, isOrgOwner, isSupplier, isDriver,
+      organisation, isOrgOwner, isSupplier, isDriver, isVeterinarian,
       subscription, subscriptionAccessRestricted, activeSupportSession, endSupportSession,
     }}>
       {children}

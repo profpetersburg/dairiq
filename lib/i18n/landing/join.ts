@@ -11,7 +11,7 @@ export const joinMessages: PageMessages = {
     'join.eyebrow': 'Get started',
     'join.title': 'How do you want to use DairiQ?',
     'join.subtitle':
-      'There are three ways in. Pick the one that sounds like you and we will take you straight to the right form.',
+      'There are four ways in. Pick the one that sounds like you and we will take you straight to the right form.',
 
     'join.farm.tag': 'Most popular',
     'join.farm.title': 'I run a dairy farm',
@@ -45,13 +45,24 @@ export const joinMessages: PageMessages = {
       'We verify every driver before a supplier can assign a delivery, so you are never sent out unregistered.',
     'join.driver.cta': 'Create a driver account',
 
+    'join.veterinarian.title': 'I am a veterinarian',
+    'join.veterinarian.body':
+      'Serve dairy farms near you: record consultations, diagnoses, treatments and vaccinations that sync straight into each farm\'s animal records.',
+    'join.veterinarian.need1': 'An email address',
+    'join.veterinarian.need2': 'Your veterinary registration number',
+    'join.veterinarian.need3': 'Your qualification certificate and ID document',
+    'join.veterinarian.need4': 'Your areas of practice and service fees',
+    'join.veterinarian.note':
+      'Our team verifies your credentials before farms can appoint you, so farmers know their herd is in qualified hands.',
+    'join.veterinarian.cta': 'Create a vet account',
+
     'join.needsTitle': 'What you will need',
     'join.howTitle': 'Three steps, whoever you are',
     'join.step1.title': 'Create your account',
     'join.step1.body': 'Farm name, email and a password. It takes about a minute.',
     'join.step2.title': 'Add your details',
     'join.step2.body':
-      'Sellers complete business onboarding. Drivers fill in their vehicle and licence. Farmers can start straight away.',
+      'Sellers complete business onboarding. Drivers fill in their vehicle and licence. Vets complete their professional profile. Farmers can start straight away.',
     'join.step3.title': 'Get to work',
     'join.step3.body':
       'Farmers begin recording. Sellers go live once approved. Drivers receive jobs once verified.',
@@ -73,7 +84,7 @@ export const joinMessages: PageMessages = {
     'join.eyebrow': 'Anza sasa',
     'join.title': 'Unataka kutumia DairiQ vipi?',
     'join.subtitle':
-      'Kuna njia tatu za kujiunga. Chagua inayokufaa na tutakupeleka moja kwa moja kwenye fomu sahihi.',
+      'Kuna njia nne za kujiunga. Chagua inayokufaa na tutakupeleka moja kwa moja kwenye fomu sahihi.',
 
     'join.farm.tag': 'Maarufu zaidi',
     'join.farm.title': 'Ninafuga ng\u2019ombe wa maziwa',
@@ -107,13 +118,24 @@ export const joinMessages: PageMessages = {
       'Huthibitisha kila dereva kabla msambazaji kupeana usafirishaji, hivyo hutatumwa bila kusajiliwa.',
     'join.driver.cta': 'Fungua akaunti ya dereva',
 
+    'join.veterinarian.title': 'Mimi ni daktari wa wanyama',
+    'join.veterinarian.body':
+      'Hudumia mashamba ya maziwa karibu nawe: rekodi mashauri, magonjwa, matibabu na chanjo yanayojumuika moja kwa moja kwenye rekodi za wanyama wa shamba.',
+    'join.veterinarian.need1': 'Barua pepe',
+    'join.veterinarian.need2': 'Namba yako ya usajili wa daktari',
+    'join.veterinarian.need3': 'Cheti chako cha elimu na kitambulisho',
+    'join.veterinarian.need4': 'Sehemu zako za utaalamu na bei za huduma',
+    'join.veterinarian.note':
+      'Huthibitisha hati zako kabla mashamba kukuajiri, ili wakulima wajue mifugo yako iko kwenye mikono ya mtaalamu.',
+    'join.veterinarian.cta': 'Fungua akaunti ya daktari',
+
     'join.needsTitle': 'Utakachohitaji',
     'join.howTitle': 'Hatua tatu, hata uwe nani',
     'join.step1.title': 'Fungua akaunti yako',
     'join.step1.body': 'Jina la shamba, barua pepe na nenosiri. Inachukua dakika moja hivi.',
     'join.step2.title': 'Ongeza taarifa zako',
     'join.step2.body':
-      'Wauzaji hukamilisha usajili wa biashara. Madereva hujaza gari na leseni. Wakulima huanza mara moja.',
+      'Wauzaji hukamilisha usajili wa biashara. Madereva hujaza gari na leseni. Madaktari hukamilisha wasifu wao wa kitaalamu. Wakulima huanza mara moja.',
     'join.step3.title': 'Anza kazi',
     'join.step3.body':
       'Wakulima huanza kurekodi. Wauzaji huanza mara baada ya kuidhinishwa. Madereva hupokea kazi mara baada ya kuthibitishwa.',

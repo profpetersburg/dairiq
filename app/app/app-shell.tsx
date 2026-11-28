@@ -62,7 +62,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, loading, signOut, twoFactorRequired, twoFactorVerified, twoFactorChecked } = useAuth();
   const {
     farm, farms, setFarm, loading: farmLoading, role, isAdmin, canAccessFinance,
-    isPlatformAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, activeSupportSession, endSupportSession, subscription, subscriptionAccessRestricted,
+    isPlatformAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, isVeterinarian, activeSupportSession, endSupportSession, subscription, subscriptionAccessRestricted,
   } = useFarm();
   const { isOnline } = useOffline();
   const { t, startTour } = usePreferences();
@@ -73,8 +73,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const isFarmMember = farms.length > 0 || !!farm;
   const access = useMemo(
-    () => ({ isAdmin, canAccessFinance, isPlatformAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, isFarmMember }),
-    [isAdmin, canAccessFinance, isPlatformAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, isFarmMember]
+    () => ({ isAdmin, canAccessFinance, isPlatformAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, isFarmMember, isVeterinarian }),
+    [isAdmin, canAccessFinance, isPlatformAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, isFarmMember, isVeterinarian]
   );
 
   const visibleGroups = useMemo(
@@ -163,8 +163,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // and access is restricted, show a dedicated screen that allows the user to
   // reach billing/support but blocks all farm management features.
   // Platform admins, suppliers, and drivers are not subject to this check.
-  const isSubjectToSubscription = isFarmMember && !isPlatformAdmin && !isSupplier && !isDriver;
-  const allowedPathsDuringRestriction = ['/app/settings', '/app/help', '/app/contact'];
+  const isSubjectToSubscription = isFarmMember && !isPlatformAdmin && !isSupplier && !isDriver && !isVeterinarian;
+  const allowedPathsDuringRestriction = ['/app/settings', '/app/help', '/app/contact', '/app/vet/onboarding'];
   if (
     isSubjectToSubscription &&
     subscriptionAccessRestricted &&
@@ -333,7 +333,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <aside className="hidden w-64 flex-col border-r border-border bg-card lg:flex">
         <div className="flex h-16 items-center border-b border-border px-5">
-          <Link href={isSupplier ? '/app/supplier' : isDriver ? '/app/driver' : '/app/dashboard'} className="group rounded-lg" aria-label="DairiQ home">
+          <Link href={isSupplier ? '/app/supplier' : isDriver ? '/app/driver' : isVeterinarian && !farm ? '/app/vet/onboarding' : '/app/dashboard'} className="group rounded-lg" aria-label="DairiQ home">
             <Logo />
           </Link>
         </div>
@@ -348,7 +348,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setSidebarOpen(false)} />
           <aside className="relative flex h-full w-72 animate-slide-in-right flex-col border-r border-border bg-card">
             <div className="flex h-16 items-center justify-between border-b border-border px-4">
-              <Link href={isSupplier ? '/app/supplier' : isDriver ? '/app/driver' : '/app/dashboard'} className="group" onClick={() => setSidebarOpen(false)}>
+              <Link href={isSupplier ? '/app/supplier' : isDriver ? '/app/driver' : isVeterinarian && !farm ? '/app/vet/onboarding' : '/app/dashboard'} className="group" onClick={() => setSidebarOpen(false)}>
                 <Logo />
               </Link>
               <button
@@ -381,7 +381,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             >
               <Menu className="h-5 w-5" />
             </button>
-            <Link href={isSupplier ? '/app/supplier' : isDriver ? '/app/driver' : '/app/dashboard'} className="group lg:hidden">
+            <Link href={isSupplier ? '/app/supplier' : isDriver ? '/app/driver' : isVeterinarian && !farm ? '/app/vet/onboarding' : '/app/dashboard'} className="group lg:hidden">
               <LogoMark className="h-8 w-8 rounded-lg text-base" />
             </Link>
             <Breadcrumbs pathname={pathname} />

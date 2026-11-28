@@ -15,6 +15,7 @@ import { organisationMessages } from './pages/organisation';
 import { platformMessages } from './pages/platform';
 import { settingsMessages } from './pages/settings';
 import { verify2faMessages } from './pages/verify-2fa';
+import { vetMessages } from './pages/vet';
 
 export type Language = 'en' | 'sw';
 
@@ -32,6 +33,7 @@ const coreEn: Dictionary = {
   // Navigation groups
   'nav.group.overview': 'Overview',
   'nav.group.herd': 'Herd operations',
+  'nav.group.vet': 'Veterinary practice',
   'nav.group.business': 'Business',
   'nav.group.marketplace': 'Marketplace',
   'nav.group.admin': 'Administration',
@@ -69,6 +71,9 @@ const coreEn: Dictionary = {
   'nav.insuranceAdmin': 'Insurance Admin',
   'nav.insuranceLogs': 'Integration Logs',
   'nav.settings': 'Settings',
+  'nav.vetPortal': 'Vet Workspace',
+  'nav.vetOnboarding': 'Vet Verification',
+  'nav.vetVerification': 'Vet Applications',
 
   // Navigation descriptions (search palette)
   'desc.dashboard': 'Today at a glance',
@@ -103,6 +108,9 @@ const coreEn: Dictionary = {
   'desc.insuranceAdmin': 'Insurance applications and policies',
   'desc.insuranceLogs': 'Modela API request log',
   'desc.settings': 'Profile and account',
+  'desc.vetPortal': 'Your farm appointments and clinical work',
+  'desc.vetOnboarding': 'Professional profile and credentials',
+  'desc.vetVerification': 'Review veterinarian applications',
 
   // Roles
   'role.owner': 'Owner',
@@ -219,6 +227,7 @@ const coreSw: Dictionary = {
   // Navigation groups
   'nav.group.overview': 'Muhtasari',
   'nav.group.herd': 'Shughuli za mifugo',
+  'nav.group.vet': 'Kazi za daktari',
   'nav.group.business': 'Biashara',
   'nav.group.marketplace': 'Soko',
   'nav.group.admin': 'Utawala',
@@ -256,6 +265,9 @@ const coreSw: Dictionary = {
   'nav.insuranceAdmin': 'Usimamizi wa Bima',
   'nav.insuranceLogs': 'Kumbukumbu za Muunganisho',
   'nav.settings': 'Mipangilio',
+  'nav.vetPortal': 'Eneo la Daktari',
+  'nav.vetOnboarding': 'Uthibitisho wa Daktari',
+  'nav.vetVerification': 'Maombi ya Madaktari',
 
   // Navigation descriptions (search palette)
   'desc.dashboard': 'Muhtasari wa leo',
@@ -290,6 +302,9 @@ const coreSw: Dictionary = {
   'desc.insuranceAdmin': 'Maombi na sera za bima',
   'desc.insuranceLogs': 'Kumbukumbu ya API ya Modela',
   'desc.settings': 'Wasifu na akaunti',
+  'desc.vetPortal': 'Miadi yako na kazi za kliniki',
+  'desc.vetOnboarding': 'Wasifu wa kitaalamu na hati',
+  'desc.vetVerification': 'Kagua maombi ya madaktari',
 
   // Roles
   'role.owner': 'Mmiliki',
@@ -420,6 +435,7 @@ const pageMessages: PageMessages[] = [
   verify2faMessages,
   marketplaceMessages,
   insuranceMessages,
+  vetMessages,
 ];
 
 function buildDictionary(core: Dictionary, language: Language): Dictionary {

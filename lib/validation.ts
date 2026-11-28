@@ -239,6 +239,26 @@ export async function validateMilk(input: MilkInput): Promise<ValidationResult> 
         }
       }
 
+      // Active milk withdrawal from the veterinary module (treatments, vaccinations, procedures)
+      const { data: vetWithdrawal } = await supabase
+        .from('animal_withdrawal_periods')
+        .select('ends_on, source_type, withdrawal_type')
+        .eq('animal_id', input.animalId)
+        .eq('withdrawal_type', 'MILK')
+        .gte('ends_on', input.date)
+        .order('ends_on', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (vetWithdrawal) {
+        issues.push({
+          level: 'BLOCK',
+          rule: 'vet_milk_withdrawal',
+          message: `Milk from ${animal.tag} is under a veterinary withdrawal period (${vetWithdrawal.source_type.toLowerCase()}) until ${vetWithdrawal.ends_on}. This milk must not enter the saleable tank.`,
+          field: 'animalId',
+        });
+      }
+
       // Anomaly detection against 7-day average
       if (animal.avg_milk > 0 && litres > animal.avg_milk * (1 + t.milk_anomaly_pct / 100)) {
         const pctAbove = Math.round(((litres / animal.avg_milk - 1) * 100));

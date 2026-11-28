@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import {
-  ArrowLeft, ArrowRight, Beef, Store, Bike, Check, ShieldCheck, LogIn,
+  ArrowLeft, ArrowRight, Beef, Store, Bike, Stethoscope, Check, ShieldCheck, LogIn,
   MessageCircle, LifeBuoy, Sparkles,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -14,7 +14,7 @@ import { LandingLanguageSwitcher } from './language-switcher';
 import { cn } from '@/lib/utils';
 
 type Role = {
-  key: 'farm' | 'supplier' | 'driver';
+  key: 'farm' | 'supplier' | 'driver' | 'veterinarian';
   icon: typeof Beef;
   href: string;
   needs: string[];
@@ -52,6 +52,18 @@ const ROLES: Role[] = [
       'join.driver.need2',
       'join.driver.need3',
       'join.driver.need4',
+    ],
+    tone: 'border-border',
+  },
+  {
+    key: 'veterinarian',
+    icon: Stethoscope,
+    href: '/signup?intent=veterinarian',
+    needs: [
+      'join.veterinarian.need1',
+      'join.veterinarian.need2',
+      'join.veterinarian.need3',
+      'join.veterinarian.need4',
     ],
     tone: 'border-border',
   },
@@ -95,7 +107,7 @@ export function JoinSections({ lang }: { lang: Language }) {
           </p>
         </div>
 
-        <div className="mt-12 grid gap-6 lg:grid-cols-3">
+        <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
           {ROLES.map((role) => {
             const Icon = role.icon;
             return (

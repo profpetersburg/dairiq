@@ -3,9 +3,9 @@ import { JoinSections } from '@/components/landing/join';
 
 export const revalidate = 3600;
 
-const TITLE = 'Join DairiQ — Farm, Sell or Deliver';
+const TITLE = 'Join DairiQ — Farm, Sell, Deliver or Care';
 const DESCRIPTION =
-  'Three ways to join DairiQ: run a dairy farm, sell farm inputs as a verified supplier, or take delivery jobs as a driver. See exactly what each one needs before you start.';
+  'Four ways to join DairiQ: run a dairy farm, sell farm inputs as a verified supplier, take delivery jobs as a driver, or serve farms as a verified veterinarian. See exactly what each one needs before you start.';
 
 export const metadata: Metadata = {
   title: TITLE,

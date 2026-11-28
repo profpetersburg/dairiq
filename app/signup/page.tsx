@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { Loader2, ArrowLeft, Check, CheckCircle2, AlertTriangle, Store, Bike, Eye, EyeOff } from 'lucide-react';
+import { Loader2, ArrowLeft, Check, CheckCircle2, AlertTriangle, Store, Bike, Stethoscope, Eye, EyeOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -28,8 +28,10 @@ export default function SignUpPage() {
   const planId = searchParams.get('plan');
   const cycleParam = searchParams.get('cycle');
   const intentParam = searchParams.get('intent');
-  const intent: 'supplier' | 'driver' | null =
-    intentParam === 'supplier' || intentParam === 'driver' ? intentParam : null;
+  const intent: 'supplier' | 'driver' | 'veterinarian' | null =
+    intentParam === 'supplier' || intentParam === 'driver' || intentParam === 'veterinarian'
+      ? (intentParam as 'supplier' | 'driver' | 'veterinarian')
+      : null;
 
   // Where a new account lands. An invitation wins over a plan, which wins over the
   // role the person picked on the join page.
@@ -41,7 +43,9 @@ export default function SignUpPage() {
         ? '/app/supplier/onboarding'
         : intent === 'driver'
           ? '/app/driver'
-          : '/app/dashboard';
+          : intent === 'veterinarian'
+            ? '/app/vet/onboarding'
+            : '/app/dashboard';
 
   useEffect(() => {
     if (user) {
@@ -157,13 +161,17 @@ export default function SignUpPage() {
             <CardContent className="flex items-start gap-2.5 pt-4 pb-4">
               {intent === 'supplier' ? (
                 <Store className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+              ) : intent === 'veterinarian' ? (
+                <Stethoscope className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
               ) : (
                 <Bike className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
               )}
               <span className="text-sm text-foreground">
                 {intent === 'supplier'
                   ? 'Create your account first. Next you will add your business details for verification.'
-                  : 'Create your account first. Next you will fill in your vehicle and licence details.'}
+                  : intent === 'veterinarian'
+                    ? 'Create your account first. Next you will fill in your professional details for verification.'
+                    : 'Create your account first. Next you will fill in your vehicle and licence details.'}
               </span>
             </CardContent>
           </Card>
@@ -178,7 +186,9 @@ export default function SignUpPage() {
                   ? 'Start selling'
                   : intent === 'driver'
                     ? 'Start delivering'
-                    : 'Start free'}
+                    : intent === 'veterinarian'
+                      ? 'Join as a veterinarian'
+                      : 'Start free'}
             </CardTitle>
             <CardDescription>
               {inviteToken
@@ -187,7 +197,9 @@ export default function SignUpPage() {
                   ? 'Create your account, then complete business onboarding'
                   : intent === 'driver'
                     ? 'Create your account, then register your vehicle'
-                    : 'Create your account and set up your farm'}
+                    : intent === 'veterinarian'
+                      ? 'Create your account, then complete your professional profile'
+                      : 'Create your account and set up your farm'}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -283,7 +295,9 @@ export default function SignUpPage() {
                     ? 'Your listings go live after verification'
                     : intent === 'driver'
                       ? 'Your vehicle details are reviewed before your first delivery'
-                      : 'No credit card needed'}
+                      : intent === 'veterinarian'
+                        ? 'Your credentials are reviewed before farms can appoint you'
+                        : 'No credit card needed'}
                 </div>
               </>
             )}
