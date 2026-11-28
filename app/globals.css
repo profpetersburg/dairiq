@@ -207,7 +207,7 @@
     scroll-margin-top: 5.5rem;
   }
   h1, h2, h3 {
-    font-family: var(--font-head), system-ui, sans-serif;
+    font-family: var(--font-sora), 'Sora', system-ui, sans-serif;
     line-height: 1.08;
     letter-spacing: -0.02em;
   }

@@ -20,8 +20,8 @@ const config: Config = {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['var(--font-dm-sans)', 'system-ui', 'sans-serif'],
-        display: ['var(--font-head)', 'system-ui', 'sans-serif'],
+        sans: ['var(--font-inter)', 'Inter', 'system-ui', 'sans-serif'],
+        display: ['var(--font-sora)', 'Sora', 'system-ui', 'sans-serif'],
         mono: ['var(--font-mono)', 'monospace'],
       },
       backgroundImage: {
@@ -118,8 +118,7 @@ const config: Config = {
         infoRamp: ramp('info', [50, 400, 500, 600, 700]),
         danger: ramp('danger', [50, 400, 500, 600, 700]),
       },
-      /* 8px spacing rhythm — Tailwind's default scale already matches, these are
-         the named steps the design system documents. */
+      /* Google Fonts loaded in app/layout.tsx and mapped by family name. */
       spacing: {
         gutter: '1.25rem',
         'section-sm': '3rem',
