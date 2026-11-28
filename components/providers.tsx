@@ -6,18 +6,21 @@ import { FarmProvider } from '@/lib/farm-context';
 import { OfflineProvider } from '@/lib/offline/offline-context';
 import { PreferencesProvider } from '@/lib/preferences-context';
 import { BasketProvider } from '@/lib/marketplace-basket';
+import { CookieConsentProvider } from '@/lib/cookie-consent';
 
 export function AppProviders({ children }: { children: ReactNode }) {
   return (
-    <AuthProvider>
-      <FarmProvider>
-        <OfflineProvider>
-          <PreferencesProvider>
-            <BasketProvider>{children}</BasketProvider>
-          </PreferencesProvider>
-        </OfflineProvider>
-      </FarmProvider>
-    </AuthProvider>
+    <CookieConsentProvider>
+      <AuthProvider>
+        <FarmProvider>
+          <OfflineProvider>
+            <PreferencesProvider>
+              <BasketProvider>{children}</BasketProvider>
+            </PreferencesProvider>
+          </OfflineProvider>
+        </FarmProvider>
+      </AuthProvider>
+    </CookieConsentProvider>
   );
 }
 

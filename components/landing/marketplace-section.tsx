@@ -15,8 +15,8 @@ const roleCards = [
     bodyKey: 'marketplace.buyer.body',
     feats: ['marketplace.buyer.f1', 'marketplace.buyer.f2', 'marketplace.buyer.f3', 'marketplace.buyer.f4'],
     accent: 'bg-brand-50 text-brand-700 border-brand-200',
-    image: 'https://images.pexels.com/photos/27651195/pexels-photo-27651195.jpeg?auto=compress&cs=tinysrgb&w=1200',
-    imageAlt: 'A bustling African market scene with local vendors and vibrant produce',
+    image: '/landing/dairy-marketplace-products.webp',
+    imageAlt: 'Fresh dairy products including milk containers, cheese and butter in a modern dairy setting',
   },
   {
     icon: Store,
@@ -25,8 +25,8 @@ const roleCards = [
     bodyKey: 'marketplace.supplier.body',
     feats: ['marketplace.supplier.f1', 'marketplace.supplier.f2', 'marketplace.supplier.f3', 'marketplace.supplier.f4'],
     accent: 'bg-leaf-50 text-leaf-700 border-leaf-200',
-    image: 'https://images.pexels.com/photos/34705723/pexels-photo-34705723.jpeg?auto=compress&cs=tinysrgb&w=1200',
-    imageAlt: 'A joyful African female farmer holding produce in a field',
+    image: '/landing/dairy-vet-supplies.webp',
+    imageAlt: 'Veterinary supplies and animal health products for dairy cattle',
   },
   {
     icon: Bike,
@@ -35,8 +35,8 @@ const roleCards = [
     bodyKey: 'marketplace.driver.body',
     feats: ['marketplace.driver.f1', 'marketplace.driver.f2', 'marketplace.driver.f3', 'marketplace.driver.f4'],
     accent: 'bg-gold-50 text-gold-700 border-gold-200',
-    image: 'https://images.pexels.com/photos/36547284/pexels-photo-36547284.jpeg?auto=compress&cs=tinysrgb&w=1200',
-    imageAlt: 'African delivery rider on a motorcycle wearing protective gear and helmet',
+    image: '/landing/dairy-delivery.webp',
+    imageAlt: 'Modern dairy delivery scene with milk containers being loaded for transport',
   },
 ];
 

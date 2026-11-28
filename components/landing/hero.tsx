@@ -6,8 +6,7 @@ import { Button } from '@/components/ui/button';
 import type { Language } from '@/lib/i18n/dictionary';
 import { landingT } from '@/lib/i18n/landing/dictionary';
 
-const HERO_IMAGE_URL =
-  'https://images.pexels.com/photos/15835799/pexels-photo-15835799.jpeg?auto=compress&cs=tinysrgb&w=1600';
+const HERO_IMAGE_URL = '/landing/dairy-hero.webp';
 
 export function Hero({ lang }: { lang: Language }) {
   const t = (key: string, params?: Record<string, string | number>) => landingT(lang, key, params);

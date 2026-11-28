@@ -17,10 +17,12 @@ import { CTA } from './cta';
 import { Footer } from './footer';
 import { DocumentLang } from './document-lang';
 import { LandingSupportChat } from './support-chat';
+import { CookieConsentProvider } from '@/lib/cookie-consent';
+import { CookieBanner } from './cookie-banner';
 
 export function LandingSections({ lang }: { lang: Language }) {
   return (
-    <>
+    <CookieConsentProvider>
       <DocumentLang lang={lang} />
       <Navbar lang={lang} />
       <PromoBanner lang={lang} />
@@ -41,6 +43,7 @@ export function LandingSections({ lang }: { lang: Language }) {
       </main>
       <Footer lang={lang} />
       <LandingSupportChat lang={lang} />
-    </>
+      <CookieBanner />
+    </CookieConsentProvider>
   );
 }

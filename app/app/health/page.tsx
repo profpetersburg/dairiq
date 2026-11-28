@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import { Plus, Stethoscope, Loader2, AlertCircle, Droplets, Beef } from 'lucide-react';
+import { Plus, Stethoscope, Loader2, AlertCircle, Droplets, Beef, Pencil, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -18,6 +18,16 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -27,7 +37,7 @@ import {
 import { supabase } from '@/lib/supabase';
 import { useFarm } from '@/lib/farm-context';
 import { useOffline } from '@/lib/offline/offline-context';
-import { createRecord, updateRecord } from '@/lib/offline/data-access';
+import { createRecord, updateRecord, deleteRecord } from '@/lib/offline/data-access';
 import { cn } from '@/lib/utils';
 import { validateHealth, logAudit, ValidationIssue } from '@/lib/validation';
 import { sendFarmAlert } from '@/lib/alerts';
@@ -59,6 +69,10 @@ export default function HealthPage() {
   const [events, setEvents] = useState<HealthEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [addOpen, setAddOpen] = useState(false);
+  const [editEvent, setEditEvent] = useState<HealthEvent | null>(null);
+  const [editOpen, setEditOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<HealthEvent | null>(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
 
   const fetchAll = useCallback(async () => {
     if (!farm) return;
@@ -162,6 +176,7 @@ export default function HealthPage() {
                     <th className="text-left px-4 py-2.5 font-medium text-muted-foreground hidden sm:table-cell">{t('health.col.event')}</th>
                     <th className="text-left px-4 py-2.5 font-medium text-muted-foreground hidden md:table-cell">{t('health.col.vet')}</th>
                     <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">{t('common.status')}</th>
+                    <th className="text-right px-4 py-2.5 font-medium text-muted-foreground">{t('health.col.actions')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -208,6 +223,28 @@ export default function HealthPage() {
                           )}
                         </div>
                       </td>
+                      <td className="px-4 py-2.5">
+                        <div className="flex items-center justify-end gap-1">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 w-8 p-0"
+                            onClick={() => { setEditEvent(e); setEditOpen(true); }}
+                            aria-label={t('health.edit')}
+                          >
+                            <Pencil className="h-4 w-4" aria-hidden="true" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 w-8 p-0 text-destructive hover:text-destructive hover:bg-destructive/10"
+                            onClick={() => setDeleteTarget(e)}
+                            aria-label={t('health.delete')}
+                          >
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          </Button>
+                        </div>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -216,6 +253,52 @@ export default function HealthPage() {
           )}
         </CardContent>
       </Card>
+
+      {/* Edit dialog */}
+      <Dialog open={editOpen} onOpenChange={(open) => { setEditOpen(open); if (!open) setEditEvent(null); }}>
+        {editEvent && (
+          <EditHealthDialog
+            farmId={farm.id}
+            animals={animals}
+            event={editEvent}
+            onDone={() => { setEditOpen(false); setEditEvent(null); fetchAll(); }}
+          />
+        )}
+      </Dialog>
+
+      {/* Delete confirmation */}
+      <AlertDialog open={!!deleteTarget} onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('health.deleteConfirmTitle')}</AlertDialogTitle>
+            <AlertDialogDescription>{t('health.deleteConfirmBody')}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleteLoading}>{t('health.cancel')}</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={deleteLoading}
+              onClick={async () => {
+                if (!deleteTarget) return;
+                setDeleteLoading(true);
+                const { queued, error: delError } = await deleteRecord('health_events', deleteTarget.id, farm.id);
+                if (delError) {
+                  toast.error(t('health.deleteError'));
+                  setDeleteLoading(false);
+                  return;
+                }
+                if (queued) toast.info(t('health.deletedOffline'));
+                await logAudit({ farmId: farm.id, tableName: 'health_events', recordId: deleteTarget.id, action: 'DELETE', previousValue: { date: deleteTarget.date, eventType: deleteTarget.event_type, status: deleteTarget.status } });
+                setDeleteLoading(false);
+                setDeleteTarget(null);
+                fetchAll();
+              }}
+            >
+              {deleteLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : t('health.confirmDelete')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
@@ -350,6 +433,145 @@ function AddHealthDialog({ farmId, animals, onAdded }: { farmId: string; animals
         {error && <p role="alert" className="rounded-lg border border-danger-500/25 bg-danger-50 px-3 py-2 text-sm text-danger-700">{error}</p>}
         <Button type="submit" className="w-full" disabled={loading}>
           {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : t('health.saveEvent')}
+        </Button>
+      </form>
+      <ValidationConfirmDialog
+        open={pendingIssues.length > 0}
+        issues={pendingIssues}
+        onConfirm={handleConfirm}
+        onCancel={() => setPendingIssues([])}
+        loading={loading}
+        title={t('health.reviewTitle')}
+      />
+    </DialogContent>
+  );
+}
+
+function EditHealthDialog({ farmId, animals, event, onDone }: { farmId: string; animals: Animal[]; event: HealthEvent; onDone: () => void }) {
+  const { t } = usePreferences();
+  const [animalId, setAnimalId] = useState(event.animal_id || '');
+  const [date, setDate] = useState(event.date);
+  const [eventType, setEventType] = useState(event.event_type);
+  const [description, setDescription] = useState(event.description || '');
+  const [vet, setVet] = useState(event.vet || '');
+  const [status, setStatus] = useState(event.status);
+  const [withdrawalEnd, setWithdrawalEnd] = useState(event.withdrawal_end || '');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [pendingIssues, setPendingIssues] = useState<ValidationIssue[]>([]);
+
+  const doUpdate = async (reason: string) => {
+    const updateData: any = {
+      date,
+      event_type: eventType,
+      description: description.trim(),
+      vet: vet.trim(),
+      status,
+      withdrawal_end: withdrawalEnd || null,
+    };
+    if (animalId) {
+      updateData.animal_id = animalId;
+      if (status === 'Active') {
+        await updateRecord('animals', animalId, { status: 'Sick' });
+      }
+    }
+
+    const { queued, error: updateError } = await updateRecord('health_events', event.id, updateData);
+    if (updateError) {
+      setError(updateError);
+      setLoading(false);
+      return;
+    }
+    if (queued) toast.info(t('health.updatedOffline'));
+    await logAudit({ farmId, tableName: 'health_events', recordId: event.id, action: 'UPDATE', newValue: { animalId, date, eventType, status, withdrawalEnd }, reason });
+    setLoading(false);
+    onDone();
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    setError('');
+
+    const result = await validateHealth({ farmId, animalId, date, eventType, status, withdrawalEnd });
+    if (!result.canProceed) {
+      setError(result.issues.filter((i) => i.level === 'BLOCK').map((i) => i.message).join(' '));
+      setLoading(false);
+      return;
+    }
+    if (result.requiresConfirmation) {
+      setPendingIssues(result.issues);
+      setLoading(false);
+      return;
+    }
+    await doUpdate('');
+  };
+
+  const handleConfirm = async (reason: string) => {
+    setPendingIssues([]);
+    setLoading(true);
+    await doUpdate(reason);
+  };
+
+  return (
+    <DialogContent className="max-w-lg">
+      <DialogHeader>
+        <DialogTitle>{t('health.editEvent')}</DialogTitle>
+      </DialogHeader>
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="space-y-2">
+          <Label htmlFor="edit-animal">{t('health.label.animal')}</Label>
+          <Select value={animalId} onValueChange={setAnimalId}>
+            <SelectTrigger><SelectValue placeholder={t('health.selectCow')} /></SelectTrigger>
+            <SelectContent>
+              {animals.map((a) => <SelectItem key={a.id} value={a.id}>{a.tag} — {a.name}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-2">
+            <Label htmlFor="edit-date">{t('common.date')}</Label>
+            <Input id="edit-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="edit-eventType">{t('health.label.eventType')}</Label>
+            <Select value={eventType} onValueChange={setEventType}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {eventTypes.map((type) => <SelectItem key={type} value={type}>{t(`health.eventType.${type === 'Routine Check' ? 'RoutineCheck' : type}`, type)}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="edit-description">{t('health.label.description')}</Label>
+          <Input id="edit-description" value={description} onChange={(e) => setDescription(e.target.value)} placeholder={t('health.descriptionPlaceholder')} />
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-2">
+            <Label htmlFor="edit-vet">{t('health.label.vet')}</Label>
+            <Input id="edit-vet" value={vet} onChange={(e) => setVet(e.target.value)} placeholder="Dr. Kamau" />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="edit-status">{t('common.status')}</Label>
+            <Select value={status} onValueChange={setStatus}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {statusOptions.map((s) => <SelectItem key={s} value={s}>{t(`health.status.${s}`, s)}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+        {status === 'Active' && (
+          <div className="space-y-2">
+            <Label htmlFor="edit-withdrawal">{t('health.label.withdrawalEnd')}</Label>
+            <Input id="edit-withdrawal" type="date" value={withdrawalEnd} onChange={(e) => setWithdrawalEnd(e.target.value)} />
+            <p className="text-xs text-danger-700">{t('health.withdrawalHint')}</p>
+          </div>
+        )}
+        {error && <p role="alert" className="rounded-lg border border-danger-500/25 bg-danger-50 px-3 py-2 text-sm text-danger-700">{error}</p>}
+        <Button type="submit" className="w-full" disabled={loading}>
+          {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : t('health.updateEvent')}
         </Button>
       </form>
       <ValidationConfirmDialog

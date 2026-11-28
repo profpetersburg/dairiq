@@ -1,9 +1,13 @@
+'use client';
+
 import Link from 'next/link';
-import { WifiOff, ArrowRight, Mail, MapPin, ShieldCheck } from 'lucide-react';
+import { WifiOff, ArrowRight, Mail, MapPin, ShieldCheck, Cookie } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Logo } from '@/components/brand/logo';
 import type { Language } from '@/lib/i18n/dictionary';
 import { landingT } from '@/lib/i18n/landing/dictionary';
+import { CookieBanner } from './cookie-banner';
+import { useCookieConsent } from '@/lib/cookie-consent';
 
 const footerSections = [
   {
@@ -43,12 +47,14 @@ const footerSections = [
       { key: 'footer.help', href: '/help' },
       { key: 'footer.privacy', href: '/privacy' },
       { key: 'footer.terms', href: '/terms' },
+      { key: 'footer.cookies', href: '/cookies' },
     ],
   },
 ];
 
 export function Footer({ lang }: { lang: Language }) {
   const t = (key: string, params?: Record<string, string | number>) => landingT(lang, key, params);
+  const { openSettings } = useCookieConsent();
 
   return (
     <footer className="border-t border-border bg-surface">
@@ -122,6 +128,13 @@ export function Footer({ lang }: { lang: Language }) {
             </span>
             <span>{t('footer.mpesa')}</span>
             <span>{t('footer.multiCurrency')}</span>
+            <button
+              onClick={openSettings}
+              className="flex items-center gap-1.5 transition-colors hover:text-foreground"
+            >
+              <Cookie className="h-3.5 w-3.5 text-leaf-600" aria-hidden="true" />
+              Cookie settings
+            </button>
           </div>
         </div>
       </div>
