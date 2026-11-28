@@ -1,4 +1,6 @@
 import type { Metadata } from 'next';
+import { CookieConsentProvider } from '@/lib/cookie-consent';
+import { CookieBanner } from '@/components/landing/cookie-banner';
 
 const SITE_URL = 'https://dairiq.com';
 
@@ -31,7 +33,10 @@ export default function CookiesLayout({ children }: { children: React.ReactNode 
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
       />
-      {children}
+      <CookieConsentProvider>
+        {children}
+        <CookieBanner />
+      </CookieConsentProvider>
     </>
   );
 }
