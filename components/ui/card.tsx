@@ -6,10 +6,10 @@ import { cn } from '@/lib/utils';
 const cardVariants = cva('bg-card text-card-foreground', {
   variants: {
     variant: {
-      default: 'rounded-tile border border-border shadow-hairline',
-      elevated: 'rounded-tile border border-border shadow-elevate',
+      default: 'rounded-tile border border-border shadow-none',
+      elevated: 'rounded-tile border border-border',
       interactive:
-        'rounded-tile border border-border shadow-hairline transition-[box-shadow,border-color,transform] duration-300 ease-smooth hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-elevate',
+        'rounded-tile border border-border shadow-none transition-[background-color,border-color] duration-150 hover:border-primary/30 hover:bg-brand-50',
       plain: 'rounded-tile',
       inset: 'rounded-tile border border-border bg-surface',
     },

@@ -61,7 +61,7 @@ export function PromoBanner({ lang }: { lang: Language }) {
   if (!visible || !settings) return null;
 
   return (
-    <div className="fixed left-0 right-0 top-0 z-50 bg-gradient-to-r from-brand-800 via-brand-700 to-brand-600 text-primary-foreground shadow-elevate">
+    <div className="fixed left-0 right-0 top-0 z-50 bg-brand-800 text-primary-foreground shadow-elevate">
       <div className="mx-auto max-w-shell px-4 sm:px-6 lg:px-8">
         <div className="flex min-h-touch items-center justify-center gap-3 px-10 py-2 text-center">
           <Sparkles className="h-4 w-4 shrink-0 animate-pulse" aria-hidden="true" />

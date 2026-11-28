@@ -230,7 +230,7 @@ function StatCard({ label, value, sub, trend, icon: Icon, accent }: { label: str
 function DashboardView({ t }: { t: TFn }) {
   return (
     <div className="space-y-4 animate-fade-in">
-      <div className="rounded-tile bg-gradient-to-r from-brand-700 to-brand-600 p-5 text-primary-foreground">
+      <div className="rounded-tile bg-brand-600 p-5 text-primary-foreground">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-sm text-primary-foreground/80">{t('demo.greeting')}, {dailyBriefing.farmName}</p>

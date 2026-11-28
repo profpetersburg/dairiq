@@ -17,54 +17,54 @@
 @layer base {
   :root {
     /* --- Brand: deep agricultural green ------------------------------- */
-    --brand-50: 152 44% 96%;
-    --brand-100: 152 42% 90%;
-    --brand-200: 152 38% 80%;
-    --brand-300: 152 34% 66%;
-    --brand-400: 152 36% 48%;
-    --brand-500: 152 48% 34%;
-    --brand-600: 152 56% 26%;
-    --brand-700: 152 60% 20%;
-    --brand-800: 152 62% 15%;
-    --brand-900: 152 60% 11%;
-    --brand-950: 152 58% 7%;
+    --brand-50: 90 25% 96%;
+    --brand-100: 133 19% 91%;
+    --brand-200: 140 18% 80%;
+    --brand-300: 151 30% 62%;
+    --brand-400: 151 40% 44%;
+    --brand-500: 151 45% 34%;
+    --brand-600: 160 61% 15%;
+    --brand-700: 160 63% 12%;
+    --brand-800: 158 47% 11%;
+    --brand-900: 158 50% 8%;
+    --brand-950: 158 55% 5%;
 
     /* --- Leaf: fresh growth green -------------------------------------- */
-    --leaf-50: 138 52% 96%;
-    --leaf-100: 138 50% 90%;
-    --leaf-200: 138 46% 79%;
-    --leaf-300: 138 44% 64%;
-    --leaf-400: 138 48% 47%;
-    --leaf-500: 138 56% 36%;
-    --leaf-600: 138 62% 28%;
-    --leaf-700: 138 64% 22%;
-    --leaf-800: 138 62% 17%;
-    --leaf-900: 138 58% 13%;
+    --leaf-50: 141 42% 91%;
+    --leaf-100: 141 30% 84%;
+    --leaf-200: 141 25% 70%;
+    --leaf-300: 148 30% 50%;
+    --leaf-400: 150 35% 40%;
+    --leaf-500: 151 45% 34%;
+    --leaf-600: 147 60% 20%;
+    --leaf-700: 150 55% 16%;
+    --leaf-800: 155 50% 13%;
+    --leaf-900: 158 47% 11%;
 
     /* --- Gold: milk, grain and farm produce ---------------------------- */
-    --gold-50: 42 92% 96%;
-    --gold-100: 42 90% 88%;
-    --gold-200: 42 86% 76%;
-    --gold-300: 42 84% 64%;
-    --gold-400: 40 82% 54%;
-    --gold-500: 38 80% 46%;
-    --gold-600: 34 78% 38%;
-    --gold-700: 30 74% 30%;
-    --gold-800: 28 68% 23%;
-    --gold-900: 26 62% 17%;
+    --gold-50: 45 90% 96%;
+    --gold-100: 44 92% 90%;
+    --gold-200: 43 88% 82%;
+    --gold-300: 42 86% 70%;
+    --gold-400: 41 88% 57%;
+    --gold-500: 39 85% 50%;
+    --gold-600: 36 80% 42%;
+    --gold-700: 32 75% 34%;
+    --gold-800: 28 70% 26%;
+    --gold-900: 24 65% 18%;
 
     /* --- Neutral: warm off-white through charcoal ---------------------- */
-    --neutral-50: 40 30% 98%;
-    --neutral-100: 40 22% 95%;
-    --neutral-200: 40 16% 90%;
-    --neutral-300: 40 12% 82%;
-    --neutral-400: 40 10% 66%;
-    --neutral-500: 40 8% 50%;
-    --neutral-600: 40 8% 38%;
-    --neutral-700: 150 12% 27%;
-    --neutral-800: 150 16% 17%;
-    --neutral-900: 150 20% 12%;
-    --neutral-950: 150 24% 7%;
+    --neutral-50: 90 25% 96%;
+    --neutral-100: 133 15% 93%;
+    --neutral-200: 132 17% 88%;
+    --neutral-300: 133 12% 80%;
+    --neutral-400: 145 8% 62%;
+    --neutral-500: 148 9% 46%;
+    --neutral-600: 148 10% 36%;
+    --neutral-700: 150 13% 28%;
+    --neutral-800: 155 25% 18%;
+    --neutral-900: 158 47% 11%;
+    --neutral-950: 158 50% 6%;
 
     /* --- Status ramps -------------------------------------------------- */
     --info-50: 205 90% 96%;
@@ -86,20 +86,20 @@
     --card-foreground: var(--neutral-900);
     --popover: 0 0% 100%;
     --popover-foreground: var(--neutral-900);
-    --primary: var(--brand-600);
-    --primary-foreground: var(--neutral-50);
-    --secondary: var(--brand-50);
-    --secondary-foreground: var(--brand-700);
-    --muted: var(--neutral-100);
-    --muted-foreground: var(--neutral-600);
+    --primary: var(--brand-500);
+    --primary-foreground: 0 0% 100%;
+    --secondary: var(--brand-100);
+    --secondary-foreground: var(--brand-600);
+    --muted: var(--brand-100);
+    --muted-foreground: var(--neutral-700);
     --accent: var(--gold-400);
-    --accent-foreground: var(--neutral-900);
+    --accent-foreground: var(--brand-800);
     --destructive: var(--danger-500);
     --destructive-foreground: var(--neutral-50);
-    --success: var(--leaf-600);
-    --success-foreground: var(--neutral-50);
-    --warning: var(--gold-500);
-    --warning-foreground: var(--neutral-900);
+    --success: var(--leaf-500);
+    --success-foreground: 0 0% 100%;
+    --warning: var(--gold-400);
+    --warning-foreground: var(--brand-800);
     --info: var(--info-500);
     --info-foreground: var(--neutral-50);
 
@@ -108,29 +108,26 @@
     --ring: var(--brand-500);
 
     /* Surface tint used by page backgrounds and inset panels */
-    --surface: 40 24% 97%;
+    --surface: 0 0% 100%;
 
     /* --- Data visualisation -------------------------------------------- */
     --chart-1: var(--brand-500);
     --chart-2: var(--gold-400);
     --chart-3: var(--info-500);
-    --chart-4: var(--leaf-400);
+    --chart-4: var(--leaf-300);
     --chart-5: var(--danger-400);
 
     /* --- Shape, depth and motion --------------------------------------- */
     --radius: 0.75rem;
-    --radius-tile: 1rem;
-    --radius-panel: 1.25rem;
+    --radius-tile: 1.25rem;
+    --radius-panel: 1.5rem;
 
-    --shadow-color: 150 24% 12%;
+    --shadow-color: 158 47% 11%;
     --elevation-1: 0 1px 2px hsl(var(--shadow-color) / 0.05);
     --elevation-2:
-      0 1px 2px hsl(var(--shadow-color) / 0.04),
-      0 3px 8px -2px hsl(var(--shadow-color) / 0.07);
-    --elevation-3:
-      0 1px 2px hsl(var(--shadow-color) / 0.04),
-      0 6px 16px -4px hsl(var(--shadow-color) / 0.09),
-      0 16px 40px -12px hsl(var(--shadow-color) / 0.1);
+      0 1px 2px hsl(var(--shadow-color) / 0.05),
+      0 4px 12px -4px hsl(var(--shadow-color) / 0.08);
+    --elevation-3: 0 24px 60px hsl(160 61% 15% / 0.12);
 
     --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
   }
@@ -142,8 +139,8 @@
     --card-foreground: var(--neutral-100);
     --popover: var(--neutral-900);
     --popover-foreground: var(--neutral-100);
-    --primary: var(--brand-400);
-    --primary-foreground: var(--brand-950);
+    --primary: var(--brand-300);
+    --primary-foreground: var(--brand-900);
     --secondary: var(--neutral-800);
     --secondary-foreground: var(--neutral-100);
     --muted: var(--neutral-800);
@@ -229,24 +226,13 @@
     mask-image: radial-gradient(ellipse 60% 60% at 50% 40%, #000 20%, transparent 75%);
   }
 
-  /* Layered "aurora" glow used behind hero and CTA sections */
+  /* Flat brand tint used behind hero and CTA sections */
   .bg-aurora {
-    background-image:
-      radial-gradient(ellipse 55% 60% at 15% 0%, hsl(var(--brand-500) / 0.2), transparent 60%),
-      radial-gradient(ellipse 45% 50% at 85% 10%, hsl(var(--gold-400) / 0.18), transparent 60%),
-      radial-gradient(ellipse 60% 50% at 50% 100%, hsl(var(--leaf-500) / 0.12), transparent 65%);
+    background-color: hsl(var(--brand-50));
   }
 
   .text-gradient-primary {
-    background-image: linear-gradient(
-      135deg,
-      hsl(var(--brand-700)) 0%,
-      hsl(var(--leaf-600)) 58%,
-      hsl(var(--gold-500)) 130%
-    );
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
+    color: hsl(var(--brand-600));
   }
 
   /* Frosted panel that reads correctly on light and dark */
@@ -267,7 +253,7 @@
     box-shadow: var(--elevation-1);
   }
 
-  /* Animated gradient ring for highlighted cards */
+  /* Highlighted ring for feature cards */
   .ring-gradient {
     position: relative;
   }
@@ -277,12 +263,7 @@
     inset: -1px;
     border-radius: inherit;
     padding: 1px;
-    background: linear-gradient(
-      135deg,
-      hsl(var(--brand-500) / 0.6),
-      hsl(var(--gold-400) / 0.5),
-      hsl(var(--brand-500) / 0.15)
-    );
+    background: hsl(var(--brand-500) / 0.4);
     -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
     -webkit-mask-composite: xor;
     mask-composite: exclude;

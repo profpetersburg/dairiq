@@ -16,7 +16,7 @@ export function CTA({ lang }: { lang: Language }) {
   return (
     <section className="py-20 lg:py-28">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-brand-800 via-brand-700 to-brand-600 px-6 py-16 text-center shadow-float lg:px-16 lg:py-20">
+        <div className="relative overflow-hidden rounded-[2rem] bg-brand-600 px-6 py-16 text-center shadow-float lg:px-16 lg:py-20">
           <div className="absolute inset-0 bg-dot opacity-10" aria-hidden="true" />
           <div
             className="absolute -top-16 right-0 h-72 w-72 rounded-full bg-accent/25 blur-3xl animate-glow"

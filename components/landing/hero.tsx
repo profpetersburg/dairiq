@@ -16,7 +16,7 @@ export function Hero({ lang }: { lang: Language }) {
       <div className="absolute inset-0 bg-aurora" aria-hidden="true" />
       <div className="absolute inset-0 bg-dot-fade opacity-60" aria-hidden="true" />
       <div
-        className="pointer-events-none absolute -top-24 left-1/2 h-[28rem] w-[28rem] -translate-x-1/2 rounded-full bg-brand-200/40 blur-3xl animate-glow"
+        className="pointer-events-none absolute -top-24 left-1/2 h-[28rem] w-[28rem] -translate-x-1/2 rounded-full bg-brand-100/60 blur-3xl"
         aria-hidden="true"
       />
 
@@ -91,7 +91,7 @@ export function Hero({ lang }: { lang: Language }) {
             style={{ animationDelay: '0.4s' }}
           >
             <div
-              className="pointer-events-none absolute -inset-4 rounded-[2rem] bg-gradient-to-br from-brand-300/30 via-transparent to-leaf-300/20 blur-2xl"
+              className="pointer-events-none absolute -inset-4 rounded-[2rem] bg-brand-100/50 blur-2xl"
               aria-hidden="true"
             />
             <div className="relative overflow-hidden rounded-panel border border-border bg-card shadow-float">
@@ -104,7 +104,7 @@ export function Hero({ lang }: { lang: Language }) {
                 width={800}
                 height={448}
               />
-              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-card via-card/80 to-transparent p-6 pt-16">
+              <div className="absolute inset-x-0 bottom-0 bg-card/90 p-6">
                 <p className="font-display text-lg font-semibold text-foreground text-balance">
                   {t('hero.subtitle').split('—')[0].trim()}
                 </p>
