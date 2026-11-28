@@ -433,9 +433,10 @@ export async function createServiceRequest(input: {
   description?: string;
   preferred_date?: string;
 }): Promise<VetServiceRequest> {
+  const requestedBy = (await supabase.auth.getUser()).data.user?.id;
   const { data, error } = await supabase
     .from('vet_service_requests')
-    .insert(input)
+    .insert({ ...input, requested_by: requestedBy })
     .select('*')
     .single();
   if (error) throw error;

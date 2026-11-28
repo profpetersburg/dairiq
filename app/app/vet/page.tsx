@@ -21,8 +21,9 @@ import { useAuth } from '@/lib/auth-context';
 import { usePreferences } from '@/lib/preferences-context';
 import {
   fetchMyVetProfile, fetchMyVetFarms, fetchVetConsultations, createConsultation,
-  saveConsultation, vetStatusTone,
-  type VetProfile, type VetFarm, type VetConsultation,
+  saveConsultation, vetStatusTone, fetchVetServiceRequests, respondToServiceRequest,
+  fetchVetAppointments, updateAppointmentStatus, raiseVetAlert,
+  type VetProfile, type VetFarm, type VetConsultation, type VetServiceRequest, type VetAppointment,
   type DiagnosisInput, type TreatmentInput, type VaccinationInput,
   type ProcedureInput, type LabTestInput, type FollowupInput,
 } from '@/lib/vet';
@@ -35,6 +36,8 @@ export default function VetWorkspacePage() {
   const [profile, setProfile] = useState<VetProfile | null>(null);
   const [farms, setFarms] = useState<VetFarm[]>([]);
   const [consultations, setConsultations] = useState<VetConsultation[]>([]);
+  const [requests, setRequests] = useState<VetServiceRequest[]>([]);
+  const [appointments, setAppointments] = useState<VetAppointment[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
 
@@ -49,7 +52,14 @@ export default function VetWorkspacePage() {
       setProfile(p);
       setFarms(farmList);
       const accepted = farmList.filter((f) => f.status === 'ACCEPTED').map((f) => f.farm_id);
-      setConsultations(await fetchVetConsultations(accepted));
+      const [consults, reqs, appts] = await Promise.all([
+        fetchVetConsultations(accepted),
+        fetchVetServiceRequests({ vetUserId }),
+        fetchVetAppointments({ vetUserId }),
+      ]);
+      setConsultations(consults);
+      setRequests(reqs);
+      setAppointments(appts);
     } catch {
       setFailed(true);
     }
@@ -165,6 +175,96 @@ export default function VetWorkspacePage() {
                       vetUserId={user!.id}
                       onCreated={() => user && loadAll(user.id)}
                     />
+                  )}
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="font-display text-lg font-bold">{t('vet.workspace.requestsTitle')}</h2>
+        {requests.length === 0 ? (
+          <Card>
+            <CardContent className="py-10 text-center text-sm text-muted-foreground">
+              {t('vet.workspace.noRequests')}
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="space-y-3">
+            {requests.map((r) => (
+              <Card key={r.id}>
+                <CardContent className="flex flex-wrap items-center gap-3 p-4">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">{r.farms?.name ?? '—'} · {r.service_type}</p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {r.preferred_date ?? ''}{r.description ? ` · ${r.description}` : ''}
+                    </p>
+                  </div>
+                  <Badge variant="outline" className={cn(
+                    'text-xs',
+                    r.priority === 'EMERGENCY'
+                      ? 'border-danger-500/25 bg-danger-50 text-danger-700'
+                      : r.priority === 'URGENT'
+                        ? 'border-gold-500/30 bg-gold-50 text-gold-700'
+                        : 'border-border bg-muted text-muted-foreground'
+                  )}>
+                    {t(`vet.prio.${r.priority}`)}
+                  </Badge>
+                  <Badge variant="outline" className="text-xs">{t(`vet.requestStatus.${r.status}`)}</Badge>
+                  {r.status === 'PENDING' && (
+                    <div className="flex gap-1">
+                      <Button size="sm" onClick={async () => {
+                        try { await respondToServiceRequest(r.id, 'ACCEPTED'); toast.success(t('vet.workspace.requestAccepted')); loadAll(user!.id); } catch { toast.error(t('vet.workspace.requestFailed')); }
+                      }}>{t('vet.workspace.accept')}</Button>
+                      <Button size="sm" variant="outline" onClick={async () => {
+                        try { await respondToServiceRequest(r.id, 'DECLINED'); toast.success(t('vet.workspace.requestDeclined')); loadAll(user!.id); } catch { toast.error(t('vet.workspace.requestFailed')); }
+                      }}>{t('vet.workspace.decline')}</Button>
+                    </div>
+                  )}
+                  {r.status === 'ACCEPTED' && (
+                    <Button size="sm" variant="outline" onClick={async () => {
+                      try { await respondToServiceRequest(r.id, 'COMPLETED'); toast.success(t('vet.workspace.requestCompleted')); loadAll(user!.id); } catch { toast.error(t('vet.workspace.requestFailed')); }
+                    }}>{t('vet.workspace.markCompleted')}</Button>
+                  )}
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="font-display text-lg font-bold">{t('vet.workspace.appointmentsTitle')}</h2>
+        {appointments.length === 0 ? (
+          <Card>
+            <CardContent className="py-10 text-center text-sm text-muted-foreground">
+              {t('vet.workspace.noAppointments')}
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="space-y-3">
+            {appointments.map((a) => (
+              <Card key={a.id}>
+                <CardContent className="flex flex-wrap items-center gap-3 p-4">
+                  <CalendarDays className="h-5 w-5 shrink-0 text-muted-foreground" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">{a.farms?.name ?? '—'} · {a.title}</p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {new Date(a.scheduled_at).toLocaleString()}{a.animals ? ` · ${a.animals.tag} ${a.animals.name}` : ''}
+                    </p>
+                  </div>
+                  <Badge variant="outline" className="text-xs">{t(`vet.apptStatus.${a.status}`)}</Badge>
+                  {a.status === 'SCHEDULED' && (
+                    <div className="flex gap-1">
+                      <Button size="sm" variant="outline" onClick={async () => {
+                        try { await updateAppointmentStatus(a.id, 'CONFIRMED'); await raiseVetAlert(a.farm_id, 'vet_appointment', 'Appointment confirmed', `The appointment "${a.title}" has been confirmed.`); loadAll(user!.id); } catch { toast.error(t('vet.workspace.requestFailed')); }
+                      }}>{t('vet.workspace.confirm')}</Button>
+                      <Button size="sm" variant="ghost" onClick={async () => {
+                        try { await updateAppointmentStatus(a.id, 'CANCELLED'); await raiseVetAlert(a.farm_id, 'vet_appointment', 'Appointment cancelled', `The appointment "${a.title}" has been cancelled.`); loadAll(user!.id); } catch { toast.error(t('vet.workspace.requestFailed')); }
+                      }}>{t('vet.workspace.cancelAppt')}</Button>
+                    </div>
                   )}
                 </CardContent>
               </Card>

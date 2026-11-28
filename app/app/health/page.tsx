@@ -2,6 +2,8 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { Plus, Stethoscope, Loader2, AlertCircle, Droplets, Beef, Pencil, Trash2 } from 'lucide-react';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { VetCareSection, DiseaseSection } from '@/components/vet/farm-vet-health';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -121,6 +123,14 @@ export default function HealthPage() {
         }
       />
 
+      <Tabs defaultValue="records">
+      <TabsList>
+        <TabsTrigger value="records">{t('health.tab.records')}</TabsTrigger>
+        <TabsTrigger value="vet">{t('health.tab.vet')}</TabsTrigger>
+        <TabsTrigger value="disease">{t('health.tab.disease')}</TabsTrigger>
+      </TabsList>
+
+      <TabsContent value="records" className="mt-4 space-y-4">
       {activeWithdrawals.length > 0 && (
         <Card className="border-danger-500/25 bg-danger-50">
           <CardContent className="pt-4">
@@ -299,6 +309,17 @@ export default function HealthPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      </TabsContent>
+
+      <TabsContent value="vet" className="mt-4">
+        <VetCareSection farmId={farm.id} />
+      </TabsContent>
+
+      <TabsContent value="disease" className="mt-4">
+        <DiseaseSection farmId={farm.id} animals={animals} />
+      </TabsContent>
+      </Tabs>
     </div>
   );
 }
