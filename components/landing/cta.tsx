@@ -35,7 +35,7 @@ export function CTA({ lang }: { lang: Language }) {
             <h2 className="font-display text-3xl font-bold tracking-tight text-primary-foreground text-balance sm:text-4xl lg:text-5xl">
               {t('cta.title')}
             </h2>
-            <p className="mx-auto mt-4 max-w-2xl text-lg text-primary-foreground/85 text-pretty">
+            <p className="mx-auto mt-4 max-w-2xl text-lg text-white text-pretty">
               {t('cta.body')}
             </p>
 
@@ -58,7 +58,7 @@ export function CTA({ lang }: { lang: Language }) {
 
             <div className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-3">
               {assurances.map((item) => (
-                <span key={item.label} className="flex items-center gap-1.5 text-sm text-primary-foreground/80">
+                <span key={item.label} className="flex items-center gap-1.5 text-sm text-white/95">
                   <item.icon className="h-4 w-4" aria-hidden="true" />
                   {item.label}
                 </span>
