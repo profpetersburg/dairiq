@@ -205,9 +205,13 @@ export default function SupplierProductsPage() {
   };
 
   const remove = async (p: SupplierProduct) => {
-    const { error } = await supabase.from('supplier_products').delete().eq('id', p.id);
+    const { error } = await supabase.rpc('delete_supplier_product', { p_product_id: p.id });
     if (error) {
-      toast.error(t('mp.saveFailed'));
+      toast.error(
+        error.code === 'P2003'
+          ? t('mp.prod.deleteBlockedActiveOrders')
+          : t('mp.saveFailed')
+      );
       return;
     }
     toast.success(t('mp.prod.deleted'));
