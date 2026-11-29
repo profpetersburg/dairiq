@@ -56,7 +56,9 @@ export type VetDocument = {
   created_at: string;
 };
 
-const MARKETPLACE_EDITABLE_STATUSES: VetVerificationStatus[] = ['DRAFT', 'PENDING', 'UNDER_REVIEW', 'REJECTED'];
+// Only a draft or a rejected application may still be edited. Once it is
+// pending or under review the vet must not change it (and cannot re-submit).
+const MARKETPLACE_EDITABLE_STATUSES: VetVerificationStatus[] = ['DRAFT', 'REJECTED'];
 
 export function canEditVetProfile(status: VetVerificationStatus | undefined): boolean {
   return status === undefined || MARKETPLACE_EDITABLE_STATUSES.includes(status);
