@@ -696,21 +696,23 @@ export default function VetOnboardingPage() {
               <p className="text-xs text-muted-foreground">{t('vet.onb.reviewHint')}</p>
             </div>
 
-            {(!isSubmitted || profile.verification_status === 'REJECTED') && (
-              <div className="flex justify-between border-t border-border pt-4">
-                <Button variant="ghost" onClick={() => setStep(1)}>
-                  <ArrowLeft className="mr-1.5 h-4 w-4" />
-                  {t('vet.onb.back')}
-                </Button>
-                <Button
-                  onClick={submit}
-                  disabled={submitting || missing.length > 0}
-                >
-                  {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                  {submitting ? t('vet.onb.submitting') : t('vet.onb.submit')}
-                </Button>
-              </div>
-            )}
+            <div className="flex justify-between border-t border-border pt-4">
+              <Button variant="ghost" onClick={() => setStep(1)}>
+                <ArrowLeft className="mr-1.5 h-4 w-4" />
+                {t('vet.onb.back')}
+              </Button>
+              <Button
+                onClick={submit}
+                disabled={submitting || missing.length > 0 || !isEditable}
+              >
+                {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {submitting
+                  ? t('vet.onb.submitting')
+                  : profile?.verification_status === 'REJECTED'
+                    ? t('vet.onb.resubmit')
+                    : t('vet.onb.submit')}
+              </Button>
+            </div>
           </CardContent>
         </Card>
       )}
