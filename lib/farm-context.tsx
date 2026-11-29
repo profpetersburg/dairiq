@@ -184,9 +184,10 @@ export function FarmProvider({ children }: { children: ReactNode }) {
       .select('user_id, verification_status')
       .eq('user_id', user.id)
       .maybeSingle();
-    setIsVeterinarian(
-      Boolean(vetRow) && vetRow!.verification_status !== 'REJECTED'
-    );
+    // A vet is recognized by having a profile on file, regardless of status.
+    // Rejected applicants must still reach the vet portal to see their
+    // rejection reason and resubmit, so we must not exclude them here.
+    setIsVeterinarian(Boolean(vetRow));
     setVetVerificationStatus(
       vetRow ? (vetRow.verification_status as VetVerificationStatus) : null
     );
