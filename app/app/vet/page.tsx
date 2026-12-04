@@ -296,7 +296,7 @@ export default function VetWorkspacePage() {
                       ) : (
                         <div className="flex flex-wrap gap-1.5">
                           {herd.slice(0, 12).map((animal) => (
-                            <Badge key={animal.id} variant="secondary">{animal.tag}{animal.name ? ` · ${animal.name}` : ''}</Badge>
+                            <Link key={animal.id} href={`/app/vet/animals/${animal.id}`} className="inline-flex"><Badge variant="secondary" className="cursor-pointer hover:bg-primary/10">{animal.tag}{animal.name ? ` · ${animal.name}` : ''}</Badge></Link>
                           ))}
                           {herd.length > 12 && <Badge variant="outline">+{herd.length - 12} more</Badge>}
                         </div>
