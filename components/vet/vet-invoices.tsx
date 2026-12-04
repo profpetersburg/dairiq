@@ -127,7 +127,7 @@ export function VetInvoicesSection({ farmId }: { farmId: string }) {
       ) : (
         <div className="space-y-3">
           {invoices.map((invoice) => {
-            const payable = ['ISSUED', 'PENDING_PAYMENT'].includes(invoice.status);
+            const payable = ['ISSUED'].includes(invoice.status);
             const pending = invoice.status === 'PENDING_PAYMENT';
             return (
               <Card key={invoice.id}>
