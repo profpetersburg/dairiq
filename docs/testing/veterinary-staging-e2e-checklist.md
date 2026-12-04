@@ -78,9 +78,20 @@ Run this only against the isolated staging app and Supabase project. Never use p
 ## Notifications and renewals
 
 1. Trigger a connection request, accepted service request, appointment change, consultation completion and chat message.
-2. Verify in-app notifications and configured email/SMS delivery.
-3. Test subscription expiry and grace-period notifications with shortened test dates or controlled fixtures.
-4. Confirm an expired subscription is restricted according to the configured policy and restored only after verified payment.
+2. Verify the existing in-app notifications and configured email/SMS delivery.
+3. For vet subscriptions, set test fixtures to trial/renewal end in 7, 3 and 1 days; verify one in-app and one email reminder per event, with no duplicates across repeated scheduler runs.
+4. Confirm an unresolved provider payment prevents lifecycle expiry; confirm a past-due subscription moves to PAST_DUE and then EXPIRED only after its grace period.
+5. Confirm the vet billing page shows in-app reminders and allows the recipient to mark them read.
+6. Confirm an expired subscription is restricted according to the configured policy and restored only after verified payment.
+
+## Payout reconciliation
+
+1. Confirm a successfully paid consultation invoice creates an AVAILABLE payout ledger entry after its availability date.
+2. Sign in as a normal veterinarian and confirm payout reconciliation is denied.
+3. Sign in as the staging superuser and open Vet Admin → Billing → Payout reconciliation.
+4. Complete a sandbox/mock external transfer outside DairiQ, then record its unique bank/M-Pesa reference.
+5. Confirm the ledger becomes PAID, the timestamp and reference are retained, the same reference is idempotent, and a different reference cannot overwrite it.
+6. Confirm this screen never initiates a transfer or exposes payout credentials.
 
 ## Evidence to retain
 
