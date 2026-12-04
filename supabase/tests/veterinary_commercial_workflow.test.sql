@@ -66,7 +66,7 @@ ON CONFLICT (id) DO NOTHING;
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', '41000000-0000-4000-8000-000000000001', true);
 SELECT throws_ok(
-  $SELECT public.update_vet_platform_settings('KES', 100, 1000, 200, 2000, 10, 7)$,
+  $$SELECT public.update_vet_platform_settings('KES', 100, 1000, 200, 2000, 10, 7)$$,
   '42501', NULL,
   'ordinary farm owner cannot change platform veterinary pricing'
 );
