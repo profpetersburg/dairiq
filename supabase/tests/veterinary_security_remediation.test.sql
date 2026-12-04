@@ -2,7 +2,7 @@
 -- Runs against the disposable local Supabase database only.
 BEGIN;
 SET LOCAL search_path = public, extensions;
-SELECT plan(8);
+SELECT plan(7);
 
 INSERT INTO auth.users (
   id, instance_id, aud, role, email, encrypted_password,
