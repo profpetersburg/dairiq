@@ -142,7 +142,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (!isVeterinarianOnlyAccount) return;
     const allowed =
       pathname === '/app/vet' ||
-      pathname === '/app/vet/onboarding' ||
+      pathname.startsWith('/app/vet/') ||
       pathname === '/app/settings' ||
       pathname.startsWith('/app/help') ||
       pathname.startsWith('/app/contact');
