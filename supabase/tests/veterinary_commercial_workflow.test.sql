@@ -3,7 +3,7 @@
 
 BEGIN;
 SET LOCAL search_path = public, extensions;
-SELECT plan(11);
+SELECT plan(18);
 
 INSERT INTO auth.users (
   id, instance_id, aud, role, email, encrypted_password,
@@ -138,6 +138,61 @@ SELECT is(
   )->>'already_processed'),
   'true',
   'duplicate payment confirmation is idempotent'
+);
+
+
+SELECT lives_ok(
+  $INSERT INTO public.vet_subscriptions (
+    id, billing_account_id, status, billing_cycle, currency, amount
+  ) VALUES (
+    '46000000-0000-4000-8000-000000000001',
+    '44000000-0000-4000-8000-000000000001',
+    'PAST_DUE', 'monthly', 'KES', 1500.00
+  )$,
+  'trusted service role can provision a veterinary subscription'
+);
+
+SELECT lives_ok(
+  $INSERT INTO public.vet_payment_transactions (
+    id, subscription_id, provider, provider_reference, amount, currency, status
+  ) VALUES (
+    '47000000-0000-4000-8000-000000000001',
+    '46000000-0000-4000-8000-000000000001',
+    'PAYSTACK', 'VET-SUB-PAYMENT-001', 1500.00, 'KES', 'PENDING'
+  )$,
+  'trusted service role can create a pending subscription payment'
+);
+
+SELECT lives_ok(
+  $SELECT public.confirm_vet_subscription_payment(
+    '47000000-0000-4000-8000-000000000001',
+    'VET-SUB-PAYMENT-001', 1500.00, 'KES', '{"status":"success"}'::jsonb
+  )$,
+  'verified subscription payment can activate the subscription'
+);
+
+SELECT is(
+  (SELECT status FROM public.vet_subscriptions WHERE id = '46000000-0000-4000-8000-000000000001'),
+  'ACTIVE',
+  'subscription is activated only after successful payment confirmation'
+);
+SELECT is(
+  (SELECT status FROM public.vet_payment_transactions WHERE id = '47000000-0000-4000-8000-000000000001'),
+  'SUCCEEDED',
+  'subscription payment transaction is marked succeeded'
+);
+SELECT ok(
+  (SELECT paid_through_at > now() AND current_period_ends_at > current_period_starts_at
+   FROM public.vet_subscriptions WHERE id = '46000000-0000-4000-8000-000000000001'),
+  'successful payment establishes a future paid-through date'
+);
+SELECT is(
+  (SELECT public.confirm_vet_subscription_payment(
+    '47000000-0000-4000-8000-000000000001',
+    'VET-SUB-PAYMENT-001', 1500.00, 'KES', '{"status":"success"}'::jsonb
+  )->>'already_processed'),
+  'true',
+  'duplicate subscription webhook confirmation is idempotent'
 );
 
 RESET ROLE;
