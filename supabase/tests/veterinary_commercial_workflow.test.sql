@@ -3,7 +3,7 @@
 
 BEGIN;
 SET LOCAL search_path = public, extensions;
-SELECT plan(19);
+SELECT plan(24);
 
 INSERT INTO auth.users (
   id, instance_id, aud, role, email, encrypted_password,
@@ -11,7 +11,8 @@ INSERT INTO auth.users (
   created_at, updated_at
 ) VALUES
   ('41000000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'commercial-owner@vet-test.invalid', '', now(), '{}'::jsonb, '{}'::jsonb, now(), now()),
-  ('41000000-0000-4000-8000-000000000002', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'commercial-vet@vet-test.invalid', '', now(), '{}'::jsonb, '{}'::jsonb, now(), now())
+  ('41000000-0000-4000-8000-000000000002', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'commercial-vet@vet-test.invalid', '', now(), '{}'::jsonb, '{}'::jsonb, now(), now()),
+  ('41000000-0000-4000-8000-000000000003', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'payout-admin@vet-test.invalid', '', now(), '{}'::jsonb, '{}'::jsonb, now(), now())
 ON CONFLICT (id) DO NOTHING;
 
 SET LOCAL session_replication_role = replica;
@@ -62,6 +63,10 @@ WHERE id = 1;
 INSERT INTO public.vet_billing_accounts (id, account_type, owner_user_id)
 VALUES ('44000000-0000-4000-8000-000000000001', 'INDIVIDUAL', '41000000-0000-4000-8000-000000000002')
 ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.platform_users (user_id, platform_role)
+VALUES ('41000000-0000-4000-8000-000000000003', 'SUPER_ADMIN')
+ON CONFLICT (user_id) DO NOTHING;
 
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', '41000000-0000-4000-8000-000000000001', true);
@@ -210,6 +215,47 @@ SELECT is(
   'duplicate subscription webhook confirmation is idempotent'
 );
 
+RESET ROLE;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '41000000-0000-4000-8000-000000000002', true);
+SELECT throws_ok(
+  $SELECT public.record_vet_payout_reconciliation(
+    (SELECT id FROM public.vet_payout_ledger WHERE invoice_id = current_setting('test.vet_invoice_id')::uuid),
+    'BANK-TRANSFER-TEST-001'
+  )$,
+  '42501', NULL,
+  'ordinary veterinarian cannot reconcile their own payout'
+);
+
+SELECT set_config('request.jwt.claim.sub', '41000000-0000-4000-8000-000000000003', true);
+SELECT lives_ok(
+  $SELECT public.record_vet_payout_reconciliation(
+    (SELECT id FROM public.vet_payout_ledger WHERE invoice_id = current_setting('test.vet_invoice_id')::uuid),
+    'BANK-TRANSFER-TEST-001'
+  )$,
+  'platform superadmin can record an external payout reference'
+);
+SELECT is(
+  (SELECT status FROM public.vet_payout_ledger WHERE invoice_id = current_setting('test.vet_invoice_id')::uuid),
+  'PAID',
+  'payout ledger is marked paid only after reconciliation'
+);
+SELECT is(
+  (SELECT public.record_vet_payout_reconciliation(
+    (SELECT id FROM public.vet_payout_ledger WHERE invoice_id = current_setting('test.vet_invoice_id')::uuid),
+    'BANK-TRANSFER-TEST-001'
+  )->>'already_reconciled'),
+  'true',
+  'repeating the same payout reference is idempotent'
+);
+SELECT throws_ok(
+  $SELECT public.record_vet_payout_reconciliation(
+    (SELECT id FROM public.vet_payout_ledger WHERE invoice_id = current_setting('test.vet_invoice_id')::uuid),
+    'DIFFERENT-REFERENCE'
+  )$,
+  '22023', NULL,
+  'a paid payout cannot be silently changed to another reference'
+);
 RESET ROLE;
 SELECT * FROM finish();
 ROLLBACK;
