@@ -64,7 +64,9 @@ Deno.serve(async (req: Request) => {
   );
 
   try {
-    if (event.data?.metadata?.kind === "marketplace") {
+    if (event.data?.metadata?.kind === "vet_consultation") {
+      await processVetConsultationEvent(supabase, event);
+    } else if (event.data?.metadata?.kind === "marketplace") {
       await processMarketplaceEvent(supabase, event);
     } else if (event.event === "charge.success") {
       const data = event.data;
