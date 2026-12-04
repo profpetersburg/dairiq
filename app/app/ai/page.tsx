@@ -140,10 +140,10 @@ export default function AIPage() {
           const key = row.animal_id + ':' + label.toLowerCase();
           animalDiagnosisCounts.set(key, (animalDiagnosisCounts.get(key) || 0) + 1);
         }
-        const commonDiagnoses = [...diagnosisCounts.entries()]
+        const commonDiagnoses = Array.from(diagnosisCounts.entries())
           .sort((a, b) => b[1] - a[1])
           .slice(0, 5);
-        const repeatCases = [...animalDiagnosisCounts.entries()].filter(([, count]) => count > 1);
+        const repeatCases = Array.from(animalDiagnosisCounts.entries()).filter(([, count]) => count > 1);
         const animalLabel = (row: { animals?: unknown }) => {
           const animal = Array.isArray(row.animals) ? row.animals[0] : row.animals;
           const record = animal as { tag?: string; name?: string } | null;
