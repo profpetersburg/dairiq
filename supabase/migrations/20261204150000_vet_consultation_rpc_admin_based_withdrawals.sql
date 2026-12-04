@@ -44,7 +44,12 @@ DECLARE
   v_withdrawal_ids uuid[] := ARRAY[]::uuid[];
   v_status_updates jsonb := '{}'::jsonb;
 BEGIN
-  -- Idempotency: replaying a previously-saved request is a no-op.
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION 'You must be signed in to record a consultation' USING ERRCODE = '28000';
+  END IF;
+
+  -- Idempotency lookup occurs only after authentication, avoiding disclosure
+  -- of another user's cached consultation response to unauthenticated callers.
   IF p_client_request_id IS NOT NULL AND btrim(p_client_request_id) <> '' THEN
     SELECT response INTO v_result
     FROM sync_idempotency
@@ -56,8 +61,14 @@ BEGIN
     END IF;
   END IF;
 
-  IF auth.uid() IS NULL THEN
-    RAISE EXCEPTION 'You must be signed in to record a consultation' USING ERRCODE = '28000';
+  IF (p_diagnoses IS NOT NULL AND jsonb_typeof(p_diagnoses) <> 'array')
+     OR (p_treatments IS NOT NULL AND jsonb_typeof(p_treatments) <> 'array')
+     OR (p_vaccinations IS NOT NULL AND jsonb_typeof(p_vaccinations) <> 'array')
+     OR (p_procedures IS NOT NULL AND jsonb_typeof(p_procedures) <> 'array')
+     OR (p_lab_tests IS NOT NULL AND jsonb_typeof(p_lab_tests) <> 'array')
+     OR (p_followups IS NOT NULL AND jsonb_typeof(p_followups) <> 'array') THEN
+    RAISE EXCEPTION 'Clinical record inputs must be JSON arrays'
+      USING ERRCODE = '22023';
   END IF;
 
   SELECT * INTO v_consultation FROM vet_consultations WHERE id = p_consultation_id FOR UPDATE;
