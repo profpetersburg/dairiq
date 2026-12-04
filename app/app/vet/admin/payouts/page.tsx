@@ -62,8 +62,8 @@ export default function VetPayoutReconciliationPage() {
       const ledger = (data ?? []) as LedgerRow[];
       setRows(ledger);
 
-      const vetIds = [...new Set(ledger.map((row) => row.veterinarian_user_id))];
-      const invoiceIds = [...new Set(ledger.map((row) => row.invoice_id))];
+      const vetIds = Array.from(new Set(ledger.map((row) => row.veterinarian_user_id)));
+      const invoiceIds = Array.from(new Set(ledger.map((row) => row.invoice_id)));
       const [vetResult, invoiceResult] = await Promise.all([
         vetIds.length ? supabase.from('veterinarian_profiles').select('user_id, full_name').in('user_id', vetIds) : Promise.resolve({ data: [], error: null }),
         invoiceIds.length ? supabase.from('vet_consultation_invoices').select('id, invoice_number').in('id', invoiceIds) : Promise.resolve({ data: [], error: null }),
