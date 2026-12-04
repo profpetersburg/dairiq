@@ -33,12 +33,12 @@ supabase test db
 
 - Static migration checks: balanced SQL dollar quoting, invalid JSONB operator regression, consultation payload shape checks, idempotency scoping, clinic membership guardrails, treatment withdrawal timezone and duration rules.
 - Database catalog checks: expected tables, columns, RLS enablement, RPC signatures, membership trigger and direct-write privilege restriction.
-- Authenticated clinic RLS integration checks: clinic owner, clinic administrator, ordinary veterinarian and unrelated-user visibility/write boundaries; self-promotion and administrator-role escalation are rejected.
+- Authenticated clinic RLS integration checks: clinic owner, clinic administrator, ordinary veterinarian and unrelated-user visibility/write boundaries; self-promotion and administrator-role escalation are rejected.\n- Farm-level veterinary integration checks: farm owner and staff access, approved + accepted vet access, pending/unverified vet denial, unrelated-user denial, platform-superadmin support access and cross-farm isolation.\n- Veterinary data boundary checks: appointed vets can read animal profiles and the legacy health timeline but cannot write directly to those legacy tables; clinical changes go through the consultation RPC.\n- Clinical RPC integration checks: an appointed consulting vet can save a diagnosis and mirror it into the farm health timeline; an unrelated user cannot complete another vet's consultation.
 - Application checks remain separate: `npm run typecheck`, `npm run lint`, and a production build in an isolated checkout.
 
 ## Important limitations
 
-The clinic integration test creates disposable auth users and clinic fixtures, then switches to the authenticated database role with JWT subject claims. It exercises clinic membership visibility, branch permissions and privilege-escalation protections. It does not yet simulate farm-owner/farm-employee versus vet access to farm clinical data, platform-superadmin elevation, or the clinical RPCs. Those need separate transactional tests with valid farm, animal, veterinarian-profile and accepted-relationship fixtures before release.
+The clinic and farm integration tests create disposable auth users and fixtures, then switch to the authenticated database role with JWT subject claims. They exercise clinic membership boundaries, farm membership and veterinarian approval/appointment decisions, platform-superadmin access, cross-farm isolation, read-only access to legacy animal/health data, and the consultation-save RPC. They do not yet exhaustively test every clinical table, treatment-administration RPC, milk/meat withdrawal edge cases, attachment storage policies, or the full farmer/employee UI workflows.
 
 The withdrawal tests must also verify the product-specific inclusive/exclusive day-counting convention with a veterinary professional. The suite does not infer a clinical rule.
 
