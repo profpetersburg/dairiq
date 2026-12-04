@@ -40,3 +40,14 @@ test('farm Health page exposes the invoice payment section to farmers', async ()
   assert.match(invoices, /functions\.invoke\('vet-mpesa-checkout'/);
   assert.match(invoices, /\['ISSUED'\]\.includes\(invoice\.status\)/);
 });
+
+test('veterinary invoice payment retries safely expire stale pending attempts', async () => {
+  const mpesa = await readFile(new URL('../../supabase/functions/vet-mpesa-checkout/index.ts', import.meta.url), 'utf8');
+  const paystack = await readFile(new URL('../../supabase/functions/vet-paystack-checkout/index.ts', import.meta.url), 'utf8');
+  const invoices = await readFile(new URL('../../components/vet/vet-invoices.tsx', import.meta.url), 'utf8');
+  assert.match(mpesa, /ageMinutes < 10/);
+  assert.match(paystack, /ageMinutes < 10/);
+  assert.match(mpesa, /Expired while awaiting M-Pesa callback/);
+  assert.match(paystack, /Expired while awaiting Paystack confirmation/);
+  assert.match(invoices, /\['ISSUED', 'PENDING_PAYMENT'\]\.includes\(invoice\.status\)/);
+});
