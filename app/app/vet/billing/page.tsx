@@ -50,6 +50,15 @@ type BillingAccount = {
   clinic_id: string | null;
   status: string;
 };
+type VetSubscriptionNotification = {
+  id: string;
+  event_type: string;
+  subject: string;
+  body: string;
+  status: string;
+  created_at: string;
+  read_at: string | null;
+};
 
 function money(amount: number, currency: string) {
   return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(amount);
@@ -72,6 +81,7 @@ export default function VetBillingPage() {
   const [accounts, setAccounts] = useState<BillingAccount[]>([]);
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
   const [paymentHistory, setPaymentHistory] = useState<PaymentTransaction[]>([]);
+  const [subscriptionNotifications, setSubscriptionNotifications] = useState<VetSubscriptionNotification[]>([]);
   const [accountType, setAccountType] = useState<AccountType>('INDIVIDUAL');
   const [clinicId, setClinicId] = useState('');
   const [billingCycle, setBillingCycle] = useState<BillingCycle>('monthly');
@@ -93,6 +103,15 @@ export default function VetBillingPage() {
       if (pricingError) throw pricingError;
       if (accountError) throw accountError;
       setSettings(pricing as BillingSettings);
+      const { data: notificationRows, error: notificationError } = await supabase
+        .from('vet_subscription_notifications')
+        .select('id, event_type, subject, body, status, created_at, read_at')
+        .eq('user_id', user.id)
+        .eq('channel', 'IN_APP')
+        .order('created_at', { ascending: false })
+        .limit(20);
+      if (notificationError) throw notificationError;
+      setSubscriptionNotifications((notificationRows ?? []) as VetSubscriptionNotification[]);
       setClinics(clinicList);
       const memberships = await Promise.all(clinicList.map((clinic) => fetchVetClinicMemberships(clinic.id)));
       const adminIds = clinicList.filter((clinic, index) =>
@@ -220,6 +239,33 @@ export default function VetBillingPage() {
             </div>
           ) : (
             <p className="text-sm text-muted-foreground">No veterinary subscription has been created for this account yet.</p>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle>Subscription reminders</CardTitle></CardHeader>
+        <CardContent>
+          {subscriptionNotifications.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No subscription reminders at this time.</p>
+          ) : (
+            <div className="space-y-3">
+              {subscriptionNotifications.map((notice) => (
+                <div key={notice.id} className="flex flex-wrap items-start justify-between gap-3 border-b pb-3 last:border-0 last:pb-0">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2"><p className="text-sm font-medium">{notice.subject}</p>{!notice.read_at && <Badge variant="secondary">New</Badge>}</div>
+                    <p className="mt-1 text-sm text-muted-foreground">{notice.body}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{dateLabel(notice.created_at)}</p>
+                  </div>
+                  {!notice.read_at && <Button size="sm" variant="outline" onClick={async () => {
+                    const { error } = await supabase.from('vet_subscription_notifications')
+                      .update({ read_at: new Date().toISOString() }).eq('id', notice.id).eq('user_id', user?.id ?? '');
+                    if (error) toast.error('Could not mark reminder as read');
+                    else setSubscriptionNotifications((current) => current.map((item) => item.id === notice.id ? { ...item, read_at: new Date().toISOString() } : item));
+                  }}>Mark read</Button>}
+                </div>
+              ))}
+            </div>
           )}
         </CardContent>
       </Card>
