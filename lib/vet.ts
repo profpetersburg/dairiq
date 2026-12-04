@@ -611,21 +611,49 @@ export async function fetchFarmVetLinks(farmId: string): Promise<{
   vet_county: string | null;
   vet_phone: string | null;
 }[]> {
-  const { data, error } = await supabase
+  // farm_veterinarians intentionally has no FK to veterinarian_profiles.user_id.
+  // Fetch the relationship rows and profiles separately rather than asking
+  // PostgREST to infer a relationship that is not declared in the database.
+  const { data: links, error: linksError } = await supabase
     .from('farm_veterinarians')
-    .select('id, veterinarian_user_id, relationship_type, status, veterinarian_profiles(full_name, county, phone)')
+    .select('id, veterinarian_user_id, relationship_type, status, created_at')
     .eq('farm_id', farmId)
     .order('created_at', { ascending: false });
-  if (error) throw error;
-  return (data ?? []).map((row: any) => ({
-    id: row.id,
-    veterinarian_user_id: row.veterinarian_user_id,
-    relationship_type: row.relationship_type,
-    status: row.status,
-    vet_name: row.veterinarian_profiles?.full_name ?? null,
-    vet_county: row.veterinarian_profiles?.county ?? null,
-    vet_phone: row.veterinarian_profiles?.phone ?? null,
-  }));
+  if (linksError) throw linksError;
+
+  const rows = links ?? [];
+  const vetUserIds = Array.from(new Set(rows.map((row) => row.veterinarian_user_id)));
+  if (vetUserIds.length === 0) {
+    return rows.map((row) => ({
+      id: row.id,
+      veterinarian_user_id: row.veterinarian_user_id,
+      relationship_type: row.relationship_type,
+      status: row.status,
+      vet_name: null,
+      vet_county: null,
+      vet_phone: null,
+    }));
+  }
+
+  const { data: profiles, error: profilesError } = await supabase
+    .from('veterinarian_profiles')
+    .select('user_id, full_name, county, phone')
+    .in('user_id', vetUserIds);
+  if (profilesError) throw profilesError;
+
+  const profileByUserId = new Map((profiles ?? []).map((profile) => [profile.user_id, profile]));
+  return rows.map((row) => {
+    const profile = profileByUserId.get(row.veterinarian_user_id);
+    return {
+      id: row.id,
+      veterinarian_user_id: row.veterinarian_user_id,
+      relationship_type: row.relationship_type,
+      status: row.status,
+      vet_name: profile?.full_name ?? null,
+      vet_county: profile?.county ?? null,
+      vet_phone: profile?.phone ?? null,
+    };
+  });
 }
 
 export async function respondToFarmVetLink(
