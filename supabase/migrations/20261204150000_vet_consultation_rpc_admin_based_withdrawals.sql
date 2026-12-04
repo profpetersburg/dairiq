@@ -83,32 +83,25 @@ BEGIN
   SELECT coalesce(full_name, 'Farm veterinarian') INTO v_vet_name
   FROM veterinarian_profiles WHERE user_id = v_consultation.veterinarian_user_id;
 
-  -- Validate every referenced animal belongs to the consultation's farm.
-  FOR v_diag, v_treat, v_vacc, v_proc, v_lab, v_follow IN
-    SELECT * FROM (VALUES
-      (p_diagnoses), (p_treatments), (p_vaccinations),
-      (p_procedures), (p_lab_tests), (p_followups)
-    ) AS arrays(a)
-  LOOP
-    -- (loop body is empty; validation happens per-array below)
-  END LOOP;
+  -- Each clinical array is validated against the consultation farm immediately
+  -- before its records are inserted. No cross-array placeholder loop is needed.
 
   -- Diagnoses -----------------------------------------------------------------
   IF p_diagnoses IS NOT NULL THEN
     FOR v_diag IN SELECT * FROM jsonb_array_elements(p_diagnoses) LOOP
-      v_animal_id := (v_diag >> 'animal_id')::text::uuid;
+      v_animal_id := (v_diag ->> 'animal_id')::text::uuid;
       IF NOT EXISTS (SELECT 1 FROM animals a WHERE a.id = v_animal_id AND a.farm_id = v_consultation.farm_id) THEN
         RAISE EXCEPTION 'Animal % does not belong to this farm', v_animal_id USING ERRCODE = '23514';
       END IF;
-      v_severity := coalesce(v_diag >> 'severity', '"MODERATE"')::text;
+      v_severity := coalesce(v_diag ->> 'severity', '"MODERATE"')::text;
       v_severity := btrim(v_severity, '"');
       INSERT INTO animal_diagnoses (farm_id, animal_id, consultation_id, diagnosis, severity, icd_code, notes, diagnosed_by)
       VALUES (
         v_consultation.farm_id, v_animal_id, v_consultation.id,
-        btrim((v_diag >> 'diagnosis')::text, '"'),
+        btrim((v_diag ->> 'diagnosis')::text, '"'),
         v_severity,
-        nullif(btrim(coalesce((v_diag >> 'icd_code')::text, ''), '"'), ''),
-        nullif(btrim(coalesce((v_diag >> 'notes')::text, ''), '"'), ''),
+        nullif(btrim(coalesce((v_diag ->> 'icd_code')::text, ''), '"'), ''),
+        nullif(btrim(coalesce((v_diag ->> 'notes')::text, ''), '"'), ''),
         auth.uid()
       )
       RETURNING id INTO v_diag_id;
@@ -123,9 +116,9 @@ BEGIN
           WHEN 'CRITICAL' THEN 'Treatment'
           ELSE 'Routine Check'
         END,
-        'Diagnosis: ' || btrim((v_diag >> 'diagnosis')::text, '"')
-          || CASE WHEN coalesce((v_diag >> 'notes')::text, '') NOT IN ('', 'null')
-                  THEN ' — ' || btrim(coalesce((v_diag >> 'notes')::text, ''), '"') ELSE '' END,
+        'Diagnosis: ' || btrim((v_diag ->> 'diagnosis')::text, '"')
+          || CASE WHEN coalesce((v_diag ->> 'notes')::text, '') NOT IN ('', 'null')
+                  THEN ' — ' || btrim(coalesce((v_diag ->> 'notes')::text, ''), '"') ELSE '' END,
         v_vet_name,
         CASE v_severity WHEN 'CRITICAL' THEN 'Active' ELSE 'Complete' END
       )
@@ -141,30 +134,30 @@ BEGIN
   -- Treatments ----------------------------------------------------------------
   IF p_treatments IS NOT NULL THEN
     FOR v_treat IN SELECT * FROM jsonb_array_elements(p_treatments) LOOP
-      v_animal_id := (v_treat >> 'animal_id')::text::uuid;
+      v_animal_id := (v_treat ->> 'animal_id')::text::uuid;
       IF NOT EXISTS (SELECT 1 FROM animals a WHERE a.id = v_animal_id AND a.farm_id = v_consultation.farm_id) THEN
         RAISE EXCEPTION 'Animal % does not belong to this farm', v_animal_id USING ERRCODE = '23514';
       END IF;
-      v_milk_days := NULLIF(btrim(coalesce((v_treat >> 'withdrawal_days_milk')::text, ''), '"'), '')::integer;
-      v_meat_days := NULLIF(btrim(coalesce((v_treat >> 'withdrawal_days_meat')::text, ''), '"'), '')::integer;
+      v_milk_days := NULLIF(btrim(coalesce((v_treat ->> 'withdrawal_days_milk')::text, ''), '"'), '')::integer;
+      v_meat_days := NULLIF(btrim(coalesce((v_treat ->> 'withdrawal_days_meat')::text, ''), '"'), '')::integer;
 
       INSERT INTO animal_treatments (farm_id, animal_id, consultation_id, drug_name, dosage, route, frequency, duration_days, instructions, status, prescribed_by, withdrawal_days_milk, withdrawal_days_meat, product_manufacturer, product_batch_number)
       VALUES (
         v_consultation.farm_id, v_animal_id, v_consultation.id,
-        btrim((v_treat >> 'drug_name')::text, '"'),
-        nullif(btrim(coalesce((v_treat >> 'dosage')::text, ''), '"'), ''),
-        CASE WHEN coalesce((v_treat >> 'route')::text, '') NOT IN ('', 'null')
-             THEN btrim(coalesce((v_treat >> 'route')::text, 'OTHER'), '"')
+        btrim((v_treat ->> 'drug_name')::text, '"'),
+        nullif(btrim(coalesce((v_treat ->> 'dosage')::text, ''), '"'), ''),
+        CASE WHEN coalesce((v_treat ->> 'route')::text, '') NOT IN ('', 'null')
+             THEN btrim(coalesce((v_treat ->> 'route')::text, 'OTHER'), '"')
              ELSE 'OTHER' END,
-        nullif(btrim(coalesce((v_treat >> 'frequency')::text, ''), '"'), ''),
-        NULLIF(btrim(coalesce((v_treat >> 'duration_days')::text, ''), '"'), '')::integer,
-        nullif(btrim(coalesce((v_treat >> 'instructions')::text, ''), '"'), ''),
+        nullif(btrim(coalesce((v_treat ->> 'frequency')::text, ''), '"'), ''),
+        NULLIF(btrim(coalesce((v_treat ->> 'duration_days')::text, ''), '"'), '')::integer,
+        nullif(btrim(coalesce((v_treat ->> 'instructions')::text, ''), '"'), ''),
         'PRESCRIBED',
         auth.uid(),
         v_milk_days,
         v_meat_days,
-        nullif(btrim(coalesce((v_treat >> 'product_manufacturer')::text, ''), '"'), ''),
-        nullif(btrim(coalesce((v_treat >> 'product_batch_number')::text, ''), '"'), '')
+        nullif(btrim(coalesce((v_treat ->> 'product_manufacturer')::text, ''), '"'), ''),
+        nullif(btrim(coalesce((v_treat ->> 'product_batch_number')::text, ''), '"'), '')
       )
       RETURNING id INTO v_treat_id;
 
@@ -177,11 +170,11 @@ BEGIN
         v_consultation.farm_id, v_animal_id,
         COALESCE(p_completed_at::date, CURRENT_DATE),
         v_event_type,
-        'Treatment: ' || btrim((v_treat >> 'drug_name')::text, '"')
-          || CASE WHEN coalesce((v_treat >> 'dosage')::text, '') NOT IN ('', 'null')
-                  THEN ' ' || btrim(coalesce((v_treat >> 'dosage')::text, ''), '"') ELSE '' END
-          || CASE WHEN coalesce((v_treat >> 'instructions')::text, '') NOT IN ('', 'null')
-                  THEN ' — ' || btrim(coalesce((v_treat >> 'instructions')::text, ''), '"') ELSE '' END,
+        'Treatment: ' || btrim((v_treat ->> 'drug_name')::text, '"')
+          || CASE WHEN coalesce((v_treat ->> 'dosage')::text, '') NOT IN ('', 'null')
+                  THEN ' ' || btrim(coalesce((v_treat ->> 'dosage')::text, ''), '"') ELSE '' END
+          || CASE WHEN coalesce((v_treat ->> 'instructions')::text, '') NOT IN ('', 'null')
+                  THEN ' — ' || btrim(coalesce((v_treat ->> 'instructions')::text, ''), '"') ELSE '' END,
         v_vet_name,
         'Active',
         NULL
@@ -196,20 +189,20 @@ BEGIN
   -- Vaccinations ---------------------------------------------------------------
   IF p_vaccinations IS NOT NULL THEN
     FOR v_vacc IN SELECT * FROM jsonb_array_elements(p_vaccinations) LOOP
-      v_animal_id := (v_vacc >> 'animal_id')::text::uuid;
+      v_animal_id := (v_vacc ->> 'animal_id')::text::uuid;
       IF NOT EXISTS (SELECT 1 FROM animals a WHERE a.id = v_animal_id AND a.farm_id = v_consultation.farm_id) THEN
         RAISE EXCEPTION 'Animal % does not belong to this farm', v_animal_id USING ERRCODE = '23514';
       END IF;
-      v_milk_days := NULLIF(btrim(coalesce((v_vacc >> 'withdrawal_days_milk')::text, ''), '"'), '')::integer;
+      v_milk_days := NULLIF(btrim(coalesce((v_vacc ->> 'withdrawal_days_milk')::text, ''), '"'), '')::integer;
 
       INSERT INTO animal_vaccinations (farm_id, animal_id, consultation_id, vaccine_name, batch_number, dose, vaccination_date, next_due_date, vaccinated_by)
       VALUES (
         v_consultation.farm_id, v_animal_id, v_consultation.id,
-        btrim((v_vacc >> 'vaccine_name')::text, '"'),
-        nullif(btrim(coalesce((v_vacc >> 'batch_number')::text, ''), '"'), ''),
-        nullif(btrim(coalesce((v_vacc >> 'dose')::text, ''), '"'), ''),
-        COALESCE(NULLIF(btrim(coalesce((v_vacc >> 'vaccination_date')::text, ''), '"'), '')::date, COALESCE(p_completed_at::date, CURRENT_DATE)),
-        NULLIF(btrim(coalesce((v_vacc >> 'next_due_date')::text, ''), '"'), '')::date,
+        btrim((v_vacc ->> 'vaccine_name')::text, '"'),
+        nullif(btrim(coalesce((v_vacc ->> 'batch_number')::text, ''), '"'), ''),
+        nullif(btrim(coalesce((v_vacc ->> 'dose')::text, ''), '"'), ''),
+        COALESCE(NULLIF(btrim(coalesce((v_vacc ->> 'vaccination_date')::text, ''), '"'), '')::date, COALESCE(p_completed_at::date, CURRENT_DATE)),
+        NULLIF(btrim(coalesce((v_vacc ->> 'next_due_date')::text, ''), '"'), '')::date,
         auth.uid()
       )
       RETURNING id INTO v_treat_id;
@@ -217,11 +210,11 @@ BEGIN
       INSERT INTO health_events (farm_id, animal_id, date, event_type, description, vet, status)
       VALUES (
         v_consultation.farm_id, v_animal_id,
-        COALESCE(NULLIF(btrim(coalesce((v_vacc >> 'vaccination_date')::text, ''), '"'), '')::date, COALESCE(p_completed_at::date, CURRENT_DATE)),
+        COALESCE(NULLIF(btrim(coalesce((v_vacc ->> 'vaccination_date')::text, ''), '"'), '')::date, COALESCE(p_completed_at::date, CURRENT_DATE)),
         'Vaccination',
-        'Vaccination: ' || btrim((v_vacc >> 'vaccine_name')::text, '"')
-          || CASE WHEN coalesce((v_vacc >> 'batch_number')::text, '') NOT IN ('', 'null')
-                  THEN ' (batch ' || btrim(coalesce((v_vacc >> 'batch_number')::text, ''), '"') || ')' ELSE '' END,
+        'Vaccination: ' || btrim((v_vacc ->> 'vaccine_name')::text, '"')
+          || CASE WHEN coalesce((v_vacc ->> 'batch_number')::text, '') NOT IN ('', 'null')
+                  THEN ' (batch ' || btrim(coalesce((v_vacc ->> 'batch_number')::text, ''), '"') || ')' ELSE '' END,
         v_vet_name,
         'Complete'
       )
@@ -232,8 +225,8 @@ BEGIN
         INSERT INTO animal_withdrawal_periods (farm_id, animal_id, withdrawal_type, starts_on, ends_on, source_type, source_id, source_table, consultation_id)
         VALUES (
           v_consultation.farm_id, v_animal_id, 'MILK',
-          COALESCE(NULLIF(btrim(coalesce((v_vacc >> 'vaccination_date')::text, ''), '"'), '')::date, COALESCE(p_completed_at::date, CURRENT_DATE)),
-          COALESCE(NULLIF(btrim(coalesce((v_vacc >> 'vaccination_date')::text, ''), '"'), '')::date, COALESCE(p_completed_at::date, CURRENT_DATE)) + v_milk_days,
+          COALESCE(NULLIF(btrim(coalesce((v_vacc ->> 'vaccination_date')::text, ''), '"'), '')::date, COALESCE(p_completed_at::date, CURRENT_DATE)),
+          COALESCE(NULLIF(btrim(coalesce((v_vacc ->> 'vaccination_date')::text, ''), '"'), '')::date, COALESCE(p_completed_at::date, CURRENT_DATE)) + v_milk_days,
           'VACCINATION', v_treat_id, 'animal_vaccinations', v_consultation.id
         )
         RETURNING id INTO v_withdrawal_id;
@@ -245,30 +238,30 @@ BEGIN
   -- Procedures -----------------------------------------------------------------
   IF p_procedures IS NOT NULL THEN
     FOR v_proc IN SELECT * FROM jsonb_array_elements(p_procedures) LOOP
-      v_animal_id := (v_proc >> 'animal_id')::text::uuid;
+      v_animal_id := (v_proc ->> 'animal_id')::text::uuid;
       IF NOT EXISTS (SELECT 1 FROM animals a WHERE a.id = v_animal_id AND a.farm_id = v_consultation.farm_id) THEN
         RAISE EXCEPTION 'Animal % does not belong to this farm', v_animal_id USING ERRCODE = '23514';
       END IF;
       INSERT INTO animal_procedures (farm_id, animal_id, consultation_id, procedure_type, procedure_date, outcome, notes, performed_by)
       VALUES (
         v_consultation.farm_id, v_animal_id, v_consultation.id,
-        btrim((v_proc >> 'procedure_type')::text, '"'),
-        COALESCE(NULLIF(btrim(coalesce((v_proc >> 'procedure_date')::text, ''), '"'), '')::date, COALESCE(p_completed_at::date, CURRENT_DATE)),
-        CASE WHEN coalesce((v_proc >> 'outcome')::text, '') NOT IN ('', 'null')
-             THEN btrim(coalesce((v_proc >> 'outcome')::text, 'PENDING'), '"')
+        btrim((v_proc ->> 'procedure_type')::text, '"'),
+        COALESCE(NULLIF(btrim(coalesce((v_proc ->> 'procedure_date')::text, ''), '"'), '')::date, COALESCE(p_completed_at::date, CURRENT_DATE)),
+        CASE WHEN coalesce((v_proc ->> 'outcome')::text, '') NOT IN ('', 'null')
+             THEN btrim(coalesce((v_proc ->> 'outcome')::text, 'PENDING'), '"')
              ELSE 'PENDING' END,
-        nullif(btrim(coalesce((v_proc >> 'notes')::text, ''), '"'), ''),
+        nullif(btrim(coalesce((v_proc ->> 'notes')::text, ''), '"'), ''),
         auth.uid()
       );
 
       INSERT INTO health_events (farm_id, animal_id, date, event_type, description, vet, status)
       VALUES (
         v_consultation.farm_id, v_animal_id,
-        COALESCE(NULLIF(btrim(coalesce((v_proc >> 'procedure_date')::text, ''), '"'), '')::date, COALESCE(p_completed_at::date, CURRENT_DATE)),
+        COALESCE(NULLIF(btrim(coalesce((v_proc ->> 'procedure_date')::text, ''), '"'), '')::date, COALESCE(p_completed_at::date, CURRENT_DATE)),
         'Surgery',
-        'Procedure: ' || btrim((v_proc >> 'procedure_type')::text, '"')
-          || CASE WHEN coalesce((v_proc >> 'notes')::text, '') NOT IN ('', 'null')
-                  THEN ' — ' || btrim(coalesce((v_proc >> 'notes')::text, ''), '"') ELSE '' END,
+        'Procedure: ' || btrim((v_proc ->> 'procedure_type')::text, '"')
+          || CASE WHEN coalesce((v_proc ->> 'notes')::text, '') NOT IN ('', 'null')
+                  THEN ' — ' || btrim(coalesce((v_proc ->> 'notes')::text, ''), '"') ELSE '' END,
         v_vet_name,
         'Complete'
       )
@@ -280,23 +273,23 @@ BEGIN
   -- Lab tests ------------------------------------------------------------------
   IF p_lab_tests IS NOT NULL THEN
     FOR v_lab IN SELECT * FROM jsonb_array_elements(p_lab_tests) LOOP
-      v_animal_id := (v_lab >> 'animal_id')::text::uuid;
+      v_animal_id := (v_lab ->> 'animal_id')::text::uuid;
       IF NOT EXISTS (SELECT 1 FROM animals a WHERE a.id = v_animal_id AND a.farm_id = v_consultation.farm_id) THEN
         RAISE EXCEPTION 'Animal % does not belong to this farm', v_animal_id USING ERRCODE = '23514';
       END IF;
       INSERT INTO animal_lab_results (farm_id, animal_id, consultation_id, lab_name, sample_type, test_name, result_text, result_value, result_unit, is_abnormal, resulted_at, resulted_by)
       VALUES (
         v_consultation.farm_id, v_animal_id, v_consultation.id,
-        nullif(btrim(coalesce((v_lab >> 'lab_name')::text, ''), '"'), ''),
-        nullif(btrim(coalesce((v_lab >> 'sample_type')::text, ''), '"'), ''),
-        btrim((v_lab >> 'test_name')::text, '"'),
-        nullif(btrim(coalesce((v_lab >> 'result_text')::text, ''), '"'), ''),
-        NULLIF(btrim(coalesce((v_lab >> 'result_value')::text, ''), '"'), '')::numeric,
-        nullif(btrim(coalesce((v_lab >> 'result_unit')::text, ''), '"'), ''),
-        CASE WHEN coalesce((v_lab >> 'is_abnormal')::text, '') = 'true' THEN true
-             WHEN coalesce((v_lab >> 'is_abnormal')::text, '') = 'false' THEN false
+        nullif(btrim(coalesce((v_lab ->> 'lab_name')::text, ''), '"'), ''),
+        nullif(btrim(coalesce((v_lab ->> 'sample_type')::text, ''), '"'), ''),
+        btrim((v_lab ->> 'test_name')::text, '"'),
+        nullif(btrim(coalesce((v_lab ->> 'result_text')::text, ''), '"'), ''),
+        NULLIF(btrim(coalesce((v_lab ->> 'result_value')::text, ''), '"'), '')::numeric,
+        nullif(btrim(coalesce((v_lab ->> 'result_unit')::text, ''), '"'), ''),
+        CASE WHEN coalesce((v_lab ->> 'is_abnormal')::text, '') = 'true' THEN true
+             WHEN coalesce((v_lab ->> 'is_abnormal')::text, '') = 'false' THEN false
              ELSE NULL END,
-        CASE WHEN coalesce((v_lab >> 'result_text')::text, '') NOT IN ('', 'null', '')
+        CASE WHEN coalesce((v_lab ->> 'result_text')::text, '') NOT IN ('', 'null', '')
              THEN now() ELSE NULL END,
         auth.uid()
       );
@@ -306,9 +299,9 @@ BEGIN
         v_consultation.farm_id, v_animal_id,
         COALESCE(p_completed_at::date, CURRENT_DATE),
         'Other',
-        'Lab test: ' || btrim((v_lab >> 'test_name')::text, '"')
-          || CASE WHEN coalesce((v_lab >> 'result_text')::text, '') NOT IN ('', 'null')
-                  THEN ' — ' || btrim(coalesce((v_lab >> 'result_text')::text, ''), '"') ELSE '' END,
+        'Lab test: ' || btrim((v_lab ->> 'test_name')::text, '"')
+          || CASE WHEN coalesce((v_lab ->> 'result_text')::text, '') NOT IN ('', 'null')
+                  THEN ' — ' || btrim(coalesce((v_lab ->> 'result_text')::text, ''), '"') ELSE '' END,
         v_vet_name,
         'Complete'
       )
@@ -320,7 +313,7 @@ BEGIN
   -- Follow-ups -----------------------------------------------------------------
   IF p_followups IS NOT NULL THEN
     FOR v_follow IN SELECT * FROM jsonb_array_elements(p_followups) LOOP
-      v_animal_id := (v_follow >> 'animal_id')::text::uuid;
+      v_animal_id := (v_follow ->> 'animal_id')::text::uuid;
       IF NOT EXISTS (SELECT 1 FROM animals a WHERE a.id = v_animal_id AND a.farm_id = v_consultation.farm_id) THEN
         RAISE EXCEPTION 'Animal % does not belong to this farm', v_animal_id USING ERRCODE = '23514';
       END IF;
@@ -328,11 +321,11 @@ BEGIN
       VALUES (
         v_consultation.farm_id, v_consultation.id, v_animal_id,
         v_consultation.veterinarian_user_id,
-        CASE WHEN coalesce((v_follow >> 'followup_type')::text, '') NOT IN ('', 'null')
-             THEN btrim(coalesce((v_follow >> 'followup_type')::text, 'RECHECK'), '"')
+        CASE WHEN coalesce((v_follow ->> 'followup_type')::text, '') NOT IN ('', 'null')
+             THEN btrim(coalesce((v_follow ->> 'followup_type')::text, 'RECHECK'), '"')
              ELSE 'RECHECK' END,
-        NULLIF(btrim(coalesce((v_follow >> 'due_date')::text, ''), '"'), '')::date,
-        nullif(btrim(coalesce((v_follow >> 'instructions')::text, ''), '"'), ''),
+        NULLIF(btrim(coalesce((v_follow ->> 'due_date')::text, ''), '"'), '')::date,
+        nullif(btrim(coalesce((v_follow ->> 'instructions')::text, ''), '"'), ''),
         'PENDING'
       );
     END LOOP;
