@@ -216,6 +216,8 @@ export type TreatmentInput = {
   instructions?: string;
   withdrawal_days_milk?: number;
   withdrawal_days_meat?: number;
+  product_manufacturer?: string;
+  product_batch_number?: string;
 };
 
 export type VaccinationInput = {
