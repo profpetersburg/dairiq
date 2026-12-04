@@ -10,6 +10,7 @@ const files = {
   clinics: '20261204140000_veterinary_clinic_organisations.sql',
   consultation: '20261204150000_vet_consultation_rpc_admin_based_withdrawals.sql',
   animalRead: '20261204160000_veterinary_farm_animal_read_access.sql',
+  accessScope: '20261204170000_veterinary_access_helper_self_scope.sql',
 };
 
 test('veterinary migrations have balanced SQL dollar-quote delimiters', async () => {
@@ -82,4 +83,12 @@ test('appointed veterinarian access to legacy animal and health data is read-onl
   assert.match(sql, /public\.vet_has_farm_access\(farm_id, auth\.uid\(\)\)/i);
   assert.doesNotMatch(sql, /CREATE POLICY[\s\S]*?ON public\.animals[\s\S]*?FOR (INSERT|UPDATE|DELETE)/i);
   assert.doesNotMatch(sql, /CREATE POLICY[\s\S]*?ON public\.health_events[\s\S]*?FOR (INSERT|UPDATE|DELETE)/i);
+});
+
+
+test('farm access helper prevents cross-user access probing', async () => {
+  const sql = await migration(files.accessScope);
+  assert.match(sql, /p_user_id IS NOT NULL[\s\S]*?p_user_id <> v_actor[\s\S]*?is_platform_super_admin/i);
+  assert.match(sql, /REVOKE EXECUTE ON FUNCTION public\.vet_has_farm_access\(uuid, uuid\) FROM PUBLIC, anon/i);
+  assert.match(sql, /GRANT EXECUTE ON FUNCTION public\.vet_has_farm_access\(uuid, uuid\) TO authenticated/i);
 });
