@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   Loader2, Stethoscope, MapPin, CalendarDays, ClipboardCheck, ShieldCheck, Clock,
-  FileText, Milk, Ban, Building2,
+  FileText, Milk, Ban, Building2, ClipboardList,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -121,9 +121,14 @@ export default function VetWorkspacePage() {
           <p className="mt-0.5 text-sm text-muted-foreground">{t('desc.vetPortal')}</p>
         </div>
         {profile?.verification_status === 'APPROVED' && (
-          <Button asChild variant="outline" size="sm">
-            <Link href="/app/vet/clinic"><Building2 className="mr-2 h-4 w-4" />{t('vet.clinic.title', 'Clinic workspace')}</Link>
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild variant="outline" size="sm">
+              <Link href="/app/vet/treatments"><ClipboardList className="mr-2 h-4 w-4" />{t('vet.treatments.title', 'Treatment administration')}</Link>
+            </Button>
+            <Button asChild variant="outline" size="sm">
+              <Link href="/app/vet/clinic"><Building2 className="mr-2 h-4 w-4" />{t('vet.clinic.title', 'Clinic workspace')}</Link>
+            </Button>
+          </div>
         )}
       </div>
 
