@@ -833,3 +833,37 @@ export async function createVetClinicBranch(input: {
   return data as VetClinicBranch;
 }
 
+export type VetTreatmentRecord = {
+  id: string;
+  farm_id: string;
+  animal_id: string;
+  consultation_id: string | null;
+  drug_name: string;
+  dosage: string | null;
+  route: string | null;
+  frequency: string | null;
+  duration_days: number | null;
+  instructions: string | null;
+  status: 'PRESCRIBED' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
+  withdrawal_days_milk: number | null;
+  withdrawal_days_meat: number | null;
+  product_manufacturer: string | null;
+  product_batch_number: string | null;
+  prescribed_at: string;
+  animals: { tag: string; name: string } | null;
+  farms: { name: string } | null;
+};
+
+export async function fetchVetTreatments(farmIds: string[]): Promise<VetTreatmentRecord[]> {
+  if (farmIds.length === 0) return [];
+  const { data, error } = await supabase
+    .from('animal_treatments')
+    .select('*, animals(tag, name), farms(name)')
+    .in('farm_id', farmIds)
+    .in('status', ['PRESCRIBED', 'ACTIVE'])
+    .order('prescribed_at', { ascending: false })
+    .limit(200);
+  if (error) throw error;
+  return (data ?? []) as unknown as VetTreatmentRecord[];
+}
+
