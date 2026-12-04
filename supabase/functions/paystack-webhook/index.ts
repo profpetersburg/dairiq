@@ -64,7 +64,9 @@ Deno.serve(async (req: Request) => {
   );
 
   try {
-    if (event.data?.metadata?.kind === "vet_consultation") {
+    if (event.data?.metadata?.kind === "vet_subscription") {
+      await processVetSubscriptionEvent(supabase, event);
+    } else if (event.data?.metadata?.kind === "vet_consultation") {
       await processVetConsultationEvent(supabase, event);
     } else if (event.data?.metadata?.kind === "marketplace") {
       await processMarketplaceEvent(supabase, event);
@@ -154,6 +156,59 @@ Deno.serve(async (req: Request) => {
         p_reason: tx.gateway_response || "Payment failed",
         p_raw_callback: tx,
       });
+    }
+  }
+
+  // Subscription confirmation activates the account only after a signed,
+  // amount- and currency-matched Paystack success event.
+  async function processVetSubscriptionEvent(
+    supabase: ReturnType<typeof createClient>,
+    event: { event: string; data: Record<string, any> },
+  ) {
+    const tx = event.data;
+    const transactionId = tx.metadata?.vet_transaction_id;
+    const reference = String(tx.reference || "");
+    if (!transactionId || !reference) {
+      console.error("[paystack-webhook] Veterinary subscription metadata is incomplete");
+      return;
+    }
+
+    const { data: payment, error: lookupError } = await supabase
+      .from("vet_payment_transactions")
+      .select("id, subscription_id, amount, currency, provider, provider_reference, status")
+      .eq("id", transactionId)
+      .maybeSingle();
+    if (lookupError) throw new Error(lookupError.message);
+    if (!payment || !payment.subscription_id || payment.provider !== "PAYSTACK" ||
+        payment.provider_reference !== reference) {
+      console.error("[paystack-webhook] Veterinary subscription payment reference mismatch");
+      return;
+    }
+    if (payment.status === "SUCCEEDED") return;
+
+    if (event.event === "charge.success") {
+      const receivedAmount = Number(tx.amount) / 100;
+      const receivedCurrency = String(tx.currency || "").toUpperCase();
+      if (Math.round(receivedAmount * 100) !== Math.round(Number(payment.amount) * 100) ||
+          receivedCurrency !== String(payment.currency).toUpperCase()) {
+        await supabase.from("vet_payment_transactions")
+          .update({ status: "FAILED", provider_payload: tx })
+          .eq("id", payment.id).eq("status", "PENDING");
+        console.error("[paystack-webhook] Veterinary subscription amount/currency mismatch");
+        return;
+      }
+      const { error } = await supabase.rpc("confirm_vet_subscription_payment", {
+        p_transaction_id: payment.id,
+        p_provider_reference: reference,
+        p_amount: receivedAmount,
+        p_currency: receivedCurrency,
+        p_provider_payload: tx,
+      });
+      if (error) throw new Error(error.message);
+    } else if (event.event === "charge.failed") {
+      await supabase.from("vet_payment_transactions")
+        .update({ status: "FAILED", provider_payload: tx })
+        .eq("id", payment.id).eq("status", "PENDING");
     }
   }
 
