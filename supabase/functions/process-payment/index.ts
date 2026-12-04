@@ -249,8 +249,12 @@ Deno.serve(async (req: Request) => {
       ? "https://api.safaricom.co.ke/mpesa/stkpush/v1/processrequest"
       : "https://sandbox.safaricom.co.ke/mpesa/stkpush/v1/processrequest";
 
-    const callbackUrl = Deno.env.get("MPESA_CALLBACK_URL") ||
+    const callbackBase = Deno.env.get("MPESA_CALLBACK_URL") ||
       `${Deno.env.get("SUPABASE_URL")}/functions/v1/mpesa-callback`;
+    const callbackSecret = Deno.env.get("MPESA_CALLBACK_SECRET");
+    const callback = new URL(callbackBase);
+    if (callbackSecret) callback.searchParams.set("token", callbackSecret);
+    const callbackUrl = callback.toString();
 
     console.log("[process-payment] Sending STK Push for payment", payment.id, "to", formattedPhone);
 
