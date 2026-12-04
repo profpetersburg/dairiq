@@ -22,7 +22,7 @@ function normalisePhone(phone: string): string | null {
       : compact.startsWith("7") && compact.length === 9
         ? `254${compact}`
         : "";
-  return /^2547\d{8}$/.test(normalized) ? normalized : null;
+  return /^254[17]\d{8}$/.test(normalized) ? normalized : null;
 }
 
 function callbackUrl(): string {
