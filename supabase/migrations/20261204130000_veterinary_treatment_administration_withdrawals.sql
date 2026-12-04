@@ -147,6 +147,34 @@ BEGIN
   WHERE id = v_treatment.id
     AND status = 'PRESCRIBED';
 
+  INSERT INTO public.vet_audit_logs (
+    action, table_name, record_id, farm_id, veterinarian_user_id,
+    previous_value, new_value, reason
+  )
+  VALUES (
+    'TREATMENT_ADMINISTERED',
+    'treatment_administrations',
+    v_administration_id,
+    v_treatment.farm_id,
+    CASE WHEN EXISTS (
+      SELECT 1 FROM public.veterinarian_profiles vp
+      WHERE vp.user_id = v_actor
+    ) THEN v_actor ELSE NULL END,
+    NULL,
+    jsonb_build_object(
+      'treatment_id', v_treatment.id,
+      'animal_id', v_treatment.animal_id,
+      'administered_at', p_administered_at,
+      'dose_given', p_dose_given,
+      'dose_unit', p_dose_unit,
+      'product_batch_number', COALESCE(p_product_batch_number, v_treatment.product_batch_number),
+      'milk_withdrawal_days', v_milk_days,
+      'meat_withdrawal_days', v_meat_days,
+      'actor_user_id', v_actor
+    ),
+    'Actual treatment dose recorded'
+  );
+
   RETURN v_administration_id;
 END;
 $$;
