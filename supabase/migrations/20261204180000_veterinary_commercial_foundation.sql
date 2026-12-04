@@ -114,6 +114,9 @@ CREATE TABLE IF NOT EXISTS public.vet_payout_ledger (
 CREATE INDEX IF NOT EXISTS idx_vet_invoices_farm ON public.vet_consultation_invoices(farm_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_vet_invoices_vet ON public.vet_consultation_invoices(veterinarian_user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_vet_payments_status ON public.vet_payment_transactions(status, created_at);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_vet_payment_one_pending_invoice
+  ON public.vet_payment_transactions(invoice_id)
+  WHERE invoice_id IS NOT NULL AND status = 'PENDING';
 CREATE INDEX IF NOT EXISTS idx_vet_payouts_vet ON public.vet_payout_ledger(veterinarian_user_id, status, created_at);
 
 ALTER TABLE public.vet_platform_settings ENABLE ROW LEVEL SECURITY;
