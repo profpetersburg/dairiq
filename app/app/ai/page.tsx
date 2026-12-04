@@ -92,6 +92,89 @@ export default function AIPage() {
             ? t('ai.answer.milkTop', { list: top.map((a, i) => `${i + 1}. ${a.tag} (${a.name}) — ${a.today_milk?.toFixed(1)}L`).join('\n') })
             : t('ai.answer.milkNone'),
         });
+      } else if (
+        lower.includes('clinical') || lower.includes('health summary') ||
+        lower.includes('health pattern') || lower.includes('recurring') ||
+        lower.includes('health trend') || lower.includes('vet summary')
+      ) {
+        // Evidence-led herd health summary. This is decision support, not an
+        // automated diagnosis or treatment recommendation.
+        const now = new Date();
+        const today = now.toISOString().slice(0, 10);
+        const since = new Date(now.getTime() - 90 * 86400000).toISOString();
+        const [diagnosesResult, withdrawalsResult, followupsResult] = await Promise.all([
+          supabase.from('animal_diagnoses')
+            .select('animal_id, diagnosis, severity, diagnosed_at, animals:animals(tag, name)')
+            .eq('farm_id', farm.id)
+            .gte('diagnosed_at', since)
+            .order('diagnosed_at', { ascending: false })
+            .limit(200),
+          supabase.from('animal_withdrawal_periods')
+            .select('animal_id, withdrawal_type, starts_on, ends_on, animals:animals(tag, name)')
+            .eq('farm_id', farm.id)
+            .lte('starts_on', today)
+            .gte('ends_on', today)
+            .order('ends_on', { ascending: true })
+            .limit(100),
+          supabase.from('animal_health_followups')
+            .select('animal_id, followup_type, due_date, status, instructions, animals:animals(tag, name)')
+            .eq('farm_id', farm.id)
+            .eq('status', 'PENDING')
+            .lt('due_date', today)
+            .order('due_date', { ascending: true })
+            .limit(100),
+        ]);
+
+        if (diagnosesResult.error || withdrawalsResult.error || followupsResult.error) {
+          throw new Error('Unable to retrieve the full veterinary health summary');
+        }
+
+        const diagnoses = diagnosesResult.data || [];
+        const withdrawals = withdrawalsResult.data || [];
+        const overdue = followupsResult.data || [];
+        const diagnosisCounts = new Map<string, number>();
+        const animalDiagnosisCounts = new Map<string, number>();
+        for (const row of diagnoses) {
+          const label = String(row.diagnosis || 'Unspecified').trim();
+          diagnosisCounts.set(label, (diagnosisCounts.get(label) || 0) + 1);
+          const key = row.animal_id + ':' + label.toLowerCase();
+          animalDiagnosisCounts.set(key, (animalDiagnosisCounts.get(key) || 0) + 1);
+        }
+        const commonDiagnoses = [...diagnosisCounts.entries()]
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 5);
+        const repeatCases = [...animalDiagnosisCounts.entries()].filter(([, count]) => count > 1);
+        const animalLabel = (row: { animals?: unknown }) => {
+          const animal = Array.isArray(row.animals) ? row.animals[0] : row.animals;
+          const record = animal as { tag?: string; name?: string } | null;
+          return record?.tag || record?.name || 'Unidentified animal';
+        };
+
+        const sections = [
+          'Herd health summary — last 90 days',
+          `Recorded diagnoses: ${diagnoses.length}`,
+          commonDiagnoses.length
+            ? `Most frequently recorded: ${commonDiagnoses.map(([name, count]) => `${name} (${count})`).join('; ')}`
+            : 'No diagnosis records were found in this period.',
+          `Repeated animal/diagnosis combinations: ${repeatCases.length}`,
+          repeatCases.length
+            ? 'These records may merit review: ' + repeatCases.slice(0, 5).map(([key, count]) => {
+                const diagnosis = key.split(':').slice(1).join(':');
+                const row = diagnoses.find((item) => item.animal_id + ':' + String(item.diagnosis || '').trim().toLowerCase() === key);
+                return `${animalLabel(row || {})} — ${diagnosis} (${count} records)`;
+              }).join('; ')
+            : 'No repeated animal/diagnosis combinations were identified.',
+          `Animals currently within a recorded withdrawal period: ${withdrawals.length}`,
+          withdrawals.length
+            ? withdrawals.slice(0, 10).map((row) => `${animalLabel(row)} — ${row.withdrawal_type} until ${row.ends_on}`).join('; ')
+            : 'No current milk or meat withdrawal periods were found.',
+          `Overdue follow-ups: ${overdue.length}`,
+          overdue.length
+            ? overdue.slice(0, 10).map((row) => `${animalLabel(row)} — ${row.followup_type}, due ${row.due_date}`).join('; ')
+            : 'No overdue follow-ups were found.',
+          'This is a summary of recorded farm data, not a veterinary diagnosis. It may be incomplete if records have not been entered or synced. Review repeated cases, overdue follow-ups and withdrawal restrictions with your appointed veterinarian before making clinical or food-safety decisions.',
+        ];
+        answer = sections.join('\\n\\n');
       } else if (lower.includes('sick') || lower.includes('health') || lower.includes('treatment') || lower.includes('withdrawal')) {
         const { data: healthEvents } = await supabase.from('health_events').select('date, event_type, description, status, withdrawal_end, animals:animals(tag, name)').eq('farm_id', farm.id).order('date', { ascending: false }).limit(10);
         const active = healthEvents?.filter((e) => e.status === 'Active') || [];
