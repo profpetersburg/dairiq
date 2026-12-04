@@ -4,7 +4,7 @@
 
 BEGIN;
 SET LOCAL search_path = public, extensions;
-SELECT plan(28);
+SELECT plan(30);
 
 INSERT INTO auth.users (
   id, instance_id, aud, role, email, encrypted_password,
@@ -18,7 +18,9 @@ INSERT INTO auth.users (
   ('11000000-0000-4000-8000-000000000005', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'unverified-vet@vet-test.invalid', '', now(), '{}'::jsonb, '{}'::jsonb, now(), now()),
   ('11000000-0000-4000-8000-000000000006', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'unrelated-user@vet-test.invalid', '', now(), '{}'::jsonb, '{}'::jsonb, now(), now()),
   ('11000000-0000-4000-8000-000000000007', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'platform-admin@vet-test.invalid', '', now(), '{}'::jsonb, '{}'::jsonb, now(), now()),
-  ('11000000-0000-4000-8000-000000000008', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'second-farm-owner@vet-test.invalid', '', now(), '{}'::jsonb, '{}'::jsonb, now(), now())
+  ('11000000-0000-4000-8000-000000000008', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'second-farm-owner@vet-test.invalid', '', now(), '{}'::jsonb, '{}'::jsonb, now(), now()),
+  ('11000000-0000-4000-8000-000000000009', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'revoked-vet@vet-test.invalid', '', now(), '{}'::jsonb, '{}'::jsonb, now(), now()),
+  ('11000000-0000-4000-8000-000000000010', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'ended-vet@vet-test.invalid', '', now(), '{}'::jsonb, '{}'::jsonb, now(), now())
 ON CONFLICT (id) DO NOTHING;
 
 -- Seed immutable fixtures with trigger execution suppressed. Assertions below
@@ -46,7 +48,9 @@ INSERT INTO public.veterinarian_profiles (
 ) VALUES
   ('11000000-0000-4000-8000-000000000003', 'Approved Test Vet', 'VET-TEST-003', 'DVM', 'APPROVED', '11000000-0000-4000-8000-000000000007', now()),
   ('11000000-0000-4000-8000-000000000004', 'Pending Relationship Vet', 'VET-TEST-004', 'DVM', 'APPROVED', '11000000-0000-4000-8000-000000000007', now()),
-  ('11000000-0000-4000-8000-000000000005', 'Unverified Test Vet', 'VET-TEST-005', 'DVM', 'DRAFT', NULL, NULL)
+  ('11000000-0000-4000-8000-000000000005', 'Unverified Test Vet', 'VET-TEST-005', 'DVM', 'DRAFT', NULL, NULL),
+  ('11000000-0000-4000-8000-000000000009', 'Revoked Test Vet', 'VET-TEST-009', 'DVM', 'APPROVED', '11000000-0000-4000-8000-000000000007', now()),
+  ('11000000-0000-4000-8000-000000000010', 'Ended Test Vet', 'VET-TEST-010', 'DVM', 'APPROVED', '11000000-0000-4000-8000-000000000007', now())
 ON CONFLICT (user_id) DO NOTHING;
 
 INSERT INTO public.farm_veterinarians (
@@ -54,7 +58,9 @@ INSERT INTO public.farm_veterinarians (
 ) VALUES
   ('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000003', 'APPOINTMENT', 'ACCEPTED', '11000000-0000-4000-8000-000000000001'),
   ('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000004', 'APPOINTMENT', 'PENDING', '11000000-0000-4000-8000-000000000001'),
-  ('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000005', 'APPOINTMENT', 'ACCEPTED', '11000000-0000-4000-8000-000000000001')
+  ('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000005', 'APPOINTMENT', 'ACCEPTED', '11000000-0000-4000-8000-000000000001'),
+  ('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000009', 'APPOINTMENT', 'REVOKED', '11000000-0000-4000-8000-000000000001'),
+  ('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000010', 'APPOINTMENT', 'ENDED', '11000000-0000-4000-8000-000000000001')
 ON CONFLICT (farm_id, veterinarian_user_id, relationship_type) DO NOTHING;
 
 INSERT INTO public.animals (id, farm_id, tag, name) VALUES
@@ -114,6 +120,8 @@ SELECT is(public.vet_has_farm_access('21000000-0000-4000-8000-000000000001', '11
 SELECT is(public.vet_has_farm_access('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000003'), true, 'approved and accepted veterinarian has farm access');
 SELECT is(public.vet_has_farm_access('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000004'), false, 'pending farm relationship does not grant access');
 SELECT is(public.vet_has_farm_access('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000005'), false, 'unverified veterinarian does not gain access from acceptance');
+SELECT is(public.vet_has_farm_access('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000009'), false, 'revoked farm relationship removes veterinarian access');
+SELECT is(public.vet_has_farm_access('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000010'), false, 'ended farm relationship removes veterinarian access');
 SELECT is(public.vet_has_farm_access('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000006'), false, 'unrelated user has no farm access');
 SELECT is(public.vet_has_farm_access('21000000-0000-4000-8000-000000000002', '11000000-0000-4000-8000-000000000007'), true, 'platform superadmin has support access');
 
