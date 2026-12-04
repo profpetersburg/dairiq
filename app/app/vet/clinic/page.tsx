@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Building2, Plus, MapPin, Users, Loader2, ArrowLeft, Stethoscope } from 'lucide-react';
+import { Building2, Plus, MapPin, Users, Loader2, ArrowLeft, Stethoscope, CreditCard } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -131,9 +131,14 @@ export default function VetClinicWorkspacePage() {
             <p className="mt-1 text-sm text-muted-foreground">{t('vet.clinic.subtitle', 'Manage your veterinary practice, team and branches')}</p>
           </div>
         </div>
-        <Button onClick={() => setShowCreate((value) => !value)}>
-          <Plus className="mr-2 h-4 w-4" />{t('vet.clinic.register', 'Register a clinic')}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline">
+            <Link href="/app/vet/billing"><CreditCard className="mr-2 h-4 w-4" />{t('vet.billing.title', 'Billing')}</Link>
+          </Button>
+          <Button onClick={() => setShowCreate((value) => !value)}>
+            <Plus className="mr-2 h-4 w-4" />{t('vet.clinic.register', 'Register a clinic')}
+          </Button>
+        </div>
       </div>
 
       {showCreate && (
