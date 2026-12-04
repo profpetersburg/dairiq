@@ -5,6 +5,7 @@ import { Plus, Stethoscope, Loader2, AlertCircle, Droplets, Beef, Pencil, Trash2
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { VetCareSection, DiseaseSection } from '@/components/vet/farm-vet-health';
 import { VetMessagesSection } from '@/components/vet/vet-chat';
+import { VetInvoicesSection } from '@/components/vet/vet-invoices';
 import { VetContactLauncher } from '@/components/vet/vet-contact-actions';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -145,6 +146,7 @@ export default function HealthPage() {
       <TabsList>
         <TabsTrigger value="records">{t('health.tab.records')}</TabsTrigger>
         <TabsTrigger value="vet">{t('health.tab.vet')}</TabsTrigger>
+        <TabsTrigger value="invoices">Invoices</TabsTrigger>
         <TabsTrigger value="disease">{t('health.tab.disease')}</TabsTrigger>
         <TabsTrigger value="messages">{t('health.tab.messages')}</TabsTrigger>
       </TabsList>
@@ -377,6 +379,10 @@ export default function HealthPage() {
 
       <TabsContent value="vet" className="mt-4">
         <VetCareSection farmId={farm.id} />
+      </TabsContent>
+
+      <TabsContent value="invoices" className="mt-4">
+        <VetInvoicesSection farmId={farm.id} />
       </TabsContent>
 
       <TabsContent value="disease" className="mt-4">
