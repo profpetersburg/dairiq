@@ -98,6 +98,19 @@ Deno.serve(async (req: Request) => {
       return json({ error: "Could not create a payment attempt" }, 500);
     }
 
+    const { error: invoicePendingError } = await admin
+      .from("vet_consultation_invoices")
+      .update({ status: "PENDING_PAYMENT", updated_at: new Date().toISOString() })
+      .eq("id", invoice.id)
+      .in("status", ["ISSUED", "PENDING_PAYMENT"]);
+
+    if (invoicePendingError) {
+      await admin.from("vet_payment_transactions")
+        .update({ status: "FAILED", provider_payload: { reason: "Could not lock invoice for payment" } })
+        .eq("id", transactionId);
+      return json({ error: "Could not prepare this invoice for payment" }, 500);
+    }
+
     const siteUrl = (Deno.env.get("SITE_URL") || "https://dairiq.com").replace(/\/$/, "");
     const response = await fetch("https://api.paystack.co/transaction/initialize", {
       method: "POST",
@@ -127,13 +140,12 @@ Deno.serve(async (req: Request) => {
       await admin.from("vet_payment_transactions")
         .update({ status: "FAILED", provider_payload: checkout })
         .eq("id", transactionId);
+      await admin.from("vet_consultation_invoices")
+        .update({ status: "ISSUED", updated_at: new Date().toISOString() })
+        .eq("id", invoice.id)
+        .eq("status", "PENDING_PAYMENT");
       return json({ error: checkout?.message || "Paystack could not initialise this payment" }, 502);
     }
-
-    await admin.from("vet_consultation_invoices")
-      .update({ status: "PENDING_PAYMENT", updated_at: new Date().toISOString() })
-      .eq("id", invoice.id)
-      .eq("status", "ISSUED");
 
     return json({
       transactionId,
