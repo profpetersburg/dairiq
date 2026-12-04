@@ -201,7 +201,7 @@ CREATE OR REPLACE FUNCTION public.enforce_milk_withdrawal_on_milk_records()
 RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = public
-AS $
+AS $$
 BEGIN
   IF NEW.animal_id IS NOT NULL AND EXISTS (
     SELECT 1
@@ -216,7 +216,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$$;
 DROP TRIGGER IF EXISTS trg_enforce_milk_withdrawal_on_milk_records ON public.milk_records;
 CREATE TRIGGER trg_enforce_milk_withdrawal_on_milk_records
   BEFORE INSERT OR UPDATE OF farm_id, animal_id, date
