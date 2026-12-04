@@ -108,7 +108,7 @@ test('veterinary commercial schema snapshots configurable pricing and protects m
   assert.match(sql, /consultation_commission_percent numeric[\s\S]*?BETWEEN 0 AND 100/i);
   assert.match(sql, /gross_amount = platform_commission \\+ vet_net_amount/i);
   assert.match(sql, /provider_reference text NOT NULL UNIQUE/i);
-  assert.match(sql, /REVOKE ALL ON public\\.vet_platform_settings[\\s\\S]*FROM anon, authenticated/i);
+  assert.match(sql, /REVOKE ALL ON public\.vet_platform_settings[\\s\\S]*FROM anon, authenticated/i);
   assert.match(sql, /CREATE POLICY vet_invoices_read_parties/i);
   assert.match(sql, /CREATE POLICY vet_payouts_read_vet_or_admin/i);
   assert.doesNotMatch(sql, /CREATE POLICY[\\s\\S]*FOR (INSERT|UPDATE|DELETE)/i);
