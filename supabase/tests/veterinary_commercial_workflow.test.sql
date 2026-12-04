@@ -153,7 +153,7 @@ SELECT lives_ok(
 );
 
 SELECT lives_ok(
-  $INSERT INTO public.vet_payment_transactions (
+  $sql$INSERT INTO public.vet_payment_transactions (
     id, subscription_id, provider, provider_reference, amount, currency, status
   ) VALUES (
     '47000000-0000-4000-8000-000000000001',
