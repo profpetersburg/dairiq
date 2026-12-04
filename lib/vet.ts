@@ -661,3 +661,115 @@ export async function raiseVetAlert(
   });
   if (error) throw error;
 }
+
+// ── Veterinary clinics and administration-based withdrawal tracking ─────────
+
+export type VetClinicRole =
+  | 'OWNER' | 'CLINIC_ADMIN' | 'VETERINARIAN' | 'NURSE' | 'RECEPTIONIST';
+
+export type VetClinic = {
+  id: string;
+  legal_name: string;
+  display_name: string;
+  registration_number: string | null;
+  country: string;
+  county: string | null;
+  town: string | null;
+  address: string | null;
+  phone: string | null;
+  email: string | null;
+  website: string | null;
+  logo_path: string | null;
+  status: 'PENDING' | 'ACTIVE' | 'SUSPENDED' | 'CLOSED';
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type VetClinicMembership = {
+  id: string;
+  clinic_id: string;
+  user_id: string;
+  role: VetClinicRole;
+  status: 'INVITED' | 'ACTIVE' | 'SUSPENDED' | 'LEFT';
+  invited_by: string | null;
+  joined_at: string | null;
+  created_at: string;
+};
+
+export type CreateVetClinicInput = {
+  legalName: string;
+  displayName: string;
+  registrationNumber?: string;
+  country?: string;
+  county?: string;
+  town?: string;
+  phone?: string;
+  email?: string;
+};
+
+/** Creates a clinic and its initial OWNER membership in one database transaction. */
+export async function createVetClinic(input: CreateVetClinicInput): Promise<string> {
+  const { data, error } = await supabase.rpc('create_vet_clinic', {
+    p_legal_name: input.legalName,
+    p_display_name: input.displayName,
+    p_registration_number: input.registrationNumber ?? null,
+    p_country: input.country ?? 'Kenya',
+    p_county: input.county ?? null,
+    p_town: input.town ?? null,
+    p_phone: input.phone ?? null,
+    p_email: input.email ?? null,
+  });
+  if (error) throw error;
+  return data as string;
+}
+
+export async function fetchMyVetClinics(): Promise<VetClinic[]> {
+  const { data, error } = await supabase
+    .from('vet_clinics')
+    .select('*, vet_clinic_memberships!inner(user_id, role, status)')
+    .eq('vet_clinic_memberships.user_id', (await supabase.auth.getUser()).data.user?.id ?? '')
+    .eq('vet_clinic_memberships.status', 'ACTIVE')
+    .order('display_name');
+  if (error) throw error;
+  return (data ?? []) as unknown as VetClinic[];
+}
+
+export async function fetchVetClinicMemberships(clinicId: string): Promise<VetClinicMembership[]> {
+  const { data, error } = await supabase
+    .from('vet_clinic_memberships')
+    .select('*')
+    .eq('clinic_id', clinicId)
+    .order('created_at');
+  if (error) throw error;
+  return (data ?? []) as VetClinicMembership[];
+}
+
+export type RecordTreatmentAdministrationInput = {
+  treatmentId: string;
+  administeredAt?: string;
+  doseGiven?: string;
+  doseUnit?: string;
+  productBatchNumber?: string;
+  notes?: string;
+};
+
+/**
+ * Records a real dose through the server-side RPC. Milk and meat withdrawal
+ * periods are calculated independently from the administration timestamp.
+ */
+export async function recordTreatmentAdministration(
+  input: RecordTreatmentAdministrationInput,
+): Promise<string> {
+  const { data, error } = await supabase.rpc('record_treatment_administration', {
+    p_treatment_id: input.treatmentId,
+    p_administered_at: input.administeredAt ?? new Date().toISOString(),
+    p_dose_given: input.doseGiven ?? null,
+    p_dose_unit: input.doseUnit ?? null,
+    p_product_batch_number: input.productBatchNumber ?? null,
+    p_notes: input.notes ?? null,
+  });
+  if (error) throw error;
+  return data as string;
+}
+
