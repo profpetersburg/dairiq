@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   Loader2, Stethoscope, MapPin, CalendarDays, ClipboardCheck, ShieldCheck, Clock,
-  FileText, Milk, Ban, Building2, ClipboardList, CreditCard,
+  FileText, Milk, Ban, Building2, ClipboardList, CreditCard, Settings,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -41,17 +41,20 @@ export default function VetWorkspacePage() {
   const [appointments, setAppointments] = useState<VetAppointment[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
 
   const loadAll = async (vetUserId: string) => {
     setLoading(true);
     setFailed(false);
     try {
-      const [p, farmList] = await Promise.all([
+      const [p, farmList, adminResult] = await Promise.all([
         fetchMyVetProfile(),
         fetchMyVetFarms(vetUserId),
+        supabase.rpc('is_platform_super_admin'),
       ]);
       setProfile(p);
       setFarms(farmList);
+      setIsPlatformAdmin(Boolean(adminResult.data));
       const accepted = farmList.filter((f) => f.status === 'ACCEPTED').map((f) => f.farm_id);
       const [consults, reqs, appts] = await Promise.all([
         fetchVetConsultations(accepted),
@@ -132,6 +135,11 @@ export default function VetWorkspacePage() {
               <Link href="/app/vet/billing"><CreditCard className="mr-2 h-4 w-4" />{t('vet.billing.title', 'Billing')}</Link>
             </Button>
           </div>
+        )}
+        {isPlatformAdmin && (
+          <Button asChild variant="outline" size="sm">
+            <Link href="/app/vet/admin/billing"><Settings className="mr-2 h-4 w-4" />Veterinary billing settings</Link>
+          </Button>
         )}
       </div>
 
