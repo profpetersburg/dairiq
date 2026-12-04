@@ -8,7 +8,7 @@ const files = {
   security: '20261204120000_veterinary_phase0_security_hardening.sql',
   withdrawals: '20261204130000_veterinary_treatment_administration_withdrawals.sql',
   clinics: '20261204140000_veterinary_clinic_organisations.sql',
-  consultation: '20261204150000_vet_consultation_rpc_admin_based_withdrawals.sql',
+  consultation: '20261204150000_vet_consultation_rpc_admin_based_withdrawals.sql',\n  animalRead: '20261204160000_veterinary_farm_animal_read_access.sql',
 };
 
 test('veterinary migrations have balanced SQL dollar-quote delimiters', async () => {
@@ -71,4 +71,13 @@ test('clinic and clinical tables retain row-level security protections', async (
   assert.match(security, /ALTER TABLE public\.vet_clinical_amendments ENABLE ROW LEVEL SECURITY/i);
   assert.match(clinic, /CREATE POLICY vet_clinic_memberships_select_member/i);
   assert.match(clinic, /CREATE POLICY vet_clinic_memberships_update_admin/i);
+});
+
+\ntest('appointed veterinarian access to legacy animal and health data is read-only', async () => {
+  const sql = await migration(files.animalRead);
+  assert.match(sql, /CREATE POLICY vet_select_appointed_farm_animals[\\s\\S]*?ON public\\.animals[\\s\\S]*?FOR SELECT/i);
+  assert.match(sql, /CREATE POLICY vet_select_appointed_farm_health_events[\\s\\S]*?ON public\\.health_events[\\s\\S]*?FOR SELECT/i);
+  assert.match(sql, /public\\.vet_has_farm_access\\(farm_id, auth\\.uid\\(\\)\\)/i);
+  assert.doesNotMatch(sql, /CREATE POLICY[\\s\\S]*?ON public\\.animals[\\s\\S]*?FOR (INSERT|UPDATE|DELETE)/i);
+  assert.doesNotMatch(sql, /CREATE POLICY[\\s\\S]*?ON public\\.health_events[\\s\\S]*?FOR (INSERT|UPDATE|DELETE)/i);
 });
