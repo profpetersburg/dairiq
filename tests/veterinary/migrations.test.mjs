@@ -73,11 +73,12 @@ test('clinic and clinical tables retain row-level security protections', async (
   assert.match(clinic, /CREATE POLICY vet_clinic_memberships_update_admin/i);
 });
 
-\ntest('appointed veterinarian access to legacy animal and health data is read-only', async () => {
+
+test('appointed veterinarian access to legacy animal and health data is read-only', async () => {
   const sql = await migration(files.animalRead);
-  assert.match(sql, /CREATE POLICY vet_select_appointed_farm_animals[\\s\\S]*?ON public\\.animals[\\s\\S]*?FOR SELECT/i);
-  assert.match(sql, /CREATE POLICY vet_select_appointed_farm_health_events[\\s\\S]*?ON public\\.health_events[\\s\\S]*?FOR SELECT/i);
-  assert.match(sql, /public\\.vet_has_farm_access\\(farm_id, auth\\.uid\\(\\)\\)/i);
-  assert.doesNotMatch(sql, /CREATE POLICY[\\s\\S]*?ON public\\.animals[\\s\\S]*?FOR (INSERT|UPDATE|DELETE)/i);
-  assert.doesNotMatch(sql, /CREATE POLICY[\\s\\S]*?ON public\\.health_events[\\s\\S]*?FOR (INSERT|UPDATE|DELETE)/i);
+  assert.match(sql, /CREATE POLICY vet_select_appointed_farm_animals[\s\S]*?ON public\.animals[\s\S]*?FOR SELECT/i);
+  assert.match(sql, /CREATE POLICY vet_select_appointed_farm_health_events[\s\S]*?ON public\.health_events[\s\S]*?FOR SELECT/i);
+  assert.match(sql, /public\.vet_has_farm_access\(farm_id, auth\.uid\(\)\)/i);
+  assert.doesNotMatch(sql, /CREATE POLICY[\s\S]*?ON public\.animals[\s\S]*?FOR (INSERT|UPDATE|DELETE)/i);
+  assert.doesNotMatch(sql, /CREATE POLICY[\s\S]*?ON public\.health_events[\s\S]*?FOR (INSERT|UPDATE|DELETE)/i);
 });
