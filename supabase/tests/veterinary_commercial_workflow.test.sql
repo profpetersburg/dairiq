@@ -71,7 +71,7 @@ ON CONFLICT (user_id) DO NOTHING;
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', '41000000-0000-4000-8000-000000000001', true);
 SELECT throws_ok(
-  $$sql$SELECT public.update_vet_platform_settings('KES', 100, 1000, 200, 2000, 10, 7)$$,
+  $SELECT public.update_vet_platform_settings('KES', 100, 1000, 200, 2000, 10, 7)$$,
   '42501', NULL,
   'ordinary farm owner cannot change platform veterinary pricing'
 );
@@ -86,7 +86,7 @@ SELECT set_config('request.jwt.claim.sub', '', true);
 SELECT set_config('test.vet_invoice_id', '00000000-0000-4000-8000-000000000000', true);
 
 SELECT lives_ok(
-  $$sql$SELECT set_config('test.vet_invoice_id',
+  $SELECT set_config('test.vet_invoice_id',
     public.issue_vet_consultation_invoice(
       '43000000-0000-4000-8000-000000000001',
       '44000000-0000-4000-8000-000000000001',
@@ -129,7 +129,7 @@ SELECT lives_ok(
 );
 
 SELECT lives_ok(
-  $$sql$SELECT public.confirm_vet_consultation_payment(
+  $SELECT public.confirm_vet_consultation_payment(
     '45000000-0000-4000-8000-000000000001',
     'VET-COMM-PAYMENT-001', 1000.00, 'KES', '{"status":"success"}'::jsonb
   )$$,
