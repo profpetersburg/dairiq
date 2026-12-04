@@ -184,7 +184,7 @@ SELECT lives_ok(
 );
 
 SELECT lives_ok(
-  $sql$sql$q$SELECT public.confirm_vet_subscription_payment(
+  $q$SELECT public.confirm_vet_subscription_payment(
     '47000000-0000-4000-8000-000000000001',
     'VET-SUB-PAYMENT-001', 1500.00, 'KES', '{"status":"success"}'::jsonb
   )$q$,
@@ -219,7 +219,7 @@ RESET ROLE;
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', '41000000-0000-4000-8000-000000000002', true);
 SELECT throws_ok(
-  $sql$q$SELECT public.record_vet_payout_reconciliation(
+  $q$SELECT public.record_vet_payout_reconciliation(
     (SELECT id FROM public.vet_payout_ledger WHERE invoice_id = current_setting('test.vet_invoice_id')::uuid),
     'BANK-TRANSFER-TEST-001'
   )$q$,
@@ -229,7 +229,7 @@ SELECT throws_ok(
 
 SELECT set_config('request.jwt.claim.sub', '41000000-0000-4000-8000-000000000003', true);
 SELECT lives_ok(
-  $sql$q$SELECT public.record_vet_payout_reconciliation(
+  $q$SELECT public.record_vet_payout_reconciliation(
     (SELECT id FROM public.vet_payout_ledger WHERE invoice_id = current_setting('test.vet_invoice_id')::uuid),
     'BANK-TRANSFER-TEST-001'
   )$q$,
@@ -249,7 +249,7 @@ SELECT is(
   'repeating the same payout reference is idempotent'
 );
 SELECT throws_ok(
-  $sql$q$SELECT public.record_vet_payout_reconciliation(
+  $q$SELECT public.record_vet_payout_reconciliation(
     (SELECT id FROM public.vet_payout_ledger WHERE invoice_id = current_setting('test.vet_invoice_id')::uuid),
     'DIFFERENT-REFERENCE'
   )$q$,
