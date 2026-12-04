@@ -57,3 +57,8 @@ The withdrawal tests must also verify the product-specific inclusive/exclusive d
 ## Payout reconciliation coverage
 
 The commercial workflow now tests the manual payout reconciliation RPC: ordinary veterinarians cannot reconcile ledger entries; platform superadmins can record an external bank/M-Pesa reference only for an AVAILABLE entry; the same reference is idempotent; and a paid ledger entry cannot be silently changed to another reference. This is reconciliation evidence only and does not initiate or transfer funds. Provider-side disbursement execution and bank/M-Pesa statement reconciliation remain external operational steps.
+
+
+## Subscription lifecycle coverage
+
+The scheduled `subscription-notifications` worker now invokes the veterinary lifecycle processor. Disposable database tests cover idempotent trial reminders, expiry after the configured grace period, and protection against expiry while a provider payment remains pending. The worker queues in-app and email reminders; the vet billing page displays in-app reminders and supports marking them read. No automatic card charge is performed; renewal remains a user-initiated Paystack checkout.
