@@ -73,6 +73,12 @@ SELECT throws_ok(
 RESET ROLE;
 
 SET LOCAL ROLE service_role;
+-- A service-role webhook/edge-function call has no end-user JWT subject.
+-- Clear the farm owner's earlier test claim so the self-scope access helper
+-- evaluates the veterinarian as a trusted service operation, not a user probe.
+SELECT set_config('request.jwt.claim.sub', '', true);
+-- Keep later assertions well-formed even if invoice issuance regresses.
+SELECT set_config('test.vet_invoice_id', '00000000-0000-4000-8000-000000000000', true);
 
 SELECT lives_ok(
   $$SELECT set_config('test.vet_invoice_id',
