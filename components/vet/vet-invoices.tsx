@@ -1,31 +1,25 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { CreditCard, Loader2, RefreshCw, Smartphone } from 'lucide-react';
+import { CreditCard, Loader2, RefreshCw, Smartphone, Printer, MessageCircle } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
 
+type InvoiceItem = { line_number: number; description: string; quantity: number; unit_price: number; line_total: number };
 type VetInvoice = {
-  id: string;
-  invoice_number: string;
-  currency: string;
-  gross_amount: number;
-  status: string;
-  due_at: string | null;
-  created_at: string;
+  id: string; invoice_number: string; currency: string; gross_amount: number;
+  status: string; due_at: string | null; created_at: string; description: string | null;
+  vet_consultation_invoice_items: InvoiceItem[];
 };
 
 function money(amount: number, currency: string) {
-  try {
-    return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(amount);
-  } catch {
-    return `${currency} ${amount.toFixed(2)}`;
-  }
+  try { return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(amount); }
+  catch { return `${currency} ${amount.toFixed(2)}`; }
 }
 
 export function VetInvoicesSection({ farmId }: { farmId: string }) {
@@ -36,23 +30,17 @@ export function VetInvoicesSection({ farmId }: { farmId: string }) {
 
   const load = useCallback(async () => {
     setLoading(true);
-    const { data, error } = await supabase
-      .from('vet_consultation_invoices')
-      .select('id, invoice_number, currency, gross_amount, status, due_at, created_at')
-      .eq('farm_id', farmId)
-      .order('created_at', { ascending: false })
-      .limit(100);
+    const { data, error } = await supabase.from('vet_consultation_invoices')
+      .select('id, invoice_number, currency, gross_amount, status, due_at, created_at, description, vet_consultation_invoice_items(line_number, description, quantity, unit_price, line_total)')
+      .eq('farm_id', farmId).order('created_at', { ascending: false }).limit(100);
     if (error) {
       toast.error('Could not load veterinary invoices');
       setInvoices([]);
-    } else {
-      setInvoices((data ?? []) as VetInvoice[]);
-    }
+    } else setInvoices((data ?? []) as unknown as VetInvoice[]);
     setLoading(false);
   }, [farmId]);
 
   useEffect(() => { void load(); }, [load]);
-
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
@@ -65,102 +53,75 @@ export function VetInvoicesSection({ farmId }: { farmId: string }) {
   const startPaystack = async (invoiceId: string) => {
     setBusyInvoice(invoiceId);
     try {
-      const { data, error } = await supabase.functions.invoke('vet-paystack-checkout', {
-        body: { invoiceId },
-      });
+      const { data, error } = await supabase.functions.invoke('vet-paystack-checkout', { body: { invoiceId } });
       if (error) throw error;
-      if (!data?.authorizationUrl) throw new Error(data?.error || 'Could not start card payment');
+      if (!data?.authorizationUrl) throw new Error(data?.error || 'Could not start Paystack payment');
       window.location.assign(data.authorizationUrl);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not start card payment');
+      toast.error(error instanceof Error ? error.message : 'Could not start Paystack payment');
       setBusyInvoice(null);
     }
   };
 
   const startMpesa = async (invoiceId: string) => {
-    if (!phone.trim()) {
-      toast.error('Enter the Safaricom number to receive the M-Pesa prompt');
-      return;
-    }
+    if (!phone.trim()) { toast.error('Enter the Safaricom number to receive the M-Pesa prompt'); return; }
     setBusyInvoice(invoiceId);
     try {
-      const { data, error } = await supabase.functions.invoke('vet-mpesa-checkout', {
-        body: { invoiceId, phone },
-      });
+      const { data, error } = await supabase.functions.invoke('vet-mpesa-checkout', { body: { invoiceId, phone } });
       if (error) throw error;
       if (data?.status !== 'STK_SENT') throw new Error(data?.error || 'Could not send M-Pesa prompt');
       toast.success(data.message || 'M-Pesa prompt sent. Complete the payment on your phone.');
       await load();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Could not start M-Pesa payment');
-    } finally {
-      setBusyInvoice(null);
-    }
+    } finally { setBusyInvoice(null); }
+  };
+
+  const shareText = (invoice: VetInvoice) => {
+    const items = (invoice.vet_consultation_invoice_items ?? []).map((item) =>
+      `• ${item.description}: ${item.quantity} × ${money(Number(item.unit_price), invoice.currency)} = ${money(Number(item.line_total), invoice.currency)}`
+    );
+    return `DairiQ veterinary invoice ${invoice.invoice_number}\n${invoice.description ?? ''}\n${items.join('\n')}\nTotal: ${money(Number(invoice.gross_amount), invoice.currency)}\nStatus: ${invoice.status}`;
   };
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="text-lg font-semibold">Veterinary invoices</h2>
-          <p className="text-sm text-muted-foreground">Review consultation invoices and pay securely through the configured provider.</p>
-        </div>
-        <Button variant="outline" size="sm" onClick={() => void load()} disabled={loading}>
-          {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
-          Refresh
-        </Button>
+        <div><h2 className="text-lg font-semibold">Veterinary invoices</h2><p className="text-sm text-muted-foreground">Review itemised invoices and pay securely using Paystack or M-Pesa.</p></div>
+        <Button variant="outline" size="sm" onClick={() => void load()} disabled={loading}>{loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}Refresh</Button>
       </div>
 
-      <Card>
-        <CardHeader className="pb-3"><CardTitle className="text-base">M-Pesa payment number</CardTitle></CardHeader>
-        <CardContent className="space-y-2">
-          <Label htmlFor="vet-invoice-mpesa-phone">Safaricom number</Label>
-          <Input id="vet-invoice-mpesa-phone" inputMode="tel" autoComplete="tel" placeholder="0712345678" value={phone} onChange={(event) => setPhone(event.target.value)} />
-          <p className="text-xs text-muted-foreground">Your number is sent to the payment provider only when you start an M-Pesa payment.</p>
-        </CardContent>
-      </Card>
+      <Card><CardContent className="space-y-2 p-4">
+        <Label htmlFor="vet-invoice-mpesa-phone">Safaricom number for M-Pesa</Label>
+        <Input id="vet-invoice-mpesa-phone" inputMode="tel" autoComplete="tel" placeholder="0712345678" value={phone} onChange={(event) => setPhone(event.target.value)} />
+        <p className="text-xs text-muted-foreground">Only used when you choose Pay by M-Pesa. Paystack card checkout does not require this number.</p>
+      </CardContent></Card>
 
-      {loading ? (
-        <div className="flex justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
-      ) : invoices.length === 0 ? (
-        <Card><CardContent className="py-10 text-center text-sm text-muted-foreground">There are no veterinary invoices for this farm yet.</CardContent></Card>
-      ) : (
-        <div className="space-y-3">
-          {invoices.map((invoice) => {
-            const payable = ['ISSUED'].includes(invoice.status);
-            const pending = invoice.status === 'PENDING_PAYMENT';
-            return (
-              <Card key={invoice.id}>
-                <CardContent className="flex flex-col gap-3 p-4 md:flex-row md:items-center md:justify-between">
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="font-semibold">{invoice.invoice_number}</p>
-                      <Badge variant={invoice.status === 'PAID' ? 'default' : 'secondary'}>{invoice.status.replaceAll('_', ' ')}</Badge>
-                    </div>
-                    <p className="text-lg font-semibold tabular-nums">{money(Number(invoice.gross_amount), invoice.currency)}</p>
-                    <p className="text-xs text-muted-foreground">Issued {new Date(invoice.created_at).toLocaleDateString()} · Due {invoice.due_at ? new Date(invoice.due_at).toLocaleDateString() : 'on receipt'}</p>
-                    {pending && <p className="text-xs text-muted-foreground">A payment attempt is awaiting provider confirmation. Refresh after the callback is received.</p>}
-                  </div>
-                  {payable && (
-                    <div className="flex flex-wrap gap-2">
-                      <Button onClick={() => void startPaystack(invoice.id)} disabled={busyInvoice === invoice.id}>
-                        {busyInvoice === invoice.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CreditCard className="mr-2 h-4 w-4" />}
-                        Pay by card
-                      </Button>
-                      {invoice.currency.toUpperCase() === 'KES' && (
-                        <Button variant="outline" onClick={() => void startMpesa(invoice.id)} disabled={busyInvoice === invoice.id}>
-                          {busyInvoice === invoice.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Smartphone className="mr-2 h-4 w-4" />}
-                          Pay by M-Pesa
-                        </Button>
-                      )}
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
-      )}
+      {loading ? <div className="flex justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
+      : invoices.length === 0 ? <Card><CardContent className="py-10 text-center text-sm text-muted-foreground">There are no veterinary invoices for this farm yet.</CardContent></Card>
+      : <div className="space-y-3">{invoices.map((invoice) => {
+        const payable = invoice.status === 'ISSUED';
+        const pending = invoice.status === 'PENDING_PAYMENT';
+        return <Card key={invoice.id}><CardContent className="space-y-3 p-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="space-y-1"><div className="flex flex-wrap items-center gap-2"><p className="font-semibold">{invoice.invoice_number}</p><Badge variant={invoice.status === 'PAID' ? 'default' : 'secondary'}>{invoice.status.replaceAll('_', ' ')}</Badge></div>
+              <p className="text-xs text-muted-foreground">Issued {new Date(invoice.created_at).toLocaleDateString()} · Due {invoice.due_at ? new Date(invoice.due_at).toLocaleDateString() : 'on receipt'}</p>
+              {invoice.description && <p className="text-sm text-muted-foreground">{invoice.description}</p>}
+            </div><p className="text-xl font-bold tabular-nums">{money(Number(invoice.gross_amount), invoice.currency)}</p>
+          </div>
+          <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="border-b text-left text-muted-foreground"><th className="py-2">Description</th><th className="py-2 text-right">Qty</th><th className="py-2 text-right">Unit price</th><th className="py-2 text-right">Total</th></tr></thead>
+            <tbody>{(invoice.vet_consultation_invoice_items ?? []).map((item) => <tr key={item.line_number} className="border-b last:border-0"><td className="py-2">{item.description}</td><td className="py-2 text-right">{item.quantity}</td><td className="py-2 text-right">{money(Number(item.unit_price), invoice.currency)}</td><td className="py-2 text-right">{money(Number(item.line_total), invoice.currency)}</td></tr>)}</tbody>
+            <tfoot><tr><td colSpan={3} className="py-2 text-right font-semibold">Total due</td><td className="py-2 text-right font-bold">{money(Number(invoice.gross_amount), invoice.currency)}</td></tr></tfoot>
+          </table></div>
+          {pending && <p className="text-xs text-muted-foreground">A payment attempt is awaiting provider confirmation. Refresh after the callback is received; do not pay again while it is pending.</p>}
+          <div className="flex flex-wrap gap-2">
+            {payable && <><Button onClick={() => void startPaystack(invoice.id)} disabled={busyInvoice === invoice.id}>{busyInvoice === invoice.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CreditCard className="mr-2 h-4 w-4" />}Pay with Paystack</Button>
+              {invoice.currency.toUpperCase() === 'KES' && <Button variant="outline" onClick={() => void startMpesa(invoice.id)} disabled={busyInvoice === invoice.id}>{busyInvoice === invoice.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Smartphone className="mr-2 h-4 w-4" />}Pay by M-Pesa</Button>}</>}
+            <Button variant="outline" size="sm" onClick={() => window.print()}><Printer className="mr-2 h-4 w-4" />Print / Save PDF</Button>
+            <Button variant="outline" size="sm" onClick={() => window.open(`https://wa.me/?text=${encodeURIComponent(shareText(invoice))}`, '_blank', 'noopener,noreferrer')}><MessageCircle className="mr-2 h-4 w-4" />Share invoice</Button>
+          </div>
+        </CardContent></Card>;
+      })}</div>}
     </div>
   );
 }
