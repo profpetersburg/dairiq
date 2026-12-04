@@ -110,7 +110,7 @@ export default function VetBillingPage() {
         .eq('channel', 'IN_APP')
         .order('created_at', { ascending: false })
         .limit(20);
-      if (notificationError) throw notificationError;
+      if (notificationError && !['42P01', 'PGRST205'].includes(notificationError.code)) throw notificationError;
       setSubscriptionNotifications((notificationRows ?? []) as VetSubscriptionNotification[]);
       setClinics(clinicList);
       const memberships = await Promise.all(clinicList.map((clinic) => fetchVetClinicMemberships(clinic.id)));
