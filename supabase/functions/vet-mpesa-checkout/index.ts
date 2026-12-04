@@ -120,7 +120,7 @@ Deno.serve(async (req: Request) => {
       amount,
       currency: "KES",
       status: "PENDING",
-      provider_payload: { phone, checkout_provider: "DAR AJA_STK" },
+      provider_payload: { phone, checkout_provider: "DARAJA_STK" },
     });
     if (insertError) {
       console.error("[vet-mpesa-checkout] Payment insert failed:", insertError.message);
