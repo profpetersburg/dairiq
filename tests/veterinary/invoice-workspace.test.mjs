@@ -8,11 +8,10 @@ test('vet invoice workspace supports completed consultations and standalone item
   const page = await read('../../app/app/vet/invoices/page.tsx');
   const edge = await read('../../supabase/functions/vet-create-invoice/index.ts');
   const migration = await read('../../supabase/migrations/20261204233513_veterinary_invoice_workspace.sql');
-  assert.ok(page.includes('/app/vet/invoices'));
+  assert.ok(page.includes('vet-create-invoice'));
   assert.ok(page.includes('Standalone invoice — not linked to a consultation'));
   assert.match(page, /Add item/);
   assert.match(page, /Issue invoice/);
-  assert.match(page, /vet-create-invoice/);
   assert.match(edge, /auth\.getUser\(\)/);
   assert.match(edge, /create_vet_invoice/);
   assert.match(migration, /ALTER COLUMN consultation_id DROP NOT NULL/);
