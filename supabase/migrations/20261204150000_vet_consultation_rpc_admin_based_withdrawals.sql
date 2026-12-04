@@ -51,10 +51,19 @@ BEGIN
   -- Idempotency lookup occurs only after authentication, avoiding disclosure
   -- of another user's cached consultation response to unauthenticated callers.
   IF p_client_request_id IS NOT NULL AND btrim(p_client_request_id) <> '' THEN
-    SELECT response INTO v_result
-    FROM sync_idempotency
-    WHERE idempotency_key = 'vet_consultation_save:' || btrim(p_client_request_id)
-      AND status = 'SUCCESS'
+    SELECT i.response INTO v_result
+    FROM sync_idempotency i
+    JOIN vet_consultations vc ON vc.id = i.entity_id
+    WHERE i.idempotency_key = 'vet_consultation_save:' || btrim(p_client_request_id)
+      AND i.status = 'SUCCESS'
+      AND (
+        vc.veterinarian_user_id = auth.uid()
+        OR is_platform_super_admin()
+      )
+      AND (
+        vet_has_farm_access(vc.farm_id)
+        OR is_platform_super_admin()
+      )
     LIMIT 1;
     IF FOUND THEN
       RETURN v_result;
@@ -82,8 +91,15 @@ BEGIN
     RAISE EXCEPTION 'Only the consulting veterinarian can complete this consultation'
       USING ERRCODE = '42501';
   END IF;
-  IF NOT vet_has_farm_access(v_consultation.farm_id) THEN
+  IF NOT is_platform_super_admin()
+     AND NOT vet_has_farm_access(v_consultation.farm_id) THEN
     RAISE EXCEPTION 'You do not have access to this farm' USING ERRCODE = '42501';
+  END IF;
+
+  IF p_completed_at IS NOT NULL
+     AND p_completed_at > now() + interval '5 minutes' THEN
+    RAISE EXCEPTION 'Consultation completion time cannot be in the future'
+      USING ERRCODE = '22023';
   END IF;
 
   IF v_consultation.status NOT IN ('SCHEDULED', 'IN_PROGRESS') THEN
