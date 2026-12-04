@@ -183,7 +183,10 @@ DECLARE
   v_creator uuid;
 BEGIN
   IF public.is_platform_super_admin() THEN
-    RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+    IF TG_OP = 'DELETE' THEN
+      RETURN OLD;
+    END IF;
+    RETURN NEW;
   END IF;
 
   IF TG_OP = 'INSERT' THEN
