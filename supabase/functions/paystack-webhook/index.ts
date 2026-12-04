@@ -171,7 +171,7 @@ Deno.serve(async (req: Request) => {
 
     const { data: payment, error: lookupError } = await supabase
       .from("vet_payment_transactions")
-      .select("id, invoice_id, amount, currency, provider_reference, status")
+      .select("id, invoice_id, amount, currency, provider, provider_reference, status")
       .eq("id", transactionId)
       .maybeSingle();
 
