@@ -52,3 +52,8 @@ The withdrawal tests must also verify the product-specific inclusive/exclusive d
 4. RLS integration tests cover clinic roles (owner, admin, veterinarian, unrelated user), farm roles (farmer, employee), approved/appointed vets, platform superadmin and cross-farm isolation.
 5. Clinical tests cover multiple administrations, separate milk/meat windows, zero-day and invalid negative durations.
 6. Existing farmer, animal, health and payment workflows pass regression testing.
+
+
+## Payout reconciliation coverage
+
+The commercial workflow now tests the manual payout reconciliation RPC: ordinary veterinarians cannot reconcile ledger entries; platform superadmins can record an external bank/M-Pesa reference only for an AVAILABLE entry; the same reference is idempotent; and a paid ledger entry cannot be silently changed to another reference. This is reconciliation evidence only and does not initiate or transfer funds. Provider-side disbursement execution and bank/M-Pesa statement reconciliation remain external operational steps.
