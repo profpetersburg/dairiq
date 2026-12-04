@@ -209,11 +209,11 @@ export default function VetWorkspacePage() {
                     <div className="flex w-full flex-wrap gap-2">
                       <Button
                         size="sm"
-                        disabled={respondingFarmLinkId === f.farm_id}
+                        disabled={respondingFarmLinkId === f.id}
                         onClick={async () => {
-                          setRespondingFarmLinkId(f.farm_id);
+                          setRespondingFarmLinkId(f.id);
                           try {
-                            await respondToFarmVetLink(f.farm_id, 'ACCEPTED');
+                            await respondToFarmVetLink(f.id, 'ACCEPTED');
                             toast.success('Farm connection accepted');
                             await loadAll(user!.id);
                           } catch {
@@ -223,17 +223,17 @@ export default function VetWorkspacePage() {
                           }
                         }}
                       >
-                        {respondingFarmLinkId === f.farm_id ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : null}
+                        {respondingFarmLinkId === f.id ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : null}
                         Accept farm
                       </Button>
                       <Button
                         size="sm"
                         variant="outline"
-                        disabled={respondingFarmLinkId === f.farm_id}
+                        disabled={respondingFarmLinkId === f.id}
                         onClick={async () => {
-                          setRespondingFarmLinkId(f.farm_id);
+                          setRespondingFarmLinkId(f.id);
                           try {
-                            await respondToFarmVetLink(f.farm_id, 'DECLINED');
+                            await respondToFarmVetLink(f.id, 'DECLINED');
                             toast.success('Farm connection declined');
                             await loadAll(user!.id);
                           } catch {
