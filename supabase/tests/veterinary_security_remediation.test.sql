@@ -2,7 +2,7 @@
 -- Runs against the disposable local Supabase database only.
 BEGIN;
 SET LOCAL search_path = public, extensions;
-SELECT plan(7);
+SELECT plan(6);
 
 INSERT INTO auth.users (
   id, instance_id, aud, role, email, encrypted_password,
@@ -60,6 +60,12 @@ SELECT throws_ok(
   '42501', NULL, 'unrelated user cannot create a consultation'
 );
 RESET ROLE;
+
+-- Reset relationship to pending so the vet-side response policy applies.
+UPDATE public.farm_veterinarians
+SET status = 'PENDING'
+WHERE farm_id = '52000000-0000-4000-8000-000000000001'
+  AND veterinarian_user_id = '51000000-0000-4000-8000-000000000002';
 
 -- The vet cannot reassign an existing relationship to another farm or vet.
 SELECT set_config('request.jwt.claim.sub','51000000-0000-4000-8000-000000000002',true);
