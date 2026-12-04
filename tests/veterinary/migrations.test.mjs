@@ -116,3 +116,14 @@ test('veterinary commercial schema snapshots configurable pricing and protects m
   assert.match(sql, /CREATE POLICY vet_payouts_read_vet_or_admin/i);
   assert.doesNotMatch(sql, /FOR (INSERT|UPDATE|DELETE)/i);
 });
+
+
+test('AI veterinary summary is evidence-led and includes clinical safeguards', async () => {
+  const source = await readFile(new URL('../../app/app/ai/page.tsx', import.meta.url), 'utf8');
+  assert.match(source, /animal_diagnoses/);
+  assert.match(source, /animal_withdrawal_periods/);
+  assert.match(source, /animal_health_followups/);
+  assert.match(source, /last 90 days/);
+  assert.match(source, /not a veterinary diagnosis/i);
+  assert.match(source, /Review repeated cases, overdue follow-ups and withdrawal restrictions with your appointed veterinarian/i);
+});
