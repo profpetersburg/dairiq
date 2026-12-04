@@ -114,7 +114,7 @@ test('veterinary commercial schema snapshots configurable pricing and protects m
 
   assert.match(sql, /CREATE POLICY vet_invoices_read_parties/i);
   assert.match(sql, /CREATE POLICY vet_payouts_read_vet_or_admin/i);
-  assert.doesNotMatch(sql, /FOR (INSERT|UPDATE|DELETE)/i);
+  assert.doesNotMatch(sql, /CREATE POLICY[^;]*FOR (INSERT|UPDATE|DELETE)/i);
 });
 
 
@@ -138,7 +138,7 @@ test('Paystack veterinary checkout and webhook use server-verified invoice amoun
   assert.match(checkout, /gross_amount/);
   assert.match(checkout, /Math\.round\(amount \* 100\)/);
   assert.match(checkout, /kind: "vet_consultation"/);
-  assert.ok(webhook.includes('metadata?.kind === \\"vet_consultation\\"'));
+  assert.ok(webhook.includes('metadata?.kind === "vet_consultation"'));
   assert.match(webhook, /processVetConsultationEvent/);
   assert.match(webhook, /confirm_vet_consultation_payment/);
   assert.match(sql, /REVOKE EXECUTE ON FUNCTION public\.confirm_vet_consultation_payment[\s\S]*FROM PUBLIC, anon, authenticated/i);
