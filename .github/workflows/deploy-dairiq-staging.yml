@@ -1,4 +1,5 @@
 name: Deploy DairiQ staging database
+# Staging-only workflow; push performs a dry-run, manual approval input applies migrations.
 
 on:
   push:
