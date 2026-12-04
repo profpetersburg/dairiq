@@ -535,12 +535,22 @@ export async function requestFarmVetConnection(
   vetUserId: string,
   relationshipType: 'APPOINTMENT' | 'SERVICE_REQUEST' | 'TEMPORARY',
 ): Promise<void> {
-  const { error } = await supabase.from('farm_veterinarians').insert({
+  const requestedBy = (await supabase.auth.getUser()).data.user?.id;
+  if (!requestedBy) throw new Error('You must be signed in to request a veterinarian connection.');
+
+  // farm_veterinarians has a unique key for farm + vet + relationship type.
+  // Re-open a previously declined/ended request instead of attempting a duplicate insert.
+  const { error } = await supabase.from('farm_veterinarians').upsert({
     farm_id: farmId,
     veterinarian_user_id: vetUserId,
     relationship_type: relationshipType,
-    requested_by: (await supabase.auth.getUser()).data.user?.id,
+    requested_by: requestedBy,
     status: 'PENDING',
+    responded_at: null,
+    revoked_at: null,
+    revoked_by: null,
+  }, {
+    onConflict: 'farm_id,veterinarian_user_id,relationship_type',
   });
   if (error) throw error;
 }
