@@ -89,7 +89,7 @@ CREATE TABLE IF NOT EXISTS public.vet_payment_transactions (
   provider_payload jsonb,
   confirmed_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
-  CHECK ((invoice_id IS NOT NULL)::integer + (subscription_id IS NOT NULL)::integer = 1)
+  CHECK ((invoice_id IS NULL) <> (subscription_id IS NULL))
 );
 
 CREATE TABLE IF NOT EXISTS public.vet_payout_ledger (
