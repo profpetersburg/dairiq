@@ -166,6 +166,8 @@ test('veterinary subscription payment lifecycle is service-role-only and idempot
   assert.match(webhook, /confirm_vet_subscription_payment/);
   assert.match(billingPage, /vet-subscription-checkout/);
   assert.match(billingPage, /Your subscription activates only after the payment provider confirms the payment/);
+  assert.match(billingPage, /Subscription payment history/);
+  assert.match(billingPage, /vet_payment_transactions/);
 });
 
 
