@@ -2,7 +2,7 @@
 -- Runs against the disposable local Supabase database only.
 BEGIN;
 SET LOCAL search_path = public, extensions;
-SELECT plan(6);
+SELECT plan(7);
 
 INSERT INTO auth.users (
   id, instance_id, aud, role, email, encrypted_password,
@@ -17,7 +17,7 @@ SET LOCAL session_replication_role = replica;
 INSERT INTO public.farms (id,name,location,user_id,timezone)
 VALUES ('52000000-0000-4000-8000-000000000001','Security Test Farm','Nakuru','51000000-0000-4000-8000-000000000001','Africa/Nairobi')
 ON CONFLICT (id) DO NOTHING;
-INSERT INTO public.farm_memberships (farm_id,user_id,role,status)
+INSERT INTO public.farms (id,name,location,user_id,timezone)\nVALUES ('52000000-0000-4000-8000-000000000002','Unconnected Test Farm','Nakuru','51000000-0000-4000-8000-000000000001','Africa/Nairobi')\nON CONFLICT (id) DO NOTHING;\nINSERT INTO public.farm_memberships (farm_id,user_id,role,status)
 VALUES ('52000000-0000-4000-8000-000000000001','51000000-0000-4000-8000-000000000001','FARM_OWNER','ACTIVE')
 ON CONFLICT (farm_id,user_id) DO NOTHING;
 INSERT INTO public.veterinarian_profiles (user_id,full_name,registration_number,qualification,verification_status,reviewed_by,reviewed_at)
