@@ -34,6 +34,8 @@ test('configured M-Pesa callback secret is accepted as a query token and sent by
   assert.match(vetCheckout, /environment !== "sandbox"/);
   assert.match(standardCheckout, /mpesaEnv !== "sandbox"/);
   assert.match(callback, /Authorization:.*SUPABASE_SERVICE_ROLE_KEY/);
+  assert.match(standardCheckout, /Authorization:.*SUPABASE_SERVICE_ROLE_KEY/);
+  assert.match(vetCheckout, /const apiHost = "https:\/\/sandbox\.safaricom\.co\.ke"/);
 });
 
 test('farm Health page exposes the invoice payment section to farmers', async () => {
