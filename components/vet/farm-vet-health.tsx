@@ -198,8 +198,11 @@ export function VetCareSection({ farmId }: { farmId: string }) {
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">{r.service_type}</p>
                     <p className="truncate text-xs text-muted-foreground">
-                      {r.preferred_date ?? ''}{r.description ? ` · ${r.description}` : ''}
+                      {links.find((link) => link.veterinarian_user_id === r.veterinarian_user_id)?.vet_name
+                        ? `With ${links.find((link) => link.veterinarian_user_id === r.veterinarian_user_id)?.vet_name}`
+                        : 'Veterinarian'}{r.preferred_date ? ` · Preferred date: ${r.preferred_date}` : ''}
                     </p>
+                    {r.description && <p className="line-clamp-2 text-xs text-muted-foreground">{r.description}</p>
                     {r.response_note && (
                       <p className="mt-1 truncate text-xs text-muted-foreground">{r.response_note}</p>
                     )}
@@ -220,8 +223,8 @@ export function VetCareSection({ farmId }: { farmId: string }) {
                       farmId={farmId}
                       farmName={farm?.name}
                       vetUserId={r.veterinarian_user_id}
-                      vetName="—"
-                      vetPhone={null}
+                      vetName={links.find((link) => link.veterinarian_user_id === r.veterinarian_user_id)?.vet_name ?? 'Veterinarian'}
+                      vetPhone={links.find((link) => link.veterinarian_user_id === r.veterinarian_user_id)?.vet_phone ?? null}
                     />
                   )}
                   {r.status === 'PENDING' && (
