@@ -153,40 +153,8 @@ BEGIN
     RAISE EXCEPTION 'Unsupported clinical record type' USING ERRCODE = '22023';
   END IF;
 
-  -- This operation is reserved for a verified veterinarian explicitly accepted
-  -- by the farm; ordinary farm membership alone is insufficient.
-  IF NOT EXISTS (
-    SELECT 1
-    FROM public.veterinarian_profiles vp
-    JOIN public.farm_veterinarians fv
-      ON fv.veterinarian_user_id = vp.user_id
-    WHERE vp.user_id = auth.uid()
-      AND vp.verification_status = 'APPROVED'
-      AND fv.status = 'ACCEPTED'
-      AND fv.farm_id = (
-        SELECT f.id
-        FROM public.farms f
-        WHERE EXISTS (
-          SELECT 1
-          FROM public.farm_veterinarians fv2
-          WHERE fv2.farm_id = f.id
-            AND fv2.veterinarian_user_id = auth.uid()
-            AND fv2.status = 'ACCEPTED'
-        )
-        LIMIT 1
-      )
-  ) THEN
-    -- The exact source farm is checked below as well; this early check avoids
-    -- allowing a farmer with broad farm access to call this RPC.
-    IF NOT EXISTS (
-      SELECT 1 FROM public.veterinarian_profiles vp
-      WHERE vp.user_id = auth.uid()
-        AND vp.verification_status = 'APPROVED'
-    ) THEN
-      RAISE EXCEPTION 'Approved veterinarian access required' USING ERRCODE = '42501';
-    END IF;
-  END IF;
-
+  -- Resolve the exact source farm before authorising the veterinarian.
+  -- A veterinarian must be approved and explicitly accepted by this farm.
   EXECUTE format(
     'SELECT farm_id FROM public.%I WHERE id = $1',
     p_source_table
