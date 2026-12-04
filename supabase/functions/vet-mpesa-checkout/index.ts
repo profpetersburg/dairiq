@@ -98,11 +98,22 @@ Deno.serve(async (req: Request) => {
 
     const { data: existing } = await admin
       .from("vet_payment_transactions")
-      .select("id")
+      .select("id, created_at")
       .eq("invoice_id", invoice.id)
       .eq("status", "PENDING")
       .maybeSingle();
-    if (existing) return json({ error: "A payment attempt is already pending for this invoice" }, 409);
+    if (existing) {
+      const ageMinutes = (Date.now() - new Date(existing.created_at).getTime()) / 60000;
+      if (ageMinutes < 10) {
+        return json({ error: "A payment attempt is still pending. Wait for the M-Pesa callback, then retry after 10 minutes if the invoice has not updated." }, 409);
+      }
+      await admin.from("vet_payment_transactions")
+        .update({ status: "FAILED", provider_payload: { reason: "Expired while awaiting M-Pesa callback" } })
+        .eq("id", existing.id).eq("status", "PENDING");
+      await admin.from("vet_consultation_invoices")
+        .update({ status: "ISSUED", updated_at: new Date().toISOString() })
+        .eq("id", invoice.id).eq("status", "PENDING_PAYMENT");
+    }
 
     const transactionId = crypto.randomUUID();
     const reference = `dairiq_vet_mpesa_${transactionId.replaceAll("-", "")}`;
