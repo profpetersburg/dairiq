@@ -71,3 +71,6 @@ verify_jwt = false
 
 [functions.vet-paystack-checkout]
 verify_jwt = true
+
+[functions.vet-subscription-checkout]
+verify_jwt = true
