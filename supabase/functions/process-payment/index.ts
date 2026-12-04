@@ -26,7 +26,10 @@ async function sendSms(phone: string, message: string, reference: string) {
     const smsUrl = `${Deno.env.get("SUPABASE_URL")}/functions/v1/send-sms`;
     await fetch(smsUrl, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
+      },
       body: JSON.stringify({ phone_number: phone, message, reference }),
     });
   } catch (e) {
