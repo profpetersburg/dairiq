@@ -68,10 +68,12 @@ Run this only against the isolated staging app and Supabase project. Never use p
 1. Configure veterinary pricing and commission as the staging superuser.
 2. Start an individual or clinic subscription using Paystack test mode.
 3. Verify the subscription remains pending until the signed provider webhook confirms payment.
-4. Create a consultation invoice and test Paystack checkout with provider test cards.
-5. Test duplicate webhook delivery and verify the invoice, payment and payout ledger are not duplicated.
-6. Test M-Pesa only after the Daraja sandbox callback is configured; verify amount, currency, checkout ID and receipt validation.
-7. Do not execute a real payout. Reconcile ledger entries using a sandbox/mock payout adapter only.
+4. Create a consultation invoice and confirm it appears under the farmer's Health → Invoices tab.
+5. Test Paystack checkout with provider test cards; the invoice must remain unpaid until the signed webhook confirms the exact amount and currency.
+6. Test M-Pesa from the invoice tab using Daraja sandbox credentials only; verify amount, KES currency, checkout ID and unique receipt validation through the shared staging callback.
+7. Verify a pending payment locks the invoice against a second attempt until the provider callback resolves it; do not retry an unresolved payment because it could cause a duplicate charge.
+8. Test duplicate webhook/callback delivery and verify the invoice, payment and payout ledger are not duplicated.
+9. Do not execute a real payout. Reconcile ledger entries using a sandbox/mock payout adapter only.
 
 ## Notifications and renewals
 
