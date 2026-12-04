@@ -195,6 +195,18 @@ Deno.serve(async (req: Request) => {
     const mpesaShortcode = Deno.env.get("MPESA_SHORTCODE");
     const mpesaEnv = Deno.env.get("MPESA_ENV") || "sandbox";
 
+    if (mpesaEnv !== "sandbox") {
+      await supabase.from("payments").update({
+        status: "FAILED",
+        failure_reason: "Staging M-Pesa checkout is restricted to Daraja sandbox",
+        updated_at: new Date().toISOString(),
+      }).eq("id", payment.id);
+      return new Response(
+        JSON.stringify({ paymentId: payment.id, status: "FAILED", message: "M-Pesa checkout is restricted to sandbox in this environment." }),
+        { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+
     if (!mpesaConsumerKey || !mpesaConsumerSecret || !mpesaPasskey || !mpesaShortcode) {
       console.error("[process-payment] M-Pesa credentials not configured");
       await supabase
@@ -252,8 +264,7 @@ Deno.serve(async (req: Request) => {
       ? "https://api.safaricom.co.ke/mpesa/stkpush/v1/processrequest"
       : "https://sandbox.safaricom.co.ke/mpesa/stkpush/v1/processrequest";
 
-    const callbackBase = Deno.env.get("MPESA_CALLBACK_URL") ||
-      `${Deno.env.get("SUPABASE_URL")}/functions/v1/mpesa-callback`;
+    const callbackBase = `${Deno.env.get("SUPABASE_URL")}/functions/v1/mpesa-callback`;
     const callbackSecret = Deno.env.get("MPESA_CALLBACK_SECRET");
     const callback = new URL(callbackBase);
     if (callbackSecret) callback.searchParams.set("token", callbackSecret);
