@@ -16,6 +16,9 @@
 */
 @layer base {
   :root {
+    /* System font stacks avoid build-time Google Fonts network dependencies. */
+    --font-inter: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-sora: Sora, "Trebuchet MS", ui-sans-serif, system-ui, sans-serif;
     /* --- Brand: deep agricultural green ------------------------------- */
     --brand-50: 90 25% 96%;
     --brand-100: 133 19% 91%;
