@@ -3,7 +3,7 @@
 
 BEGIN;
 SET LOCAL search_path = public, extensions;
-SELECT plan(18);
+SELECT plan(19);
 
 INSERT INTO auth.users (
   id, instance_id, aud, role, email, encrypted_password,
@@ -62,6 +62,15 @@ WHERE id = 1;
 INSERT INTO public.vet_billing_accounts (id, account_type, owner_user_id)
 VALUES ('44000000-0000-4000-8000-000000000001', 'INDIVIDUAL', '41000000-0000-4000-8000-000000000002')
 ON CONFLICT (id) DO NOTHING;
+
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '41000000-0000-4000-8000-000000000001', true);
+SELECT throws_ok(
+  $SELECT public.update_vet_platform_settings('KES', 100, 1000, 200, 2000, 10, 7)$,
+  '42501', NULL,
+  'ordinary farm owner cannot change platform veterinary pricing'
+);
+RESET ROLE;
 
 SET LOCAL ROLE service_role;
 
