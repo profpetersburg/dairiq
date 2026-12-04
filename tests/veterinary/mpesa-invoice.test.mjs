@@ -51,6 +51,8 @@ test('farm Health page exposes invoice payment with Paystack and M-Pesa', async 
   assert.match(invoices, /functions\.invoke\('vet-mpesa-checkout'/);
   assert.match(invoices, /invoice\.status === 'ISSUED'/);
   assert.match(paystack, /vet_consultation_invoices/);
+  assert.match(paystack, /channels: currency === "KES" \? \["card", "mobile_money"\] : \["card"\]/);
+  assert.match(invoices, /Pay with Paystack · M-Pesa or Card/);
   assert.match(webhook, /processVetConsultationEvent/);
   assert.match(webhook, /confirm_vet_consultation_payment/);
 });
