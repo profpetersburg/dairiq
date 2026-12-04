@@ -11,6 +11,7 @@ const files = {
   consultation: '20261204150000_vet_consultation_rpc_admin_based_withdrawals.sql',
   animalRead: '20261204160000_veterinary_farm_animal_read_access.sql',
   accessScope: '20261204170000_veterinary_access_helper_self_scope.sql',
+  commercial: '20261204180000_veterinary_commercial_foundation.sql',
 };
 
 test('veterinary migrations have balanced SQL dollar-quote delimiters', async () => {
@@ -91,4 +92,24 @@ test('farm access helper prevents cross-user access probing', async () => {
   assert.match(sql, /p_user_id IS NOT NULL[\s\S]*?p_user_id <> v_actor[\s\S]*?is_platform_super_admin/i);
   assert.match(sql, /REVOKE EXECUTE ON FUNCTION public\.vet_has_farm_access\(uuid, uuid\) FROM PUBLIC, anon/i);
   assert.match(sql, /GRANT EXECUTE ON FUNCTION public\.vet_has_farm_access\(uuid, uuid\) TO authenticated/i);
+});
+
+
+test('veterinary commercial schema snapshots configurable pricing and protects money movement', async () => {
+  const sql = await migration(files.commercial);
+  for (const table of [
+    'vet_platform_settings',
+    'vet_billing_accounts',
+    'vet_subscriptions',
+    'vet_consultation_invoices',
+    'vet_payment_transactions',
+    'vet_payout_ledger',
+  ]) assert.match(sql, new RegExp('CREATE TABLE IF NOT EXISTS public\\.' + table, 'i'));
+  assert.match(sql, /consultation_commission_percent numeric[\s\S]*?BETWEEN 0 AND 100/i);
+  assert.match(sql, /gross_amount = platform_commission \\+ vet_net_amount/i);
+  assert.match(sql, /provider_reference text NOT NULL UNIQUE/i);
+  assert.match(sql, /REVOKE ALL ON public\\.vet_platform_settings[\\s\\S]*FROM anon, authenticated/i);
+  assert.match(sql, /CREATE POLICY vet_invoices_read_parties/i);
+  assert.match(sql, /CREATE POLICY vet_payouts_read_vet_or_admin/i);
+  assert.doesNotMatch(sql, /CREATE POLICY[\\s\\S]*FOR (INSERT|UPDATE|DELETE)/i);
 });
