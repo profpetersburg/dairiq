@@ -98,7 +98,7 @@ SELECT is(
 );
 
 SELECT lives_ok(
-  $$sql$sql$INSERT INTO public.vet_payment_transactions (
+  $INSERT INTO public.vet_payment_transactions (
     id, invoice_id, provider, provider_reference, amount, currency, status
   ) VALUES (
     '45000000-0000-4000-8000-000000000001',
