@@ -1,0 +1,181 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { ArrowLeft, Loader2, Save, Settings2, ShieldAlert } from 'lucide-react';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { toast } from 'sonner';
+import { supabase } from '@/lib/supabase';
+import { useAuth } from '@/lib/auth-context';
+
+type Settings = {
+  currency: string;
+  individual_monthly_fee: number;
+  individual_annual_fee: number;
+  clinic_monthly_fee: number;
+  clinic_annual_fee: number;
+  consultation_commission_percent: number;
+  grace_period_days: number;
+};
+
+const initialSettings: Settings = {
+  currency: 'KES',
+  individual_monthly_fee: 0,
+  individual_annual_fee: 0,
+  clinic_monthly_fee: 0,
+  clinic_annual_fee: 0,
+  consultation_commission_percent: 0,
+  grace_period_days: 7,
+};
+
+export default function VetBillingAdminPage() {
+  const { user } = useAuth();
+  const [authorised, setAuthorised] = useState(false);
+  const [checking, setChecking] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [settings, setSettings] = useState<Settings>(initialSettings);
+
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    const load = async () => {
+      setChecking(true);
+      try {
+        const { data: isAdmin, error: roleError } = await supabase.rpc('is_platform_super_admin');
+        if (roleError) throw roleError;
+        if (!active) return;
+        if (!isAdmin) {
+          setAuthorised(false);
+          return;
+        }
+        const { data, error } = await supabase.from('vet_platform_settings')
+          .select('currency, individual_monthly_fee, individual_annual_fee, clinic_monthly_fee, clinic_annual_fee, consultation_commission_percent, grace_period_days')
+          .eq('id', 1).single();
+        if (error) throw error;
+        if (active) {
+          setSettings({
+            currency: data.currency,
+            individual_monthly_fee: Number(data.individual_monthly_fee),
+            individual_annual_fee: Number(data.individual_annual_fee),
+            clinic_monthly_fee: Number(data.clinic_monthly_fee),
+            clinic_annual_fee: Number(data.clinic_annual_fee),
+            consultation_commission_percent: Number(data.consultation_commission_percent),
+            grace_period_days: Number(data.grace_period_days),
+          });
+          setAuthorised(true);
+        }
+      } catch (error) {
+        if (active) toast.error(error instanceof Error ? error.message : 'Could not load veterinary billing settings');
+      } finally {
+        if (active) setChecking(false);
+      }
+    };
+    void load();
+    return () => { active = false; };
+  }, [user]);
+
+  const update = (key: keyof Settings, value: string) => {
+    setSettings((current) => ({
+      ...current,
+      [key]: key === 'currency' ? value.toUpperCase().slice(0, 3) : Number(value),
+    }));
+  };
+
+  const save = async () => {
+    if (!/^[A-Z]{3}$/.test(settings.currency) ||
+        [settings.individual_monthly_fee, settings.individual_annual_fee, settings.clinic_monthly_fee,
+          settings.clinic_annual_fee, settings.consultation_commission_percent, settings.grace_period_days]
+          .some((value) => !Number.isFinite(value) || value < 0) ||
+        settings.consultation_commission_percent > 100 || settings.grace_period_days > 60) {
+      toast.error('Check the currency, prices, commission and grace-period values');
+      return;
+    }
+    setSaving(true);
+    try {
+      const { error } = await supabase.rpc('update_vet_platform_settings', {
+        p_currency: settings.currency,
+        p_individual_monthly_fee: settings.individual_monthly_fee,
+        p_individual_annual_fee: settings.individual_annual_fee,
+        p_clinic_monthly_fee: settings.clinic_monthly_fee,
+        p_clinic_annual_fee: settings.clinic_annual_fee,
+        p_consultation_commission_percent: settings.consultation_commission_percent,
+        p_grace_period_days: Math.trunc(settings.grace_period_days),
+      });
+      if (error) throw error;
+      toast.success('Veterinary billing settings saved');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not save billing settings');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (checking) return <div className="flex items-center justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
+
+  if (!authorised) {
+    return (
+      <div className="mx-auto flex max-w-xl flex-col items-center justify-center py-20 text-center">
+        <ShieldAlert className="mb-4 h-10 w-10 text-danger-600" />
+        <h1 className="font-display text-xl font-semibold">Platform administrator access required</h1>
+        <p className="mt-2 text-sm text-muted-foreground">These settings are restricted to DairiQ platform super administrators.</p>
+      </div>
+    );
+  }
+
+  const fields: { key: Exclude<keyof Settings, 'currency'>; label: string; step?: string; max?: number }[] = [
+    { key: 'individual_monthly_fee', label: 'Individual vet — monthly fee', step: '0.01' },
+    { key: 'individual_annual_fee', label: 'Individual vet — annual fee', step: '0.01' },
+    { key: 'clinic_monthly_fee', label: 'Clinic — monthly fee', step: '0.01' },
+    { key: 'clinic_annual_fee', label: 'Clinic — annual fee', step: '0.01' },
+    { key: 'consultation_commission_percent', label: 'Consultation commission (%)', step: '0.01', max: 100 },
+    { key: 'grace_period_days', label: 'Subscription grace period (days)', step: '1', max: 60 },
+  ];
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-6 p-4 md:p-6">
+      <div className="space-y-2">
+        <Button asChild variant="ghost" size="sm" className="-ml-2"><Link href="/app/vet"><ArrowLeft className="mr-2 h-4 w-4" />Back to veterinary workspace</Link></Button>
+        <div className="flex items-center gap-2">
+          <Settings2 className="h-6 w-6 text-leaf-700" />
+          <h1 className="font-display text-2xl font-bold">Veterinary platform billing</h1>
+        </div>
+        <p className="text-sm text-muted-foreground">Configure veterinarian and clinic subscription pricing, consultation commission and grace period.</p>
+      </div>
+      <Card>
+        <CardHeader><CardTitle>Commercial settings</CardTitle></CardHeader>
+        <CardContent className="space-y-4">
+          <div className="max-w-xs space-y-2">
+            <Label htmlFor="vet-currency">Billing currency (ISO 4217)</Label>
+            <Input id="vet-currency" value={settings.currency} onChange={(event) => update('currency', event.target.value)} maxLength={3} />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {fields.map((field) => (
+              <div key={field.key} className="space-y-2">
+                <Label htmlFor={field.key}>{field.label}</Label>
+                <Input
+                  id={field.key}
+                  type="number"
+                  min="0"
+                  max={field.max}
+                  step={field.step}
+                  value={settings[field.key]}
+                  onChange={(event) => update(field.key, event.target.value)}
+                />
+              </div>
+            ))}
+          </div>
+          <div className="flex justify-end">
+            <Button onClick={save} disabled={saving}>
+              {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+              Save billing settings
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground">Changes affect new subscription checkouts and future consultation invoices. Existing invoices retain their original commission snapshot.</p>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
