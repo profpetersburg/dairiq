@@ -102,7 +102,9 @@ Deno.serve(async (req: Request) => {
       .from("vet_consultation_invoices")
       .update({ status: "PENDING_PAYMENT", updated_at: new Date().toISOString() })
       .eq("id", invoice.id)
-      .in("status", ["ISSUED", "PENDING_PAYMENT"]);
+      .in("status", ["ISSUED", "PENDING_PAYMENT"])
+      .select("id")
+      .maybeSingle();
 
     if (invoicePendingError) {
       await admin.from("vet_payment_transactions")
