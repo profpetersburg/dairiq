@@ -2,7 +2,7 @@
 -- Runs against the disposable local Supabase database only.
 BEGIN;
 SET LOCAL search_path = public, extensions;
-SELECT plan(7);
+SELECT plan(8);
 
 INSERT INTO auth.users (
   id, instance_id, aud, role, email, encrypted_password,
@@ -26,6 +26,11 @@ ON CONFLICT (user_id) DO NOTHING;
 INSERT INTO public.farm_veterinarians (farm_id,veterinarian_user_id,relationship_type,status,requested_by)
 VALUES ('52000000-0000-4000-8000-000000000001','51000000-0000-4000-8000-000000000002','APPOINTMENT','ACCEPTED','51000000-0000-4000-8000-000000000001')
 ON CONFLICT (farm_id,veterinarian_user_id,relationship_type) DO NOTHING;
+INSERT INTO public.animals (id,farm_id,tag,name)
+VALUES ('53000000-0000-4000-8000-000000000001','52000000-0000-4000-8000-000000000001','SEC-001','Withdrawal Test Cow')
+ON CONFLICT (id) DO NOTHING;
+INSERT INTO public.animal_withdrawal_periods (farm_id,animal_id,withdrawal_type,starts_on,ends_on,source_type,notes)
+VALUES ('52000000-0000-4000-8000-000000000001','53000000-0000-4000-8000-000000000001','MILK',current_date,current_date + 3,'TEST','Security test fixture');
 SET LOCAL session_replication_role = origin;
 
 -- Farm owner cannot forge prescriptions or withdrawal periods directly.
@@ -38,6 +43,11 @@ SELECT throws_ok(
 SELECT throws_ok(
   $$INSERT INTO public.animal_withdrawal_periods (farm_id,animal_id,withdrawal_type,starts_on,ends_on,source_type) VALUES ('52000000-0000-4000-8000-000000000001','53000000-0000-4000-8000-000000000001','MILK',current_date,current_date + 2,'MANUAL')$$,
   '42501', NULL, 'farm owner cannot forge a withdrawal period directly'
+);
+SELECT throws_ok(
+  $INSERT INTO public.milk_records (farm_id,animal_id,date,session,litres)
+    VALUES ('52000000-0000-4000-8000-000000000001','53000000-0000-4000-8000-000000000001',current_date,'Morning',5)$,
+  '23514', NULL, 'milk cannot be recorded during an active withdrawal period'
 );
 RESET ROLE;
 
