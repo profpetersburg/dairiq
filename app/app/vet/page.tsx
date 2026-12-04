@@ -23,7 +23,7 @@ import { VetMessagesSection } from '@/components/vet/vet-chat';
 import {
   fetchMyVetProfile, fetchMyVetFarms, fetchVetConsultations, createConsultation,
   saveConsultation, vetStatusTone, fetchVetServiceRequests, respondToServiceRequest,
-  fetchVetAppointments, updateAppointmentStatus, raiseVetAlert,
+  fetchVetAppointments, updateAppointmentStatus, raiseVetAlert, respondToFarmVetLink,
   type VetProfile, type VetFarm, type VetConsultation, type VetServiceRequest, type VetAppointment,
   type DiagnosisInput, type TreatmentInput, type VaccinationInput,
   type ProcedureInput, type LabTestInput, type FollowupInput,
@@ -42,6 +42,7 @@ export default function VetWorkspacePage() {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
+  const [respondingFarmLinkId, setRespondingFarmLinkId] = useState<string | null>(null);
 
   const loadAll = async (vetUserId: string) => {
     setLoading(true);
@@ -197,6 +198,55 @@ export default function VetWorkspacePage() {
                   )}>
                     {t(`vet.relStatus.${f.status}`)}
                   </Badge>
+                  <p className="w-full text-xs text-muted-foreground">
+                    {f.relationship_type === 'APPOINTMENT'
+                      ? 'Ongoing veterinary appointment'
+                      : f.relationship_type === 'SERVICE_REQUEST'
+                        ? 'Service relationship'
+                        : 'Temporary veterinary access'}
+                  </p>
+                  {f.status === 'PENDING' && (
+                    <div className="flex w-full flex-wrap gap-2">
+                      <Button
+                        size="sm"
+                        disabled={respondingFarmLinkId === f.farm_id}
+                        onClick={async () => {
+                          setRespondingFarmLinkId(f.farm_id);
+                          try {
+                            await respondToFarmVetLink(f.farm_id, 'ACCEPTED');
+                            toast.success('Farm connection accepted');
+                            await loadAll(user!.id);
+                          } catch {
+                            toast.error('Could not accept this farm connection. Please try again.');
+                          } finally {
+                            setRespondingFarmLinkId(null);
+                          }
+                        }}
+                      >
+                        {respondingFarmLinkId === f.farm_id ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : null}
+                        Accept farm
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={respondingFarmLinkId === f.farm_id}
+                        onClick={async () => {
+                          setRespondingFarmLinkId(f.farm_id);
+                          try {
+                            await respondToFarmVetLink(f.farm_id, 'DECLINED');
+                            toast.success('Farm connection declined');
+                            await loadAll(user!.id);
+                          } catch {
+                            toast.error('Could not decline this farm connection. Please try again.');
+                          } finally {
+                            setRespondingFarmLinkId(null);
+                          }
+                        }}
+                      >
+                        Decline
+                      </Button>
+                    </div>
+                  )}
                   {f.status === 'ACCEPTED' && (
                     <NewConsultationButton
                       farmId={f.farm_id}
