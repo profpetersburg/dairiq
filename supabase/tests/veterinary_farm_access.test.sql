@@ -81,7 +81,7 @@ INSERT INTO public.vet_consultations (
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.animal_diagnoses (id, farm_id, animal_id, consultation_id, diagnosis, severity, notes, diagnosed_by)
-VALUES ('25000000-0000-4000-8000-000000000001', '21000000-0000-4000-8000-000000000001', '22000000-0000-4000-8000-000000000001', '24000000-0000-4000-8000-000000000001', 'Test mastitis', 'MODERATE', 'Fixture', '11000000-0000-4000-8000-000000000003')
+VALUES ('25000000-0000-4000-8000-000000000001', '21000000-0000-4000-8000-000000000001', '22000000-0000-4000-8000-000000000001', '24000000-0000-4000-8000-000000000002', 'Test mastitis', 'MODERATE', 'Fixture', '11000000-0000-4000-8000-000000000003')
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.animal_treatments (id, farm_id, animal_id, consultation_id, drug_name, dosage, status, prescribed_by, withdrawal_days_milk, withdrawal_days_meat)
