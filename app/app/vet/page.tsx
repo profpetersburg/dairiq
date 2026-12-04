@@ -24,7 +24,9 @@ import {
   fetchMyVetProfile, fetchMyVetFarms, fetchVetConsultations, createConsultation,
   saveConsultation, vetStatusTone, fetchVetServiceRequests, respondToServiceRequest,
   fetchVetAppointments, updateAppointmentStatus, raiseVetAlert, respondToFarmVetLink,
+  fetchVetFarmAnimals, fetchVetFarmHealthRecords,
   type VetProfile, type VetFarm, type VetConsultation, type VetServiceRequest, type VetAppointment,
+  type VetFarmAnimalRecord, type VetFarmHealthRecord,
   type DiagnosisInput, type TreatmentInput, type VaccinationInput,
   type ProcedureInput, type LabTestInput, type FollowupInput,
 } from '@/lib/vet';
@@ -39,6 +41,8 @@ export default function VetWorkspacePage() {
   const [consultations, setConsultations] = useState<VetConsultation[]>([]);
   const [requests, setRequests] = useState<VetServiceRequest[]>([]);
   const [appointments, setAppointments] = useState<VetAppointment[]>([]);
+  const [farmAnimals, setFarmAnimals] = useState<VetFarmAnimalRecord[]>([]);
+  const [farmHealthRecords, setFarmHealthRecords] = useState<VetFarmHealthRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
@@ -57,14 +61,18 @@ export default function VetWorkspacePage() {
       setFarms(farmList);
       setIsPlatformAdmin(Boolean(adminResult.data));
       const accepted = farmList.filter((f) => f.status === 'ACCEPTED').map((f) => f.farm_id);
-      const [consults, reqs, appts] = await Promise.all([
+      const [consults, reqs, appts, herd, healthRecords] = await Promise.all([
         fetchVetConsultations(accepted),
         fetchVetServiceRequests({ vetUserId }),
         fetchVetAppointments({ vetUserId }),
+        fetchVetFarmAnimals(accepted),
+        fetchVetFarmHealthRecords(accepted),
       ]);
       setConsultations(consults);
       setRequests(reqs);
       setAppointments(appts);
+      setFarmAnimals(herd);
+      setFarmHealthRecords(healthRecords);
     } catch {
       setFailed(true);
     }
@@ -258,6 +266,64 @@ export default function VetWorkspacePage() {
                 </CardContent>
               </Card>
             ))}
+          </div>
+        )}
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="font-display text-lg font-bold">Farm herd and health records</h2>
+        {acceptedFarms.length === 0 ? (
+          <Card><CardContent className="py-6 text-sm text-muted-foreground">Accept a farm connection to view its animal register and clinical history.</CardContent></Card>
+        ) : (
+          <div className="grid gap-3 lg:grid-cols-2">
+            {acceptedFarms.map((farmLink) => {
+              const herd = farmAnimals.filter((animal) => animal.farm_id === farmLink.farm_id);
+              const history = farmHealthRecords.filter((record) => record.farm_id === farmLink.farm_id).slice(0, 5);
+              return (
+                <Card key={farmLink.id}>
+                  <CardContent className="space-y-3 p-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold">{farmLink.farm_name}</p>
+                        <p className="text-xs text-muted-foreground">{herd.length} animals in register</p>
+                      </div>
+                      <Badge variant="outline">Accepted access</Badge>
+                    </div>
+                    <div>
+                      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Herd register</p>
+                      {herd.length === 0 ? (
+                        <p className="text-sm text-muted-foreground">No animals are currently visible for this farm.</p>
+                      ) : (
+                        <div className="flex flex-wrap gap-1.5">
+                          {herd.slice(0, 12).map((animal) => (
+                            <Badge key={animal.id} variant="secondary">{animal.tag}{animal.name ? ` · ${animal.name}` : ''}</Badge>
+                          ))}
+                          {herd.length > 12 && <Badge variant="outline">+{herd.length - 12} more</Badge>}
+                        </div>
+                      )}
+                    </div>
+                    <div>
+                      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Recent health history</p>
+                      {history.length === 0 ? (
+                        <p className="text-sm text-muted-foreground">No health events recorded yet.</p>
+                      ) : (
+                        <div className="space-y-2">
+                          {history.map((record) => (
+                            <div key={record.id} className="border-t border-border/60 pt-2">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <p className="text-sm font-medium">{record.animals?.tag ?? 'Herd'} · {record.event_type}</p>
+                                <span className="text-xs text-muted-foreground">{record.date}</span>
+                              </div>
+                              <p className="text-xs text-muted-foreground">{record.description}</p>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
           </div>
         )}
       </section>
