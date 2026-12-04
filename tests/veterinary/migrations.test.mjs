@@ -127,3 +127,18 @@ test('AI veterinary summary is evidence-led and includes clinical safeguards', a
   assert.match(source, /not a veterinary diagnosis/i);
   assert.match(source, /Review repeated cases, overdue follow-ups and withdrawal restrictions with your appointed veterinarian/i);
 });
+
+
+test('Paystack veterinary checkout and webhook use server-verified invoice amounts', async () => {
+  const checkout = await readFile(new URL('../../supabase/functions/vet-paystack-checkout/index.ts', import.meta.url), 'utf8');
+  const webhook = await readFile(new URL('../../supabase/functions/paystack-webhook/index.ts', import.meta.url), 'utf8');
+  const sql = await migration(files.commercial);
+  assert.match(checkout, /auth\.getUser\(\)/);
+  assert.match(checkout, /farm_memberships/);
+  assert.match(checkout, /gross_amount/);
+  assert.match(checkout, /Math\.round\(amount \* 100\)/);
+  assert.match(checkout, /kind: "vet_consultation"/);
+  assert.match(webhook, /processVetConsultationEvent/);
+  assert.match(webhook, /confirm_vet_consultation_payment/);
+  assert.match(sql, /REVOKE EXECUTE ON FUNCTION public\.confirm_vet_consultation_payment[\s\S]*FROM PUBLIC, anon, authenticated/i);
+});
