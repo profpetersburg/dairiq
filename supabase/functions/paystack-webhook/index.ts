@@ -155,6 +155,74 @@ Deno.serve(async (req: Request) => {
     }
   }
 
+  // Veterinary consultation payments use their own immutable invoice/ledger.
+  // The SQL RPC validates reference, amount and currency and is idempotent.
+  async function processVetConsultationEvent(
+    supabase: ReturnType<typeof createClient>,
+    event: { event: string; data: Record<string, any> },
+  ) {
+    const tx = event.data;
+    const transactionId = tx.metadata?.vet_transaction_id;
+    const reference = String(tx.reference || "");
+    if (!transactionId || !reference) {
+      console.error("[paystack-webhook] Veterinary payment metadata is incomplete");
+      return;
+    }
+
+    const { data: payment, error: lookupError } = await supabase
+      .from("vet_payment_transactions")
+      .select("id, invoice_id, amount, currency, provider_reference, status")
+      .eq("id", transactionId)
+      .maybeSingle();
+
+    if (lookupError) throw new Error(lookupError.message);
+    if (!payment || payment.provider_reference !== reference || payment.provider !== "PAYSTACK") {
+      console.error("[paystack-webhook] Veterinary payment reference did not match its transaction");
+      return;
+    }
+    if (payment.status === "SUCCEEDED") return;
+
+    if (event.event === "charge.success") {
+      const receivedAmount = Number(tx.amount) / 100;
+      const receivedCurrency = String(tx.currency || "").toUpperCase();
+      if (Math.round(receivedAmount * 100) !== Math.round(Number(payment.amount) * 100) ||
+          receivedCurrency !== String(payment.currency).toUpperCase()) {
+        await supabase.from("vet_payment_transactions")
+          .update({ status: "FAILED", provider_payload: tx })
+          .eq("id", payment.id)
+          .eq("status", "PENDING");
+        if (payment.invoice_id) {
+          await supabase.from("vet_consultation_invoices")
+            .update({ status: "ISSUED", updated_at: new Date().toISOString() })
+            .eq("id", payment.invoice_id)
+            .eq("status", "PENDING_PAYMENT");
+        }
+        console.error("[paystack-webhook] Veterinary payment amount/currency mismatch");
+        return;
+      }
+
+      const { error } = await supabase.rpc("confirm_vet_consultation_payment", {
+        p_transaction_id: payment.id,
+        p_provider_reference: reference,
+        p_amount: receivedAmount,
+        p_currency: receivedCurrency,
+        p_provider_payload: tx,
+      });
+      if (error) throw new Error(error.message);
+    } else if (event.event === "charge.failed") {
+      await supabase.from("vet_payment_transactions")
+        .update({ status: "FAILED", provider_payload: tx })
+        .eq("id", payment.id)
+        .eq("status", "PENDING");
+      if (payment.invoice_id) {
+        await supabase.from("vet_consultation_invoices")
+          .update({ status: "ISSUED", updated_at: new Date().toISOString() })
+          .eq("id", payment.invoice_id)
+          .eq("status", "PENDING_PAYMENT");
+      }
+    }
+  }
+
   // Helper: activate subscription after successful Paystack charge
   async function processPayment(
     supabase: ReturnType<typeof createClient>,
