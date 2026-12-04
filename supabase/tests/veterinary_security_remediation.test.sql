@@ -17,7 +17,10 @@ SET LOCAL session_replication_role = replica;
 INSERT INTO public.farms (id,name,location,user_id,timezone)
 VALUES ('52000000-0000-4000-8000-000000000001','Security Test Farm','Nakuru','51000000-0000-4000-8000-000000000001','Africa/Nairobi')
 ON CONFLICT (id) DO NOTHING;
-INSERT INTO public.farms (id,name,location,user_id,timezone)\nVALUES ('52000000-0000-4000-8000-000000000002','Unconnected Test Farm','Nakuru','51000000-0000-4000-8000-000000000001','Africa/Nairobi')\nON CONFLICT (id) DO NOTHING;\nINSERT INTO public.farm_memberships (farm_id,user_id,role,status)
+INSERT INTO public.farms (id,name,location,user_id,timezone)
+VALUES ('52000000-0000-4000-8000-000000000002','Unconnected Test Farm','Nakuru','51000000-0000-4000-8000-000000000001','Africa/Nairobi')
+ON CONFLICT (id) DO NOTHING;
+INSERT INTO public.farm_memberships (farm_id,user_id,role,status)
 VALUES ('52000000-0000-4000-8000-000000000001','51000000-0000-4000-8000-000000000001','FARM_OWNER','ACTIVE')
 ON CONFLICT (farm_id,user_id) DO NOTHING;
 INSERT INTO public.veterinarian_profiles (user_id,full_name,registration_number,qualification,verification_status,reviewed_by,reviewed_at)
@@ -45,8 +48,8 @@ SELECT throws_ok(
   '42501', NULL, 'farm owner cannot forge a withdrawal period directly'
 );
 SELECT throws_ok(
-  $INSERT INTO public.milk_records (farm_id,animal_id,date,session,litres)
-    VALUES ('52000000-0000-4000-8000-000000000001','53000000-0000-4000-8000-000000000001',current_date,'Morning',5)$,
+  $$INSERT INTO public.milk_records (farm_id,animal_id,date,session,litres)
+    VALUES ('52000000-0000-4000-8000-000000000001','53000000-0000-4000-8000-000000000001',current_date,'Morning',5)$$,
   '23514', NULL, 'milk cannot be recorded during an active withdrawal period'
 );
 RESET ROLE;
