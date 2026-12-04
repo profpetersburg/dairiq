@@ -8,7 +8,8 @@ const files = {
   security: '20261204120000_veterinary_phase0_security_hardening.sql',
   withdrawals: '20261204130000_veterinary_treatment_administration_withdrawals.sql',
   clinics: '20261204140000_veterinary_clinic_organisations.sql',
-  consultation: '20261204150000_vet_consultation_rpc_admin_based_withdrawals.sql',\n  animalRead: '20261204160000_veterinary_farm_animal_read_access.sql',
+  consultation: '20261204150000_vet_consultation_rpc_admin_based_withdrawals.sql',
+  animalRead: '20261204160000_veterinary_farm_animal_read_access.sql',
 };
 
 test('veterinary migrations have balanced SQL dollar-quote delimiters', async () => {
