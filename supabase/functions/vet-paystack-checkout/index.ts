@@ -49,7 +49,7 @@ Deno.serve(async (req: Request) => {
 
     const { data: membership } = await userClient
       .from("farm_memberships")
-      .select("id")
+      .select("farm_id")
       .eq("farm_id", visibleInvoice.farm_id)
       .eq("user_id", user.id)
       .eq("status", "ACTIVE")
@@ -133,7 +133,7 @@ Deno.serve(async (req: Request) => {
     await admin.from("vet_consultation_invoices")
       .update({ status: "PENDING_PAYMENT", updated_at: new Date().toISOString() })
       .eq("id", invoice.id)
-      .in("status", ["ISSUED", "PENDING_PAYMENT"]);
+      .eq("status", "ISSUED");
 
     return json({
       transactionId,
