@@ -33,7 +33,7 @@ INSERT INTO public.animals (id,farm_id,tag,name)
 VALUES ('53000000-0000-4000-8000-000000000001','52000000-0000-4000-8000-000000000001','SEC-001','Withdrawal Test Cow')
 ON CONFLICT (id) DO NOTHING;
 INSERT INTO public.animal_withdrawal_periods (farm_id,animal_id,withdrawal_type,starts_on,ends_on,source_type,notes)
-VALUES ('52000000-0000-4000-8000-000000000001','53000000-0000-4000-8000-000000000001','MILK',current_date,current_date + 3,'TEST','Security test fixture');
+VALUES ('52000000-0000-4000-8000-000000000001','53000000-0000-4000-8000-000000000001','MILK',current_date,current_date + 3,'TREATMENT','Security test fixture');
 SET LOCAL session_replication_role = origin;
 
 -- Farm owner cannot forge prescriptions or withdrawal periods directly.
