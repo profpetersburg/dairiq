@@ -202,7 +202,7 @@ export function VetCareSection({ farmId }: { farmId: string }) {
                         ? `With ${links.find((link) => link.veterinarian_user_id === r.veterinarian_user_id)?.vet_name}`
                         : 'Veterinarian'}{r.preferred_date ? ` · Preferred date: ${r.preferred_date}` : ''}
                     </p>
-                    {r.description && <p className="line-clamp-2 text-xs text-muted-foreground">{r.description}</p>
+                    {r.description && <p className="line-clamp-2 text-xs text-muted-foreground">{r.description}</p>}
                     {r.response_note && (
                       <p className="mt-1 truncate text-xs text-muted-foreground">{r.response_note}</p>
                     )}
