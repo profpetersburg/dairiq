@@ -165,6 +165,7 @@ export async function submitVetApplication(userId: string): Promise<VetProfile> 
 // ── Farm relationships & consultations ─────────────────────────────────────────
 
 export type VetFarm = {
+  id: string;
   farm_id: string;
   farm_name: string;
   farm_location: string | null;
@@ -259,11 +260,12 @@ export type FollowupInput = {
 export async function fetchMyVetFarms(vetUserId: string): Promise<VetFarm[]> {
   const { data, error } = await supabase
     .from('farm_veterinarians')
-    .select('farm_id, relationship_type, status, responded_at, farms(name, location)')
+    .select('id, farm_id, relationship_type, status, responded_at, farms(name, location)')
     .eq('veterinarian_user_id', vetUserId)
     .order('responded_at', { ascending: false });
   if (error) throw error;
   return (data ?? []).map((row: any) => ({
+    id: row.id,
     farm_id: row.farm_id,
     farm_name: row.farms?.name ?? '—',
     farm_location: row.farms?.location ?? null,
