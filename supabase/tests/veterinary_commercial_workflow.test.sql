@@ -98,13 +98,13 @@ SELECT is(
 );
 
 SELECT lives_ok(
-  $INSERT INTO public.vet_payment_transactions (
+  $sql$INSERT INTO public.vet_payment_transactions (
     id, invoice_id, provider, provider_reference, amount, currency, status
   ) VALUES (
     '45000000-0000-4000-8000-000000000001',
     current_setting('test.vet_invoice_id')::uuid,
     'PAYSTACK', 'VET-COMM-PAYMENT-001', 1000.00, 'KES', 'PENDING'
-  )$$,
+  )$sql$,
   'trusted service role can create a pending provider transaction'
 );
 
