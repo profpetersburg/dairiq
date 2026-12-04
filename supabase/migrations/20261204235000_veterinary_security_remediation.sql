@@ -118,11 +118,8 @@ CREATE TRIGGER trg_prevent_vet_relationship_reassignment
   BEFORE UPDATE ON public.farm_veterinarians
   FOR EACH ROW EXECUTE FUNCTION public.prevent_vet_relationship_reassignment();
 
--- Limit the columns that can be changed through PostgREST. The relationship
--- trigger above provides a second line of defence for identity fields.
-REVOKE UPDATE ON public.farm_veterinarians FROM authenticated;
-GRANT UPDATE (status, responded_at, vet_note, farm_note, revoked_at, revoked_by)
-  ON public.farm_veterinarians TO authenticated;
+-- The trigger above prevents identity changes while preserving the existing
+-- upsert-based reconnect flow for farmers and response flow for veterinarians.
 
 -- Service requests: a verified, accepted vet can respond to requests assigned
 -- to them. The requesting farmer can only cancel their own request.
