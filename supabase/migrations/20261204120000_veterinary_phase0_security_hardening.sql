@@ -126,6 +126,7 @@ DECLARE
   v_farm_id uuid;
   v_amendment_id uuid;
   v_allowed boolean;
+  v_actual_value jsonb;
 BEGIN
   IF auth.uid() IS NULL THEN
     RAISE EXCEPTION 'Authentication required' USING ERRCODE = '42501';
@@ -156,10 +157,10 @@ BEGIN
   -- Resolve the exact source farm before authorising the veterinarian.
   -- A veterinarian must be approved and explicitly accepted by this farm.
   EXECUTE format(
-    'SELECT farm_id FROM public.%I WHERE id = $1',
+    'SELECT t.farm_id, to_jsonb(t) FROM public.%I AS t WHERE t.id = $1',
     p_source_table
   )
-  INTO v_farm_id
+  INTO v_farm_id, v_actual_value
   USING p_source_record_id;
 
   IF v_farm_id IS NULL THEN
@@ -183,6 +184,11 @@ BEGIN
   IF p_previous_value IS NULL OR p_proposed_value IS NULL THEN
     RAISE EXCEPTION 'Previous and proposed values are required'
       USING ERRCODE = '22023';
+  END IF;
+
+  IF p_previous_value IS DISTINCT FROM v_actual_value THEN
+    RAISE EXCEPTION 'The supplied previous value does not match the current clinical record'
+      USING ERRCODE = '40001';
   END IF;
 
   INSERT INTO public.vet_clinical_amendments (
