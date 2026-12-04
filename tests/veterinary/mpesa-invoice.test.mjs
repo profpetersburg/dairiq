@@ -19,7 +19,7 @@ test('Daraja callback confirms only matching veterinary invoice transactions', a
   assert.match(callback, /callbackAmount !== Number\(vetPayment\.amount\)/);
   assert.match(callback, /mpesa_receipt_number/);
   assert.match(callback, /confirm_vet_consultation_payment/);
-  assert.match(callback, /provider: "MPESA"/);
+  assert.match(callback, /\.eq\("provider", "MPESA"\)/);
 });
 
 test('configured M-Pesa callback secret is accepted as a query token and sent by checkout callers', async () => {
@@ -38,5 +38,5 @@ test('farm Health page exposes the invoice payment section to farmers', async ()
   assert.match(page, /TabsTrigger value="invoices"/);
   assert.match(invoices, /functions\.invoke\('vet-paystack-checkout'/);
   assert.match(invoices, /functions\.invoke\('vet-mpesa-checkout'/);
-  assert.match(invoices, /status === 'ISSUED'/);
+  assert.match(invoices, /\['ISSUED'\]\.includes\(invoice\.status\)/);
 });
