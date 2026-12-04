@@ -45,23 +45,26 @@ jobs:
             echo "::error::Staging project reference mismatch. Refusing to continue."
             exit 1
           fi
-          if [[ -z "${SUPABASE_ACCESS_TOKEN}" || -z "${SUPABASE_DB_PASSWORD}" ]]; then
-            echo "::error::Configure SUPABASE_ACCESS_TOKEN and STAGING_DB_PASSWORD in GitHub Actions secrets."
-            exit 1
-          fi
           echo "Target locked to DairiQ staging: ${STAGING_PROJECT_REF}"
 
+      - name: Explain missing staging credentials
+        if: env.SUPABASE_ACCESS_TOKEN == '' || env.SUPABASE_DB_PASSWORD == ''
+        run: echo "Dry-run skipped. Add SUPABASE_ACCESS_TOKEN and STAGING_DB_PASSWORD as GitHub Actions secrets, then rerun this workflow."
+
       - name: Set up Supabase CLI
+        if: env.SUPABASE_ACCESS_TOKEN != '' && env.SUPABASE_DB_PASSWORD != ''
         uses: supabase/setup-cli@v1
         with:
           version: latest
 
       - name: Link the staging project
+        if: env.SUPABASE_ACCESS_TOKEN != '' && env.SUPABASE_DB_PASSWORD != ''
         run: supabase link --project-ref "${STAGING_PROJECT_REF}"
 
       - name: Preview pending database migrations (no changes applied)
+        if: env.SUPABASE_ACCESS_TOKEN != '' && env.SUPABASE_DB_PASSWORD != ''
         run: supabase db push --dry-run --remote
 
       - name: Apply migrations to staging only
-        if: github.event_name == 'workflow_dispatch' && inputs.apply_staging_migrations
+        if: github.event_name == 'workflow_dispatch' && inputs.apply_staging_migrations && env.SUPABASE_ACCESS_TOKEN != '' && env.SUPABASE_DB_PASSWORD != ''
         run: supabase db push --yes --remote
