@@ -12,6 +12,7 @@ const files = {
   animalRead: '20261204160000_veterinary_farm_animal_read_access.sql',
   accessScope: '20261204170000_veterinary_access_helper_self_scope.sql',
   commercial: '20261204180000_veterinary_commercial_foundation.sql',
+  subscriptionPayments: '20261204190000_veterinary_subscription_payments.sql',
 };
 
 test('veterinary migrations have balanced SQL dollar-quote delimiters', async () => {
@@ -142,4 +143,26 @@ test('Paystack veterinary checkout and webhook use server-verified invoice amoun
   assert.match(webhook, /processVetConsultationEvent/);
   assert.match(webhook, /confirm_vet_consultation_payment/);
   assert.match(sql, /REVOKE EXECUTE ON FUNCTION public\.confirm_vet_consultation_payment[\s\S]*FROM PUBLIC, anon, authenticated/i);
+});
+
+
+test('veterinary subscription payment lifecycle is service-role-only and idempotent', async () => {
+  const sql = await migration(files.subscriptionPayments);
+  const checkout = await readFile(new URL('../../supabase/functions/vet-subscription-checkout/index.ts', import.meta.url), 'utf8');
+  const webhook = await readFile(new URL('../../supabase/functions/paystack-webhook/index.ts', import.meta.url), 'utf8');
+  const billingPage = await readFile(new URL('../../app/app/vet/billing/page.tsx', import.meta.url), 'utf8');
+
+  assert.match(sql, /uq_vet_payment_one_pending_subscription/);
+  assert.match(sql, /confirm_vet_subscription_payment/);
+  assert.match(sql, /SET status = 'ACTIVE'/);
+  assert.match(sql, /paid_through_at = v_period_end/);
+  assert.match(sql, /REVOKE EXECUTE ON FUNCTION public\.confirm_vet_subscription_payment[\s\S]*FROM PUBLIC, anon, authenticated/i);
+  assert.match(checkout, /auth\.getUser\(\)/);
+  assert.match(checkout, /verification_status.*APPROVED/);
+  assert.match(checkout, /vet_clinic_memberships/);
+  assert.match(checkout, /kind: "vet_subscription"/);
+  assert.match(webhook, /kind === "vet_subscription"/);
+  assert.match(webhook, /confirm_vet_subscription_payment/);
+  assert.match(billingPage, /vet-subscription-checkout/);
+  assert.match(billingPage, /Your subscription activates only after the payment provider confirms the payment/);
 });
