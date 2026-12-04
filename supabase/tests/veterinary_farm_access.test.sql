@@ -4,7 +4,7 @@
 
 BEGIN;
 SET LOCAL search_path = public, extensions;
-SELECT plan(20);
+SELECT plan(29);
 
 INSERT INTO auth.users (
   id, instance_id, aud, role, email, encrypted_password,
@@ -74,6 +74,38 @@ INSERT INTO public.vet_consultations (
   ('24000000-0000-4000-8000-000000000002', '21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000003', '22000000-0000-4000-8000-000000000001', now() - interval '2 hours', 'Unauthorised completion test', 'SCHEDULED', '11000000-0000-4000-8000-000000000003')
 ON CONFLICT (id) DO NOTHING;
 
+INSERT INTO public.animal_diagnoses (id, farm_id, animal_id, consultation_id, diagnosis, severity, notes, diagnosed_by)
+VALUES ('25000000-0000-4000-8000-000000000001', '21000000-0000-4000-8000-000000000001', '22000000-0000-4000-8000-000000000001', '24000000-0000-4000-8000-000000000001', 'Test mastitis', 'MODERATE', 'Fixture', '11000000-0000-4000-8000-000000000003')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.animal_treatments (id, farm_id, animal_id, consultation_id, drug_name, dosage, status, prescribed_by, withdrawal_days_milk, withdrawal_days_meat)
+VALUES ('26000000-0000-4000-8000-000000000001', '21000000-0000-4000-8000-000000000001', '22000000-0000-4000-8000-000000000001', '24000000-0000-4000-8000-000000000001', 'Test medicine', '10 ml', 'PRESCRIBED', '11000000-0000-4000-8000-000000000003', 3, 7)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.animal_vaccinations (id, farm_id, animal_id, consultation_id, vaccine_name, vaccination_date, vaccinated_by)
+VALUES ('27000000-0000-4000-8000-000000000001', '21000000-0000-4000-8000-000000000001', '22000000-0000-4000-8000-000000000001', '24000000-0000-4000-8000-000000000001', 'Test vaccine', CURRENT_DATE, '11000000-0000-4000-8000-000000000003')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.animal_procedures (id, farm_id, animal_id, consultation_id, procedure_type, procedure_date, performed_by)
+VALUES ('28000000-0000-4000-8000-000000000001', '21000000-0000-4000-8000-000000000001', '22000000-0000-4000-8000-000000000001', '24000000-0000-4000-8000-000000000001', 'Test procedure', CURRENT_DATE, '11000000-0000-4000-8000-000000000003')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.animal_lab_results (id, farm_id, animal_id, consultation_id, test_name, requested_at, result_text)
+VALUES ('29000000-0000-4000-8000-000000000001', '21000000-0000-4000-8000-000000000001', '22000000-0000-4000-8000-000000000001', '24000000-0000-4000-8000-000000000001', 'Test laboratory panel', now(), 'Normal')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.animal_health_followups (id, farm_id, consultation_id, animal_id, assigned_vet_user_id, followup_type, due_date, instructions, status)
+VALUES ('2a000000-0000-4000-8000-000000000001', '21000000-0000-4000-8000-000000000001', '24000000-0000-4000-8000-000000000001', '22000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000003', 'RECHECK', CURRENT_DATE + 7, 'Test follow-up', 'PENDING')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.animal_withdrawal_periods (id, farm_id, animal_id, withdrawal_type, starts_on, ends_on, source_type, source_id, source_table, consultation_id, notes)
+VALUES ('2b000000-0000-4000-8000-000000000001', '21000000-0000-4000-8000-000000000001', '22000000-0000-4000-8000-000000000001', 'MILK', CURRENT_DATE, CURRENT_DATE + 3, 'TREATMENT', '26000000-0000-4000-8000-000000000001', 'animal_treatments', '24000000-0000-4000-8000-000000000001', 'Test withdrawal')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.treatment_administrations (id, farm_id, treatment_id, animal_id, administered_by, administered_at, dose_given, dose_unit, product_batch_number)
+VALUES ('2c000000-0000-4000-8000-000000000001', '21000000-0000-4000-8000-000000000001', '26000000-0000-4000-8000-000000000001', '22000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000003', now(), '10', 'ml', 'TEST-BATCH')
+ON CONFLICT (id) DO NOTHING;
+
 SET LOCAL session_replication_role = origin;
 
 -- Access helper decisions: membership, approval, acceptance and superadmin.
@@ -102,6 +134,14 @@ SELECT set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000003
 SET LOCAL ROLE authenticated;
 SELECT is((SELECT count(*)::integer FROM public.animals WHERE id = '22000000-0000-4000-8000-000000000001'), 1, 'appointed veterinarian can read farm animal');
 SELECT is((SELECT count(*)::integer FROM public.health_events WHERE id = '23000000-0000-4000-8000-000000000001'), 1, 'appointed veterinarian can read farm health timeline');
+SELECT is((SELECT count(*)::integer FROM public.animal_diagnoses WHERE id = '25000000-0000-4000-8000-000000000001'), 1, 'appointed veterinarian can read animal diagnoses');
+SELECT is((SELECT count(*)::integer FROM public.animal_treatments WHERE id = '26000000-0000-4000-8000-000000000001'), 1, 'appointed veterinarian can read prescribed treatments');
+SELECT is((SELECT count(*)::integer FROM public.animal_vaccinations WHERE id = '27000000-0000-4000-8000-000000000001'), 1, 'appointed veterinarian can read vaccinations');
+SELECT is((SELECT count(*)::integer FROM public.animal_procedures WHERE id = '28000000-0000-4000-8000-000000000001'), 1, 'appointed veterinarian can read procedures');
+SELECT is((SELECT count(*)::integer FROM public.animal_lab_results WHERE id = '29000000-0000-4000-8000-000000000001'), 1, 'appointed veterinarian can read laboratory results');
+SELECT is((SELECT count(*)::integer FROM public.animal_health_followups WHERE id = '2a000000-0000-4000-8000-000000000001'), 1, 'appointed veterinarian can read health follow-ups');
+SELECT is((SELECT count(*)::integer FROM public.animal_withdrawal_periods WHERE id = '2b000000-0000-4000-8000-000000000001'), 1, 'appointed veterinarian can read withdrawal periods');
+SELECT is((SELECT count(*)::integer FROM public.treatment_administrations WHERE id = '2c000000-0000-4000-8000-000000000001'), 1, 'appointed veterinarian can read treatment administrations');
 SELECT is((SELECT count(*)::integer FROM public.animals WHERE id = '22000000-0000-4000-8000-000000000002'), 0, 'appointed veterinarian cannot read another farm animal');
 SELECT throws_ok(
   $$INSERT INTO public.animals (farm_id, tag, name) VALUES ('21000000-0000-4000-8000-000000000001', 'VET-BLOCKED', 'Should Not Insert')$$,
