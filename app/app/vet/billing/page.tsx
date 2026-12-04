@@ -102,13 +102,13 @@ export default function VetBillingPage() {
       } else {
         setSubscriptions([]);
       }
-      if (!clinicId && adminIds.length) setClinicId(adminIds[0]);
+      if (adminIds.length) setClinicId((current) => current || adminIds[0]);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Could not load veterinary billing');
     } finally {
       setLoading(false);
     }
-  }, [user, clinicId]);
+  }, [user]);
 
   useEffect(() => { void load(); }, [load]);
 
