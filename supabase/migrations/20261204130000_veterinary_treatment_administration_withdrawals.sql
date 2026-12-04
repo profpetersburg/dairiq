@@ -9,6 +9,12 @@ Existing consultation-based records remain unchanged for historical integrity.
 This migration does not apply itself to any Supabase environment.
 */
 
+-- Farm-local timezone is used for date-based compliance windows. Existing
+-- Kenyan farms default to Africa/Nairobi; operators can set the IANA timezone
+-- for farms in other countries before recording doses.
+ALTER TABLE public.farms
+  ADD COLUMN IF NOT EXISTS timezone text NOT NULL DEFAULT 'Africa/Nairobi';
+
 ALTER TABLE public.animal_treatments
   ADD COLUMN IF NOT EXISTS product_manufacturer text,
   ADD COLUMN IF NOT EXISTS product_batch_number text,
@@ -59,6 +65,7 @@ DECLARE
   v_milk_days integer;
   v_meat_days integer;
   v_administered_on date;
+  v_farm_timezone text;
 BEGIN
   IF v_actor IS NULL THEN
     RAISE EXCEPTION 'Authentication required' USING ERRCODE = '42501';
@@ -105,7 +112,18 @@ BEGIN
   )
   RETURNING id INTO v_administration_id;
 
-  v_administered_on := p_administered_at::date;
+  SELECT timezone INTO v_farm_timezone
+  FROM public.farms
+  WHERE id = v_treatment.farm_id;
+
+  IF v_farm_timezone IS NULL OR NOT EXISTS (
+    SELECT 1 FROM pg_timezone_names WHERE name = v_farm_timezone
+  ) THEN
+    RAISE EXCEPTION 'Farm timezone is missing or is not a valid IANA timezone'
+      USING ERRCODE = '22023';
+  END IF;
+
+  v_administered_on := (p_administered_at AT TIME ZONE v_farm_timezone)::date;
   v_milk_days := v_treatment.withdrawal_days_milk;
   v_meat_days := v_treatment.withdrawal_days_meat;
 
