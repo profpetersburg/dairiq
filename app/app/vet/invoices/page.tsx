@@ -75,7 +75,7 @@ export default function VetInvoicesPage() {
 
   const farmConsultations = useMemo(() => consultations.filter((c) =>
     c.farm_id === farmId && c.status === 'COMPLETED' &&
-    !invoices.some((invoice) => invoice.consultation_id === c.id && invoice.status !== 'CANCELLED')
+    !invoices.some((invoice) => invoice.consultation_id === c.id)
   ), [consultations, farmId, invoices]);
 
   const total = items.reduce((sum, item) => {
