@@ -275,6 +275,51 @@ export async function fetchMyVetFarms(vetUserId: string): Promise<VetFarm[]> {
   }));
 }
 
+export type VetFarmAnimalRecord = {
+  id: string;
+  farm_id: string;
+  tag: string;
+  name: string;
+};
+
+export type VetFarmHealthRecord = {
+  id: string;
+  farm_id: string;
+  animal_id: string | null;
+  date: string;
+  event_type: string;
+  description: string;
+  vet: string | null;
+  status: string;
+  animals: { tag: string; name: string } | null;
+};
+
+/** Read-only herd register for farms where this veterinarian has an accepted relationship. */
+export async function fetchVetFarmAnimals(farmIds: string[]): Promise<VetFarmAnimalRecord[]> {
+  if (farmIds.length === 0) return [];
+  const { data, error } = await supabase
+    .from('animals')
+    .select('id, farm_id, tag, name')
+    .in('farm_id', farmIds)
+    .order('tag')
+    .limit(500);
+  if (error) throw error;
+  return (data ?? []) as VetFarmAnimalRecord[];
+}
+
+/** Read-only health timeline; clinical changes are recorded through the audited consultation workflow. */
+export async function fetchVetFarmHealthRecords(farmIds: string[]): Promise<VetFarmHealthRecord[]> {
+  if (farmIds.length === 0) return [];
+  const { data, error } = await supabase
+    .from('health_events')
+    .select('id, farm_id, animal_id, date, event_type, description, vet, status, animals(tag, name)')
+    .in('farm_id', farmIds)
+    .order('date', { ascending: false })
+    .limit(200);
+  if (error) throw error;
+  return (data ?? []) as unknown as VetFarmHealthRecord[];
+}
+
 export async function fetchVetConsultations(farmIds: string[]): Promise<VetConsultation[]> {
   if (farmIds.length === 0) return [];
   const { data, error } = await supabase
