@@ -26,8 +26,7 @@ function normalisePhone(phone: string): string | null {
 }
 
 function callbackUrl(): string {
-  const base = Deno.env.get("MPESA_CALLBACK_URL") ||
-    `${Deno.env.get("SUPABASE_URL")}/functions/v1/mpesa-callback`;
+  const base = `${Deno.env.get("SUPABASE_URL")}/functions/v1/mpesa-callback`;
   const secret = Deno.env.get("MPESA_CALLBACK_SECRET");
   if (!secret) return base;
   const url = new URL(base);
@@ -142,7 +141,14 @@ Deno.serve(async (req: Request) => {
     }
 
     const environment = Deno.env.get("MPESA_ENV") || "sandbox";
-    const apiHost = environment === "production" ? "https://api.safaricom.co.ke" : "https://sandbox.safaricom.co.ke";
+    if (environment !== "sandbox") {
+      await admin.from("vet_payment_transactions").update({
+        status: "FAILED", provider_payload: { phone, reason: "Staging veterinary checkout is restricted to Daraja sandbox" },
+      }).eq("id", transactionId);
+      await admin.from("vet_consultation_invoices").update({ status: "ISSUED" }).eq("id", invoice.id).eq("status", "PENDING_PAYMENT");
+      return json({ error: "Veterinary M-Pesa checkout is restricted to sandbox in this environment" }, 403);
+    }
+    const apiHost = "https://sandbox.safaricom.co.ke";
     const authResponse = await fetch(`${apiHost}/oauth/v1/generate?grant_type=client_credentials`, {
       headers: { Authorization: `Basic ${btoa(`${consumerKey}:${consumerSecret}`)}` },
     });
