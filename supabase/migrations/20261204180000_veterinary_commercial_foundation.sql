@@ -241,6 +241,11 @@ BEGIN
     RAISE EXCEPTION 'Only completed consultations can be invoiced' USING ERRCODE = '22023';
   END IF;
 
+  IF NOT public.vet_has_farm_access(v_consultation.farm_id, v_consultation.veterinarian_user_id) THEN
+    RAISE EXCEPTION 'The consulting veterinarian no longer has approved farm access'
+      USING ERRCODE = '42501';
+  END IF;
+
   SELECT * INTO v_account
   FROM public.vet_billing_accounts
   WHERE id = p_billing_account_id AND status = 'ACTIVE';
