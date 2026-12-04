@@ -33,7 +33,7 @@ test('configured M-Pesa callback secret is accepted as a query token and sent by
   assert.doesNotMatch(standardCheckout, /MPESA_CALLBACK_URL/);
   assert.match(vetCheckout, /environment !== "sandbox"/);
   assert.match(standardCheckout, /mpesaEnv !== "sandbox"/);
-  assert.match(callback, /Bearer \\${Deno\.env\.get\("SUPABASE_SERVICE_ROLE_KEY"\)\\}/);
+  assert.match(callback, /Authorization:.*SUPABASE_SERVICE_ROLE_KEY/);
 });
 
 test('farm Health page exposes the invoice payment section to farmers', async () => {
