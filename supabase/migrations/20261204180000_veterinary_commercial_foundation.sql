@@ -198,3 +198,102 @@ CREATE POLICY vet_payouts_read_vet_or_admin
 
 -- Trusted service-role operations only. No authenticated user can directly
 -- issue invoices, confirm payments, adjust commission, or mark payouts paid.
+
+
+-- Trusted invoice issuance. The client may request checkout only after this
+-- invoice exists; only service_role may issue it or snapshot commission.
+CREATE SEQUENCE IF NOT EXISTS public.vet_invoice_number_seq;
+
+CREATE OR REPLACE FUNCTION public.issue_vet_consultation_invoice(
+  p_consultation_id uuid,
+  p_billing_account_id uuid,
+  p_gross_amount numeric,
+  p_due_at timestamptz DEFAULT NULL
+)
+RETURNS uuid
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_consultation public.vet_consultations%ROWTYPE;
+  v_account public.vet_billing_accounts%ROWTYPE;
+  v_settings public.vet_platform_settings%ROWTYPE;
+  v_invoice_id uuid;
+  v_commission numeric(12,2);
+  v_invoice_number text;
+BEGIN
+  IF p_gross_amount IS NULL OR p_gross_amount <= 0 THEN
+    RAISE EXCEPTION 'Invoice amount must be greater than zero' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT * INTO v_consultation
+  FROM public.vet_consultations
+  WHERE id = p_consultation_id
+  FOR UPDATE;
+
+  IF NOT FOUND OR v_consultation.status <> 'COMPLETED' THEN
+    RAISE EXCEPTION 'Only completed consultations can be invoiced' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT * INTO v_account
+  FROM public.vet_billing_accounts
+  WHERE id = p_billing_account_id AND status = 'ACTIVE';
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Active veterinary billing account not found' USING ERRCODE = '22023';
+  END IF;
+
+  IF v_account.account_type = 'INDIVIDUAL'
+     AND v_account.owner_user_id <> v_consultation.veterinarian_user_id THEN
+    RAISE EXCEPTION 'Individual billing account does not belong to the consulting veterinarian'
+      USING ERRCODE = '42501';
+  END IF;
+
+  IF v_account.account_type = 'CLINIC'
+     AND NOT EXISTS (
+       SELECT 1 FROM public.vet_clinic_memberships m
+       WHERE m.clinic_id = v_account.clinic_id
+         AND m.user_id = v_consultation.veterinarian_user_id
+         AND m.status = 'ACTIVE'
+     ) THEN
+    RAISE EXCEPTION 'Consulting veterinarian is not an active member of the billing clinic'
+      USING ERRCODE = '42501';
+  END IF;
+
+  SELECT * INTO v_settings
+  FROM public.vet_platform_settings
+  WHERE id = 1;
+
+  v_commission := round(p_gross_amount * v_settings.consultation_commission_percent / 100, 2);
+  v_invoice_number := 'VET-' || to_char(now() AT TIME ZONE 'UTC', 'YYYYMMDD') || '-' ||
+    lpad(nextval('public.vet_invoice_number_seq')::text, 8, '0');
+
+  INSERT INTO public.vet_consultation_invoices (
+    consultation_id, farm_id, veterinarian_user_id, billing_account_id,
+    invoice_number, currency, gross_amount, commission_percent,
+    platform_commission, vet_net_amount, status, due_at
+  ) VALUES (
+    v_consultation.id, v_consultation.farm_id, v_consultation.veterinarian_user_id,
+    v_account.id, v_invoice_number, v_settings.currency, p_gross_amount,
+    v_settings.consultation_commission_percent, v_commission,
+    p_gross_amount - v_commission, 'ISSUED', p_due_at
+  )
+  RETURNING id INTO v_invoice_id;
+
+  INSERT INTO public.vet_payout_ledger (
+    invoice_id, veterinarian_user_id, gross_amount, platform_commission,
+    net_amount, currency, status
+  ) VALUES (
+    v_invoice_id, v_consultation.veterinarian_user_id, p_gross_amount,
+    v_commission, p_gross_amount - v_commission, v_settings.currency, 'PENDING'
+  );
+
+  RETURN v_invoice_id;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.issue_vet_consultation_invoice(uuid, uuid, numeric, timestamptz)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.issue_vet_consultation_invoice(uuid, uuid, numeric, timestamptz)
+  TO service_role;
