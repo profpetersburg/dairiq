@@ -74,20 +74,50 @@ GRANT SELECT, INSERT, UPDATE ON public.vet_clinics TO authenticated;
 GRANT SELECT, INSERT, UPDATE ON public.vet_clinic_memberships TO authenticated;
 GRANT SELECT, INSERT, UPDATE ON public.vet_clinic_branches TO authenticated;
 
+-- SECURITY DEFINER membership predicates avoid recursive RLS evaluation.
+CREATE OR REPLACE FUNCTION public.vet_is_clinic_member(p_clinic_id uuid, p_user_id uuid DEFAULT auth.uid())
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.vet_clinic_memberships m
+    WHERE m.clinic_id = p_clinic_id
+      AND m.user_id = p_user_id
+      AND m.status = 'ACTIVE'
+  );
+$$;
+
+CREATE OR REPLACE FUNCTION public.vet_is_clinic_admin(p_clinic_id uuid, p_user_id uuid DEFAULT auth.uid())
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.vet_clinic_memberships m
+    WHERE m.clinic_id = p_clinic_id
+      AND m.user_id = p_user_id
+      AND m.status = 'ACTIVE'
+      AND m.role IN ('OWNER','CLINIC_ADMIN')
+  );
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.vet_is_clinic_member(uuid,uuid) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.vet_is_clinic_admin(uuid,uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.vet_is_clinic_member(uuid,uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.vet_is_clinic_admin(uuid,uuid) TO authenticated;
+
 -- Clinic members can read their own clinic and membership roster. Only owners
--- and clinic admins may manage membership/branch data.
+-- and clinic admins may manage membership/branch data. Membership creation is
+-- intentionally RPC-only: clients cannot self-appoint as clinic owner.
 DROP POLICY IF EXISTS vet_clinics_select_member ON public.vet_clinics;
 CREATE POLICY vet_clinics_select_member
   ON public.vet_clinics FOR SELECT TO authenticated
-  USING (
-    EXISTS (
-      SELECT 1 FROM public.vet_clinic_memberships m
-      WHERE m.clinic_id = vet_clinics.id
-        AND m.user_id = auth.uid()
-        AND m.status = 'ACTIVE'
-    )
-    OR public.is_platform_super_admin()
-  );
+  USING (public.vet_is_clinic_member(id) OR public.is_platform_super_admin());
 
 DROP POLICY IF EXISTS vet_clinics_insert_creator ON public.vet_clinics;
 CREATE POLICY vet_clinics_insert_creator
@@ -97,26 +127,8 @@ CREATE POLICY vet_clinics_insert_creator
 DROP POLICY IF EXISTS vet_clinics_update_admin ON public.vet_clinics;
 CREATE POLICY vet_clinics_update_admin
   ON public.vet_clinics FOR UPDATE TO authenticated
-  USING (
-    public.is_platform_super_admin()
-    OR EXISTS (
-      SELECT 1 FROM public.vet_clinic_memberships m
-      WHERE m.clinic_id = vet_clinics.id
-        AND m.user_id = auth.uid()
-        AND m.status = 'ACTIVE'
-        AND m.role IN ('OWNER','CLINIC_ADMIN')
-    )
-  )
-  WITH CHECK (
-    public.is_platform_super_admin()
-    OR EXISTS (
-      SELECT 1 FROM public.vet_clinic_memberships m
-      WHERE m.clinic_id = vet_clinics.id
-        AND m.user_id = auth.uid()
-        AND m.status = 'ACTIVE'
-        AND m.role IN ('OWNER','CLINIC_ADMIN')
-    )
-  );
+  USING (public.is_platform_super_admin() OR public.vet_is_clinic_admin(id))
+  WITH CHECK (public.is_platform_super_admin() OR public.vet_is_clinic_admin(id));
 
 DROP POLICY IF EXISTS vet_clinic_memberships_select_member ON public.vet_clinic_memberships;
 CREATE POLICY vet_clinic_memberships_select_member
@@ -124,28 +136,15 @@ CREATE POLICY vet_clinic_memberships_select_member
   USING (
     user_id = auth.uid()
     OR public.is_platform_super_admin()
-    OR EXISTS (
-      SELECT 1 FROM public.vet_clinic_memberships own
-      WHERE own.clinic_id = vet_clinic_memberships.clinic_id
-        AND own.user_id = auth.uid()
-        AND own.status = 'ACTIVE'
-        AND own.role IN ('OWNER','CLINIC_ADMIN')
-    )
+    OR public.vet_is_clinic_admin(clinic_id)
   );
 
 DROP POLICY IF EXISTS vet_clinic_memberships_insert_admin ON public.vet_clinic_memberships;
 CREATE POLICY vet_clinic_memberships_insert_admin
   ON public.vet_clinic_memberships FOR INSERT TO authenticated
   WITH CHECK (
-    (user_id = auth.uid() AND role = 'OWNER' AND status = 'ACTIVE')
-    OR public.is_platform_super_admin()
-    OR EXISTS (
-      SELECT 1 FROM public.vet_clinic_memberships own
-      WHERE own.clinic_id = vet_clinic_memberships.clinic_id
-        AND own.user_id = auth.uid()
-        AND own.status = 'ACTIVE'
-        AND own.role IN ('OWNER','CLINIC_ADMIN')
-    )
+    public.is_platform_super_admin()
+    OR public.vet_is_clinic_admin(clinic_id)
   );
 
 DROP POLICY IF EXISTS vet_clinic_memberships_update_admin ON public.vet_clinic_memberships;
@@ -154,76 +153,29 @@ CREATE POLICY vet_clinic_memberships_update_admin
   USING (
     user_id = auth.uid()
     OR public.is_platform_super_admin()
-    OR EXISTS (
-      SELECT 1 FROM public.vet_clinic_memberships own
-      WHERE own.clinic_id = vet_clinic_memberships.clinic_id
-        AND own.user_id = auth.uid()
-        AND own.status = 'ACTIVE'
-        AND own.role IN ('OWNER','CLINIC_ADMIN')
-    )
+    OR public.vet_is_clinic_admin(clinic_id)
   )
   WITH CHECK (
     public.is_platform_super_admin()
-    OR EXISTS (
-      SELECT 1 FROM public.vet_clinic_memberships own
-      WHERE own.clinic_id = vet_clinic_memberships.clinic_id
-        AND own.user_id = auth.uid()
-        AND own.status = 'ACTIVE'
-        AND own.role IN ('OWNER','CLINIC_ADMIN')
-    )
+    OR public.vet_is_clinic_admin(clinic_id)
     OR (user_id = auth.uid() AND status = 'LEFT')
   );
 
 DROP POLICY IF EXISTS vet_clinic_branches_select_member ON public.vet_clinic_branches;
 CREATE POLICY vet_clinic_branches_select_member
   ON public.vet_clinic_branches FOR SELECT TO authenticated
-  USING (
-    EXISTS (
-      SELECT 1 FROM public.vet_clinic_memberships m
-      WHERE m.clinic_id = vet_clinic_branches.clinic_id
-        AND m.user_id = auth.uid()
-        AND m.status = 'ACTIVE'
-    )
-    OR public.is_platform_super_admin()
-  );
+  USING (public.vet_is_clinic_member(clinic_id) OR public.is_platform_super_admin());
 
 DROP POLICY IF EXISTS vet_clinic_branches_insert_admin ON public.vet_clinic_branches;
 CREATE POLICY vet_clinic_branches_insert_admin
   ON public.vet_clinic_branches FOR INSERT TO authenticated
-  WITH CHECK (
-    public.is_platform_super_admin()
-    OR EXISTS (
-      SELECT 1 FROM public.vet_clinic_memberships m
-      WHERE m.clinic_id = vet_clinic_branches.clinic_id
-        AND m.user_id = auth.uid()
-        AND m.status = 'ACTIVE'
-        AND m.role IN ('OWNER','CLINIC_ADMIN')
-    )
-  );
+  WITH CHECK (public.is_platform_super_admin() OR public.vet_is_clinic_admin(clinic_id));
 
 DROP POLICY IF EXISTS vet_clinic_branches_update_admin ON public.vet_clinic_branches;
 CREATE POLICY vet_clinic_branches_update_admin
   ON public.vet_clinic_branches FOR UPDATE TO authenticated
-  USING (
-    public.is_platform_super_admin()
-    OR EXISTS (
-      SELECT 1 FROM public.vet_clinic_memberships m
-      WHERE m.clinic_id = vet_clinic_branches.clinic_id
-        AND m.user_id = auth.uid()
-        AND m.status = 'ACTIVE'
-        AND m.role IN ('OWNER','CLINIC_ADMIN')
-    )
-  )
-  WITH CHECK (
-    public.is_platform_super_admin()
-    OR EXISTS (
-      SELECT 1 FROM public.vet_clinic_memberships m
-      WHERE m.clinic_id = vet_clinic_branches.clinic_id
-        AND m.user_id = auth.uid()
-        AND m.status = 'ACTIVE'
-        AND m.role IN ('OWNER','CLINIC_ADMIN')
-    )
-  );
+  USING (public.is_platform_super_admin() OR public.vet_is_clinic_admin(clinic_id))
+  WITH CHECK (public.is_platform_super_admin() OR public.vet_is_clinic_admin(clinic_id));
 
 -- Create clinic + owner membership atomically. Direct self-promotion to OWNER
 -- after creation is not permitted by the membership UPDATE policy.
