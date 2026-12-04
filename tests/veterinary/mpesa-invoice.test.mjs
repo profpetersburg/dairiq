@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+test('veterinary M-Pesa checkout is authenticated, invoice-scoped and amount-verified', async () => {
+  const checkout = await readFile(new URL('../../supabase/functions/vet-mpesa-checkout/index.ts', import.meta.url), 'utf8');
+  assert.match(checkout, /auth\.getUser\(\)/);
+  assert.match(checkout, /farm_memberships/);
+  assert.match(checkout, /provider: "MPESA"/);
+  assert.match(checkout, /String\(invoice\.currency\)\.toUpperCase\(\) !== "KES"/);
+  assert.match(checkout, /MPESA_ENV.*sandbox/);
+  assert.match(checkout, /CallBackURL: callbackUrl\(\)/);
+  assert.match(checkout, /checkout_request_id: stk\.CheckoutRequestID/);
+});
+
+test('Daraja callback confirms only matching veterinary invoice transactions', async () => {
+  const callback = await readFile(new URL('../../supabase/functions/mpesa-callback/index.ts', import.meta.url), 'utf8');
+  assert.match(callback, /provider_payload->>checkout_request_id/);
+  assert.match(callback, /callbackAmount !== Number\(vetPayment\.amount\)/);
+  assert.match(callback, /mpesa_receipt_number/);
+  assert.match(callback, /confirm_vet_consultation_payment/);
+  assert.match(callback, /provider: "MPESA"/);
+});
+
+test('configured M-Pesa callback secret is accepted as a query token and sent by checkout callers', async () => {
+  const callback = await readFile(new URL('../../supabase/functions/mpesa-callback/index.ts', import.meta.url), 'utf8');
+  const standardCheckout = await readFile(new URL('../../supabase/functions/process-payment/index.ts', import.meta.url), 'utf8');
+  const vetCheckout = await readFile(new URL('../../supabase/functions/vet-mpesa-checkout/index.ts', import.meta.url), 'utf8');
+  assert.match(callback, /searchParams\.get\("token"\)/);
+  assert.match(standardCheckout, /callback\.searchParams\.set\("token", callbackSecret\)/);
+  assert.match(vetCheckout, /url\.searchParams\.set\("token", secret\)/);
+});
