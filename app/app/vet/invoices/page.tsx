@@ -41,7 +41,8 @@ export default function VetInvoicesPage() {
   const [dueAt, setDueAt] = useState('');
   const [items, setItems] = useState<Line[]>([{ description: 'Veterinary consultation', quantity: '1', unit_price: '' }]);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);\n  const [currency, setCurrency] = useState('KES');
+  const [saving, setSaving] = useState(false);
+  const [currency, setCurrency] = useState('KES');
 
   const load = useCallback(async () => {
     if (!user) return;
