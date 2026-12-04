@@ -29,6 +29,13 @@ ALTER TABLE public.treatment_administrations
   ADD COLUMN IF NOT EXISTS dose_unit text,
   ADD COLUMN IF NOT EXISTS product_batch_number text;
 
+-- Administration events and their timestamps must only be created or corrected
+-- through the SECURITY DEFINER RPC, otherwise withdrawal windows could be bypassed.
+REVOKE INSERT, UPDATE, DELETE ON TABLE public.treatment_administrations FROM authenticated;
+DROP POLICY IF EXISTS "treatment_administrations_insert" ON public.treatment_administrations;
+DROP POLICY IF EXISTS "treatment_administrations_update" ON public.treatment_administrations;
+DROP POLICY IF EXISTS "treatment_administrations_delete" ON public.treatment_administrations;
+
 CREATE INDEX IF NOT EXISTS idx_treatment_administrations_animal_date
   ON public.treatment_administrations (farm_id, animal_id, administered_at DESC);
 
