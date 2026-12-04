@@ -98,7 +98,7 @@ Deno.serve(async (req: Request) => {
       return json({ error: "Could not create a payment attempt" }, 500);
     }
 
-    const { error: invoicePendingError } = await admin
+    const { data: lockedInvoice, error: invoicePendingError } = await admin
       .from("vet_consultation_invoices")
       .update({ status: "PENDING_PAYMENT", updated_at: new Date().toISOString() })
       .eq("id", invoice.id)
@@ -106,7 +106,7 @@ Deno.serve(async (req: Request) => {
       .select("id")
       .maybeSingle();
 
-    if (invoicePendingError) {
+    if (invoicePendingError || !lockedInvoice) {
       await admin.from("vet_payment_transactions")
         .update({ status: "FAILED", provider_payload: { reason: "Could not lock invoice for payment" } })
         .eq("id", transactionId);
