@@ -6,7 +6,9 @@ CREATE TABLE IF NOT EXISTS public.vet_platform_settings (
   id smallint PRIMARY KEY DEFAULT 1 CHECK (id = 1),
   currency text NOT NULL DEFAULT 'KES' CHECK (currency ~ '^[A-Z]{3}$'),
   individual_monthly_fee numeric(12,2) NOT NULL DEFAULT 0 CHECK (individual_monthly_fee >= 0),
+  individual_annual_fee numeric(12,2) NOT NULL DEFAULT 0 CHECK (individual_annual_fee >= 0),
   clinic_monthly_fee numeric(12,2) NOT NULL DEFAULT 0 CHECK (clinic_monthly_fee >= 0),
+  clinic_annual_fee numeric(12,2) NOT NULL DEFAULT 0 CHECK (clinic_annual_fee >= 0),
   consultation_commission_percent numeric(5,2) NOT NULL DEFAULT 0
     CHECK (consultation_commission_percent >= 0 AND consultation_commission_percent <= 100),
   grace_period_days integer NOT NULL DEFAULT 7 CHECK (grace_period_days BETWEEN 0 AND 60),
@@ -141,7 +143,7 @@ CREATE POLICY vet_billing_accounts_read_owner_or_member
   ON public.vet_billing_accounts FOR SELECT TO authenticated
   USING (
     (account_type = 'INDIVIDUAL' AND owner_user_id = auth.uid())
-    OR (account_type = 'CLINIC' AND public.vet_is_clinic_member(clinic_id))
+    OR (account_type = 'CLINIC' AND public.vet_is_clinic_admin(clinic_id))
     OR public.is_platform_super_admin()
   );
 
