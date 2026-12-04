@@ -183,7 +183,7 @@ export default function VetWorkspacePage() {
         ) : (
           <div className="grid gap-3 sm:grid-cols-2">
             {[...acceptedFarms, ...pendingFarms].map((f) => (
-              <Card key={f.farm_id}>
+              <Card key={f.id}>
                 <CardContent className="flex flex-wrap items-center gap-3 p-4">
                   <MapPin className="h-5 w-5 shrink-0 text-primary" />
                   <div className="min-w-0 flex-1">
