@@ -1,0 +1,71 @@
+name: Deploy DairiQ staging database
+# Staging-only workflow; push performs a dry-run, manual approval input applies migrations.
+
+on:
+  push:
+    branches:
+      - feat/veterinary-platform-enhancements
+  workflow_dispatch:
+    inputs:
+      apply_staging_migrations:
+        description: "Apply the reviewed migrations to the DairiQ staging project only"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dairiq-staging-database
+  cancel-in-progress: false
+
+jobs:
+  staging-database:
+    name: Preview / apply staging migrations
+    if: github.ref == 'refs/heads/feat/veterinary-platform-enhancements'
+    runs-on: ubuntu-latest
+    env:
+      STAGING_PROJECT_REF: qggzkwovufvxcqyuxzla
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.STAGING_DB_PASSWORD }}
+
+    steps:
+      - name: Check out the veterinary feature branch
+        uses: actions/checkout@v4
+
+      - name: Verify this run can only target DairiQ staging
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF}" != "refs/heads/feat/veterinary-platform-enhancements" ]]; then
+            echo "::error::Refusing to run outside the veterinary feature branch."
+            exit 1
+          fi
+          if [[ "${STAGING_PROJECT_REF}" != "qggzkwovufvxcqyuxzla" ]]; then
+            echo "::error::Staging project reference mismatch. Refusing to continue."
+            exit 1
+          fi
+          echo "Target locked to DairiQ staging: ${STAGING_PROJECT_REF}"
+
+      - name: Explain missing staging credentials
+        if: env.SUPABASE_ACCESS_TOKEN == '' || env.SUPABASE_DB_PASSWORD == ''
+        run: echo "Dry-run skipped. Add SUPABASE_ACCESS_TOKEN and STAGING_DB_PASSWORD as GitHub Actions secrets, then rerun this workflow."
+
+      - name: Set up Supabase CLI
+        if: env.SUPABASE_ACCESS_TOKEN != '' && env.SUPABASE_DB_PASSWORD != ''
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Link the staging project
+        if: env.SUPABASE_ACCESS_TOKEN != '' && env.SUPABASE_DB_PASSWORD != ''
+        run: supabase link --project-ref "${STAGING_PROJECT_REF}"
+
+      - name: Preview pending database migrations (no changes applied)
+        if: env.SUPABASE_ACCESS_TOKEN != '' && env.SUPABASE_DB_PASSWORD != ''
+        run: supabase db push --dry-run --remote
+
+      - name: Apply migrations to staging only
+        if: github.event_name == 'workflow_dispatch' && inputs.apply_staging_migrations && env.SUPABASE_ACCESS_TOKEN != '' && env.SUPABASE_DB_PASSWORD != ''
+        run: supabase db push --yes --remote
