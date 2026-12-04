@@ -537,13 +537,16 @@ function CompleteConsultationDialog({
               ))}
             </Section>
 
-            <Section title={t('vet.workspace.treatments')} onAdd={() => setTreatments([...treatments, { animal_id: '', drug_name: '', withdrawal_days_milk: undefined }])} addLabel={t('vet.workspace.addTreatment')}>
+            <Section title={t('vet.workspace.treatments')} onAdd={() => setTreatments([...treatments, { animal_id: '', drug_name: '', withdrawal_days_milk: undefined, withdrawal_days_meat: undefined }])} addLabel={t('vet.workspace.addTreatment')}>
               {treatments.map((tr, i) => (
                 <EntryGrid key={i} onRemove={() => setTreatments(treatments.filter((_, j) => j !== i))}>
                   <AnimalSelect animals={animals} value={tr.animal_id} onChange={(v) => setTreatments(treatments.map((x, j) => j === i ? { ...x, animal_id: v } : x))} />
                   <Input placeholder={t('vet.workspace.drugName')} value={tr.drug_name} onChange={(e) => setTreatments(treatments.map((x, j) => j === i ? { ...x, drug_name: e.target.value } : x))} />
                   <Input placeholder={t('vet.workspace.dosage')} value={tr.dosage ?? ''} onChange={(e) => setTreatments(treatments.map((x, j) => j === i ? { ...x, dosage: e.target.value } : x))} />
-                  <Input placeholder={t('vet.workspace.withdrawalMilk')} inputMode="numeric" value={tr.withdrawal_days_milk ?? ''} onChange={(e) => setTreatments(treatments.map((x, j) => j === i ? { ...x, withdrawal_days_milk: e.target.value ? Number(e.target.value) : undefined } : x))} />
+                  <Input placeholder={t('vet.workspace.withdrawalMilk', 'Milk withdrawal (days)')} inputMode="numeric" value={tr.withdrawal_days_milk ?? ''} onChange={(e) => setTreatments(treatments.map((x, j) => j === i ? { ...x, withdrawal_days_milk: e.target.value ? Number(e.target.value) : undefined } : x))} />
+                  <Input placeholder={t('vet.workspace.withdrawalMeat', 'Meat withdrawal (days)')} inputMode="numeric" value={tr.withdrawal_days_meat ?? ''} onChange={(e) => setTreatments(treatments.map((x, j) => j === i ? { ...x, withdrawal_days_meat: e.target.value ? Number(e.target.value) : undefined } : x))} />
+                  <Input placeholder={t('vet.workspace.productManufacturer', 'Manufacturer')} value={tr.product_manufacturer ?? ''} onChange={(e) => setTreatments(treatments.map((x, j) => j === i ? { ...x, product_manufacturer: e.target.value } : x))} />
+                  <Input placeholder={t('vet.workspace.productBatch', 'Product batch / lot')} value={tr.product_batch_number ?? ''} onChange={(e) => setTreatments(treatments.map((x, j) => j === i ? { ...x, product_batch_number: e.target.value } : x))} />
                 </EntryGrid>
               ))}
             </Section>
