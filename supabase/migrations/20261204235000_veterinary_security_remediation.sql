@@ -121,6 +121,20 @@ CREATE TRIGGER trg_prevent_vet_relationship_reassignment
 -- The trigger above prevents identity changes while preserving the existing
 -- upsert-based reconnect flow for farmers and response flow for veterinarians.
 
+-- Vet-originated service requests must be tied to an accepted relationship
+-- for the exact farm in the request (not merely any farm).
+DROP POLICY IF EXISTS vsr_insert_vet_visible ON public.vet_service_requests;
+CREATE POLICY vsr_insert_assigned_vet
+  ON public.vet_service_requests FOR INSERT TO authenticated
+  WITH CHECK (
+    veterinarian_user_id = auth.uid()
+    AND public.vet_has_farm_access(farm_id, auth.uid())
+    AND EXISTS (
+      SELECT 1 FROM public.veterinarian_profiles vp
+      WHERE vp.user_id = auth.uid() AND vp.verification_status = 'APPROVED'
+    )
+  );
+
 -- Service requests: a verified, accepted vet can respond to requests assigned
 -- to them. The requesting farmer can only cancel their own request.
 DROP POLICY IF EXISTS vsr_update_farm_or_vet ON public.vet_service_requests;
