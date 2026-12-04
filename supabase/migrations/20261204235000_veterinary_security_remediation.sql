@@ -194,4 +194,33 @@ CREATE POLICY vappt_update_assigned_vet
     )
   );
 
+
+-- Enforce milk-withdrawal compliance at the database boundary, not only in
+-- the browser. Applies to new records and edits that change cow or date.
+CREATE OR REPLACE FUNCTION public.enforce_milk_withdrawal_on_milk_records()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $
+BEGIN
+  IF NEW.animal_id IS NOT NULL AND EXISTS (
+    SELECT 1
+    FROM public.animal_withdrawal_periods w
+    WHERE w.farm_id = NEW.farm_id
+      AND w.animal_id = NEW.animal_id
+      AND w.withdrawal_type = 'MILK'
+      AND NEW.date BETWEEN w.starts_on AND w.ends_on
+  ) THEN
+    RAISE EXCEPTION 'Milk cannot be recorded for this animal during an active milk withdrawal period'
+      USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$;
+DROP TRIGGER IF EXISTS trg_enforce_milk_withdrawal_on_milk_records ON public.milk_records;
+CREATE TRIGGER trg_enforce_milk_withdrawal_on_milk_records
+  BEFORE INSERT OR UPDATE OF farm_id, animal_id, date
+  ON public.milk_records
+  FOR EACH ROW EXECUTE FUNCTION public.enforce_milk_withdrawal_on_milk_records();
+
 COMMIT;
