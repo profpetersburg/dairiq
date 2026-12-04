@@ -29,7 +29,7 @@ Deno.serve(async (req: Request) => {
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
     const paystackSecret = Deno.env.get("PAYSTACK_SECRET_KEY");
     if (!supabaseUrl || !anonKey || !serviceKey || !paystackSecret) {
-      return json({ error: "Veterinary card payments are not configured" }, 503);
+      return json({ error: "Veterinary Paystack payments are not configured" }, 503);
     }
 
     const userClient = createClient(supabaseUrl, anonKey, {
@@ -124,6 +124,9 @@ Deno.serve(async (req: Request) => {
         email: user.email,
         amount: Math.round(amount * 100),
         currency,
+        // Paystack-hosted checkout offers Card and, for KES invoices, M-PESA.
+        // The merchant must also enable M-PESA/Mobile Money in the Paystack dashboard.
+        channels: currency === "KES" ? ["card", "mobile_money"] : ["card"],
         reference,
         callback_url: `${siteUrl}/app/health?vet_payment=success&reference=${encodeURIComponent(reference)}`,
         metadata: {
