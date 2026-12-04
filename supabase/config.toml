@@ -67,3 +67,7 @@ verify_jwt = false
 # gateway so the visitor path can be reached at all.
 [functions.support-agent]
 verify_jwt = false
+
+
+[functions.vet-paystack-checkout]
+verify_jwt = true
