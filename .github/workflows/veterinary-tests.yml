@@ -26,7 +26,7 @@ jobs:
       - name: TypeScript typecheck
         run: npm run typecheck
       - name: ESLint on veterinary changes
-        run: npx eslint app/app/ai/page.tsx app/app/health/page.tsx app/app/vet/clinic/page.tsx app/app/vet/page.tsx app/app/vet/treatments/page.tsx lib/vet.ts
+        run: npx eslint app/app/ai/page.tsx app/app/vet/page.tsx app/app/vet/clinic/page.tsx app/app/vet/billing/page.tsx app/app/health/page.tsx app/app/vet/clinic/page.tsx app/app/vet/page.tsx app/app/vet/treatments/page.tsx lib/vet.ts
       - name: Production build
         run: npm run build
         env:
