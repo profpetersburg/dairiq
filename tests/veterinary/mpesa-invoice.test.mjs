@@ -45,5 +45,5 @@ test('farm Health page exposes the invoice payment section to farmers', async ()
   assert.match(page, /TabsTrigger value="invoices"/);
   assert.match(invoices, /functions\.invoke\('vet-paystack-checkout'/);
   assert.match(invoices, /functions\.invoke\('vet-mpesa-checkout'/);
-  assert.match(invoices, /\['ISSUED'\]\.includes\(invoice\.status\)/);
+  assert.match(invoices, /invoice\.status === 'ISSUED'/);\n  assert.match(invoices, /Pay with Paystack/);\n  const paystack = await readFile(new URL('../../supabase/functions/vet-paystack-checkout/index.ts', import.meta.url), 'utf8');\n  const webhook = await readFile(new URL('../../supabase/functions/paystack-webhook/index.ts', import.meta.url), 'utf8');\n  assert.match(paystack, /vet_consultation_invoices/);\n  assert.match(webhook, /processVetConsultationEvent/);\n  assert.match(webhook, /confirm_vet_consultation_payment/);
 });
