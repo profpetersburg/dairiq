@@ -38,12 +38,19 @@ test('configured M-Pesa callback secret is accepted as a query token and sent by
   assert.match(vetCheckout, /const apiHost = "https:\/\/sandbox\.safaricom\.co\.ke"/);
 });
 
-test('farm Health page exposes the invoice payment section to farmers', async () => {
+test('farm Health page exposes invoice payment with Paystack and M-Pesa', async () => {
   const page = await readFile(new URL('../../app/app/health/page.tsx', import.meta.url), 'utf8');
   const invoices = await readFile(new URL('../../components/vet/vet-invoices.tsx', import.meta.url), 'utf8');
+  const paystack = await readFile(new URL('../../supabase/functions/vet-paystack-checkout/index.ts', import.meta.url), 'utf8');
+  const webhook = await readFile(new URL('../../supabase/functions/paystack-webhook/index.ts', import.meta.url), 'utf8');
   assert.match(page, /VetInvoicesSection farmId=\{farm\.id\}/);
   assert.match(page, /TabsTrigger value="invoices"/);
+  assert.match(invoices, /Pay with Paystack/);
+  assert.match(invoices, /Pay by M-Pesa/);
   assert.match(invoices, /functions\.invoke\('vet-paystack-checkout'/);
   assert.match(invoices, /functions\.invoke\('vet-mpesa-checkout'/);
-  assert.match(invoices, /invoice\.status === 'ISSUED'/);\n  assert.match(invoices, /Pay with Paystack/);\n  const paystack = await readFile(new URL('../../supabase/functions/vet-paystack-checkout/index.ts', import.meta.url), 'utf8');\n  const webhook = await readFile(new URL('../../supabase/functions/paystack-webhook/index.ts', import.meta.url), 'utf8');\n  assert.match(paystack, /vet_consultation_invoices/);\n  assert.match(webhook, /processVetConsultationEvent/);\n  assert.match(webhook, /confirm_vet_consultation_payment/);
+  assert.match(invoices, /invoice\.status === 'ISSUED'/);
+  assert.match(paystack, /vet_consultation_invoices/);
+  assert.match(webhook, /processVetConsultationEvent/);
+  assert.match(webhook, /confirm_vet_consultation_payment/);
 });
