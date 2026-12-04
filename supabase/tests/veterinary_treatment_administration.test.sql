@@ -3,7 +3,7 @@
 
 BEGIN;
 SET LOCAL search_path = public, extensions;
-SELECT plan(9);
+SELECT plan(11);
 
 INSERT INTO auth.users (
   id, instance_id, aud, role, email, encrypted_password,
