@@ -38,6 +38,7 @@ CREATE POLICY vet_subscription_notifications_update_read_own
 REVOKE ALL ON public.vet_subscription_notifications FROM anon, authenticated;
 GRANT SELECT ON public.vet_subscription_notifications TO authenticated;
 GRANT UPDATE (read_at) ON public.vet_subscription_notifications TO authenticated;
+GRANT ALL ON public.vet_subscription_notifications TO service_role;
 
 CREATE OR REPLACE FUNCTION public.process_vet_subscription_lifecycle()
 RETURNS jsonb
