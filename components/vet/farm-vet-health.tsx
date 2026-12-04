@@ -48,6 +48,7 @@ export function VetCareSection({ farmId }: { farmId: string }) {
   const [emergencyOnly, setEmergencyOnly] = useState(false);
   const [connectingVetId, setConnectingVetId] = useState<string | null>(null);
   const [requestOpen, setRequestOpen] = useState(false);
+  const [selectedVetForRequest, setSelectedVetForRequest] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -71,12 +72,13 @@ export function VetCareSection({ farmId }: { farmId: string }) {
 
   useEffect(() => { load(); }, [load]);
 
-  const connectedOrPending = new Set(links.map((l) => l.veterinarian_user_id));
-  const activeVets = links.filter((l) => l.status === 'ACCEPTED');
-  // Keep IDs and labels in one map so a selected vet can never resolve to another profile.
+  const activeVets = links.filter((link) => link.status === 'ACCEPTED');
+  const connectedOrPending = new Set(links
+    .filter((link) => link.status === 'PENDING' || link.status === 'ACCEPTED')
+    .map((link) => link.veterinarian_user_id));
+  // Service requests are offered only to vets with an accepted farm relationship.
   const vetNameById = new Map<string, string>();
   activeVets.forEach((link) => vetNameById.set(link.veterinarian_user_id, link.vet_name ?? 'Veterinarian'));
-  directory.forEach((vet) => vetNameById.set(vet.user_id, vet.full_name ?? 'Veterinarian'));
   const vetIds = Array.from(vetNameById.keys());
   const vetOptions = vetIds.map((id) => vetNameById.get(id) ?? 'Veterinarian');
   const availableServices = Array.from(new Set(directory.flatMap((vet) => vet.services_offered ?? []))).sort();
@@ -115,13 +117,13 @@ export function VetCareSection({ farmId }: { farmId: string }) {
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="font-display text-base font-bold">{t('vet.farm.yourVets')}</h3>
-          <Button size="sm" variant="outline" onClick={() => setRequestOpen(true)}>
+          <Button size="sm" variant="outline" disabled={activeVets.length === 0} onClick={() => { setSelectedVetForRequest(null); setRequestOpen(true); }}>
             <Plus className="mr-1.5 h-4 w-4" />
             {t('vet.farm.newRequest')}
           </Button>
         </div>
         {links.length === 0 ? (
-          <Card><CardContent className="py-6 text-center text-sm text-muted-foreground">{t('vet.farm.noVets')}</CardContent></Card>
+          <Card><CardContent className="py-6 text-center text-sm text-muted-foreground">{t('vet.farm.noVets')}<p className="mt-2 text-xs">Browse the verified directory below and request a connection. Once the vet accepts, you can request visits and other services here.</p></CardContent></Card>
         ) : (
           <div className="grid gap-3 sm:grid-cols-2">
             {links.map((l) => (
@@ -131,6 +133,8 @@ export function VetCareSection({ farmId }: { farmId: string }) {
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">{l.vet_name ?? '—'}</p>
                     <p className="truncate text-xs text-muted-foreground">{l.vet_county ?? ''}</p>
+                    {l.status === 'PENDING' && <p className="mt-1 text-xs text-gold-700">Waiting for the veterinarian to accept your connection request</p>}
+                    {l.status === 'ACCEPTED' && <p className="mt-1 text-xs text-leaf-700">Connected — you can now request veterinary services</p>}
                   </div>
                   <Badge variant="outline" className={cn(
                     'text-xs',
@@ -142,6 +146,11 @@ export function VetCareSection({ farmId }: { farmId: string }) {
                   )}>
                     {t(`vet.relStatus.${l.status}`)}
                   </Badge>
+                  {l.status === 'ACCEPTED' && (
+                    <Button size="sm" variant="outline" onClick={() => { setSelectedVetForRequest(l.veterinarian_user_id); setRequestOpen(true); }}>
+                      <CalendarDays className="mr-1.5 h-4 w-4" />Request service
+                    </Button>
+                  )}
                   {l.status === 'ACCEPTED' && (
                     <VetContactActions
                       farmId={farmId}
@@ -380,20 +389,22 @@ export function VetCareSection({ farmId }: { farmId: string }) {
         farmId={farmId}
         vetIds={vetIds}
         vetOptions={vetOptions}
-        onCreated={() => { setRequestOpen(false); load(); }}
+        preselectedVetId={selectedVetForRequest}
+        onCreated={() => { setRequestOpen(false); setSelectedVetForRequest(null); load(); }}
       />
     </div>
   );
 }
 
 function NewRequestDialog({
-  open, onOpenChange, farmId, vetIds, vetOptions, onCreated,
+  open, onOpenChange, farmId, vetIds, vetOptions, preselectedVetId, onCreated,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   farmId: string;
   vetIds: string[];
   vetOptions: string[];
+  preselectedVetId: string | null;
   onCreated: () => void;
 }) {
   const { t } = usePreferences();
@@ -403,6 +414,10 @@ function NewRequestDialog({
   const [description, setDescription] = useState('');
   const [preferredDate, setPreferredDate] = useState('');
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (open) setVetUserId(preselectedVetId ?? '');
+  }, [open, preselectedVetId]);
 
   const submit = async () => {
     if (!vetUserId) return;
@@ -433,10 +448,12 @@ function NewRequestDialog({
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle>{t('vet.farm.newRequestTitle')}</DialogTitle>
+          <p className="text-sm text-muted-foreground">Choose a connected veterinarian and tell them what your herd needs. They will review the request and respond in their vet portal.</p>
         </DialogHeader>
         <div className="space-y-4">
           <div className="space-y-1.5">
             <Label>{t('vet.farm.selectVet')}</Label>
+            {vetIds.length === 0 && <p className="text-xs text-muted-foreground">You need an accepted veterinarian connection before requesting a service.</p>}
             <Select value={vetUserId} onValueChange={setVetUserId}>
               <SelectTrigger><SelectValue placeholder={t('vet.farm.selectVet')} /></SelectTrigger>
               <SelectContent>
