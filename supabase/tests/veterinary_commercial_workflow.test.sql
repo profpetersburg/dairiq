@@ -98,7 +98,7 @@ SELECT is(
 );
 
 SELECT lives_ok(
-  $$INSERT INTO public.vet_payment_transactions (
+  $$sql$INSERT INTO public.vet_payment_transactions (
     id, invoice_id, provider, provider_reference, amount, currency, status
   ) VALUES (
     '45000000-0000-4000-8000-000000000001',
@@ -142,13 +142,13 @@ SELECT is(
 
 
 SELECT lives_ok(
-  $INSERT INTO public.vet_subscriptions (
+  $sql$INSERT INTO public.vet_subscriptions (
     id, billing_account_id, status, billing_cycle, currency, amount
   ) VALUES (
     '46000000-0000-4000-8000-000000000001',
     '44000000-0000-4000-8000-000000000001',
     'PAST_DUE', 'monthly', 'KES', 1500.00
-  )$,
+  )$sql$,
   'trusted service role can provision a veterinary subscription'
 );
 
@@ -159,15 +159,15 @@ SELECT lives_ok(
     '47000000-0000-4000-8000-000000000001',
     '46000000-0000-4000-8000-000000000001',
     'PAYSTACK', 'VET-SUB-PAYMENT-001', 1500.00, 'KES', 'PENDING'
-  )$,
+  )$sql$,
   'trusted service role can create a pending subscription payment'
 );
 
 SELECT lives_ok(
-  $SELECT public.confirm_vet_subscription_payment(
+  $sql$SELECT public.confirm_vet_subscription_payment(
     '47000000-0000-4000-8000-000000000001',
     'VET-SUB-PAYMENT-001', 1500.00, 'KES', '{"status":"success"}'::jsonb
-  )$,
+  )$sql$,
   'verified subscription payment can activate the subscription'
 );
 
