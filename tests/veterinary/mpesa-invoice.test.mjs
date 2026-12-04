@@ -30,3 +30,13 @@ test('configured M-Pesa callback secret is accepted as a query token and sent by
   assert.match(standardCheckout, /callback\.searchParams\.set\("token", callbackSecret\)/);
   assert.match(vetCheckout, /url\.searchParams\.set\("token", secret\)/);
 });
+
+test('farm Health page exposes the invoice payment section to farmers', async () => {
+  const page = await readFile(new URL('../../app/app/health/page.tsx', import.meta.url), 'utf8');
+  const invoices = await readFile(new URL('../../components/vet/vet-invoices.tsx', import.meta.url), 'utf8');
+  assert.match(page, /VetInvoicesSection farmId=\{farm\.id\}/);
+  assert.match(page, /TabsTrigger value="invoices"/);
+  assert.match(invoices, /functions\.invoke\('vet-paystack-checkout'/);
+  assert.match(invoices, /functions\.invoke\('vet-mpesa-checkout'/);
+  assert.match(invoices, /status === 'ISSUED'/);
+});
