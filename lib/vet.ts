@@ -773,3 +773,61 @@ export async function recordTreatmentAdministration(
   return data as string;
 }
 
+export type VetClinicBranch = {
+  id: string;
+  clinic_id: string;
+  name: string;
+  country: string;
+  county: string | null;
+  town: string | null;
+  address: string | null;
+  phone: string | null;
+  email: string | null;
+  is_primary: boolean;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export async function fetchVetClinicBranches(clinicId: string): Promise<VetClinicBranch[]> {
+  const { data, error } = await supabase
+    .from('vet_clinic_branches')
+    .select('*')
+    .eq('clinic_id', clinicId)
+    .eq('is_active', true)
+    .order('is_primary', { ascending: false })
+    .order('name');
+  if (error) throw error;
+  return (data ?? []) as VetClinicBranch[];
+}
+
+export async function createVetClinicBranch(input: {
+  clinicId: string;
+  name: string;
+  country?: string;
+  county?: string;
+  town?: string;
+  address?: string;
+  phone?: string;
+  email?: string;
+  isPrimary?: boolean;
+}): Promise<VetClinicBranch> {
+  const { data, error } = await supabase
+    .from('vet_clinic_branches')
+    .insert({
+      clinic_id: input.clinicId,
+      name: input.name,
+      country: input.country ?? 'Kenya',
+      county: input.county ?? null,
+      town: input.town ?? null,
+      address: input.address ?? null,
+      phone: input.phone ?? null,
+      email: input.email ?? null,
+      is_primary: input.isPrimary ?? false,
+    })
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data as VetClinicBranch;
+}
+
