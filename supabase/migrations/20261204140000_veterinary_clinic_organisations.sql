@@ -150,8 +150,16 @@ CREATE POLICY vet_clinic_memberships_insert_admin
 DROP POLICY IF EXISTS vet_clinic_memberships_update_admin ON public.vet_clinic_memberships;
 CREATE POLICY vet_clinic_memberships_update_admin
   ON public.vet_clinic_memberships FOR UPDATE TO authenticated
-  USING (public.is_platform_super_admin() OR public.vet_is_clinic_admin(clinic_id))
-  WITH CHECK (public.is_platform_super_admin() OR public.vet_is_clinic_admin(clinic_id));
+  USING (
+    public.is_platform_super_admin()
+    OR public.vet_is_clinic_admin(clinic_id)
+    OR user_id = auth.uid()
+  )
+  WITH CHECK (
+    public.is_platform_super_admin()
+    OR public.vet_is_clinic_admin(clinic_id)
+    OR (user_id = auth.uid() AND status = 'LEFT')
+  );
 
 DROP POLICY IF EXISTS vet_clinic_branches_select_member ON public.vet_clinic_branches;
 CREATE POLICY vet_clinic_branches_select_member
@@ -219,6 +227,21 @@ BEGIN
      OR NEW.user_id IS DISTINCT FROM OLD.user_id THEN
     RAISE EXCEPTION 'Clinic membership identity fields cannot be changed'
       USING ERRCODE = '42501';
+  END IF;
+
+  -- A member may only leave their own membership. They cannot edit role,
+  -- invitation metadata, identity or another member's status through this path.
+  IF NOT public.vet_is_clinic_admin(OLD.clinic_id) THEN
+    IF OLD.user_id <> auth.uid()
+       OR NEW.status <> 'LEFT'
+       OR NEW.role IS DISTINCT FROM OLD.role
+       OR NEW.invited_by IS DISTINCT FROM OLD.invited_by
+       OR NEW.joined_at IS DISTINCT FROM OLD.joined_at
+       OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+      RAISE EXCEPTION 'Members may only mark their own membership as LEFT'
+        USING ERRCODE = '42501';
+    END IF;
+    RETURN NEW;
   END IF;
 
   IF OLD.role = 'OWNER' OR NEW.role = 'OWNER' THEN
