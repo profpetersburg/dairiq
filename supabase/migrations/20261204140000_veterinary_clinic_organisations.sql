@@ -200,6 +200,14 @@ BEGIN
   IF auth.uid() IS NULL THEN
     RAISE EXCEPTION 'Authentication required' USING ERRCODE = '42501';
   END IF;
+  IF NOT public.is_platform_super_admin() AND NOT EXISTS (
+    SELECT 1 FROM public.veterinarian_profiles vp
+    WHERE vp.user_id = auth.uid()
+      AND vp.verification_status = 'APPROVED'
+  ) THEN
+    RAISE EXCEPTION 'An approved veterinary professional is required to register a clinic'
+      USING ERRCODE = '42501';
+  END IF;
   IF length(btrim(coalesce(p_legal_name,''))) < 2
      OR length(btrim(coalesce(p_display_name,''))) < 2 THEN
     RAISE EXCEPTION 'Clinic legal and display names are required'
