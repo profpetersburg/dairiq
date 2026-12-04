@@ -41,7 +41,7 @@ export default function VetInvoicesPage() {
   const [dueAt, setDueAt] = useState('');
   const [items, setItems] = useState<Line[]>([{ description: 'Veterinary consultation', quantity: '1', unit_price: '' }]);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useState(false);\n  const [currency, setCurrency] = useState('KES');
 
   const load = useCallback(async () => {
     if (!user) return;
@@ -163,7 +163,7 @@ export default function VetInvoicesPage() {
             </div>)}
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-            <div><p className="text-xs text-muted-foreground">Invoice total · configured currency</p><p className="text-2xl font-bold tabular-nums">{money(total, 'KES')}</p></div>
+            <div><p className="text-xs text-muted-foreground">Invoice total · configured currency</p><p className="text-2xl font-bold tabular-nums">{money(total, currency)}</p></div>
             <Button onClick={() => void createInvoice()} disabled={saving || !farms.length || !accounts.length || total <= 0}>{saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileText className="mr-2 h-4 w-4" />}Issue invoice</Button>
           </div>
           {accounts.length === 0 && <p className="text-sm text-amber-700">No active billing account is available. Complete individual or clinic billing setup first.</p>}
