@@ -101,7 +101,7 @@ export default function VetWorkspacePage() {
     );
   }
 
-  if (profile && profile.verification_status !== 'APPROVED') {
+  if (profile && profile.verification_status !== 'APPROVED' && !isPlatformAdmin) {
     return (
       <div className="flex flex-col items-center justify-center py-20 text-center">
         <ShieldCheck className="mb-4 h-12 w-12 text-gold-500" />
