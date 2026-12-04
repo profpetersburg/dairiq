@@ -92,7 +92,6 @@ BEGIN
       SELECT 1 FROM public.vet_payment_transactions p
       WHERE p.subscription_id = v_sub.id
         AND p.status = 'PENDING'
-        AND p.created_at > now() - interval '30 minutes'
     ) INTO v_pending;
 
     IF v_deadline <= now() AND NOT v_pending THEN
