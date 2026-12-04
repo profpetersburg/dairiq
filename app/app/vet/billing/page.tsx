@@ -17,6 +17,7 @@ type BillingCycle = 'monthly' | 'annual';
 type AccountType = 'INDIVIDUAL' | 'CLINIC';
 type Subscription = {
   id: string;
+  billing_account_id: string;
   status: string;
   billing_cycle: BillingCycle;
   currency: string;
@@ -124,13 +125,8 @@ export default function VetBillingPage() {
   const currentAccount = accountType === 'INDIVIDUAL'
     ? accounts.find((account) => account.account_type === 'INDIVIDUAL')
     : accounts.find((account) => account.account_type === 'CLINIC' && account.clinic_id === clinicId);
-  const currentSubscription = currentAccount
-    ? subscriptions.find((subscription) => subscription.id && accounts.some((account) => account.id === currentAccount.id) &&
-      // subscription rows are loaded by account id; the account id is resolved below
-      subscription.id === subscription.id)
-    : undefined;
   const visibleSubscription = currentAccount
-    ? subscriptions.find((subscription) => (subscription as Subscription & { billing_account_id?: string }).billing_account_id === currentAccount.id)
+    ? subscriptions.find((subscription) => subscription.billing_account_id === currentAccount.id)
     : undefined;
   const amount = settings
     ? accountType === 'INDIVIDUAL'
