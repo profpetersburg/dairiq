@@ -164,7 +164,7 @@ CREATE POLICY vet_invoices_read_parties
     OR public.is_platform_super_admin()
     OR EXISTS (
       SELECT 1 FROM public.farm_memberships fm
-      WHERE fm.farm_id = farm_id AND fm.user_id = auth.uid() AND fm.status = 'ACTIVE'
+      WHERE fm.farm_id = public.vet_consultation_invoices.farm_id AND fm.user_id = auth.uid() AND fm.status = 'ACTIVE'
     )
   );
 
