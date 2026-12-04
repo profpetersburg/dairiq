@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Loader2, Save, Settings2, ShieldAlert, Wallet } from 'lucide-react';
+import { ArrowLeft, Building2, Loader2, Save, Settings2, ShieldAlert, Wallet } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -144,7 +144,10 @@ export default function VetBillingAdminPage() {
         </div>
         <p className="text-sm text-muted-foreground">Configure veterinarian and clinic subscription pricing, consultation commission and grace period.</p>
         <div className="pt-2">
-          <Button asChild variant="outline"><Link href="/app/vet/admin/payouts"><Wallet className="mr-2 h-4 w-4" />Payout reconciliation</Link></Button>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild variant="outline"><Link href="/app/vet/admin/clinics"><Building2 className="mr-2 h-4 w-4" />Clinic approvals</Link></Button>
+            <Button asChild variant="outline"><Link href="/app/vet/admin/payouts"><Wallet className="mr-2 h-4 w-4" />Payout reconciliation</Link></Button>
+          </div>
         </div>
       </div>
       <Card>
