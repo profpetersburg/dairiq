@@ -114,5 +114,5 @@ test('veterinary commercial schema snapshots configurable pricing and protects m
 
   assert.match(sql, /CREATE POLICY vet_invoices_read_parties/i);
   assert.match(sql, /CREATE POLICY vet_payouts_read_vet_or_admin/i);
-  assert.doesNotMatch(sql, /CREATE POLICY[\\s\\S]*FOR (INSERT|UPDATE|DELETE)/i);
+  assert.doesNotMatch(sql, /FOR (INSERT|UPDATE|DELETE)/i);
 });
