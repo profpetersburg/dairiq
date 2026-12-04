@@ -140,26 +140,18 @@ CREATE POLICY vet_clinic_memberships_select_member
   );
 
 DROP POLICY IF EXISTS vet_clinic_memberships_insert_admin ON public.vet_clinic_memberships;
+-- Membership invitations and role assignment are controlled by a future
+-- server-side invitation RPC. The initial OWNER row is created only inside
+-- create_vet_clinic() (SECURITY DEFINER).
 CREATE POLICY vet_clinic_memberships_insert_admin
   ON public.vet_clinic_memberships FOR INSERT TO authenticated
-  WITH CHECK (
-    public.is_platform_super_admin()
-    OR public.vet_is_clinic_admin(clinic_id)
-  );
+  WITH CHECK (public.is_platform_super_admin());
 
 DROP POLICY IF EXISTS vet_clinic_memberships_update_admin ON public.vet_clinic_memberships;
 CREATE POLICY vet_clinic_memberships_update_admin
   ON public.vet_clinic_memberships FOR UPDATE TO authenticated
-  USING (
-    user_id = auth.uid()
-    OR public.is_platform_super_admin()
-    OR public.vet_is_clinic_admin(clinic_id)
-  )
-  WITH CHECK (
-    public.is_platform_super_admin()
-    OR public.vet_is_clinic_admin(clinic_id)
-    OR (user_id = auth.uid() AND status = 'LEFT')
-  );
+  USING (public.is_platform_super_admin() OR public.vet_is_clinic_admin(clinic_id))
+  WITH CHECK (public.is_platform_super_admin() OR public.vet_is_clinic_admin(clinic_id));
 
 DROP POLICY IF EXISTS vet_clinic_branches_select_member ON public.vet_clinic_branches;
 CREATE POLICY vet_clinic_branches_select_member
@@ -176,6 +168,86 @@ CREATE POLICY vet_clinic_branches_update_admin
   ON public.vet_clinic_branches FOR UPDATE TO authenticated
   USING (public.is_platform_super_admin() OR public.vet_is_clinic_admin(clinic_id))
   WITH CHECK (public.is_platform_super_admin() OR public.vet_is_clinic_admin(clinic_id));
+
+
+-- Prevent privilege escalation through direct membership writes. Clinic OWNER
+-- creation is allowed only as the first membership by the clinic creator.
+CREATE OR REPLACE FUNCTION public.guard_vet_clinic_membership_changes()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $
+DECLARE
+  v_actor_is_owner boolean := false;
+  v_creator uuid;
+BEGIN
+  IF public.is_platform_super_admin() THEN
+    RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+  END IF;
+
+  IF TG_OP = 'INSERT' THEN
+    SELECT created_by INTO v_creator
+    FROM public.vet_clinics WHERE id = NEW.clinic_id;
+
+    IF NEW.role = 'OWNER' THEN
+      IF v_creator IS DISTINCT FROM auth.uid()
+         OR EXISTS (
+           SELECT 1 FROM public.vet_clinic_memberships m
+           WHERE m.clinic_id = NEW.clinic_id
+         ) THEN
+        RAISE EXCEPTION 'Only the clinic creator may establish the initial owner'
+          USING ERRCODE = '42501';
+      END IF;
+    ELSE
+      RAISE EXCEPTION 'Clinic membership must be created through an authorised invitation'
+        USING ERRCODE = '42501';
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  IF TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION 'Clinic membership deletion is not permitted; change its status instead'
+      USING ERRCODE = '42501';
+  END IF;
+
+  IF NEW.id IS DISTINCT FROM OLD.id
+     OR NEW.clinic_id IS DISTINCT FROM OLD.clinic_id
+     OR NEW.user_id IS DISTINCT FROM OLD.user_id THEN
+    RAISE EXCEPTION 'Clinic membership identity fields cannot be changed'
+      USING ERRCODE = '42501';
+  END IF;
+
+  IF OLD.role = 'OWNER' OR NEW.role = 'OWNER' THEN
+    RAISE EXCEPTION 'Clinic ownership cannot be changed through direct membership updates'
+      USING ERRCODE = '42501';
+  END IF;
+
+  SELECT EXISTS (
+    SELECT 1 FROM public.vet_clinic_memberships m
+    WHERE m.clinic_id = OLD.clinic_id
+      AND m.user_id = auth.uid()
+      AND m.status = 'ACTIVE'
+      AND m.role = 'OWNER'
+  ) INTO v_actor_is_owner;
+
+  IF (OLD.role = 'CLINIC_ADMIN' OR NEW.role = 'CLINIC_ADMIN')
+     AND NOT v_actor_is_owner THEN
+    RAISE EXCEPTION 'Only the clinic owner may assign or change clinic administrator roles'
+      USING ERRCODE = '42501';
+  END IF;
+
+  RETURN NEW;
+END;
+$;
+
+DROP TRIGGER IF EXISTS trg_guard_vet_clinic_membership_changes
+  ON public.vet_clinic_memberships;
+CREATE TRIGGER trg_guard_vet_clinic_membership_changes
+  BEFORE INSERT OR UPDATE OR DELETE ON public.vet_clinic_memberships
+  FOR EACH ROW EXECUTE FUNCTION public.guard_vet_clinic_membership_changes();
+
+REVOKE ALL ON FUNCTION public.guard_vet_clinic_membership_changes() FROM PUBLIC, anon, authenticated;
 
 -- Create clinic + owner membership atomically. Direct self-promotion to OWNER
 -- after creation is not permitted by the membership UPDATE policy.
