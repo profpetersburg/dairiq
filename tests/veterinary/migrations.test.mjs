@@ -106,9 +106,12 @@ test('veterinary commercial schema snapshots configurable pricing and protects m
     'vet_payout_ledger',
   ]) assert.match(sql, new RegExp('CREATE TABLE IF NOT EXISTS public\\.' + table, 'i'));
   assert.match(sql, /consultation_commission_percent numeric[\s\S]*?BETWEEN 0 AND 100/i);
-  assert.match(sql, /gross_amount = platform_commission \\+ vet_net_amount/i);
+  assert.ok(sql.includes('gross_amount = platform_commission + vet_net_amount'));
+
   assert.match(sql, /provider_reference text NOT NULL UNIQUE/i);
-  assert.match(sql, /REVOKE ALL ON public\.vet_platform_settings[\\s\\S]*FROM anon, authenticated/i);
+  assert.ok(sql.includes('REVOKE ALL ON public.vet_platform_settings, public.vet_billing_accounts'));
+  assert.ok(sql.includes('FROM anon, authenticated'));
+
   assert.match(sql, /CREATE POLICY vet_invoices_read_parties/i);
   assert.match(sql, /CREATE POLICY vet_payouts_read_vet_or_admin/i);
   assert.doesNotMatch(sql, /CREATE POLICY[\\s\\S]*FOR (INSERT|UPDATE|DELETE)/i);
