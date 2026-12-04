@@ -4,7 +4,7 @@
 
 BEGIN;
 SET LOCAL search_path = public, extensions;
-SELECT plan(18);
+SELECT plan(20);
 
 INSERT INTO auth.users (
   id, instance_id, aud, role, email, encrypted_password,
@@ -84,6 +84,17 @@ SELECT is(public.vet_has_farm_access('21000000-0000-4000-8000-000000000001', '11
 SELECT is(public.vet_has_farm_access('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000005'), false, 'unverified veterinarian does not gain access from acceptance');
 SELECT is(public.vet_has_farm_access('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000006'), false, 'unrelated user has no farm access');
 SELECT is(public.vet_has_farm_access('21000000-0000-4000-8000-000000000002', '11000000-0000-4000-8000-000000000007'), true, 'platform superadmin has support access');
+
+-- The optional user-id parameter must not become a cross-user access oracle.
+SELECT set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000006', true);
+SET LOCAL ROLE authenticated;
+SELECT is(public.vet_has_farm_access('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000003'), false, 'ordinary authenticated user cannot probe another users farm access');
+RESET ROLE;
+
+SELECT set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000007', true);
+SET LOCAL ROLE authenticated;
+SELECT is(public.vet_has_farm_access('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000003'), true, 'platform superadmin may perform explicit farm access checks');
+RESET ROLE;
 
 -- Approved veterinarian can read the animal and legacy health timeline, but
 -- cannot write to either legacy table directly.
