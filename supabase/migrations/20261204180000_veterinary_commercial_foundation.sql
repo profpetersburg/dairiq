@@ -130,7 +130,9 @@ GRANT SELECT ON public.vet_platform_settings TO authenticated;
 GRANT SELECT ON public.vet_billing_accounts, public.vet_subscriptions,
   public.vet_consultation_invoices, public.vet_payment_transactions,
   public.vet_payout_ledger TO authenticated;
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO service_role;
+GRANT ALL ON public.vet_platform_settings, public.vet_billing_accounts,
+  public.vet_subscriptions, public.vet_consultation_invoices,
+  public.vet_payment_transactions, public.vet_payout_ledger TO service_role;
 
 CREATE POLICY vet_platform_settings_read_authenticated
   ON public.vet_platform_settings FOR SELECT TO authenticated USING (true);
