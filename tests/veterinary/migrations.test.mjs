@@ -13,6 +13,7 @@ const files = {
   accessScope: '20261204170000_veterinary_access_helper_self_scope.sql',
   commercial: '20261204180000_veterinary_commercial_foundation.sql',
   subscriptionPayments: '20261204190000_veterinary_subscription_payments.sql',
+  billingAdmin: '20261204200000_veterinary_platform_billing_admin.sql',
 };
 
 test('veterinary migrations have balanced SQL dollar-quote delimiters', async () => {
@@ -165,4 +166,16 @@ test('veterinary subscription payment lifecycle is service-role-only and idempot
   assert.match(webhook, /confirm_vet_subscription_payment/);
   assert.match(billingPage, /vet-subscription-checkout/);
   assert.match(billingPage, /Your subscription activates only after the payment provider confirms the payment/);
+});
+
+
+test('veterinary platform pricing changes are restricted to platform superadmins', async () => {
+  const sql = await migration(files.billingAdmin);
+  const page = await readFile(new URL('../../app/app/vet/admin/billing/page.tsx', import.meta.url), 'utf8');
+  assert.match(sql, /NOT public\.is_platform_super_admin\(\)/);
+  assert.match(sql, /REVOKE EXECUTE ON FUNCTION public\.update_vet_platform_settings[\s\S]*FROM PUBLIC, anon/i);
+  assert.match(sql, /GRANT EXECUTE ON FUNCTION public\.update_vet_platform_settings[\s\S]*TO authenticated/i);
+  assert.match(page, /supabase\.rpc\('is_platform_super_admin'\)/);
+  assert.match(page, /update_vet_platform_settings/);
+  assert.match(page, /consultation_commission_percent/);
 });
