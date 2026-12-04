@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   Loader2, Stethoscope, MapPin, CalendarDays, ClipboardCheck, ShieldCheck, Clock,
-  FileText, Milk, Ban, Building2, ClipboardList,
+  FileText, Milk, Ban, Building2, ClipboardList, CreditCard,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -127,6 +127,9 @@ export default function VetWorkspacePage() {
             </Button>
             <Button asChild variant="outline" size="sm">
               <Link href="/app/vet/clinic"><Building2 className="mr-2 h-4 w-4" />{t('vet.clinic.title', 'Clinic workspace')}</Link>
+            </Button>
+            <Button asChild variant="outline" size="sm">
+              <Link href="/app/vet/billing"><CreditCard className="mr-2 h-4 w-4" />{t('vet.billing.title', 'Billing')}</Link>
             </Button>
           </div>
         )}
