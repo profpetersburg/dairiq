@@ -185,7 +185,7 @@ RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
-AS $
+AS $$
 DECLARE
   v_actor_is_owner boolean := false;
   v_creator uuid;
@@ -265,7 +265,7 @@ BEGIN
 
   RETURN NEW;
 END;
-$;
+$$;
 
 DROP TRIGGER IF EXISTS trg_guard_vet_clinic_membership_changes
   ON public.vet_clinic_memberships;
