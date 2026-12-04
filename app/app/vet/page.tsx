@@ -135,6 +135,9 @@ export default function VetWorkspacePage() {
         {profile?.verification_status === 'APPROVED' && (
           <div className="flex flex-wrap gap-2">
             <Button asChild variant="outline" size="sm">
+              <Link href="/app/vet/invoices"><Receipt className="mr-2 h-4 w-4" />Invoices</Link>
+            </Button>
+            <Button asChild variant="outline" size="sm">
               <Link href="/app/vet/treatments"><ClipboardList className="mr-2 h-4 w-4" />{t('vet.treatments.title', 'Treatment administration')}</Link>
             </Button>
             <Button asChild variant="outline" size="sm">
