@@ -27,6 +27,16 @@ type Subscription = {
   paid_through_at: string | null;
   grace_period_ends_at: string | null;
 };
+type PaymentTransaction = {
+  id: string;
+  subscription_id: string | null;
+  provider_reference: string;
+  amount: number;
+  currency: string;
+  status: string;
+  created_at: string;
+  confirmed_at: string | null;
+};
 type BillingSettings = {
   currency: string;
   individual_monthly_fee: number;
@@ -61,6 +71,7 @@ export default function VetBillingPage() {
   const [clinicAdminIds, setClinicAdminIds] = useState<string[]>([]);
   const [accounts, setAccounts] = useState<BillingAccount[]>([]);
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
+  const [paymentHistory, setPaymentHistory] = useState<PaymentTransaction[]>([]);
   const [accountType, setAccountType] = useState<AccountType>('INDIVIDUAL');
   const [clinicId, setClinicId] = useState('');
   const [billingCycle, setBillingCycle] = useState<BillingCycle>('monthly');
@@ -99,8 +110,22 @@ export default function VetBillingPage() {
           .from('vet_subscriptions').select('*').in('billing_account_id', accountIds);
         if (subscriptionError) throw subscriptionError;
         setSubscriptions((subscriptionRows ?? []) as Subscription[]);
+        const subscriptionIds = (subscriptionRows ?? []).map((row: { id: string }) => row.id);
+        if (subscriptionIds.length) {
+          const { data: paymentRows, error: paymentError } = await supabase
+            .from('vet_payment_transactions')
+            .select('id, subscription_id, provider_reference, amount, currency, status, created_at, confirmed_at')
+            .in('subscription_id', subscriptionIds)
+            .order('created_at', { ascending: false })
+            .limit(50);
+          if (paymentError) throw paymentError;
+          setPaymentHistory((paymentRows ?? []) as PaymentTransaction[]);
+        } else {
+          setPaymentHistory([]);
+        }
       } else {
         setSubscriptions([]);
+        setPaymentHistory([]);
       }
       if (adminIds.length) setClinicId((current) => current || adminIds[0]);
     } catch (error) {
@@ -128,6 +153,9 @@ export default function VetBillingPage() {
   const visibleSubscription = currentAccount
     ? subscriptions.find((subscription) => subscription.billing_account_id === currentAccount.id)
     : undefined;
+  const visiblePayments = visibleSubscription
+    ? paymentHistory.filter((payment) => payment.subscription_id === visibleSubscription.id)
+    : [];
   const amount = settings
     ? accountType === 'INDIVIDUAL'
       ? Number(billingCycle === 'annual' ? settings.individual_annual_fee : settings.individual_monthly_fee)
@@ -192,6 +220,36 @@ export default function VetBillingPage() {
             </div>
           ) : (
             <p className="text-sm text-muted-foreground">No veterinary subscription has been created for this account yet.</p>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle>Subscription payment history</CardTitle></CardHeader>
+        <CardContent>
+          {visiblePayments.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No subscription payment transactions are recorded for this account.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead><tr className="border-b text-left text-muted-foreground">
+                  <th className="py-2 pr-3 font-medium">Date</th>
+                  <th className="py-2 pr-3 font-medium">Reference</th>
+                  <th className="py-2 pr-3 font-medium">Amount</th>
+                  <th className="py-2 font-medium">Status</th>
+                </tr></thead>
+                <tbody>
+                  {visiblePayments.map((payment) => (
+                    <tr key={payment.id} className="border-b last:border-0">
+                      <td className="py-3 pr-3">{dateLabel(payment.created_at)}</td>
+                      <td className="py-3 pr-3 font-mono text-xs">{payment.provider_reference.slice(-12)}</td>
+                      <td className="py-3 pr-3">{money(Number(payment.amount), payment.currency)}</td>
+                      <td className="py-3"><Badge variant={payment.status === 'SUCCEEDED' ? 'default' : 'secondary'}>{payment.status}</Badge></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </CardContent>
       </Card>
