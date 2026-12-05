@@ -1,6 +1,4 @@
 import { supabase } from '@/lib/supabase';
-import { isOnline } from '@/lib/offline/data-access';
-import { enqueueOperation } from '@/lib/offline/sync-engine';
 
 export type VetVerificationStatus =
   | 'DRAFT' | 'PENDING' | 'UNDER_REVIEW' | 'APPROVED' | 'REJECTED' | 'SUSPENDED' | 'DEACTIVATED';
@@ -258,21 +256,33 @@ export type FollowupInput = {
 };
 
 export async function fetchMyVetFarms(vetUserId: string): Promise<VetFarm[]> {
-  const { data, error } = await supabase
+  const { data: links, error: linksError } = await supabase
     .from('farm_veterinarians')
-    .select('id, farm_id, relationship_type, status, responded_at, farms(name, location)')
+    .select('id, farm_id, relationship_type, status, responded_at')
     .eq('veterinarian_user_id', vetUserId)
     .order('responded_at', { ascending: false });
-  if (error) throw error;
-  return (data ?? []).map((row: any) => ({
-    id: row.id,
-    farm_id: row.farm_id,
-    farm_name: row.farms?.name ?? '—',
-    farm_location: row.farms?.location ?? null,
-    relationship_type: row.relationship_type,
-    status: row.status,
-    responded_at: row.responded_at,
-  }));
+  if (linksError) throw linksError;
+
+  const rows = links ?? [];
+  const farmIds = Array.from(new Set(rows.map((row) => row.farm_id)));
+  const { data: farmRows, error: farmsError } = farmIds.length
+    ? await supabase.from('farms').select('id, name, location').in('id', farmIds)
+    : { data: [], error: null };
+  if (farmsError) throw farmsError;
+
+  const farmsById = new Map((farmRows ?? []).map((farm) => [farm.id, farm]));
+  return rows.map((row) => {
+    const farm = farmsById.get(row.farm_id);
+    return {
+      id: row.id,
+      farm_id: row.farm_id,
+      farm_name: farm?.name?.trim() || 'Farm name unavailable',
+      farm_location: farm?.location ?? null,
+      relationship_type: row.relationship_type,
+      status: row.status,
+      responded_at: row.responded_at,
+    };
+  });
 }
 
 export type VetFarmAnimalRecord = {
@@ -324,12 +334,23 @@ export async function fetchVetConsultations(farmIds: string[]): Promise<VetConsu
   if (farmIds.length === 0) return [];
   const { data, error } = await supabase
     .from('vet_consultations')
-    .select('*, animals(tag, name), farms(name)')
+    .select('*, animals(tag, name)')
     .in('farm_id', farmIds)
     .order('scheduled_at', { ascending: false })
     .limit(100);
   if (error) throw error;
-  return (data ?? []) as unknown as VetConsultation[];
+
+  const rows = data ?? [];
+  const relatedFarmIds = Array.from(new Set(rows.map((row) => row.farm_id)));
+  const { data: farmRows, error: farmsError } = relatedFarmIds.length
+    ? await supabase.from('farms').select('id, name').in('id', relatedFarmIds)
+    : { data: [], error: null };
+  if (farmsError) throw farmsError;
+  const farmsById = new Map((farmRows ?? []).map((farm) => [farm.id, farm]));
+  return rows.map((row) => ({
+    ...row,
+    farms: { name: farmsById.get(row.farm_id)?.name ?? 'Farm name unavailable' },
+  })) as unknown as VetConsultation[];
 }
 
 export async function createConsultation(input: {
@@ -366,25 +387,12 @@ export async function saveConsultation(params: {
   followups: FollowupInput[];
   clientRequestId?: string;
 }): Promise<ConsultationSaveResult> {
-  if (!isOnline()) {
-    await enqueueOperation('vet_consultation_save', params.consultationId, 'CREATE', {
-      consultation_id: params.consultationId,
-      findings: params.findings || null,
-      diagnoses: params.diagnoses,
-      treatments: params.treatments,
-      vaccinations: params.vaccinations,
-      procedures: params.procedures,
-      lab_tests: params.labTests,
-      followups: params.followups,
-      client_request_id: params.clientRequestId ?? crypto.randomUUID(),
-    });
-    return {
-      consultation_id: params.consultationId,
-      health_event_ids: [],
-      withdrawal_period_ids: [],
-      animal_statuses: {},
-    };
+  // Clinical completion must be confirmed by the database. Do not report a queued
+  // offline write as a completed consultation because that can trigger invoicing.
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    throw new Error('You are offline. Reconnect before completing this consultation; no clinical changes have been submitted.');
   }
+
   const { data, error } = await supabase.rpc('save_vet_consultation', {
     p_consultation_id: params.consultationId,
     p_findings: params.findings || null,
@@ -397,6 +405,16 @@ export async function saveConsultation(params: {
     p_client_request_id: params.clientRequestId ?? null,
   });
   if (error) throw error;
+
+  const { data: saved, error: verifyError } = await supabase
+    .from('vet_consultations')
+    .select('id, status')
+    .eq('id', params.consultationId)
+    .single();
+  if (verifyError) throw verifyError;
+  if (saved?.status !== 'COMPLETED') {
+    throw new Error('The clinical record was submitted but the consultation is not yet marked completed. Refresh and retry.');
+  }
   return data as ConsultationSaveResult;
 }
 
