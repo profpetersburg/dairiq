@@ -43,7 +43,7 @@ test('vet farm labels resolve independently of PostgREST relationship inference'
   const lib = await read('../../lib/vet.ts');
   assert.match(lib, /from\('farm_veterinarians'\)[\s\S]*?select\('id, farm_id, relationship_type, status, responded_at'\)/);
   assert.match(lib, /rpc\('get_my_vet_farm_labels'/);
-  assert.match(lib, /farm_name: farm\?\.name/);
+  assert.match(lib, /farm_name: farm\?\.farm_name/);
   assert.match(lib, /farm_name: labels\.get\(row\.farm_id\)/);
 });
 
