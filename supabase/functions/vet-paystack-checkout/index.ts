@@ -123,11 +123,14 @@ Deno.serve(async (req: Request) => {
       }
 
       if (["abandoned", "failed", "reversed"].includes(providerStatus)) {
-        const { error: failedError } = await admin.from("vet_payment_transactions")
-          .update({ status: "FAILED", provider_payload: verified })
-          .eq("id", attempt.id)
-          .eq("status", "PENDING");
+        const { data: failureResult, error: failedError } = await admin.rpc("fail_vet_consultation_payment", {
+          p_transaction_id: attempt.id,
+          p_provider_payload: verified,
+        });
         if (failedError) throw new Error("Could not close the previous payment attempt");
+        if (failureResult?.status === "SUCCEEDED") {
+          return json({ error: "This invoice has already been paid. Refresh to see the confirmed payment.", code: "PAYMENT_CONFIRMED" }, 409);
+        }
       } else {
         // pending, ongoing, processing, queued, or an unknown status must not
         // unlock the invoice: the customer may still complete that payment.
