@@ -89,11 +89,11 @@ export default function VetEarningsPage() {
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Gross billed</p><p className="mt-1 text-xl font-bold">{money(gross)}</p></CardContent></Card>
       <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">DairiQ commission</p><p className="mt-1 text-xl font-bold">{money(commission)}</p></CardContent></Card>
-      <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Net earnings</p><p className="mt-1 text-xl font-bold">{money(earned)}</p></CardContent></Card>
+      <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Net invoiced</p><p className="mt-1 text-xl font-bold">{money(earned)}</p></CardContent></Card>
       <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Available to withdraw</p><p className="mt-1 text-xl font-bold text-leaf-700">{money(available)}</p></CardContent></Card>
     </div>
     <div className="grid gap-3 sm:grid-cols-2">
-      <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">Awaiting availability / payout</p><p className="mt-1 text-2xl font-bold">{money(pending)}</p></CardContent></Card>
+      <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">Awaiting farmer payment / payout</p><p className="mt-1 text-2xl font-bold">{money(pending)}</p></CardContent></Card>
       <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">Paid out</p><p className="mt-1 text-2xl font-bold">{money(paid)}</p></CardContent></Card>
     </div>
     <Card><CardHeader><CardTitle className="flex items-center gap-2"><Smartphone className="h-5 w-5" />Payout destination</CardTitle></CardHeader><CardContent className="space-y-4">
