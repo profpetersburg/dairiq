@@ -68,7 +68,8 @@ SELECT ok(
   )
   AND position('farm_memberships' IN pg_get_viewdef('public.veterinarian_relationship_profiles'::regclass, true)) > 0
   AND position('farm_veterinarians' IN pg_get_viewdef('public.veterinarian_relationship_profiles'::regclass, true)) > 0
-  AND position('vet_service_requests' IN pg_get_viewdef('public.veterinarian_relationship_profiles'::regclass, true)) > 0,
+  AND position('vet_service_requests' IN pg_get_viewdef('public.veterinarian_relationship_profiles'::regclass, true)) > 0
+  AND position('auth.uid' IN pg_get_viewdef('public.veterinarian_relationship_profiles'::regclass, true)) > 0,
   'linked-vet contact view is relationship-scoped and protected by a security barrier'
 );
 
