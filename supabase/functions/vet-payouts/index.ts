@@ -66,12 +66,48 @@ Deno.serve(async (req: Request) => {
       return json({ success: true, account });
     }
 
-    if (action === "process_request" || action === "finalize_otp") {
+    if (action === "process_request" || action === "finalize_otp" || action === "verify_request") {
       const { data: isAdmin, error: roleError } = await userClient.rpc("is_platform_super_admin");
       if (roleError) throw roleError;
       if (!isAdmin) return json({ error: "DairiQ super administrator access required." }, 403);
       const requestId = String(body.requestId || "");
       if (!/^[0-9a-f-]{36}$/i.test(requestId)) return json({ error: "Invalid payout request." }, 400);
+
+      if (action === "verify_request") {
+        const { data: payout, error: payoutError } = await admin.from("vet_payout_requests")
+          .select("id, amount, currency, status, provider_reference, transfer_code")
+          .eq("id", requestId).single();
+        if (payoutError) throw payoutError;
+        if (payout.status !== "PROCESSING" || !payout.provider_reference) {
+          return json({ error: "This payout is not awaiting transfer verification." }, 409);
+        }
+        const verifyResponse = await fetch(`https://api.paystack.co/transfer/verify/${encodeURIComponent(payout.provider_reference)}`, {
+          headers: { Authorization: `Bearer ${secret}` },
+        });
+        const verification = await verifyResponse.json();
+        if (!verifyResponse.ok || !verification?.status || !verification?.data) {
+          return json({ error: verification?.message || "Paystack has not returned a transfer record yet. Keep this request open and check again." }, 503);
+        }
+        const transfer = verification.data;
+        if (String(transfer.reference || "") !== payout.provider_reference ||
+            Math.round(Number(transfer.amount)) !== Math.round(Number(payout.amount) * 100) ||
+            String(transfer.currency || "").toUpperCase() !== String(payout.currency).toUpperCase()) {
+          return json({ error: "Paystack transfer details do not match this payout. The request is held for reconciliation." }, 409);
+        }
+        const providerStatus = String(transfer.status || "").toLowerCase();
+        const finalStatus = providerStatus === "success" ? "PAID"
+          : providerStatus === "reversed" ? "REVERSED"
+          : ["failed", "abandoned", "blocked", "rejected"].includes(providerStatus) ? "FAILED"
+          : "PROCESSING";
+        const { error: finalizeError } = await admin.rpc("finalize_vet_payout_transfer", {
+          p_request_id: requestId, p_status: finalStatus,
+          p_provider_reference: payout.provider_reference,
+          p_transfer_code: transfer.transfer_code || payout.transfer_code,
+          p_failure_reason: finalStatus === "FAILED" || finalStatus === "REVERSED" ? (transfer.reason || providerStatus) : null,
+        });
+        if (finalizeError) throw finalizeError;
+        return json({ success: true, status: providerStatus, finalStatus });
+      }
 
       if (action === "process_request") {
         const { data: claimed, error: claimError } = await admin.rpc("claim_vet_payout_request", {
@@ -79,6 +115,10 @@ Deno.serve(async (req: Request) => {
         });
         if (claimError) throw claimError;
         const reference = `dairiq_vet_payout_${requestId.replaceAll("-", "")}`;
+        const { error: referenceError } = await admin.from("vet_payout_requests")
+          .update({ provider_reference: reference, updated_at: new Date().toISOString() })
+          .eq("id", requestId).eq("status", "PROCESSING");
+        if (referenceError) throw referenceError;
         const transferResponse = await fetch("https://api.paystack.co/transfer", {
           method: "POST",
           headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
