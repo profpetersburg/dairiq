@@ -99,7 +99,7 @@ test('vet earnings UI supports M-Pesa destination, earnings breakdown and payout
 });
 test("Kenyan bank payouts use Paystack KEPSS recipients and separate fee settings", async () => {
   const destinationMigration = await read("supabase/migrations/20261205104822_vet_bank_payout_destinations.sql");
-  const migration = await read("supabase/migrations/20261205130000_vet_paystack_withdrawal_fee_tiers.sql");
+  const migration = await read("supabase/migrations/20261205105717_vet_paystack_withdrawal_fee_tiers.sql");
   assert.match(destinationMigration, /ADD COLUMN IF NOT EXISTS bank_code/i);
   assert.match(migration, /bank_payout_fee_up_to_10000/i);
   assert.match(migration, /payout_fee_up_to_1500=20/i);
