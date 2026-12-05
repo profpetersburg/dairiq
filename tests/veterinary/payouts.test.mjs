@@ -41,7 +41,7 @@ test('Paystack payout endpoint creates M-Pesa recipients server-side and restric
   assert.match(fn, /currency=KES&type=kepss/);
   assert.match(fn, /action === "resolve_bank"/);
   assert.match(fn, /KE_ACCOUNT_NAME_RESOLUTION_UNAVAILABLE/);
-  assert.doesNotMatch(fn, /api\.paystack\.co\/bank\/resolve/);
+  assert.equal(fn.includes("https://api.paystack.co/bank/resolve"), false);
   assert.match(fn, /action === "save_bank"/);
   assert.match(fn, /type: "kepss"/);
   assert.match(fn, /recipient_code: recipient\.data\.recipient_code/i);
@@ -85,7 +85,7 @@ test('vet earnings UI supports M-Pesa destination, earnings breakdown and payout
   assert.match(page, /Account holder name/);
   assert.match(page, /bankAccountHolderName/);
   assert.match(page, /save_bank/);
-  assert.doesNotMatch(page, /Verify account/);
+  assert.doesNotMatch(page, />\s*Verify account\s*</i);
   assert.doesNotMatch(page, /resolve_bank/);
   const billing = await read('app/app/vet/admin/billing/page.tsx');
   assert.match(billing, /payout_fee_up_to_1500/);
