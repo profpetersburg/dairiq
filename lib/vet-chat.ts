@@ -85,10 +85,11 @@ export async function fetchVetConversations(role: 'FARM' | 'VET'): Promise<VetCo
 async function withVetProfiles(conversations: VetConversation[]): Promise<VetConversation[]> {
   const vetIds = Array.from(new Set(conversations.map((c) => c.veterinarian_user_id)));
   if (vetIds.length === 0) return conversations;
-  const { data } = await supabase
-    .from('veterinarian_profiles')
+  const { data, error } = await supabase
+    .from('veterinarian_relationship_profiles')
     .select('user_id, full_name, phone, photo_path')
     .in('user_id', vetIds);
+  if (error) throw error;
   const byId = new Map((data ?? []).map((p) => [p.user_id as string, p]));
   return conversations.map((c) => ({
     ...c,
@@ -117,35 +118,41 @@ export type VetContact = {
 
 /** Authorised vets the farmer may contact: accepted links + accepted service requests. */
 export async function fetchContactableVets(farmId: string): Promise<VetContact[]> {
-  const [{ data: links }, { data: reqs }] = await Promise.all([
+  const [{ data: links, error: linksError }, { data: reqs, error: reqsError }] = await Promise.all([
     supabase
       .from('farm_veterinarians')
-      .select('veterinarian_user_id, status, veterinarian_profiles!inner(full_name, phone, photo_path)')
+      .select('veterinarian_user_id')
       .eq('farm_id', farmId)
       .eq('status', 'ACCEPTED'),
     supabase
       .from('vet_service_requests')
-      .select('veterinarian_user_id, status, veterinarian_profiles!inner(full_name, phone, photo_path)')
+      .select('veterinarian_user_id')
       .eq('farm_id', farmId)
       .eq('status', 'ACCEPTED'),
   ]);
+  if (linksError) throw linksError;
+  if (reqsError) throw reqsError;
 
-  const byId = new Map<string, VetContact>();
-  for (const row of [...(links ?? []), ...(reqs ?? [])] as unknown as {
-    veterinarian_user_id: string;
-    veterinarian_profiles: VetContactRow | VetContactRow[];
-  }[]) {
-    const profile = Array.isArray(row.veterinarian_profiles)
-      ? row.veterinarian_profiles[0]
-      : row.veterinarian_profiles;
-    byId.set(row.veterinarian_user_id, {
-      vetUserId: row.veterinarian_user_id,
-      vetName: profile?.full_name ?? '—',
-      phone: profile?.phone ?? null,
-      photoPath: profile?.photo_path ?? null,
-    });
-  }
-  return Array.from(byId.values());
+  const vetIds = Array.from(new Set([
+    ...(links ?? []).map((row) => row.veterinarian_user_id),
+    ...(reqs ?? []).map((row) => row.veterinarian_user_id),
+  ]));
+  if (vetIds.length === 0) return [];
+
+  // The relationship-scoped view exposes only contact-card fields to members
+  // of farms that have an explicit vet link or accepted service request.
+  const { data: profiles, error: profilesError } = await supabase
+    .from('veterinarian_relationship_profiles')
+    .select('user_id, full_name, phone, photo_path')
+    .in('user_id', vetIds);
+  if (profilesError) throw profilesError;
+
+  return (profiles ?? []).map((profile) => ({
+    vetUserId: profile.user_id,
+    vetName: profile.full_name ?? '—',
+    phone: profile.phone ?? null,
+    photoPath: profile.photo_path ?? null,
+  }));
 }
 
 type VetContactRow = { full_name: string | null; phone: string | null; photo_path: string | null };
