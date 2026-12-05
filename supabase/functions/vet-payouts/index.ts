@@ -46,7 +46,7 @@ Deno.serve(async (req: Request) => {
         method: "POST",
         headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
         body: JSON.stringify({
-          type: "mobile_money", name: holder, account_number: phone,
+          type: "mobile_money", name: holder, account_number: `0${phone.slice(-9)}`,
           bank_code: "MPESA", currency: "KES",
         }),
       });
