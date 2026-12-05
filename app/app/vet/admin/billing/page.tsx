@@ -130,7 +130,7 @@ export default function VetBillingAdminPage() {
     { key: 'individual_annual_fee', label: 'Individual vet — annual fee', step: '0.01' },
     { key: 'clinic_monthly_fee', label: 'Clinic — monthly fee', step: '0.01' },
     { key: 'clinic_annual_fee', label: 'Clinic — annual fee', step: '0.01' },
-    { key: 'consultation_commission_percent', label: 'Consultation commission (%)', step: '0.01', max: 100 },
+    { key: 'consultation_commission_percent', label: 'DairiQ consultation commission (%)', step: '0.01', max: 100 },
     { key: 'grace_period_days', label: 'Subscription grace period (days)', step: '1', max: 60 },
   ];
 
