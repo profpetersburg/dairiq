@@ -91,6 +91,8 @@ export default function VetBillingPage() {
     if (!user) return;
     setLoading(true);
     try {
+      const { error: accountSetupError } = await supabase.rpc('ensure_vet_individual_billing_account');
+      if (accountSetupError) throw accountSetupError;
       const [{ data: pricing, error: pricingError }, clinicList, { data: accountRows, error: accountError }] = await Promise.all([
         supabase.from('vet_platform_settings')
           .select('currency, individual_monthly_fee, individual_annual_fee, clinic_monthly_fee, clinic_annual_fee')
