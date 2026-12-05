@@ -151,6 +151,17 @@ Deno.serve(async (req: Request) => {
       return json({ success: true, account });
     }
 
+    if (action === "list_stp_audit") {
+      const { data: isAdmin, error: roleError } = await userClient.rpc("is_platform_super_admin");
+      if (roleError) throw roleError;
+      if (!isAdmin) return json({ error: "DairiQ platform administrator access required." }, 403);
+      const { data: events, error: eventsError } = await admin.from("vet_payout_stp_audit")
+        .select("id,payout_request_id,veterinarian_user_id,event_type,decision,reason,details,created_at")
+        .order("created_at", { ascending: false }).limit(100);
+      if (eventsError) throw eventsError;
+      return json({ success: true, events: events || [] });
+    }
+
     if (action === "update_stp_settings") {
       const { data: isAdmin, error: roleError } = await userClient.rpc("is_platform_super_admin");
       if (roleError) throw roleError;
