@@ -39,7 +39,7 @@ export default function VetPayoutRequestsAdminPage(){
     vetOutstanding:paidLedger.filter(x=>['AVAILABLE','REQUESTED','ON_HOLD'].includes(x.status)).reduce((s,x)=>s+Number(x.net_amount),0),
     vetPaid:paidLedger.filter(x=>x.status==='PAID').reduce((s,x)=>s+Number(x.net_amount),0),
    });
-   const ids=[...new Set(list.map(x=>x.payout_account_id))], vets=[...new Set(list.map(x=>x.veterinarian_user_id))];
+   const ids=Array.from(new Set(list.map(x=>x.payout_account_id))), vets=Array.from(new Set(list.map(x=>x.veterinarian_user_id)));
    const [a,v]=await Promise.all([ids.length?supabase.from('vet_payout_accounts').select('id,account_holder_name,destination_label,destination_masked').in('id',ids):Promise.resolve({data:[],error:null}),vets.length?supabase.from('veterinarian_profiles').select('user_id,full_name').in('user_id',vets):Promise.resolve({data:[],error:null})]);
    if(a.error)throw a.error;if(v.error)throw v.error;
    setAccounts(Object.fromEntries(((a.data??[]) as Account[]).map(x=>[x.id,x])));setNames(Object.fromEntries(((v.data??[]) as Profile[]).map(x=>[x.user_id,x.full_name])));
