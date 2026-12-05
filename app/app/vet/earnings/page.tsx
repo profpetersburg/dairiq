@@ -30,7 +30,7 @@ export default function VetEarningsPage() {
   const [holder, setHolder] = useState('');
   const [phone, setPhone] = useState('+254');
   const [accountId, setAccountId] = useState('');
-  const [payoutFees, setPayoutFees] = useState({ upTo1500: 20, upTo20000: 40, above20000: 60, bankUpTo1500: 0, bankUpTo20000: 0, bankAbove20000: 0 });
+  const [payoutFees, setPayoutFees] = useState({ upTo1500: 20, upTo20000: 40, above20000: 60, bankUpTo10000: 80, bankUpTo50000: 120, bankUpTo999999: 140, bankAbove999999: 350 });
   const [method, setMethod] = useState<'MPESA' | 'BANK'>('MPESA');
   const [banks, setBanks] = useState<Bank[]>([]);
   const [bankCode, setBankCode] = useState('');
@@ -47,11 +47,11 @@ export default function VetEarningsPage() {
         supabase.from('vet_payout_ledger').select('id,gross_amount,platform_commission,net_amount,currency,status,created_at,available_at').eq('veterinarian_user_id', user.id).order('created_at', { ascending: false }).limit(500),
         supabase.from('vet_payout_accounts').select('id,method,account_holder_name,destination_label,destination_masked,currency,status,is_default').eq('veterinarian_user_id', user.id).eq('status', 'ACTIVE').order('created_at', { ascending: false }),
         supabase.from('vet_payout_requests').select('id,gross_amount,processing_fee,amount,currency,status,requested_at,paid_at,failure_reason,provider_reference').eq('veterinarian_user_id', user.id).order('requested_at', { ascending: false }).limit(100),
-        supabase.from('vet_platform_settings').select('payout_fee_up_to_1500,payout_fee_up_to_20000,payout_fee_above_20000,bank_payout_fee_up_to_1500,bank_payout_fee_up_to_20000,bank_payout_fee_above_20000').eq('id',1).single(),
+        supabase.from('vet_platform_settings').select('payout_fee_up_to_1500,payout_fee_up_to_20000,payout_fee_above_20000,bank_payout_fee_up_to_10000,bank_payout_fee_up_to_50000,bank_payout_fee_up_to_999999,bank_payout_fee_above_999999').eq('id',1).single(),
       ]);
       if (l.error) throw l.error; if (a.error) throw a.error; if (p.error) throw p.error; if (settings.error) throw settings.error;
       setLedger((l.data ?? []) as Ledger[]); setAccounts((a.data ?? []) as Account[]); setPayouts((p.data ?? []) as Payout[]);
-      setPayoutFees({ upTo1500: Number(settings.data.payout_fee_up_to_1500), upTo20000: Number(settings.data.payout_fee_up_to_20000), above20000: Number(settings.data.payout_fee_above_20000), bankUpTo1500: Number(settings.data.bank_payout_fee_up_to_1500), bankUpTo20000: Number(settings.data.bank_payout_fee_up_to_20000), bankAbove20000: Number(settings.data.bank_payout_fee_above_20000) });
+      setPayoutFees({ upTo1500: Number(settings.data.payout_fee_up_to_1500), upTo20000: Number(settings.data.payout_fee_up_to_20000), above20000: Number(settings.data.payout_fee_above_20000), bankUpTo10000: Number(settings.data.bank_payout_fee_up_to_10000), bankUpTo50000: Number(settings.data.bank_payout_fee_up_to_50000), bankUpTo999999: Number(settings.data.bank_payout_fee_up_to_999999), bankAbove999999: Number(settings.data.bank_payout_fee_above_999999) });
       const { data: bankData, error: bankError } = await supabase.functions.invoke('vet-payouts', { body: { action: 'list_banks' } });
       if (bankError) throw bankError;
       if (!bankData?.success) throw new Error(bankData?.error || 'Could not load Kenyan banks');
@@ -72,9 +72,11 @@ export default function VetEarningsPage() {
   const paid = ledger.filter(x => x.status === 'PAID').reduce((s,x) => s + Number(x.net_amount), 0);
   const selectedAccount = accounts.find((a) => a.id === accountId);
   const feeSchedule = selectedAccount?.method === 'BANK'
-    ? { upTo1500: payoutFees.bankUpTo1500, upTo20000: payoutFees.bankUpTo20000, above20000: payoutFees.bankAbove20000 }
+    ? { upTo10000: payoutFees.bankUpTo10000, upTo50000: payoutFees.bankUpTo50000, upTo999999: payoutFees.bankUpTo999999, above999999: payoutFees.bankAbove999999 }
     : payoutFees;
-  const estimatedProcessingFee = available <= 1500 ? feeSchedule.upTo1500 : available <= 20000 ? feeSchedule.upTo20000 : feeSchedule.above20000;
+  const estimatedProcessingFee = selectedAccount?.method === 'BANK'
+    ? (available <= 10000 ? feeSchedule.upTo10000 : available <= 50000 ? feeSchedule.upTo50000 : available <= 999999 ? feeSchedule.upTo999999 : feeSchedule.above999999)
+    : (available <= 1500 ? feeSchedule.upTo1500 : available <= 20000 ? feeSchedule.upTo20000 : feeSchedule.above20000);
   const estimatedNetPayout = Math.max(0, available - estimatedProcessingFee);
 
   const saveAccount = async () => {
