@@ -1,0 +1,1 @@
+DROP INDEX IF EXISTS public.idx_support_messages_thread;
