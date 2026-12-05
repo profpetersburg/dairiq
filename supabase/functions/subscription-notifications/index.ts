@@ -45,7 +45,7 @@ async function deliverSms(db: ReturnType<typeof serviceClient>, row: Row) {
   const {data:settings}=await db.from("user_2fa_settings").select("two_factor_phone").eq("user_id",row.user_id).maybeSingle();
   const phone=settings?.two_factor_phone;
   if(!phone)return {ok:false,error:"No phone number on file"};
-  const normalized=phone.replace(/\\s/g,"").replace(/[-()]/g,"");
+  const normalized=phone.replace(/\s/g,"").replace(/[-()]/g,"");
   const to=normalized.startsWith("+")?normalized:normalized.startsWith("0")?"+254"+normalized.slice(1):"+"+normalized;
   const form=new URLSearchParams();form.append("From",from);form.append("To",to);form.append("Body",row.body.slice(0,1600));
   const response=await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`,{
@@ -57,7 +57,7 @@ async function deliverSms(db: ReturnType<typeof serviceClient>, row: Row) {
 Deno.serve(async(req:Request)=>{
   if(req.method==="OPTIONS")return new Response(null,{status:200,headers:corsHeaders});
   if(req.method!=="POST")return new Response(JSON.stringify({error:"Method not allowed"}),{status:405,headers:{...corsHeaders,"Content-Type":"application/json"}});
-  const token=(req.headers.get("Authorization")??"").replace(/^Bearer\\s+/i,"");
+  const token=(req.headers.get("Authorization")??"").replace(/^Bearer\s+/i,"");
   if(!token)return new Response(JSON.stringify({error:"Not authorized"}),{status:401,headers:{...corsHeaders,"Content-Type":"application/json"}});
   try{
     const db=serviceClient();
