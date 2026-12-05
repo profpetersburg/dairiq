@@ -229,13 +229,13 @@ Deno.serve(async (req: Request) => {
 
     const checkout = await response.json();
     if (!response.ok || !checkout?.status || !checkout?.data?.authorization_url) {
-      await admin.from("vet_payment_transactions")
-        .update({ status: "FAILED", provider_payload: checkout })
-        .eq("id", transactionId);
-      await admin.from("vet_consultation_invoices")
-        .update({ status: "ISSUED", updated_at: new Date().toISOString() })
-        .eq("id", refreshedInvoice.id)
-        .eq("status", "PENDING_PAYMENT");
+      const { error: failError } = await admin.rpc("fail_vet_consultation_payment", {
+        p_transaction_id: transactionId,
+        p_provider_payload: checkout,
+      });
+      if (failError) {
+        console.error("[vet-paystack-checkout] Could not release failed initialization:", failError.message);
+      }
       return json({ error: checkout?.message || "Paystack could not initialise this payment" }, 502);
     }
 
