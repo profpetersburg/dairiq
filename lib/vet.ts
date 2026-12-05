@@ -172,6 +172,15 @@ export type VetFarm = {
   responded_at: string | null;
 };
 
+type VetFarmLabel = { farm_id: string; farm_name: string; farm_location: string | null };
+
+async function fetchVetFarmLabels(farmIds: string[]): Promise<Map<string, VetFarmLabel>> {
+  if (farmIds.length === 0) return new Map();
+  const { data, error } = await supabase.rpc('get_my_vet_farm_labels', { p_farm_ids: farmIds });
+  if (error) throw error;
+  return new Map(((data ?? []) as VetFarmLabel[]).map((farm) => [farm.farm_id, farm]));
+}
+
 export type VetConsultation = {
   id: string;
   farm_id: string;
@@ -256,28 +265,22 @@ export type FollowupInput = {
 };
 
 export async function fetchMyVetFarms(vetUserId: string): Promise<VetFarm[]> {
-  const { data: links, error: linksError } = await supabase
+  const { data: links, error } = await supabase
     .from('farm_veterinarians')
     .select('id, farm_id, relationship_type, status, responded_at')
     .eq('veterinarian_user_id', vetUserId)
     .order('responded_at', { ascending: false });
-  if (linksError) throw linksError;
+  if (error) throw error;
 
   const rows = links ?? [];
-  const farmIds = Array.from(new Set(rows.map((row) => row.farm_id)));
-  const { data: farmRows, error: farmsError } = farmIds.length
-    ? await supabase.from('farms').select('id, name, location').in('id', farmIds)
-    : { data: [], error: null };
-  if (farmsError) throw farmsError;
-
-  const farmsById = new Map((farmRows ?? []).map((farm) => [farm.id, farm]));
+  const labels = await fetchVetFarmLabels(Array.from(new Set(rows.map((row) => row.farm_id))));
   return rows.map((row) => {
-    const farm = farmsById.get(row.farm_id);
+    const farm = labels.get(row.farm_id);
     return {
       id: row.id,
       farm_id: row.farm_id,
-      farm_name: farm?.name?.trim() || 'Farm name unavailable',
-      farm_location: farm?.location ?? null,
+      farm_name: farm?.farm_name?.trim() || 'Farm name unavailable',
+      farm_location: farm?.farm_location ?? null,
       relationship_type: row.relationship_type,
       status: row.status,
       responded_at: row.responded_at,
@@ -341,15 +344,10 @@ export async function fetchVetConsultations(farmIds: string[]): Promise<VetConsu
   if (error) throw error;
 
   const rows = data ?? [];
-  const relatedFarmIds = Array.from(new Set(rows.map((row) => row.farm_id)));
-  const { data: farmRows, error: farmsError } = relatedFarmIds.length
-    ? await supabase.from('farms').select('id, name').in('id', relatedFarmIds)
-    : { data: [], error: null };
-  if (farmsError) throw farmsError;
-  const farmsById = new Map((farmRows ?? []).map((farm) => [farm.id, farm]));
+  const labels = await fetchVetFarmLabels(Array.from(new Set(rows.map((row) => row.farm_id))));
   return rows.map((row) => ({
     ...row,
-    farms: { name: farmsById.get(row.farm_id)?.name ?? 'Farm name unavailable' },
+    farms: { name: labels.get(row.farm_id)?.farm_name ?? 'Farm name unavailable' },
   })) as unknown as VetConsultation[];
 }
 
@@ -468,14 +466,19 @@ export async function fetchVetServiceRequests(
 ): Promise<VetServiceRequest[]> {
   let query = supabase
     .from('vet_service_requests')
-    .select('*, farms(name)')
+    .select('*')
     .order('created_at', { ascending: false })
     .limit(100);
   if (filter.vetUserId) query = query.eq('veterinarian_user_id', filter.vetUserId);
   if (filter.farmId) query = query.eq('farm_id', filter.farmId);
   const { data, error } = await query;
   if (error) throw error;
-  return (data ?? []) as unknown as VetServiceRequest[];
+  const rows = data ?? [];
+  const labels = await fetchVetFarmLabels(Array.from(new Set(rows.map((row) => row.farm_id))));
+  return rows.map((row) => ({
+    ...row,
+    farms: { name: labels.get(row.farm_id)?.farm_name ?? 'Farm name unavailable' },
+  })) as unknown as VetServiceRequest[];
 }
 
 export async function respondToServiceRequest(
@@ -527,14 +530,19 @@ export async function fetchVetAppointments(
 ): Promise<VetAppointment[]> {
   let query = supabase
     .from('vet_appointments')
-    .select('*, animals(tag, name), farms(name)')
+    .select('*, animals(tag, name)')
     .order('scheduled_at', { ascending: false })
     .limit(100);
   if (filter.vetUserId) query = query.eq('veterinarian_user_id', filter.vetUserId);
   if (filter.farmId) query = query.eq('farm_id', filter.farmId);
   const { data, error } = await query;
   if (error) throw error;
-  return (data ?? []) as unknown as VetAppointment[];
+  const rows = data ?? [];
+  const labels = await fetchVetFarmLabels(Array.from(new Set(rows.map((row) => row.farm_id))));
+  return rows.map((row) => ({
+    ...row,
+    farms: { name: labels.get(row.farm_id)?.farm_name ?? 'Farm name unavailable' },
+  })) as unknown as VetAppointment[];
 }
 
 export async function createAppointment(input: {
