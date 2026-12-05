@@ -151,6 +151,56 @@ Deno.serve(async (req: Request) => {
       return json({ success: true, account });
     }
 
+    if (action === "process_stp_request") {
+      const requestId = String(body.requestId || "");
+      if (!/^[0-9a-f-]{36}$/i.test(requestId)) return json({ error: "Invalid payout request." }, 400);
+      // The RPC derives the vet identity from the authenticated JWT and atomically evaluates STP eligibility.
+      const { data: claimed, error: claimError } = await userClient.rpc("claim_vet_payout_request_stp", { p_request_id: requestId });
+      if (claimError) throw claimError;
+      if (!claimed?.eligible) return json({ success: true, automatic: false, manualReview: true, reason: claimed?.reason || "Manual review required." });
+      const reference = `dairiq_vet_payout_${requestId.replaceAll("-", "")}`;
+      const { error: referenceError } = await admin.from("vet_payout_requests")
+        .update({ provider: "PAYSTACK", provider_reference: reference, updated_at: new Date().toISOString() })
+        .eq("id", requestId).eq("status", "PROCESSING");
+      if (referenceError) throw referenceError;
+      const transferResponse = await fetch("https://api.paystack.co/transfer", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          source: "balance", amount: Math.round(Number(claimed.amount) * 100),
+          recipient: claimed.recipient_code, reason: `DairiQ veterinarian STP payout ${requestId}`,
+          reference, currency: claimed.currency,
+        }),
+      });
+      let transfer: Record<string, any>;
+      try { transfer = await transferResponse.json(); }
+      catch { transfer = {}; }
+      if (!transferResponse.ok || !transfer.status || !transfer.data) {
+        // Do not release funds or submit a second transfer on an ambiguous provider response.
+        await admin.from("vet_payout_stp_audit").insert({
+          payout_request_id: requestId, veterinarian_user_id: user.id, event_type: "TRANSFER_SUBMITTED",
+          decision: "PENDING", reason: transfer.message || "Paystack response requires reconciliation.",
+          details: { http_status: transferResponse.status, reference },
+        });
+        return json({ success: true, automatic: true, status: "PROCESSING", reference,
+          message: "The payout was submitted for provider reconciliation. It will not be resubmitted automatically." }, 202);
+      }
+      const providerStatus = String(transfer.data.status || "pending").toLowerCase();
+      const { error: finalizeError } = await admin.rpc("finalize_vet_payout_transfer", {
+        p_request_id: requestId, p_status: "PROCESSING", p_provider_reference: reference,
+        p_transfer_code: transfer.data.transfer_code || null, p_failure_reason: null,
+      });
+      if (finalizeError) throw finalizeError;
+      await admin.from("vet_payout_stp_audit").insert({
+        payout_request_id: requestId, veterinarian_user_id: user.id, event_type: "TRANSFER_SUBMITTED",
+        decision: providerStatus === "otp" ? "MANUAL_REVIEW" : "PENDING",
+        reason: providerStatus === "otp" ? "Paystack requires business-owner OTP approval." : "Transfer accepted by Paystack; awaiting verified final status.",
+        details: { reference, transfer_code: transfer.data.transfer_code || null, provider_status: providerStatus },
+      });
+      return json({ success: true, automatic: true, status: providerStatus, otpRequired: providerStatus === "otp",
+        reference, message: transfer.message || "Transfer submitted to Paystack." });
+    }
+
     if (action === "process_request" || action === "finalize_otp" || action === "verify_request") {
       const { data: isAdmin, error: roleError } = await userClient.rpc("is_platform_super_admin");
       if (roleError) throw roleError;
