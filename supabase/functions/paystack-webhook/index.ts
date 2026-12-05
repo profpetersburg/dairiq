@@ -244,17 +244,9 @@ Deno.serve(async (req: Request) => {
       const receivedCurrency = String(tx.currency || "").toUpperCase();
       if (Math.round(receivedAmount * 100) !== Math.round(Number(payment.amount) * 100) ||
           receivedCurrency !== String(payment.currency).toUpperCase()) {
-        await supabase.from("vet_payment_transactions")
-          .update({ status: "FAILED", provider_payload: tx })
-          .eq("id", payment.id)
-          .eq("status", "PENDING");
-        if (payment.invoice_id) {
-          await supabase.from("vet_consultation_invoices")
-            .update({ status: "ISSUED", updated_at: new Date().toISOString() })
-            .eq("id", payment.invoice_id)
-            .eq("status", "PENDING_PAYMENT");
-        }
-        console.error("[paystack-webhook] Veterinary payment amount/currency mismatch");
+        // Keep this attempt and invoice locked for manual reconciliation: Paystack
+        // says money moved, but the amount/currency does not match the invoice.
+        console.error("[paystack-webhook] Veterinary payment amount/currency mismatch; invoice held for reconciliation");
         return;
       }
 
@@ -267,16 +259,11 @@ Deno.serve(async (req: Request) => {
       });
       if (error) throw new Error(error.message);
     } else if (event.event === "charge.failed") {
-      await supabase.from("vet_payment_transactions")
-        .update({ status: "FAILED", provider_payload: tx })
-        .eq("id", payment.id)
-        .eq("status", "PENDING");
-      if (payment.invoice_id) {
-        await supabase.from("vet_consultation_invoices")
-          .update({ status: "ISSUED", updated_at: new Date().toISOString() })
-          .eq("id", payment.invoice_id)
-          .eq("status", "PENDING_PAYMENT");
-      }
+      const { error } = await supabase.rpc("fail_vet_consultation_payment", {
+        p_transaction_id: payment.id,
+        p_provider_payload: tx,
+      });
+      if (error) throw new Error(error.message);
     }
   }
 
