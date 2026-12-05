@@ -55,8 +55,10 @@ Deno.serve(async (req: Request) => {
         return json({ error: recipient.message || "Paystack could not register this M-Pesa destination." }, 502);
       }
 
-      await admin.from("vet_payout_accounts").update({ is_default: false, updated_at: new Date().toISOString() })
+      const { error: defaultsError } = await admin.from("vet_payout_accounts")
+        .update({ is_default: false, updated_at: new Date().toISOString() })
         .eq("veterinarian_user_id", user.id).eq("status", "ACTIVE");
+      if (defaultsError) throw defaultsError;
       const { data: account, error: insertError } = await admin.from("vet_payout_accounts").insert({
         veterinarian_user_id: user.id, method: "MPESA", account_holder_name: holder,
         recipient_code: recipient.data.recipient_code, destination_label: "M-PESA",
@@ -120,7 +122,7 @@ Deno.serve(async (req: Request) => {
       const canonicalBankName = String(selectedBank.name);
 
       // Kenya is not currently supported by Paystack's automatic account-name resolution API.
-      // The vet supplies the account holder name; Paystack validates the recipient when it is created.
+      // The vet supplies the account holder name; automatic name-to-account verification is unavailable for Kenya.
       const resolvedName = accountHolderName;
       const recipientResponse = await fetch("https://api.paystack.co/transferrecipient", {
         method: "POST",
