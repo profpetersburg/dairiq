@@ -228,7 +228,17 @@ Deno.serve(async (req: Request) => {
 
     const requestBody = await req.clone().json().catch(() => ({}));
     if (requestBody?.action === "health") {
-      return new Response(JSON.stringify({ ok: true, dispatcher: "ready" }), {
+      const { data: mailSettings } = await supabase
+        .from("site_settings")
+        .select("from_email")
+        .eq("id", 1)
+        .maybeSingle();
+      return new Response(JSON.stringify({
+        ok: true,
+        dispatcher: "ready",
+        emailProviderConfigured: Boolean(Deno.env.get("RESEND_API_KEY")),
+        senderConfigured: Boolean(mailSettings?.from_email),
+      }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
