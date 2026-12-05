@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import {
-  Loader2, Stethoscope, Plus, CalendarDays, ShieldAlert, MapPin, BellRing, UserRoundSearch,
+  Loader2, Stethoscope, Plus, CalendarDays, ShieldAlert, MapPin, BellRing, UserRoundSearch, Search, SlidersHorizontal, BadgeCheck, Clock3,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -43,8 +43,12 @@ export function VetCareSection({ farmId }: { farmId: string }) {
   const [links, setLinks] = useState<Awaited<ReturnType<typeof fetchFarmVetLinks>>>([]);
   const [requests, setRequests] = useState<VetServiceRequest[]>([]);
   const [appointments, setAppointments] = useState<VetAppointment[]>([]);
-  const [countyFilter, setCountyFilter] = useState('');
+  const [vetSearch, setVetSearch] = useState('');
+  const [serviceFilter, setServiceFilter] = useState('ALL');
+  const [emergencyOnly, setEmergencyOnly] = useState(false);
+  const [connectingVetId, setConnectingVetId] = useState<string | null>(null);
   const [requestOpen, setRequestOpen] = useState(false);
+  const [selectedVetForRequest, setSelectedVetForRequest] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -68,17 +72,24 @@ export function VetCareSection({ farmId }: { farmId: string }) {
 
   useEffect(() => { load(); }, [load]);
 
-  const connectedOrPending = new Set(links.map((l) => l.veterinarian_user_id));
-  const activeVets = links.filter((l) => l.status === 'ACCEPTED');
-  const vetOptions = Object.values(
-    Object.fromEntries(
-      [
-        ...activeVets.map((l) => [l.veterinarian_user_id, l.vet_name ?? '—']),
-        ...directory.map((d) => [d.user_id, d.full_name ?? '—']),
-      ]
-    )
-  ) as string[];
-  const vetIds = Array.from(new Set([...activeVets.map((l) => l.veterinarian_user_id), ...directory.map((d) => d.user_id)]));
+  const activeVets = links.filter((link) => link.status === 'ACCEPTED');
+  const connectedOrPending = new Set(links
+    .filter((link) => link.status === 'PENDING' || link.status === 'ACCEPTED')
+    .map((link) => link.veterinarian_user_id));
+  // Service requests are offered only to vets with an accepted farm relationship.
+  const vetNameById = new Map<string, string>();
+  activeVets.forEach((link) => vetNameById.set(link.veterinarian_user_id, link.vet_name ?? 'Veterinarian'));
+  const vetIds = Array.from(vetNameById.keys());
+  const vetOptions = vetIds.map((id) => vetNameById.get(id) ?? 'Veterinarian');
+  const availableServices = Array.from(new Set(directory.flatMap((vet) => vet.services_offered ?? []))).sort();
+  const filteredDirectory = directory.filter((vet) => {
+    const query = vetSearch.trim().toLowerCase();
+    const searchable = [vet.full_name, vet.town, vet.sub_county, vet.county, vet.specialisation,
+      ...(vet.areas_of_practice ?? []), ...(vet.services_offered ?? [])].filter(Boolean).join(' ').toLowerCase();
+    const matchesSearch = !query || searchable.includes(query);
+    const matchesService = serviceFilter === 'ALL' || (vet.services_offered ?? []).includes(serviceFilter);
+    return matchesSearch && matchesService && (!emergencyOnly || vet.emergency_available);
+  });
 
   if (loading) {
     return (
@@ -106,13 +117,13 @@ export function VetCareSection({ farmId }: { farmId: string }) {
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="font-display text-base font-bold">{t('vet.farm.yourVets')}</h3>
-          <Button size="sm" variant="outline" onClick={() => setRequestOpen(true)}>
+          <Button size="sm" variant="outline" disabled={activeVets.length === 0} onClick={() => { setSelectedVetForRequest(null); setRequestOpen(true); }}>
             <Plus className="mr-1.5 h-4 w-4" />
             {t('vet.farm.newRequest')}
           </Button>
         </div>
         {links.length === 0 ? (
-          <Card><CardContent className="py-6 text-center text-sm text-muted-foreground">{t('vet.farm.noVets')}</CardContent></Card>
+          <Card><CardContent className="py-6 text-center text-sm text-muted-foreground">{t('vet.farm.noVets')}<p className="mt-2 text-xs">Browse the verified directory below and request a connection. Once the vet accepts, you can request visits and other services here.</p></CardContent></Card>
         ) : (
           <div className="grid gap-3 sm:grid-cols-2">
             {links.map((l) => (
@@ -122,6 +133,8 @@ export function VetCareSection({ farmId }: { farmId: string }) {
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">{l.vet_name ?? '—'}</p>
                     <p className="truncate text-xs text-muted-foreground">{l.vet_county ?? ''}</p>
+                    {l.status === 'PENDING' && <p className="mt-1 text-xs text-gold-700">Waiting for the veterinarian to accept your connection request</p>}
+                    {l.status === 'ACCEPTED' && <p className="mt-1 text-xs text-leaf-700">Connected — you can now request veterinary services</p>}
                   </div>
                   <Badge variant="outline" className={cn(
                     'text-xs',
@@ -133,6 +146,11 @@ export function VetCareSection({ farmId }: { farmId: string }) {
                   )}>
                     {t(`vet.relStatus.${l.status}`)}
                   </Badge>
+                  {l.status === 'ACCEPTED' && (
+                    <Button size="sm" variant="outline" onClick={() => { setSelectedVetForRequest(l.veterinarian_user_id); setRequestOpen(true); }}>
+                      <CalendarDays className="mr-1.5 h-4 w-4" />Request service
+                    </Button>
+                  )}
                   {l.status === 'ACCEPTED' && (
                     <VetContactActions
                       farmId={farmId}
@@ -180,8 +198,11 @@ export function VetCareSection({ farmId }: { farmId: string }) {
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">{r.service_type}</p>
                     <p className="truncate text-xs text-muted-foreground">
-                      {r.preferred_date ?? ''}{r.description ? ` · ${r.description}` : ''}
+                      {links.find((link) => link.veterinarian_user_id === r.veterinarian_user_id)?.vet_name
+                        ? `With ${links.find((link) => link.veterinarian_user_id === r.veterinarian_user_id)?.vet_name}`
+                        : 'Veterinarian'}{r.preferred_date ? ` · Preferred date: ${r.preferred_date}` : ''}
                     </p>
+                    {r.description && <p className="line-clamp-2 text-xs text-muted-foreground">{r.description}</p>}
                     {r.response_note && (
                       <p className="mt-1 truncate text-xs text-muted-foreground">{r.response_note}</p>
                     )}
@@ -202,8 +223,8 @@ export function VetCareSection({ farmId }: { farmId: string }) {
                       farmId={farmId}
                       farmName={farm?.name}
                       vetUserId={r.veterinarian_user_id}
-                      vetName="—"
-                      vetPhone={null}
+                      vetName={links.find((link) => link.veterinarian_user_id === r.veterinarian_user_id)?.vet_name ?? 'Veterinarian'}
+                      vetPhone={links.find((link) => link.veterinarian_user_id === r.veterinarian_user_id)?.vet_phone ?? null}
                     />
                   )}
                   {r.status === 'PENDING' && (
@@ -257,34 +278,61 @@ export function VetCareSection({ farmId }: { farmId: string }) {
       </section>
 
       {/* Find a veterinarian */}
-      <section className="space-y-3">
-        <h3 className="font-display text-base font-bold">{t('vet.farm.findVet')}</h3>
-        <Input
-          placeholder={t('vet.farm.countyFilter')}
-          value={countyFilter}
-          onChange={(e) => setCountyFilter(e.target.value)}
-          className="max-w-xs"
-        />
+      <section className="space-y-4">
+        <div className="space-y-1">
+          <h3 className="font-display text-base font-bold">{t('vet.farm.findVet')}</h3>
+          <p className="text-sm text-muted-foreground">Search verified veterinarians by name, location, specialisation or the service your herd needs. Send a connection request before starting ongoing care.</p>
+        </div>
+        <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(190px,240px)]">
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              aria-label="Search veterinarians"
+              placeholder="Name, town, county or specialisation"
+              value={vetSearch}
+              onChange={(e) => setVetSearch(e.target.value)}
+              className="pl-9"
+            />
+          </div>
+          <Select value={serviceFilter} onValueChange={setServiceFilter}>
+            <SelectTrigger aria-label="Filter by service"><SelectValue placeholder="All services" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="ALL">All services</SelectItem>
+              {availableServices.map((service) => <SelectItem key={service} value={service}>{service}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Button type="button" size="sm" variant={emergencyOnly ? 'default' : 'outline'} onClick={() => setEmergencyOnly((value) => !value)}>
+            <SlidersHorizontal className="mr-1.5 h-4 w-4" />
+            {emergencyOnly ? 'Showing emergency-ready vets' : 'Emergency availability'}
+          </Button>
+          <p className="text-xs text-muted-foreground">{filteredDirectory.length} of {directory.length} verified vets</p>
+        </div>
         {directory.length === 0 ? (
           <Card>
             <CardContent className="flex flex-col items-center gap-2 py-10 text-center">
               <UserRoundSearch className="h-8 w-8 text-muted-foreground" />
               <p className="text-sm text-muted-foreground">{t('vet.farm.noDirectory')}</p>
+              <p className="text-xs text-muted-foreground">Approved veterinarians will appear here once their professional profiles have been verified.</p>
             </CardContent>
           </Card>
+        ) : filteredDirectory.length === 0 ? (
+          <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">No verified veterinarians match those filters. Try a different search or clear the emergency filter.</CardContent></Card>
         ) : (
           <div className="grid gap-3 sm:grid-cols-2">
-            {directory
-              .filter((d) => !countyFilter || (d.county ?? '').toLowerCase().includes(countyFilter.toLowerCase()))
-              .map((d) => (
+            {filteredDirectory.map((d) => (
                 <Card key={d.user_id}>
                   <CardContent className="space-y-2 p-4">
                     <div className="flex items-center gap-3">
-                      <Stethoscope className="h-5 w-5 shrink-0 text-primary" />
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"><Stethoscope className="h-5 w-5" /></div>
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-medium">{d.full_name ?? '—'}</p>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="truncate text-sm font-semibold">{d.full_name ?? 'Veterinarian'}</p>
+                          <Badge variant="outline" className="border-leaf-200 bg-leaf-50 text-[10px] text-leaf-700"><BadgeCheck className="mr-1 h-3 w-3" />Verified</Badge>
+                        </div>
                         <p className="flex items-center gap-1 truncate text-xs text-muted-foreground">
-                          <MapPin className="h-3 w-3" />{[d.town, d.county].filter(Boolean).join(', ') || '—'}
+                          <MapPin className="h-3 w-3" />{[d.town, d.sub_county, d.county].filter(Boolean).join(', ') || 'Location not provided'}
                         </p>
                       </div>
                       {d.emergency_available && (
@@ -293,7 +341,13 @@ export function VetCareSection({ farmId }: { farmId: string }) {
                         </Badge>
                       )}
                     </div>
-                    {d.specialisation && <p className="text-xs text-muted-foreground">{d.specialisation}</p>}
+                    {d.specialisation && <p className="text-sm font-medium text-foreground">{d.specialisation}</p>}
+                    <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
+                      {d.years_experience != null && <span className="inline-flex items-center gap-1"><Clock3 className="h-3.5 w-3.5" />{d.years_experience} years' experience</span>}
+                      {d.emergency_available && <span className="text-danger-700">Emergency call-outs</span>}
+                    </div>
+                    {!!d.areas_of_practice?.length && <div className="flex flex-wrap gap-1">{d.areas_of_practice.slice(0, 4).map((area) => <Badge key={area} variant="secondary" className="text-[10px]">{area}</Badge>)}</div>}
+                    {!!d.services_offered?.length && <div className="flex flex-wrap gap-1">{d.services_offered.slice(0, 5).map((service) => <Badge key={service} variant="outline" className="text-[10px]">{service}</Badge>)}</div>}
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       {d.consultation_fee != null && (
                         <span className="text-xs text-muted-foreground" data-numeric>
@@ -304,16 +358,21 @@ export function VetCareSection({ farmId }: { farmId: string }) {
                         <Button
                           size="sm"
                           variant="outline"
+                          disabled={connectingVetId === d.user_id}
                           onClick={async () => {
+                            setConnectingVetId(d.user_id);
                             try {
                               await requestFarmVetConnection(farmId, d.user_id, 'SERVICE_REQUEST');
-                              toast.success(t('vet.farm.connectionRequested'));
-                              load();
+                              toast.success(`Connection request sent to ${d.full_name ?? 'the veterinarian'}. You can track its status under Your veterinarians.`);
+                              await load();
                             } catch {
                               toast.error(t('vet.farm.connectionFailed'));
+                            } finally {
+                              setConnectingVetId(null);
                             }
                           }}
                         >
+                          {connectingVetId === d.user_id ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Plus className="mr-1.5 h-4 w-4" />}
                           {t('vet.farm.requestConnection')}
                         </Button>
                       ) : (
@@ -333,20 +392,22 @@ export function VetCareSection({ farmId }: { farmId: string }) {
         farmId={farmId}
         vetIds={vetIds}
         vetOptions={vetOptions}
-        onCreated={() => { setRequestOpen(false); load(); }}
+        preselectedVetId={selectedVetForRequest}
+        onCreated={() => { setRequestOpen(false); setSelectedVetForRequest(null); load(); }}
       />
     </div>
   );
 }
 
 function NewRequestDialog({
-  open, onOpenChange, farmId, vetIds, vetOptions, onCreated,
+  open, onOpenChange, farmId, vetIds, vetOptions, preselectedVetId, onCreated,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   farmId: string;
   vetIds: string[];
   vetOptions: string[];
+  preselectedVetId: string | null;
   onCreated: () => void;
 }) {
   const { t } = usePreferences();
@@ -356,6 +417,10 @@ function NewRequestDialog({
   const [description, setDescription] = useState('');
   const [preferredDate, setPreferredDate] = useState('');
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (open) setVetUserId(preselectedVetId ?? '');
+  }, [open, preselectedVetId]);
 
   const submit = async () => {
     if (!vetUserId) return;
@@ -386,10 +451,12 @@ function NewRequestDialog({
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle>{t('vet.farm.newRequestTitle')}</DialogTitle>
+          <p className="text-sm text-muted-foreground">Choose a connected veterinarian and tell them what your herd needs. They will review the request and respond in their vet portal.</p>
         </DialogHeader>
         <div className="space-y-4">
           <div className="space-y-1.5">
             <Label>{t('vet.farm.selectVet')}</Label>
+            {vetIds.length === 0 && <p className="text-xs text-muted-foreground">You need an accepted veterinarian connection before requesting a service.</p>}
             <Select value={vetUserId} onValueChange={setVetUserId}>
               <SelectTrigger><SelectValue placeholder={t('vet.farm.selectVet')} /></SelectTrigger>
               <SelectContent>

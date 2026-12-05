@@ -1,19 +1,7 @@
 import './globals.css';
 import type { Metadata } from 'next';
-import { Inter, Sora } from 'next/font/google';
 import { ServiceWorkerRegistration } from '@/components/offline/sw-registration';
 import { InstallPrompt } from '@/components/offline/install-prompt';
-
-const inter = Inter({
-  subsets: ['latin'],
-  variable: '--font-inter',
-  display: 'swap',
-});
-const sora = Sora({
-  subsets: ['latin'],
-  variable: '--font-sora',
-  display: 'swap',
-});
 
 const SITE_URL = 'https://dairiq.com';
 const SITE_NAME = 'DairiQ';
@@ -125,7 +113,7 @@ export default function RootLayout({
         <link rel="alternate" hrefLang="sw" href="https://dairiq.com/sw" />
         <link rel="alternate" hrefLang="x-default" href="https://dairiq.com/" />
       </head>
-      <body className={`${inter.variable} ${sora.variable} font-sans antialiased`}>
+      <body className="font-sans antialiased">
         {children}
         <InstallPrompt />
         <ServiceWorkerRegistration />

@@ -23,8 +23,8 @@ INSERT INTO public.vet_subscriptions (
   id, billing_account_id, status, billing_cycle, currency, amount,
   trial_ends_at, paid_through_at
 ) VALUES
-  ('53000000-0000-4000-8000-000000000001', '52000000-0000-4000-8000-000000000001', 'TRIALING', 'monthly', 'KES', 1500, now() + interval '7 days', NULL),
-  ('53000000-0000-4000-8000-000000000002', '52000000-0000-4000-8000-000000000002', 'TRIALING', 'monthly', 'KES', 1500, now() - interval '10 days', NULL),
+  ('53000000-0000-4000-8000-000000000001', '52000000-0000-4000-8000-000000000001', 'TRIAL', 'monthly', 'KES', 1500, now() + interval '7 days', NULL),
+  ('53000000-0000-4000-8000-000000000002', '52000000-0000-4000-8000-000000000002', 'TRIAL', 'monthly', 'KES', 1500, now() - interval '10 days', NULL),
   ('53000000-0000-4000-8000-000000000003', '52000000-0000-4000-8000-000000000003', 'ACTIVE', 'monthly', 'KES', 1500, NULL, now() - interval '1 day')
 ON CONFLICT (id) DO NOTHING;
 

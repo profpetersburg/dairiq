@@ -5,6 +5,7 @@ import { Plus, Stethoscope, Loader2, AlertCircle, Droplets, Beef, Pencil, Trash2
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { VetCareSection, DiseaseSection } from '@/components/vet/farm-vet-health';
 import { VetMessagesSection } from '@/components/vet/vet-chat';
+import { VetInvoicesSection } from '@/components/vet/vet-invoices';
 import { VetContactLauncher } from '@/components/vet/vet-contact-actions';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -50,6 +51,16 @@ import { toast } from 'sonner';
 import { usePreferences } from '@/lib/preferences-context';
 
 type Animal = { id: string; tag: string; name: string };
+type WithdrawalRecord = {
+  id: string;
+  animal_id: string;
+  withdrawal_type: 'MILK' | 'MEAT';
+  starts_on: string;
+  ends_on: string;
+  notes: string | null;
+  animals: { tag: string; name: string }[] | null;
+};
+
 type HealthEvent = {
   id: string;
   date: string;
@@ -71,6 +82,7 @@ export default function HealthPage() {
   const { isOnline } = useOffline();
   const [animals, setAnimals] = useState<Animal[]>([]);
   const [events, setEvents] = useState<HealthEvent[]>([]);
+  const [withdrawalRecords, setWithdrawalRecords] = useState<WithdrawalRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [addOpen, setAddOpen] = useState(false);
   const [editEvent, setEditEvent] = useState<HealthEvent | null>(null);
@@ -81,12 +93,14 @@ export default function HealthPage() {
   const fetchAll = useCallback(async () => {
     if (!farm) return;
     setLoading(true);
-    const [animalsRes, healthRes] = await Promise.all([
+    const [animalsRes, healthRes, withdrawalsRes] = await Promise.all([
       supabase.from('animals').select('id, tag, name').eq('farm_id', farm.id).order('tag'),
       supabase.from('health_events').select('id, date, event_type, description, vet, status, withdrawal_end, animal_id, animals(tag, name)').eq('farm_id', farm.id).order('date', { ascending: false }).limit(50),
+      supabase.from('animal_withdrawal_periods').select('id, animal_id, withdrawal_type, starts_on, ends_on, notes, animals(tag, name)').eq('farm_id', farm.id).order('ends_on', { ascending: true }).limit(200),
     ]);
     setAnimals(animalsRes.data || []);
     setEvents(healthRes.data || []);
+    setWithdrawalRecords((withdrawalsRes.data || []) as WithdrawalRecord[]);
     setLoading(false);
   }, [farm]);
 
@@ -104,6 +118,9 @@ export default function HealthPage() {
     );
   }
 
+  const activeWithdrawalRecords = withdrawalRecords.filter((record) => record.ends_on >= new Date().toISOString().slice(0, 10));
+  const activeMilkWithdrawals = activeWithdrawalRecords.filter((record) => record.withdrawal_type === 'MILK');
+  const activeMeatWithdrawals = activeWithdrawalRecords.filter((record) => record.withdrawal_type === 'MEAT');
   const activeWithdrawals = events.filter((e) => e.status === 'Active' && e.withdrawal_end);
   const activeTreatments = events.filter((e) => e.status === 'Active');
 
@@ -129,11 +146,56 @@ export default function HealthPage() {
       <TabsList>
         <TabsTrigger value="records">{t('health.tab.records')}</TabsTrigger>
         <TabsTrigger value="vet">{t('health.tab.vet')}</TabsTrigger>
+        <TabsTrigger value="invoices">Invoices</TabsTrigger>
         <TabsTrigger value="disease">{t('health.tab.disease')}</TabsTrigger>
         <TabsTrigger value="messages">{t('health.tab.messages')}</TabsTrigger>
       </TabsList>
 
       <TabsContent value="records" className="mt-4 space-y-4">
+      {activeWithdrawalRecords.length > 0 && (
+        <div className="grid gap-3 md:grid-cols-2">
+          {activeMilkWithdrawals.length > 0 && (
+            <Card className="border-danger-500/25 bg-danger-50">
+              <CardContent className="p-4">
+                <div className="mb-3 flex items-center gap-2">
+                  <Droplets className="h-5 w-5 text-danger-600" aria-hidden="true" />
+                  <p className="font-semibold text-danger-700">{t('health.milkWithdrawal', 'Milk withdrawal')}</p>
+                </div>
+                <div className="space-y-2">
+                  {activeMilkWithdrawals.map((record) => {
+                    const animal = Array.isArray(record.animals) ? record.animals[0] : record.animals;
+                    return <div key={record.id} className="flex flex-wrap justify-between gap-2 text-sm">
+                      <span className="text-danger-900">{animal ? `${animal.tag} — ${animal.name}` : t('health.unknown')}</span>
+                      <span className="font-medium text-danger-700" data-numeric>{t('health.until', { date: record.ends_on })}</span>
+                    </div>;
+                  })}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+          {activeMeatWithdrawals.length > 0 && (
+            <Card className="border-danger-500/25 bg-danger-50">
+              <CardContent className="p-4">
+                <div className="mb-3 flex items-center gap-2">
+                  <Beef className="h-5 w-5 text-danger-600" aria-hidden="true" />
+                  <p className="font-semibold text-danger-700">{t('health.meatWithdrawal', 'Meat withdrawal')}</p>
+                </div>
+                <div className="space-y-2">
+                  {activeMeatWithdrawals.map((record) => {
+                    const animal = Array.isArray(record.animals) ? record.animals[0] : record.animals;
+                    return <div key={record.id} className="flex flex-wrap justify-between gap-2 text-sm">
+                      <span className="text-danger-900">{animal ? `${animal.tag} — ${animal.name}` : t('health.unknown')}</span>
+                      <span className="font-medium text-danger-700" data-numeric>{t('health.until', { date: record.ends_on })}</span>
+                    </div>;
+                  })}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      )}
+
+
       {activeWithdrawals.length > 0 && (
         <Card className="border-danger-500/25 bg-danger-50">
           <CardContent className="pt-4">
@@ -317,6 +379,10 @@ export default function HealthPage() {
 
       <TabsContent value="vet" className="mt-4">
         <VetCareSection farmId={farm.id} />
+      </TabsContent>
+
+      <TabsContent value="invoices" className="mt-4">
+        <VetInvoicesSection farmId={farm.id} />
       </TabsContent>
 
       <TabsContent value="disease" className="mt-4">

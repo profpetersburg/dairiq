@@ -1,6 +1,4 @@
 import { supabase } from '@/lib/supabase';
-import { isOnline } from '@/lib/offline/data-access';
-import { enqueueOperation } from '@/lib/offline/sync-engine';
 
 export type VetVerificationStatus =
   | 'DRAFT' | 'PENDING' | 'UNDER_REVIEW' | 'APPROVED' | 'REJECTED' | 'SUSPENDED' | 'DEACTIVATED';
@@ -165,6 +163,7 @@ export async function submitVetApplication(userId: string): Promise<VetProfile> 
 // ── Farm relationships & consultations ─────────────────────────────────────────
 
 export type VetFarm = {
+  id: string;
   farm_id: string;
   farm_name: string;
   farm_location: string | null;
@@ -172,6 +171,15 @@ export type VetFarm = {
   status: 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'REVOKED' | 'ENDED';
   responded_at: string | null;
 };
+
+type VetFarmLabel = { farm_id: string; farm_name: string; farm_location: string | null };
+
+async function fetchVetFarmLabels(farmIds: string[]): Promise<Map<string, VetFarmLabel>> {
+  if (farmIds.length === 0) return new Map();
+  const { data, error } = await supabase.rpc('get_my_vet_farm_labels', { p_farm_ids: farmIds });
+  if (error) throw error;
+  return new Map(((data ?? []) as VetFarmLabel[]).map((farm) => [farm.farm_id, farm]));
+}
 
 export type VetConsultation = {
   id: string;
@@ -216,6 +224,8 @@ export type TreatmentInput = {
   instructions?: string;
   withdrawal_days_milk?: number;
   withdrawal_days_meat?: number;
+  product_manufacturer?: string;
+  product_batch_number?: string;
 };
 
 export type VaccinationInput = {
@@ -255,32 +265,90 @@ export type FollowupInput = {
 };
 
 export async function fetchMyVetFarms(vetUserId: string): Promise<VetFarm[]> {
-  const { data, error } = await supabase
+  const { data: links, error } = await supabase
     .from('farm_veterinarians')
-    .select('farm_id, relationship_type, status, responded_at, farms(name, location)')
+    .select('id, farm_id, relationship_type, status, responded_at')
     .eq('veterinarian_user_id', vetUserId)
     .order('responded_at', { ascending: false });
   if (error) throw error;
-  return (data ?? []).map((row: any) => ({
-    farm_id: row.farm_id,
-    farm_name: row.farms?.name ?? '—',
-    farm_location: row.farms?.location ?? null,
-    relationship_type: row.relationship_type,
-    status: row.status,
-    responded_at: row.responded_at,
-  }));
+
+  const rows = links ?? [];
+  const labels = await fetchVetFarmLabels(Array.from(new Set(rows.map((row) => row.farm_id))));
+  return rows.map((row) => {
+    const farm = labels.get(row.farm_id);
+    return {
+      id: row.id,
+      farm_id: row.farm_id,
+      farm_name: farm?.farm_name?.trim() || 'Farm name unavailable',
+      farm_location: farm?.farm_location ?? null,
+      relationship_type: row.relationship_type,
+      status: row.status,
+      responded_at: row.responded_at,
+    };
+  });
+}
+
+export type VetFarmAnimalRecord = {
+  id: string;
+  farm_id: string;
+  tag: string;
+  name: string;
+};
+
+export type VetFarmHealthRecord = {
+  id: string;
+  farm_id: string;
+  animal_id: string | null;
+  date: string;
+  event_type: string;
+  description: string;
+  vet: string | null;
+  status: string;
+  animals: { tag: string; name: string } | null;
+};
+
+/** Read-only herd register for farms where this veterinarian has an accepted relationship. */
+export async function fetchVetFarmAnimals(farmIds: string[]): Promise<VetFarmAnimalRecord[]> {
+  if (farmIds.length === 0) return [];
+  const { data, error } = await supabase
+    .from('animals')
+    .select('id, farm_id, tag, name')
+    .in('farm_id', farmIds)
+    .order('tag')
+    .limit(500);
+  if (error) throw error;
+  return (data ?? []) as VetFarmAnimalRecord[];
+}
+
+/** Read-only health timeline; clinical changes are recorded through the audited consultation workflow. */
+export async function fetchVetFarmHealthRecords(farmIds: string[]): Promise<VetFarmHealthRecord[]> {
+  if (farmIds.length === 0) return [];
+  const { data, error } = await supabase
+    .from('health_events')
+    .select('id, farm_id, animal_id, date, event_type, description, vet, status, animals(tag, name)')
+    .in('farm_id', farmIds)
+    .order('date', { ascending: false })
+    .limit(200);
+  if (error) throw error;
+  return (data ?? []) as unknown as VetFarmHealthRecord[];
 }
 
 export async function fetchVetConsultations(farmIds: string[]): Promise<VetConsultation[]> {
   if (farmIds.length === 0) return [];
   const { data, error } = await supabase
     .from('vet_consultations')
-    .select('*, animals(tag, name), farms(name)')
+    .select('*, animals(tag, name)')
     .in('farm_id', farmIds)
     .order('scheduled_at', { ascending: false })
     .limit(100);
   if (error) throw error;
-  return (data ?? []) as unknown as VetConsultation[];
+
+  const rows = data ?? [];
+  const labels = await fetchVetFarmLabels(Array.from(new Set(rows.map((row) => row.farm_id))));
+  return rows.map((row) => ({
+    ...row,
+    farms: { name: labels.get(row.farm_id)?.farm_name ?? 'Farm name unavailable' },
+  })) as unknown as VetConsultation[];
 }
 
 export async function createConsultation(input: {
@@ -317,25 +385,12 @@ export async function saveConsultation(params: {
   followups: FollowupInput[];
   clientRequestId?: string;
 }): Promise<ConsultationSaveResult> {
-  if (!isOnline()) {
-    await enqueueOperation('vet_consultation_save', params.consultationId, 'CREATE', {
-      consultation_id: params.consultationId,
-      findings: params.findings || null,
-      diagnoses: params.diagnoses,
-      treatments: params.treatments,
-      vaccinations: params.vaccinations,
-      procedures: params.procedures,
-      lab_tests: params.labTests,
-      followups: params.followups,
-      client_request_id: params.clientRequestId ?? crypto.randomUUID(),
-    });
-    return {
-      consultation_id: params.consultationId,
-      health_event_ids: [],
-      withdrawal_period_ids: [],
-      animal_statuses: {},
-    };
+  // Clinical completion must be confirmed by the database. Do not report a queued
+  // offline write as a completed consultation because that can trigger invoicing.
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    throw new Error('You are offline. Reconnect before completing this consultation; no clinical changes have been submitted.');
   }
+
   const { data, error } = await supabase.rpc('save_vet_consultation', {
     p_consultation_id: params.consultationId,
     p_findings: params.findings || null,
@@ -348,6 +403,16 @@ export async function saveConsultation(params: {
     p_client_request_id: params.clientRequestId ?? null,
   });
   if (error) throw error;
+
+  const { data: saved, error: verifyError } = await supabase
+    .from('vet_consultations')
+    .select('id, status')
+    .eq('id', params.consultationId)
+    .single();
+  if (verifyError) throw verifyError;
+  if (saved?.status !== 'COMPLETED') {
+    throw new Error('The clinical record was submitted but the consultation is not yet marked completed. Refresh and retry.');
+  }
   return data as ConsultationSaveResult;
 }
 
@@ -401,14 +466,19 @@ export async function fetchVetServiceRequests(
 ): Promise<VetServiceRequest[]> {
   let query = supabase
     .from('vet_service_requests')
-    .select('*, farms(name)')
+    .select('*')
     .order('created_at', { ascending: false })
     .limit(100);
   if (filter.vetUserId) query = query.eq('veterinarian_user_id', filter.vetUserId);
   if (filter.farmId) query = query.eq('farm_id', filter.farmId);
   const { data, error } = await query;
   if (error) throw error;
-  return (data ?? []) as unknown as VetServiceRequest[];
+  const rows = data ?? [];
+  const labels = await fetchVetFarmLabels(Array.from(new Set(rows.map((row) => row.farm_id))));
+  return rows.map((row) => ({
+    ...row,
+    farms: { name: labels.get(row.farm_id)?.farm_name ?? 'Farm name unavailable' },
+  })) as unknown as VetServiceRequest[];
 }
 
 export async function respondToServiceRequest(
@@ -460,14 +530,19 @@ export async function fetchVetAppointments(
 ): Promise<VetAppointment[]> {
   let query = supabase
     .from('vet_appointments')
-    .select('*, animals(tag, name), farms(name)')
+    .select('*, animals(tag, name)')
     .order('scheduled_at', { ascending: false })
     .limit(100);
   if (filter.vetUserId) query = query.eq('veterinarian_user_id', filter.vetUserId);
   if (filter.farmId) query = query.eq('farm_id', filter.farmId);
   const { data, error } = await query;
   if (error) throw error;
-  return (data ?? []) as unknown as VetAppointment[];
+  const rows = data ?? [];
+  const labels = await fetchVetFarmLabels(Array.from(new Set(rows.map((row) => row.farm_id))));
+  return rows.map((row) => ({
+    ...row,
+    farms: { name: labels.get(row.farm_id)?.farm_name ?? 'Farm name unavailable' },
+  })) as unknown as VetAppointment[];
 }
 
 export async function createAppointment(input: {
@@ -533,12 +608,22 @@ export async function requestFarmVetConnection(
   vetUserId: string,
   relationshipType: 'APPOINTMENT' | 'SERVICE_REQUEST' | 'TEMPORARY',
 ): Promise<void> {
-  const { error } = await supabase.from('farm_veterinarians').insert({
+  const requestedBy = (await supabase.auth.getUser()).data.user?.id;
+  if (!requestedBy) throw new Error('You must be signed in to request a veterinarian connection.');
+
+  // farm_veterinarians has a unique key for farm + vet + relationship type.
+  // Re-open a previously declined/ended request instead of attempting a duplicate insert.
+  const { error } = await supabase.from('farm_veterinarians').upsert({
     farm_id: farmId,
     veterinarian_user_id: vetUserId,
     relationship_type: relationshipType,
-    requested_by: (await supabase.auth.getUser()).data.user?.id,
+    requested_by: requestedBy,
     status: 'PENDING',
+    responded_at: null,
+    revoked_at: null,
+    revoked_by: null,
+  }, {
+    onConflict: 'farm_id,veterinarian_user_id,relationship_type',
   });
   if (error) throw error;
 }
@@ -552,21 +637,49 @@ export async function fetchFarmVetLinks(farmId: string): Promise<{
   vet_county: string | null;
   vet_phone: string | null;
 }[]> {
-  const { data, error } = await supabase
+  // farm_veterinarians intentionally has no FK to veterinarian_profiles.user_id.
+  // Fetch the relationship rows and profiles separately rather than asking
+  // PostgREST to infer a relationship that is not declared in the database.
+  const { data: links, error: linksError } = await supabase
     .from('farm_veterinarians')
-    .select('id, veterinarian_user_id, relationship_type, status, veterinarian_profiles(full_name, county, phone)')
+    .select('id, veterinarian_user_id, relationship_type, status, created_at')
     .eq('farm_id', farmId)
     .order('created_at', { ascending: false });
-  if (error) throw error;
-  return (data ?? []).map((row: any) => ({
-    id: row.id,
-    veterinarian_user_id: row.veterinarian_user_id,
-    relationship_type: row.relationship_type,
-    status: row.status,
-    vet_name: row.veterinarian_profiles?.full_name ?? null,
-    vet_county: row.veterinarian_profiles?.county ?? null,
-    vet_phone: row.veterinarian_profiles?.phone ?? null,
-  }));
+  if (linksError) throw linksError;
+
+  const rows = links ?? [];
+  const vetUserIds = Array.from(new Set(rows.map((row) => row.veterinarian_user_id)));
+  if (vetUserIds.length === 0) {
+    return rows.map((row) => ({
+      id: row.id,
+      veterinarian_user_id: row.veterinarian_user_id,
+      relationship_type: row.relationship_type,
+      status: row.status,
+      vet_name: null,
+      vet_county: null,
+      vet_phone: null,
+    }));
+  }
+
+  const { data: profiles, error: profilesError } = await supabase
+    .from('veterinarian_profiles')
+    .select('user_id, full_name, county, phone')
+    .in('user_id', vetUserIds);
+  if (profilesError) throw profilesError;
+
+  const profileByUserId = new Map((profiles ?? []).map((profile) => [profile.user_id, profile]));
+  return rows.map((row) => {
+    const profile = profileByUserId.get(row.veterinarian_user_id);
+    return {
+      id: row.id,
+      veterinarian_user_id: row.veterinarian_user_id,
+      relationship_type: row.relationship_type,
+      status: row.status,
+      vet_name: profile?.full_name ?? null,
+      vet_county: profile?.county ?? null,
+      vet_phone: profile?.phone ?? null,
+    };
+  });
 }
 
 export async function respondToFarmVetLink(
@@ -661,3 +774,207 @@ export async function raiseVetAlert(
   });
   if (error) throw error;
 }
+
+// ── Veterinary clinics and administration-based withdrawal tracking ─────────
+
+export type VetClinicRole =
+  | 'OWNER' | 'CLINIC_ADMIN' | 'VETERINARIAN' | 'NURSE' | 'RECEPTIONIST';
+
+export type VetClinic = {
+  id: string;
+  legal_name: string;
+  display_name: string;
+  registration_number: string | null;
+  country: string;
+  county: string | null;
+  town: string | null;
+  address: string | null;
+  phone: string | null;
+  email: string | null;
+  website: string | null;
+  logo_path: string | null;
+  status: 'PENDING' | 'ACTIVE' | 'SUSPENDED' | 'CLOSED';
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type VetClinicMembership = {
+  id: string;
+  clinic_id: string;
+  user_id: string;
+  role: VetClinicRole;
+  status: 'INVITED' | 'ACTIVE' | 'SUSPENDED' | 'LEFT';
+  invited_by: string | null;
+  joined_at: string | null;
+  created_at: string;
+};
+
+export type CreateVetClinicInput = {
+  legalName: string;
+  displayName: string;
+  registrationNumber?: string;
+  country?: string;
+  county?: string;
+  town?: string;
+  phone?: string;
+  email?: string;
+};
+
+/** Creates a clinic and its initial OWNER membership in one database transaction. */
+export async function createVetClinic(input: CreateVetClinicInput): Promise<string> {
+  const { data, error } = await supabase.rpc('create_vet_clinic', {
+    p_legal_name: input.legalName,
+    p_display_name: input.displayName,
+    p_registration_number: input.registrationNumber ?? null,
+    p_country: input.country ?? 'Kenya',
+    p_county: input.county ?? null,
+    p_town: input.town ?? null,
+    p_phone: input.phone ?? null,
+    p_email: input.email ?? null,
+  });
+  if (error) throw error;
+  return data as string;
+}
+
+export async function fetchMyVetClinics(): Promise<VetClinic[]> {
+  const { data, error } = await supabase
+    .from('vet_clinics')
+    .select('*, vet_clinic_memberships!inner(user_id, role, status)')
+    .eq('vet_clinic_memberships.user_id', (await supabase.auth.getUser()).data.user?.id ?? '')
+    .eq('vet_clinic_memberships.status', 'ACTIVE')
+    .order('display_name');
+  if (error) throw error;
+  return (data ?? []) as unknown as VetClinic[];
+}
+
+export async function fetchVetClinicMemberships(clinicId: string): Promise<VetClinicMembership[]> {
+  const { data, error } = await supabase
+    .from('vet_clinic_memberships')
+    .select('*')
+    .eq('clinic_id', clinicId)
+    .order('created_at');
+  if (error) throw error;
+  return (data ?? []) as VetClinicMembership[];
+}
+
+export type RecordTreatmentAdministrationInput = {
+  treatmentId: string;
+  administeredAt?: string;
+  doseGiven?: string;
+  doseUnit?: string;
+  productBatchNumber?: string;
+  notes?: string;
+};
+
+/**
+ * Records a real dose through the server-side RPC. Milk and meat withdrawal
+ * periods are calculated independently from the administration timestamp.
+ */
+export async function recordTreatmentAdministration(
+  input: RecordTreatmentAdministrationInput,
+): Promise<string> {
+  const { data, error } = await supabase.rpc('record_treatment_administration', {
+    p_treatment_id: input.treatmentId,
+    p_administered_at: input.administeredAt ?? new Date().toISOString(),
+    p_dose_given: input.doseGiven ?? null,
+    p_dose_unit: input.doseUnit ?? null,
+    p_product_batch_number: input.productBatchNumber ?? null,
+    p_notes: input.notes ?? null,
+  });
+  if (error) throw error;
+  return data as string;
+}
+
+export type VetClinicBranch = {
+  id: string;
+  clinic_id: string;
+  name: string;
+  country: string;
+  county: string | null;
+  town: string | null;
+  address: string | null;
+  phone: string | null;
+  email: string | null;
+  is_primary: boolean;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export async function fetchVetClinicBranches(clinicId: string): Promise<VetClinicBranch[]> {
+  const { data, error } = await supabase
+    .from('vet_clinic_branches')
+    .select('*')
+    .eq('clinic_id', clinicId)
+    .eq('is_active', true)
+    .order('is_primary', { ascending: false })
+    .order('name');
+  if (error) throw error;
+  return (data ?? []) as VetClinicBranch[];
+}
+
+export async function createVetClinicBranch(input: {
+  clinicId: string;
+  name: string;
+  country?: string;
+  county?: string;
+  town?: string;
+  address?: string;
+  phone?: string;
+  email?: string;
+  isPrimary?: boolean;
+}): Promise<VetClinicBranch> {
+  const { data, error } = await supabase
+    .from('vet_clinic_branches')
+    .insert({
+      clinic_id: input.clinicId,
+      name: input.name,
+      country: input.country ?? 'Kenya',
+      county: input.county ?? null,
+      town: input.town ?? null,
+      address: input.address ?? null,
+      phone: input.phone ?? null,
+      email: input.email ?? null,
+      is_primary: input.isPrimary ?? false,
+    })
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data as VetClinicBranch;
+}
+
+export type VetTreatmentRecord = {
+  id: string;
+  farm_id: string;
+  animal_id: string;
+  consultation_id: string | null;
+  drug_name: string;
+  dosage: string | null;
+  route: string | null;
+  frequency: string | null;
+  duration_days: number | null;
+  instructions: string | null;
+  status: 'PRESCRIBED' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
+  withdrawal_days_milk: number | null;
+  withdrawal_days_meat: number | null;
+  product_manufacturer: string | null;
+  product_batch_number: string | null;
+  prescribed_at: string;
+  animals: { tag: string; name: string } | null;
+  farms: { name: string } | null;
+};
+
+export async function fetchVetTreatments(farmIds: string[]): Promise<VetTreatmentRecord[]> {
+  if (farmIds.length === 0) return [];
+  const { data, error } = await supabase
+    .from('animal_treatments')
+    .select('*, animals(tag, name), farms(name)')
+    .in('farm_id', farmIds)
+    .in('status', ['PRESCRIBED', 'ACTIVE'])
+    .order('prescribed_at', { ascending: false })
+    .limit(200);
+  if (error) throw error;
+  return (data ?? []) as unknown as VetTreatmentRecord[];
+}
+

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   Loader2, Stethoscope, MapPin, CalendarDays, ClipboardCheck, ShieldCheck, Clock,
-  FileText, Milk, Ban,
+  FileText, Milk, Ban, Building2, ClipboardList, CreditCard, Settings, Receipt, Wallet,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -23,8 +23,10 @@ import { VetMessagesSection } from '@/components/vet/vet-chat';
 import {
   fetchMyVetProfile, fetchMyVetFarms, fetchVetConsultations, createConsultation,
   saveConsultation, vetStatusTone, fetchVetServiceRequests, respondToServiceRequest,
-  fetchVetAppointments, updateAppointmentStatus, raiseVetAlert,
+  fetchVetAppointments, updateAppointmentStatus, raiseVetAlert, respondToFarmVetLink,
+  fetchVetFarmAnimals, fetchVetFarmHealthRecords,
   type VetProfile, type VetFarm, type VetConsultation, type VetServiceRequest, type VetAppointment,
+  type VetFarmAnimalRecord, type VetFarmHealthRecord,
   type DiagnosisInput, type TreatmentInput, type VaccinationInput,
   type ProcedureInput, type LabTestInput, type FollowupInput,
 } from '@/lib/vet';
@@ -39,28 +41,38 @@ export default function VetWorkspacePage() {
   const [consultations, setConsultations] = useState<VetConsultation[]>([]);
   const [requests, setRequests] = useState<VetServiceRequest[]>([]);
   const [appointments, setAppointments] = useState<VetAppointment[]>([]);
+  const [farmAnimals, setFarmAnimals] = useState<VetFarmAnimalRecord[]>([]);
+  const [farmHealthRecords, setFarmHealthRecords] = useState<VetFarmHealthRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
+  const [respondingFarmLinkId, setRespondingFarmLinkId] = useState<string | null>(null);
 
   const loadAll = async (vetUserId: string) => {
     setLoading(true);
     setFailed(false);
     try {
-      const [p, farmList] = await Promise.all([
+      const [p, farmList, adminResult] = await Promise.all([
         fetchMyVetProfile(),
         fetchMyVetFarms(vetUserId),
+        supabase.rpc('is_platform_super_admin'),
       ]);
       setProfile(p);
       setFarms(farmList);
+      setIsPlatformAdmin(Boolean(adminResult.data));
       const accepted = farmList.filter((f) => f.status === 'ACCEPTED').map((f) => f.farm_id);
-      const [consults, reqs, appts] = await Promise.all([
+      const [consults, reqs, appts, herd, healthRecords] = await Promise.all([
         fetchVetConsultations(accepted),
         fetchVetServiceRequests({ vetUserId }),
         fetchVetAppointments({ vetUserId }),
+        fetchVetFarmAnimals(accepted),
+        fetchVetFarmHealthRecords(accepted),
       ]);
       setConsultations(consults);
       setRequests(reqs);
       setAppointments(appts);
+      setFarmAnimals(herd);
+      setFarmHealthRecords(healthRecords);
     } catch {
       setFailed(true);
     }
@@ -98,7 +110,7 @@ export default function VetWorkspacePage() {
     );
   }
 
-  if (profile && profile.verification_status !== 'APPROVED') {
+  if (profile && profile.verification_status !== 'APPROVED' && !isPlatformAdmin) {
     return (
       <div className="flex flex-col items-center justify-center py-20 text-center">
         <ShieldCheck className="mb-4 h-12 w-12 text-gold-500" />
@@ -115,9 +127,35 @@ export default function VetWorkspacePage() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-5">
-      <div>
-        <h1 className="font-display text-2xl font-bold">{t('nav.vetPortal')}</h1>
-        <p className="mt-0.5 text-sm text-muted-foreground">{t('desc.vetPortal')}</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-bold">{t('nav.vetPortal')}</h1>
+          <p className="mt-0.5 text-sm text-muted-foreground">{t('desc.vetPortal')}</p>
+        </div>
+        {profile?.verification_status === 'APPROVED' && (
+          <div className="flex flex-wrap gap-2">
+            <Button asChild variant="outline" size="sm">
+              <Link href="/app/vet/invoices"><Receipt className="mr-2 h-4 w-4" />Invoices</Link>
+            </Button>
+            <Button asChild variant="outline" size="sm">
+              <Link href="/app/vet/earnings"><Wallet className="mr-2 h-4 w-4" />Earnings & payouts</Link>
+            </Button>
+            <Button asChild variant="outline" size="sm">
+              <Link href="/app/vet/treatments"><ClipboardList className="mr-2 h-4 w-4" />{t('vet.treatments.title', 'Treatment administration')}</Link>
+            </Button>
+            <Button asChild variant="outline" size="sm">
+              <Link href="/app/vet/clinic"><Building2 className="mr-2 h-4 w-4" />{t('vet.clinic.title', 'Clinic workspace')}</Link>
+            </Button>
+            <Button asChild variant="outline" size="sm">
+              <Link href="/app/vet/billing"><CreditCard className="mr-2 h-4 w-4" />{t('vet.billing.title', 'Billing')}</Link>
+            </Button>
+          </div>
+        )}
+        {isPlatformAdmin && (
+          <Button asChild variant="outline" size="sm">
+            <Link href="/app/vet/admin/billing"><Settings className="mr-2 h-4 w-4" />Veterinary billing settings</Link>
+          </Button>
+        )}
       </div>
 
       <section className="space-y-3">
@@ -159,7 +197,7 @@ export default function VetWorkspacePage() {
         ) : (
           <div className="grid gap-3 sm:grid-cols-2">
             {[...acceptedFarms, ...pendingFarms].map((f) => (
-              <Card key={f.farm_id}>
+              <Card key={f.id}>
                 <CardContent className="flex flex-wrap items-center gap-3 p-4">
                   <MapPin className="h-5 w-5 shrink-0 text-primary" />
                   <div className="min-w-0 flex-1">
@@ -174,6 +212,55 @@ export default function VetWorkspacePage() {
                   )}>
                     {t(`vet.relStatus.${f.status}`)}
                   </Badge>
+                  <p className="w-full text-xs text-muted-foreground">
+                    {f.relationship_type === 'APPOINTMENT'
+                      ? 'Ongoing veterinary appointment'
+                      : f.relationship_type === 'SERVICE_REQUEST'
+                        ? 'Service relationship'
+                        : 'Temporary veterinary access'}
+                  </p>
+                  {f.status === 'PENDING' && (
+                    <div className="flex w-full flex-wrap gap-2">
+                      <Button
+                        size="sm"
+                        disabled={respondingFarmLinkId === f.id}
+                        onClick={async () => {
+                          setRespondingFarmLinkId(f.id);
+                          try {
+                            await respondToFarmVetLink(f.id, 'ACCEPTED');
+                            toast.success('Farm connection accepted');
+                            await loadAll(user!.id);
+                          } catch {
+                            toast.error('Could not accept this farm connection. Please try again.');
+                          } finally {
+                            setRespondingFarmLinkId(null);
+                          }
+                        }}
+                      >
+                        {respondingFarmLinkId === f.id ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : null}
+                        Accept farm
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={respondingFarmLinkId === f.id}
+                        onClick={async () => {
+                          setRespondingFarmLinkId(f.id);
+                          try {
+                            await respondToFarmVetLink(f.id, 'DECLINED');
+                            toast.success('Farm connection declined');
+                            await loadAll(user!.id);
+                          } catch {
+                            toast.error('Could not decline this farm connection. Please try again.');
+                          } finally {
+                            setRespondingFarmLinkId(null);
+                          }
+                        }}
+                      >
+                        Decline
+                      </Button>
+                    </div>
+                  )}
                   {f.status === 'ACCEPTED' && (
                     <NewConsultationButton
                       farmId={f.farm_id}
@@ -185,6 +272,64 @@ export default function VetWorkspacePage() {
                 </CardContent>
               </Card>
             ))}
+          </div>
+        )}
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="font-display text-lg font-bold">Farm herd and health records</h2>
+        {acceptedFarms.length === 0 ? (
+          <Card><CardContent className="py-6 text-sm text-muted-foreground">Accept a farm connection to view its animal register and clinical history.</CardContent></Card>
+        ) : (
+          <div className="grid gap-3 lg:grid-cols-2">
+            {acceptedFarms.map((farmLink) => {
+              const herd = farmAnimals.filter((animal) => animal.farm_id === farmLink.farm_id);
+              const history = farmHealthRecords.filter((record) => record.farm_id === farmLink.farm_id).slice(0, 5);
+              return (
+                <Card key={farmLink.id}>
+                  <CardContent className="space-y-3 p-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold">{farmLink.farm_name}</p>
+                        <p className="text-xs text-muted-foreground">{herd.length} animals in register</p>
+                      </div>
+                      <Badge variant="outline">Accepted access</Badge>
+                    </div>
+                    <div>
+                      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Herd register</p>
+                      {herd.length === 0 ? (
+                        <p className="text-sm text-muted-foreground">No animals are currently visible for this farm.</p>
+                      ) : (
+                        <div className="flex flex-wrap gap-1.5">
+                          {herd.slice(0, 12).map((animal) => (
+                            <Link key={animal.id} href={`/app/vet/animals/${animal.id}`} className="inline-flex"><Badge variant="secondary" className="cursor-pointer hover:bg-primary/10">{animal.tag}{animal.name ? ` · ${animal.name}` : ''}</Badge></Link>
+                          ))}
+                          {herd.length > 12 && <Badge variant="outline">+{herd.length - 12} more</Badge>}
+                        </div>
+                      )}
+                    </div>
+                    <div>
+                      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Recent health history</p>
+                      {history.length === 0 ? (
+                        <p className="text-sm text-muted-foreground">No health events recorded yet.</p>
+                      ) : (
+                        <div className="space-y-2">
+                          {history.map((record) => (
+                            <div key={record.id} className="border-t border-border/60 pt-2">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <p className="text-sm font-medium">{record.animals?.tag ?? 'Herd'} · {record.event_type}</p>
+                                <span className="text-xs text-muted-foreground">{record.date}</span>
+                              </div>
+                              <p className="text-xs text-muted-foreground">{record.description}</p>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
           </div>
         )}
       </section>
@@ -530,13 +675,16 @@ function CompleteConsultationDialog({
               ))}
             </Section>
 
-            <Section title={t('vet.workspace.treatments')} onAdd={() => setTreatments([...treatments, { animal_id: '', drug_name: '', withdrawal_days_milk: undefined }])} addLabel={t('vet.workspace.addTreatment')}>
+            <Section title={t('vet.workspace.treatments')} onAdd={() => setTreatments([...treatments, { animal_id: '', drug_name: '', withdrawal_days_milk: undefined, withdrawal_days_meat: undefined }])} addLabel={t('vet.workspace.addTreatment')}>
               {treatments.map((tr, i) => (
                 <EntryGrid key={i} onRemove={() => setTreatments(treatments.filter((_, j) => j !== i))}>
                   <AnimalSelect animals={animals} value={tr.animal_id} onChange={(v) => setTreatments(treatments.map((x, j) => j === i ? { ...x, animal_id: v } : x))} />
                   <Input placeholder={t('vet.workspace.drugName')} value={tr.drug_name} onChange={(e) => setTreatments(treatments.map((x, j) => j === i ? { ...x, drug_name: e.target.value } : x))} />
                   <Input placeholder={t('vet.workspace.dosage')} value={tr.dosage ?? ''} onChange={(e) => setTreatments(treatments.map((x, j) => j === i ? { ...x, dosage: e.target.value } : x))} />
-                  <Input placeholder={t('vet.workspace.withdrawalMilk')} inputMode="numeric" value={tr.withdrawal_days_milk ?? ''} onChange={(e) => setTreatments(treatments.map((x, j) => j === i ? { ...x, withdrawal_days_milk: e.target.value ? Number(e.target.value) : undefined } : x))} />
+                  <Input placeholder={t('vet.workspace.withdrawalMilk', 'Milk withdrawal (days)')} inputMode="numeric" value={tr.withdrawal_days_milk ?? ''} onChange={(e) => setTreatments(treatments.map((x, j) => j === i ? { ...x, withdrawal_days_milk: e.target.value ? Number(e.target.value) : undefined } : x))} />
+                  <Input placeholder={t('vet.workspace.withdrawalMeat', 'Meat withdrawal (days)')} inputMode="numeric" value={tr.withdrawal_days_meat ?? ''} onChange={(e) => setTreatments(treatments.map((x, j) => j === i ? { ...x, withdrawal_days_meat: e.target.value ? Number(e.target.value) : undefined } : x))} />
+                  <Input placeholder={t('vet.workspace.productManufacturer', 'Manufacturer')} value={tr.product_manufacturer ?? ''} onChange={(e) => setTreatments(treatments.map((x, j) => j === i ? { ...x, product_manufacturer: e.target.value } : x))} />
+                  <Input placeholder={t('vet.workspace.productBatch', 'Product batch / lot')} value={tr.product_batch_number ?? ''} onChange={(e) => setTreatments(treatments.map((x, j) => j === i ? { ...x, product_batch_number: e.target.value } : x))} />
                 </EntryGrid>
               ))}
             </Section>

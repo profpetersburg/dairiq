@@ -32,7 +32,7 @@ function emailHtml(subject: string, body: string): string {
         <h2 style="margin: 0 0 12px; font-size: 17px; color: #111827;">${escapeHtml(subject)}</h2>
         <p style="margin: 0; color: #374151; line-height: 1.6; font-size: 14px;">${escapeHtml(body)}</p>
         <p style="margin: 24px 0 0; color: #9ca3af; font-size: 12px;">
-          Sent by DairiQ. Open the app to manage your subscription.
+          Sent by DairiQ. Open your workspace to review this notification.
         </p>
       </div>
     </div>
@@ -45,7 +45,10 @@ type NotificationRow = {
   subject: string;
   body: string;
   user_id: string | null;
-  org_id: string;
+  org_id?: string;
+  attempts?: number;
+  claimed_at?: string | null;
+  dedupe_key?: string | null;
 };
 
 async function sendEmail(
@@ -61,14 +64,21 @@ async function sendEmail(
   if (!user?.user?.email) return { ok: false, error: "No email address on file" };
 
   const subject = row.subject || "DairiQ notification";
+  const { data: siteSettings } = await supabase
+    .from("site_settings")
+    .select("from_email")
+    .eq("id", 1)
+    .maybeSingle();
+  const fromEmail = siteSettings?.from_email || "noreply@dairiq.app";
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/json",
+      "Idempotency-Key": (row.dedupe_key || row.id).slice(0, 256),
     },
     body: JSON.stringify({
-      from: "DairiQ <noreply@dairiq.com>",
+      from: `DairiQ <${fromEmail}>`,
       to: [user.user.email],
       subject,
       html: emailHtml(subject, row.body),
@@ -140,6 +150,58 @@ async function sendSms(
   return { ok: true, ref: data.sid };
 }
 
+async function processQueue(
+  supabase: ReturnType<typeof serviceClient>,
+  rows: NotificationRow[],
+  table: "subscription_notifications" | "vet_subscription_notifications" | "vet_email_outbox",
+) {
+  let sent = 0;
+  let skipped = 0;
+  let failed = 0;
+  let deferred = 0;
+
+  for (const row of rows) {
+    // Atomic status transition prevents two overlapping dispatcher runs from sending the same email.
+    const { data: claim, error: claimError } = await supabase.from(table)
+      .update({ status: "PROCESSING", claimed_at: new Date().toISOString() })
+      .eq("id", row.id).eq("status", "PENDING").select("id").maybeSingle();
+    if (claimError || !claim) continue;
+
+    let result: { ok: boolean; ref?: string; error?: string };
+    if (row.channel === "IN_APP") {
+      result = { ok: true };
+    } else if (row.channel === "EMAIL") {
+      result = await sendEmail(supabase, row);
+    } else if (row.channel === "SMS") {
+      result = await sendSms(supabase, row);
+    } else {
+      result = { ok: false, error: "Unknown channel" };
+    }
+
+    const nextAttempt = (row.attempts ?? 0) + 1;
+    const notConfigured = /not configured/.test(result.error ?? "");
+    const missingRecipient = /No email address|No user_id/.test(result.error ?? "");
+    const retryable = !result.ok && !missingRecipient && (notConfigured || nextAttempt < 5);
+    const retryMinutes = notConfigured ? 30 : Math.min(60, 5 * (2 ** Math.max(0, nextAttempt - 1)));
+    const updateData: Record<string, unknown> = {
+      status: result.ok ? "SENT" : missingRecipient ? "SKIPPED" : retryable ? "PENDING" : "FAILED",
+      attempts: notConfigured ? (row.attempts ?? 0) : nextAttempt,
+      sent_at: result.ok ? new Date().toISOString() : null,
+      last_error: result.ok ? null : result.error,
+      scheduled_for: retryable ? new Date(Date.now() + retryMinutes * 60_000).toISOString() : null,
+      claimed_at: null,
+    };
+    if (table === "vet_email_outbox") updateData.provider_ref = result.ref || null;
+    await supabase.from(table).update(updateData).eq("id", row.id).eq("status", "PROCESSING");
+
+    if (result.ok) sent++;
+    else if (missingRecipient) skipped++;
+    else if (notConfigured) deferred++;
+    else failed++;
+  }
+  return { sent, skipped, failed, deferred };
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 200, headers: corsHeaders });
@@ -153,72 +215,104 @@ Deno.serve(async (req: Request) => {
     });
   }
 
-  if (token !== Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")) {
-    return new Response(JSON.stringify({ error: "Not authorized" }), {
-      status: 401,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
-  }
-
   try {
     const supabase = serviceClient();
+    const { data: authorized, error: authorizationError } = await supabase.rpc(
+      "verify_vet_notification_worker_token",
+      { p_token: token },
+    );
+    if (authorizationError || authorized !== true) {
+      return new Response(JSON.stringify({ error: "Not authorized" }), {
+        status: 401,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
-    // Claim pending notifications
-    const { data: rows, error: claimError } = await supabase
-      .from("subscription_notifications")
-      .select("id, channel, subject, body, user_id, org_id")
-      .eq("status", "PENDING")
-      .or(`scheduled_for.is.null,scheduled_for.lte.${new Date().toISOString()}`)
-      .order("created_at", { ascending: true })
-      .limit(50);
+    const requestBody = await req.clone().json().catch(() => ({}));
+    if (requestBody?.action === "health") {
+      const { data: mailSettings } = await supabase
+        .from("site_settings")
+        .select("from_email")
+        .eq("id", 1)
+        .maybeSingle();
+      return new Response(JSON.stringify({
+        ok: true,
+        dispatcher: "ready",
+        emailProviderConfigured: Boolean(Deno.env.get("RESEND_API_KEY")),
+        senderConfigured: Boolean(mailSettings?.from_email),
+      }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
-    if (claimError) {
-      console.error("[subscription-notifications] claim failed", claimError.message);
-      return new Response(JSON.stringify({ error: "Could not claim the queue" }), {
+    const { data: lifecycle, error: lifecycleError } = await supabase.rpc("process_vet_subscription_lifecycle");
+    if (lifecycleError) {
+      console.error("[subscription-notifications] vet lifecycle failed", lifecycleError.message);
+      return new Response(JSON.stringify({ error: "Could not process veterinary subscription lifecycle" }), {
         status: 500,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
-    const notifications = (rows ?? []) as NotificationRow[];
-    let sent = 0;
-    let skipped = 0;
-    let failed = 0;
+    // Recover rows left PROCESSING by a crashed invocation; do not resend immediately.
+    const staleClaim = new Date(Date.now() - 10 * 60_000).toISOString();
+    await Promise.all([
+      supabase.from("subscription_notifications").update({ status: "PENDING", claimed_at: null })
+        .eq("status", "PROCESSING").lt("claimed_at", staleClaim),
+      supabase.from("vet_subscription_notifications").update({ status: "PENDING", claimed_at: null })
+        .eq("status", "PROCESSING").lt("claimed_at", staleClaim),
+      supabase.from("vet_email_outbox").update({ status: "PENDING", claimed_at: null })
+        .eq("status", "PROCESSING").lt("claimed_at", staleClaim),
+    ]);
 
-    for (const row of notifications) {
-      let result: { ok: boolean; ref?: string; error?: string };
+    const scheduledFor = new Date().toISOString();
+    const [standardQueue, vetQueue, eventEmailQueue] = await Promise.all([
+      supabase.from("subscription_notifications")
+        .select("id, channel, subject, body, user_id, org_id, attempts, dedupe_key")
+        .eq("status", "PENDING")
+        .or(`scheduled_for.is.null,scheduled_for.lte.${scheduledFor}`)
+        .order("created_at", { ascending: true })
+        .limit(50),
+      supabase.from("vet_subscription_notifications")
+        .select("id, channel, subject, body, user_id, attempts, dedupe_key")
+        .eq("status", "PENDING")
+        .lte("scheduled_for", scheduledFor)
+        .order("created_at", { ascending: true })
+        .limit(50),
+      supabase.from("vet_email_outbox")
+        .select("id, channel, subject, body, user_id, attempts, dedupe_key")
+        .eq("status", "PENDING")
+        .lte("scheduled_for", scheduledFor)
+        .order("created_at", { ascending: true })
+        .limit(100),
+    ]);
 
-      if (row.channel === "IN_APP") {
-        // IN_APP notifications are delivered via the app's notification query —
-        // they just need to be marked as SENT so they don't pile up.
-        result = { ok: true };
-      } else if (row.channel === "EMAIL") {
-        result = await sendEmail(supabase, row);
-      } else if (row.channel === "SMS") {
-        result = await sendSms(supabase, row);
-      } else {
-        result = { ok: false, error: "Unknown channel" };
-      }
-
-      const updateData: Record<string, unknown> = {
-        status: result.ok ? "SENT" : (/not configured/.test(result.error ?? "") ? "SKIPPED" : "FAILED"),
-        attempts: 1,
-        sent_at: result.ok ? new Date().toISOString() : null,
-      };
-      if (!result.ok) updateData.last_error = result.error;
-
-      await supabase
-        .from("subscription_notifications")
-        .update(updateData)
-        .eq("id", row.id);
-
-      if (result.ok) sent++;
-      else if (/not configured/.test(result.error ?? "")) skipped++;
-      else failed++;
+    if (standardQueue.error || vetQueue.error || eventEmailQueue.error) {
+      const message = standardQueue.error?.message || vetQueue.error?.message || eventEmailQueue.error?.message || "Queue read failed";
+      console.error("[subscription-notifications] claim failed", message);
+      return new Response(JSON.stringify({ error: "Could not claim the notification queue" }), {
+        status: 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
     }
 
+    const standardRows = (standardQueue.data ?? []) as NotificationRow[];
+    const vetRows = (vetQueue.data ?? []) as NotificationRow[];
+    const eventEmailRows = (eventEmailQueue.data ?? []) as NotificationRow[];
+    const [standardResult, vetResult, eventEmailResult] = await Promise.all([
+      processQueue(supabase, standardRows, "subscription_notifications"),
+      processQueue(supabase, vetRows, "vet_subscription_notifications"),
+      processQueue(supabase, eventEmailRows, "vet_email_outbox"),
+    ]);
+
     return new Response(
-      JSON.stringify({ claimed: notifications.length, sent, skipped, failed }),
+      JSON.stringify({
+        claimed: standardRows.length + vetRows.length + eventEmailRows.length,
+        standard: standardResult,
+        veterinaryLifecycle: vetResult,
+        veterinaryEvents: eventEmailResult,
+        lifecycle,
+      }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
   } catch (err) {

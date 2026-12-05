@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 test('veterinary subscription lifecycle queues deduplicated reminders and expires after grace', async () => {
-  const migration = await readFile(new URL('../../supabase/migrations/20261204220000_veterinary_subscription_lifecycle_notifications.sql', import.meta.url), 'utf8');
+  const migration = await readFile(new URL('../../supabase/migrations/20261204212243_veterinary_subscription_lifecycle_notifications.sql', import.meta.url), 'utf8');
   const worker = await readFile(new URL('../../supabase/functions/subscription-notifications/index.ts', import.meta.url), 'utf8');
   const billing = await readFile(new URL('../../app/app/vet/billing/page.tsx', import.meta.url), 'utf8');
   assert.match(migration, /CREATE TABLE IF NOT EXISTS public\.vet_subscription_notifications/);

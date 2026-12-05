@@ -11,7 +11,10 @@ async function sendSms(phone: string, message: string, reference: string) {
     const smsUrl = `${Deno.env.get("SUPABASE_URL")}/functions/v1/send-sms`;
     await fetch(smsUrl, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
+      },
       body: JSON.stringify({ phone_number: phone, message, reference }),
     });
   } catch (e) {
@@ -28,7 +31,8 @@ Deno.serve(async (req: Request) => {
     // Optional: verify a shared secret header
     const callbackSecret = Deno.env.get("MPESA_CALLBACK_SECRET");
     if (callbackSecret) {
-      const providedSecret = req.headers.get("X-MPesa-Callback-Secret");
+      const providedSecret = req.headers.get("X-MPesa-Callback-Secret") ||
+        new URL(req.url).searchParams.get("token");
       if (providedSecret !== callbackSecret) {
         console.error("[mpesa-callback] Unauthorized callback — secret mismatch");
         return new Response(
@@ -60,7 +64,121 @@ Deno.serve(async (req: Request) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
 
-    // Find the payment by checkout_request_id (or provider_ref for backward compat)
+    // Veterinary invoice callbacks share the Daraja endpoint. Match the
+    // opaque CheckoutRequestID stored on the pending veterinary transaction.
+    const { data: vetPayment, error: vetLookupError } = await supabase
+      .from("vet_payment_transactions")
+      .select("id, invoice_id, provider_reference, amount, currency, status, provider_payload")
+      .eq("provider", "MPESA")
+      .filter("provider_payload->>checkout_request_id", "eq", String(checkoutRequestId))
+      .maybeSingle();
+
+    if (vetLookupError) throw vetLookupError;
+    if (vetPayment) {
+      if (vetPayment.status !== "PENDING") {
+        return new Response(
+          JSON.stringify({ message: "Veterinary payment already processed", status: vetPayment.status }),
+          { headers: { ...corsHeaders, "Content-Type": "application/json" } },
+        );
+      }
+
+      const previousPayload = (vetPayment.provider_payload ?? {}) as Record<string, unknown>;
+      if (resultCode === 0) {
+        const items = stkCallback.CallbackMetadata?.Item || [];
+        let receipt: string | null = null;
+        let callbackAmount: number | null = null;
+        let callbackPhone: string | null = null;
+        for (const item of items) {
+          if (item.Name === "MpesaReceiptNumber" && item.Value) receipt = String(item.Value);
+          if (item.Name === "Amount" && item.Value !== undefined) callbackAmount = Number(item.Value);
+          if (item.Name === "PhoneNumber" && item.Value) callbackPhone = String(item.Value);
+        }
+
+        if (!receipt || callbackAmount === null ||
+            callbackAmount !== Number(vetPayment.amount) ||
+            String(vetPayment.currency).toUpperCase() !== "KES") {
+          await supabase.from("vet_payment_transactions").update({
+            status: "FAILED",
+            provider_payload: { ...previousPayload, callback: stkCallback, failure_reason: "M-Pesa amount, currency or receipt validation failed" },
+          }).eq("id", vetPayment.id).eq("status", "PENDING");
+          if (vetPayment.invoice_id) {
+            await supabase.from("vet_consultation_invoices").update({ status: "ISSUED", updated_at: new Date().toISOString() })
+              .eq("id", vetPayment.invoice_id).eq("status", "PENDING_PAYMENT");
+          }
+          return new Response(
+            JSON.stringify({ error: "Veterinary M-Pesa payment validation failed" }),
+            { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+          );
+        }
+
+        const { data: duplicateReceipt, error: duplicateError } = await supabase
+          .from("vet_payment_transactions")
+          .select("id")
+          .eq("provider", "MPESA")
+          .eq("status", "SUCCEEDED")
+          .filter("provider_payload->>mpesa_receipt_number", "eq", receipt)
+          .neq("id", vetPayment.id)
+          .maybeSingle();
+        if (duplicateError) throw duplicateError;
+        if (duplicateReceipt) {
+          await supabase.from("vet_payment_transactions").update({
+            status: "FAILED",
+            provider_payload: { ...previousPayload, callback: stkCallback, failure_reason: "Duplicate M-Pesa receipt" },
+          }).eq("id", vetPayment.id).eq("status", "PENDING");
+          if (vetPayment.invoice_id) {
+            await supabase.from("vet_consultation_invoices").update({ status: "ISSUED", updated_at: new Date().toISOString() })
+              .eq("id", vetPayment.invoice_id).eq("status", "PENDING_PAYMENT");
+          }
+          return new Response(
+            JSON.stringify({ error: "Duplicate M-Pesa receipt" }),
+            { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+          );
+        }
+
+        const providerPayload = {
+          ...previousPayload,
+          mpesa_receipt_number: receipt,
+          callback_phone: callbackPhone,
+          callback: stkCallback,
+        };
+        const { error: confirmError } = await supabase.rpc("confirm_vet_consultation_payment", {
+          p_transaction_id: vetPayment.id,
+          p_provider_reference: vetPayment.provider_reference,
+          p_amount: callbackAmount,
+          p_currency: "KES",
+          p_provider_payload: providerPayload,
+        });
+        if (confirmError) throw confirmError;
+
+        const phoneForReceipt = callbackPhone || String(previousPayload.phone || "");
+        if (phoneForReceipt) {
+          await sendSms(
+            phoneForReceipt,
+            `Dairiq: M-Pesa payment received for veterinary invoice. Receipt: ${receipt}. Thank you.`,
+            vetPayment.id,
+          );
+        }
+        return new Response(
+          JSON.stringify({ message: "Veterinary invoice payment confirmed", receipt }),
+          { headers: { ...corsHeaders, "Content-Type": "application/json" } },
+        );
+      }
+
+      await supabase.from("vet_payment_transactions").update({
+        status: "FAILED",
+        provider_payload: { ...previousPayload, callback: stkCallback, failure_reason: resultDesc || "M-Pesa payment failed" },
+      }).eq("id", vetPayment.id).eq("status", "PENDING");
+      if (vetPayment.invoice_id) {
+        await supabase.from("vet_consultation_invoices").update({ status: "ISSUED", updated_at: new Date().toISOString() })
+          .eq("id", vetPayment.invoice_id).eq("status", "PENDING_PAYMENT");
+      }
+      return new Response(
+        JSON.stringify({ message: "Veterinary M-Pesa payment failed", reason: resultDesc }),
+        { headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+
+    // Find the standard DairiQ subscription payment by checkout_request_id.
     let paymentQuery = supabase
       .from("payments")
       .select("id, org_id, plan_id, billing_cycle, amount, currency, status, phone, payment_method")

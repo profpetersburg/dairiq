@@ -1,0 +1,1 @@
+DROP POLICY IF EXISTS vet_payout_requests_admin_update ON public.vet_payout_requests;
