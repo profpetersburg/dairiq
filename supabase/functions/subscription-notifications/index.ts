@@ -48,6 +48,7 @@ type NotificationRow = {
   org_id?: string;
   attempts?: number;
   claimed_at?: string | null;
+  dedupe_key?: string | null;
 };
 
 async function sendEmail(
@@ -74,6 +75,7 @@ async function sendEmail(
     headers: {
       Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/json",
+      "Idempotency-Key": (row.dedupe_key || row.id).slice(0, 256),
     },
     body: JSON.stringify({
       from: `DairiQ <${fromEmail}>`,
@@ -244,19 +246,19 @@ Deno.serve(async (req: Request) => {
     const scheduledFor = new Date().toISOString();
     const [standardQueue, vetQueue, eventEmailQueue] = await Promise.all([
       supabase.from("subscription_notifications")
-        .select("id, channel, subject, body, user_id, org_id, attempts")
+        .select("id, channel, subject, body, user_id, org_id, attempts, dedupe_key")
         .eq("status", "PENDING")
         .or(`scheduled_for.is.null,scheduled_for.lte.${scheduledFor}`)
         .order("created_at", { ascending: true })
         .limit(50),
       supabase.from("vet_subscription_notifications")
-        .select("id, channel, subject, body, user_id, attempts")
+        .select("id, channel, subject, body, user_id, attempts, dedupe_key")
         .eq("status", "PENDING")
         .lte("scheduled_for", scheduledFor)
         .order("created_at", { ascending: true })
         .limit(50),
       supabase.from("vet_email_outbox")
-        .select("id, channel, subject, body, user_id, attempts")
+        .select("id, channel, subject, body, user_id, attempts, dedupe_key")
         .eq("status", "PENDING")
         .lte("scheduled_for", scheduledFor)
         .order("created_at", { ascending: true })
