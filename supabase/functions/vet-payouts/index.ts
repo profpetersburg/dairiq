@@ -87,32 +87,19 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === "resolve_bank") {
-      const bankCode = String(body.bankCode || "").trim();
-      const accountNumber = String(body.accountNumber || "").replace(/\s/g, "");
-      if (!bankCode || bankCode.length > 32 || !/^\d{5,20}$/.test(accountNumber)) {
-        return json({ error: "Select a bank and enter a valid account number." }, 400);
-      }
-      const response = await fetch(
-        `https://api.paystack.co/bank/resolve?account_number=${encodeURIComponent(accountNumber)}&bank_code=${encodeURIComponent(bankCode)}`,
-        { headers: { Authorization: `Bearer ${secret}` } },
-      );
-      const result = await response.json();
-      if (!response.ok || !result?.status || !result?.data?.account_name) {
-        return json({ error: result?.message || "Paystack could not verify this bank account. Check the bank and account number." }, 422);
-      }
       return json({
-        success: true,
-        account: { accountName: String(result.data.account_name), accountNumber: String(result.data.account_number || accountNumber) },
-      });
+        error: "Paystack does not currently support automatic Kenyan bank account-name resolution. Enter the account holder name exactly as registered with the bank.",
+        code: "KE_ACCOUNT_NAME_RESOLUTION_UNAVAILABLE",
+      }, 400);
     }
 
     if (action === "save_bank") {
       const bankCode = String(body.bankCode || "").trim();
-      const bankName = String(body.bankName || "").trim();
+      const accountHolderName = String(body.accountHolderName || "").trim();
       const accountNumber = String(body.accountNumber || "").replace(/\s/g, "");
-      if (!bankCode || bankCode.length > 32 || bankName.length < 2 || bankName.length > 120 ||
+      if (!bankCode || bankCode.length > 32 || accountHolderName.length < 2 || accountHolderName.length > 120 ||
           !/^\d{5,20}$/.test(accountNumber)) {
-        return json({ error: "Select a bank and enter a valid account number." }, 400);
+        return json({ error: "Select a bank, enter the account holder name and enter a valid account number." }, 400);
       }
       const { data: profile, error: profileError } = await admin.from("veterinarian_profiles")
         .select("verification_status").eq("user_id", user.id).maybeSingle();
@@ -132,16 +119,9 @@ Deno.serve(async (req: Request) => {
       if (!selectedBank) return json({ error: "The selected bank is not currently available for Paystack KES payouts." }, 400);
       const canonicalBankName = String(selectedBank.name);
 
-      // Re-resolve on the server at save time; never trust an account name supplied by the browser.
-      const verifyResponse = await fetch(
-        `https://api.paystack.co/bank/resolve?account_number=${encodeURIComponent(accountNumber)}&bank_code=${encodeURIComponent(bankCode)}`,
-        { headers: { Authorization: `Bearer ${secret}` } },
-      );
-      const verification = await verifyResponse.json();
-      if (!verifyResponse.ok || !verification?.status || !verification?.data?.account_name) {
-        return json({ error: verification?.message || "Paystack could not verify this bank account." }, 422);
-      }
-      const resolvedName = String(verification.data.account_name).trim();
+      // Kenya is not currently supported by Paystack's automatic account-name resolution API.
+      // The vet supplies the account holder name; Paystack validates the recipient when it is created.
+      const resolvedName = accountHolderName;
       const recipientResponse = await fetch("https://api.paystack.co/transferrecipient", {
         method: "POST",
         headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
