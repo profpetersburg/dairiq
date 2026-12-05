@@ -1,7 +1,7 @@
 -- Regression guard for vet application admin access and directory privacy.
 -- Runs only in the disposable local Supabase database.
 BEGIN;
-SELECT plan(3);
+SELECT plan(6);
 
 SELECT ok(
   EXISTS (
@@ -40,6 +40,54 @@ SELECT ok(
   AND position('registration_number' IN pg_get_viewdef('public.veterinarian_directory'::regclass, true)) = 0
   AND position('email' IN lower(pg_get_viewdef('public.veterinarian_directory'::regclass, true))) = 0,
   'farmer directory uses a limited owner-context view without sensitive application fields'
+);
+
+
+SELECT ok(
+  EXISTS (
+    SELECT 1
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public'
+      AND c.relname = 'veterinarian_directory'
+      AND c.relkind = 'v'
+      AND coalesce(c.reloptions::text, '') ILIKE '%security_barrier=true%'
+  ),
+  'approved-vet directory enforces a security barrier'
+);
+
+SELECT ok(
+  EXISTS (
+    SELECT 1
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public'
+      AND c.relname = 'veterinarian_relationship_profiles'
+      AND c.relkind = 'v'
+      AND coalesce(c.reloptions::text, '') ILIKE '%security_barrier=true%'
+  )
+  AND position('farm_memberships' IN pg_get_viewdef('public.veterinarian_relationship_profiles'::regclass, true)) > 0
+  AND position('farm_veterinarians' IN pg_get_viewdef('public.veterinarian_relationship_profiles'::regclass, true)) > 0
+  AND position('vet_service_requests' IN pg_get_viewdef('public.veterinarian_relationship_profiles'::regclass, true)) > 0,
+  'linked-vet contact view is relationship-scoped and protected by a security barrier'
+);
+
+SELECT ok(
+  EXISTS (
+    SELECT 1 FROM pg_policies
+    WHERE schemaname = 'public'
+      AND tablename = 'veterinarian_documents'
+      AND policyname = 'vet_doc_select_own_or_admin'
+      AND qual ILIKE '%is_platform_admin%'
+  )
+  AND EXISTS (
+    SELECT 1 FROM pg_policies
+    WHERE schemaname = 'storage'
+      AND tablename = 'objects'
+      AND policyname = 'vet_documents_select'
+      AND qual ILIKE '%is_platform_admin%'
+  ),
+  'every role authorised to review applications can read their documents'
 );
 
 SELECT * FROM finish();
