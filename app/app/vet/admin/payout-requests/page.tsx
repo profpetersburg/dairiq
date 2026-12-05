@@ -22,15 +22,19 @@ export default function VetPayoutRequestsAdminPage(){
  const [rows,setRows]=useState<RequestRow[]>([]); const [accounts,setAccounts]=useState<Record<string,Account>>({}); const [names,setNames]=useState<Record<string,string>>({});
  const [busy,setBusy]=useState<string|null>(null); const [otpRequest,setOtpRequest]=useState<string|null>(null); const [otp,setOtp]=useState('');
  const [commissionSummary,setCommissionSummary]=useState({gross:0,commission:0,vetOutstanding:0,vetPaid:0});
+ const [stpSettings,setStpSettings]=useState({enabled:false,maxSingle:20000,dailyLimit:100000,maxDailyCount:10,minDestinationAgeHours:24});
+ const [savingStp,setSavingStp]=useState(false);
  const load=useCallback(async()=>{
   if(!user)return; setLoading(true);
   try{
    const {data:isAdmin,error:roleError}=await supabase.rpc('is_platform_super_admin'); if(roleError)throw roleError; setAllowed(Boolean(isAdmin)); if(!isAdmin)return;
-   const [requestResult,ledgerResult]=await Promise.all([
+   const [requestResult,ledgerResult,settingsResult]=await Promise.all([
     supabase.from('vet_payout_requests').select('id,veterinarian_user_id,payout_account_id,gross_amount,processing_fee,amount,currency,status,requested_at,provider_reference,transfer_code,failure_reason').order('requested_at',{ascending:false}).limit(300),
     supabase.from('vet_payout_ledger').select('gross_amount,platform_commission,net_amount,currency,status').in('status',['AVAILABLE','REQUESTED','PAID','ON_HOLD']).limit(5000),
+    supabase.from('vet_platform_settings').select('payout_stp_enabled,payout_stp_max_single,payout_stp_daily_limit,payout_stp_max_daily_count,payout_stp_min_destination_age_hours').eq('id',1).single(),
    ]);
-   if(requestResult.error)throw requestResult.error;if(ledgerResult.error)throw ledgerResult.error;
+   if(requestResult.error)throw requestResult.error;if(ledgerResult.error)throw ledgerResult.error;if(settingsResult.error)throw settingsResult.error;
+   setStpSettings({enabled:Boolean(settingsResult.data.payout_stp_enabled),maxSingle:Number(settingsResult.data.payout_stp_max_single),dailyLimit:Number(settingsResult.data.payout_stp_daily_limit),maxDailyCount:Number(settingsResult.data.payout_stp_max_daily_count),minDestinationAgeHours:Number(settingsResult.data.payout_stp_min_destination_age_hours)});
    const list=(requestResult.data??[]) as RequestRow[]; setRows(list);
    const paidLedger=(ledgerResult.data??[]) as LedgerSummaryRow[];
    setCommissionSummary({
@@ -46,6 +50,18 @@ export default function VetPayoutRequestsAdminPage(){
   }catch(e){toast.error(e instanceof Error?e.message:'Could not load payout requests');}finally{setLoading(false);setChecking(false);}
  },[user]);
  useEffect(()=>{void load();},[load]);
+ const saveStpSettings=async()=>{
+  setSavingStp(true);
+  try{
+   const {data,error}=await supabase.rpc('update_vet_payout_stp_settings',{
+    p_enabled:stpSettings.enabled,p_max_single:stpSettings.maxSingle,p_daily_limit:stpSettings.dailyLimit,
+    p_max_daily_count:stpSettings.maxDailyCount,p_min_destination_age_hours:stpSettings.minDestinationAgeHours,
+   });
+   if(error)throw error;if(!data?.success)throw new Error('Could not save STP settings');
+   toast.success('Automatic payout controls saved');await load();
+  }catch(e){toast.error(e instanceof Error?e.message:'Could not save STP settings');}
+  finally{setSavingStp(false);}
+ };
  const process=async(id:string)=>{
   setBusy(id);try{const {data,error}=await supabase.functions.invoke('vet-payouts',{body:{action:'process_request',requestId:id}});if(error)throw error;if(!data?.success)throw new Error(data?.error||'Could not initiate transfer');if(data.otpRequired){setOtpRequest(id);toast.info('Paystack requires a transfer approval OTP.');}else toast.success('Paystack transfer initiated. Final payment status will be confirmed by webhook.');await load();}catch(e){toast.error(e instanceof Error?e.message:'Transfer initiation failed');}finally{setBusy(null);}
  };
@@ -72,6 +88,18 @@ export default function VetPayoutRequestsAdminPage(){
    <div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="font-display text-2xl font-bold">Veterinarian payout requests</h1><p className="text-sm text-muted-foreground">Review and initiate Paystack M-Pesa or Kenyan bank disbursements from DairiQ's Paystack balance.</p></div><Button variant="outline" onClick={()=>void load()} disabled={loading}><RefreshCw className="mr-2 h-4 w-4"/>Refresh</Button></div>
   </div>
   <Card className="border-amber-500/30 bg-amber-50/60"><CardContent className="p-4 text-sm text-amber-950"><strong>Before processing:</strong> confirm DairiQ's Paystack business transfer access and available balance. Transfer initiation sends real money. Paystack may require an OTP from the business owner; final PAID status is set only from a verified Paystack transfer webhook.</CardContent></Card>
+  <Card><CardContent className="space-y-4 p-4">
+   <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-semibold">Straight-through payout processing</h2><p className="text-sm text-muted-foreground">Eligible repeat payouts can be submitted automatically after the destination's first manually reviewed successful payout.</p></div><Badge variant={stpSettings.enabled?'default':'secondary'}>{stpSettings.enabled?'Enabled':'Disabled'}</Badge></div>
+   <label className="flex items-center gap-3 text-sm font-medium"><input type="checkbox" checked={stpSettings.enabled} onChange={e=>setStpSettings(s=>({...s,enabled:e.target.checked}))}/>Enable automatic payouts for eligible veterinarians</label>
+   <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="space-y-1"><Label htmlFor="stp-max-single">Maximum single payout (KES)</Label><Input id="stp-max-single" type="number" min="10" value={stpSettings.maxSingle} onChange={e=>setStpSettings(s=>({...s,maxSingle:Number(e.target.value)}))}/></div>
+    <div className="space-y-1"><Label htmlFor="stp-daily-limit">Daily vet limit (KES)</Label><Input id="stp-daily-limit" type="number" min="10" value={stpSettings.dailyLimit} onChange={e=>setStpSettings(s=>({...s,dailyLimit:Number(e.target.value)}))}/></div>
+    <div className="space-y-1"><Label htmlFor="stp-count">Maximum payouts per vet / day</Label><Input id="stp-count" type="number" min="1" value={stpSettings.maxDailyCount} onChange={e=>setStpSettings(s=>({...s,maxDailyCount:Number(e.target.value)}))}/></div>
+    <div className="space-y-1"><Label htmlFor="stp-age">Destination verification age (hours)</Label><Input id="stp-age" type="number" min="0" max="720" value={stpSettings.minDestinationAgeHours} onChange={e=>setStpSettings(s=>({...s,minDestinationAgeHours:Number(e.target.value)}))}/></div>
+   </div>
+   <p className="text-xs text-muted-foreground">New or changed payout destinations remain manual-review only until a successful reviewed Paystack payout verifies them. Failed, pending or ambiguous transfers are never automatically resubmitted.</p>
+   <Button onClick={()=>void saveStpSettings()} disabled={savingStp||stpSettings.maxSingle<10||stpSettings.dailyLimit<stpSettings.maxSingle||stpSettings.maxDailyCount<1||stpSettings.minDestinationAgeHours<0||stpSettings.minDestinationAgeHours>720}>{savingStp?<Loader2 className="mr-2 h-4 w-4 animate-spin"/>:null}Save STP settings</Button>
+  </CardContent></Card>
   <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
    <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Paid consultation gross</p><p className="mt-1 text-xl font-bold">{money(commissionSummary.gross,'KES')}</p></CardContent></Card>
    <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">DairiQ commission retained</p><p className="mt-1 text-xl font-bold text-leaf-700">{money(commissionSummary.commission,'KES')}</p></CardContent></Card>
