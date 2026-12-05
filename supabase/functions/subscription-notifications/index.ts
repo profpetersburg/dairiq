@@ -32,7 +32,7 @@ function emailHtml(subject: string, body: string): string {
         <h2 style="margin: 0 0 12px; font-size: 17px; color: #111827;">${escapeHtml(subject)}</h2>
         <p style="margin: 0; color: #374151; line-height: 1.6; font-size: 14px;">${escapeHtml(body)}</p>
         <p style="margin: 24px 0 0; color: #9ca3af; font-size: 12px;">
-          Sent by DairiQ. Open the app to manage your subscription.
+          Sent by DairiQ. Open your workspace to review this notification.
         </p>
       </div>
     </div>
@@ -185,10 +185,10 @@ async function processQueue(
       attempts: nextAttempt,
       sent_at: result.ok ? new Date().toISOString() : null,
       last_error: result.ok ? null : result.error,
-      provider_ref: result.ref || null,
       scheduled_for: retryable ? new Date(Date.now() + retryMinutes * 60_000).toISOString() : null,
       claimed_at: null,
     };
+    if (table === "vet_email_outbox") updateData.provider_ref = result.ref || null;
     await supabase.from(table).update(updateData).eq("id", row.id).eq("status", "PROCESSING");
 
     if (result.ok) sent++;
