@@ -226,6 +226,13 @@ Deno.serve(async (req: Request) => {
       });
     }
 
+    const requestBody = await req.clone().json().catch(() => ({}));
+    if (requestBody?.action === "health") {
+      return new Response(JSON.stringify({ ok: true, dispatcher: "ready" }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     const { data: lifecycle, error: lifecycleError } = await supabase.rpc("process_vet_subscription_lifecycle");
     if (lifecycleError) {
       console.error("[subscription-notifications] vet lifecycle failed", lifecycleError.message);
