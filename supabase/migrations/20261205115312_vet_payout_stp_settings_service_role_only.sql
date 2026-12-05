@@ -1,0 +1,2 @@
+REVOKE ALL ON FUNCTION public.update_vet_payout_stp_settings(boolean,numeric,numeric,integer,integer) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.update_vet_payout_stp_settings(boolean,numeric,numeric,integer,integer) TO service_role;
