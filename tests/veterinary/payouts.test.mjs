@@ -36,6 +36,8 @@ test('Paystack payout endpoint creates M-Pesa recipients server-side and restric
   assert.match(fn, /is_platform_super_admin/i);
   assert.match(fn, /api\.paystack\.co\/transfer/i);
   assert.match(fn, /api\.paystack\.co\/transfer\/finalize_transfer/i);
+  assert.match(fn, /action === "verify_request"/);
+  assert.match(fn, /api\.paystack\.co\/transfer\/verify/);
   assert.doesNotMatch(fn, /console\.log\([^)]*phone/i);
 });
 
@@ -67,5 +69,6 @@ test('vet earnings UI supports M-Pesa destination, earnings breakdown and payout
   assert.match(page, /payout history/i);
   assert.match(admin, /process_request/);
   assert.match(admin, /finalize_otp/);
+  assert.match(admin, /Check status/);
   assert.match(workspace, /app\/vet\/earnings/);
 });
