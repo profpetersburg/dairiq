@@ -35,8 +35,7 @@ export default function VetEarningsPage() {
   const [banks, setBanks] = useState<Bank[]>([]);
   const [bankCode, setBankCode] = useState('');
   const [bankAccountNumber, setBankAccountNumber] = useState('');
-  const [verifiedBankName, setVerifiedBankName] = useState('');
-  const [verifyingBank, setVerifyingBank] = useState(false);
+  const [bankAccountHolderName, setBankAccountHolderName] = useState('');
   const [bankSaving, setBankSaving] = useState(false);
 
   const load = useCallback(async () => {
@@ -88,29 +87,16 @@ export default function VetEarningsPage() {
     finally { setSaving(false); }
   };
 
-  const verifyBank = async () => {
-    if (!bankCode || !/^\d{5,20}$/.test(bankAccountNumber.trim())) { toast.error('Select a bank and enter a valid account number.'); return; }
-    setVerifyingBank(true); setVerifiedBankName('');
-    try {
-      const { data, error } = await supabase.functions.invoke('vet-payouts', { body: { action: 'resolve_bank', bankCode, accountNumber: bankAccountNumber.trim() } });
-      if (error) throw error;
-      if (!data?.success || !data?.account?.accountName) throw new Error(data?.error || 'Could not verify bank account');
-      setVerifiedBankName(String(data.account.accountName));
-      toast.success('Bank account verified by Paystack');
-    } catch (e) { toast.error(e instanceof Error ? e.message : 'Could not verify bank account'); }
-    finally { setVerifyingBank(false); }
-  };
-
   const saveBank = async () => {
     const bank = banks.find((b) => b.code === bankCode);
-    if (!bank || !verifiedBankName) { toast.error('Verify the bank account before saving it.'); return; }
+    if (!bank || bankAccountHolderName.trim().length < 2) { toast.error('Enter the account holder name exactly as registered with the bank.'); return; }
     setBankSaving(true);
     try {
-      const { data, error } = await supabase.functions.invoke('vet-payouts', { body: { action: 'save_bank', bankCode, bankName: bank.name, accountNumber: bankAccountNumber.trim() } });
+      const { data, error } = await supabase.functions.invoke('vet-payouts', { body: { action: 'save_bank', bankCode, accountHolderName: bankAccountHolderName.trim(), accountNumber: bankAccountNumber.trim() } });
       if (error) throw error;
       if (!data?.success) throw new Error(data?.error || 'Could not save bank account');
       toast.success('Bank payout account saved');
-      setBankAccountNumber(''); setBankCode(''); setVerifiedBankName('');
+      setBankAccountNumber(''); setBankCode(''); setBankAccountHolderName('');
       await load();
       if (data.account?.id) setAccountId(data.account.id);
     } catch (e) { toast.error(e instanceof Error ? e.message : 'Could not save bank account'); }
@@ -157,10 +143,10 @@ export default function VetEarningsPage() {
         <p className="rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground">Your mobile number is sent securely to Paystack to create a transfer recipient. DairiQ stores the recipient reference and a masked number, not your full number.</p>
       </div> : <div className="space-y-3">
         <div className="space-y-1"><Label htmlFor="vet-bank-name">Kenyan bank</Label><select id="vet-bank-name" className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={bankCode} onChange={e=>{setBankCode(e.target.value);setVerifiedBankName('');}}><option value="">Select your bank</option>{banks.map(b=><option key={b.code} value={b.code}>{b.name}</option>)}</select><p className="text-xs text-muted-foreground">Bank names and codes are loaded from Paystack's live KES bank directory.</p></div>
-        <div className="space-y-1"><Label htmlFor="vet-bank-account">Bank account number</Label><Input id="vet-bank-account" inputMode="numeric" autoComplete="off" value={bankAccountNumber} onChange={e=>{setBankAccountNumber(e.target.value.replace(/\s/g,''));setVerifiedBankName('');}} placeholder="Enter your account number" /></div>
-        <div className="flex flex-wrap items-center gap-2"><Button type="button" variant="outline" onClick={() => void verifyBank()} disabled={verifyingBank || !bankCode || !bankAccountNumber.trim()}>{verifyingBank ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-2 h-4 w-4" />}Verify account</Button>{verifiedBankName && <span className="text-sm font-medium text-green-700">Verified: {verifiedBankName}</span>}</div>
-        <Button onClick={() => void saveBank()} disabled={bankSaving || !verifiedBankName}>{bankSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Landmark className="mr-2 h-4 w-4" />}Save bank account</Button>
-        <p className="rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground">Paystack verifies the account name against the selected bank and account number before registration. DairiQ stores the Paystack recipient reference, bank code and masked account number. Kenyan KEPSS payouts do not require branch details in Paystack's standard recipient API; we only request additional details if Paystack introduces a bank-specific requirement.</p>
+        <div className="space-y-1"><Label htmlFor="vet-bank-account">Bank account number</Label><Input id="vet-bank-account" inputMode="numeric" autoComplete="off" value={bankAccountNumber} onChange={e=>setBankAccountNumber(e.target.value.replace(/\s/g,''))} placeholder="Enter your account number" /></div>
+        <div className="space-y-1"><Label htmlFor="vet-bank-account-holder">Account holder name</Label><Input id="vet-bank-account-holder" autoComplete="name" value={bankAccountHolderName} onChange={e=>setBankAccountHolderName(e.target.value)} placeholder="Name exactly as registered with your bank" /></div>
+        <Button onClick={() => void saveBank()} disabled={bankSaving || !bankCode || !/^\d{5,20}$/.test(bankAccountNumber.trim()) || bankAccountHolderName.trim().length < 2}>{bankSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Landmark className="mr-2 h-4 w-4" />}Save bank account</Button>
+        <p className="rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground">Paystack does not currently offer automatic account-name resolution for Kenyan bank accounts. Enter the name exactly as registered with your bank and check the account number carefully. Paystack's KEPSS recipient API accepts the bank, account number and account holder name; branch details are not required for the standard payout recipient. DairiQ stores the Paystack recipient reference and masked account number, not the full account number.</p>
       </div>}
       <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4"><div><p className="font-semibold">Request payout</p><p className="text-xs text-muted-foreground">Gross available {money(available)} · Estimated {selectedAccount?.method === 'BANK' ? 'bank' : 'M-Pesa'} processing fee {money(estimatedProcessingFee)} · You receive {money(estimatedNetPayout)}. Fee estimates are configurable separately by payout method.</p></div><Button onClick={() => void requestPayout()} disabled={requesting || estimatedNetPayout < 10 || !accountId}>{requesting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Wallet className="mr-2 h-4 w-4" />}Withdraw · {money(estimatedNetPayout)}</Button></div>
     </CardContent></Card>
