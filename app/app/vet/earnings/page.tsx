@@ -71,12 +71,9 @@ export default function VetEarningsPage() {
   const pending = ledger.filter(x => ['PENDING','REQUESTED'].includes(x.status)).reduce((s,x) => s + Number(x.net_amount), 0);
   const paid = ledger.filter(x => x.status === 'PAID').reduce((s,x) => s + Number(x.net_amount), 0);
   const selectedAccount = accounts.find((a) => a.id === accountId);
-  const feeSchedule = selectedAccount?.method === 'BANK'
-    ? { upTo10000: payoutFees.bankUpTo10000, upTo50000: payoutFees.bankUpTo50000, upTo999999: payoutFees.bankUpTo999999, above999999: payoutFees.bankAbove999999 }
-    : payoutFees;
   const estimatedProcessingFee = selectedAccount?.method === 'BANK'
-    ? (available <= 10000 ? feeSchedule.upTo10000 : available <= 50000 ? feeSchedule.upTo50000 : available <= 999999 ? feeSchedule.upTo999999 : feeSchedule.above999999)
-    : (available <= 1500 ? feeSchedule.upTo1500 : available <= 20000 ? feeSchedule.upTo20000 : feeSchedule.above20000);
+    ? (available <= 10000 ? payoutFees.bankUpTo10000 : available <= 50000 ? payoutFees.bankUpTo50000 : available <= 999999 ? payoutFees.bankUpTo999999 : payoutFees.bankAbove999999)
+    : (available <= 1500 ? payoutFees.upTo1500 : available <= 20000 ? payoutFees.upTo20000 : payoutFees.above20000);
   const estimatedNetPayout = Math.max(0, available - estimatedProcessingFee);
 
   const saveAccount = async () => {
