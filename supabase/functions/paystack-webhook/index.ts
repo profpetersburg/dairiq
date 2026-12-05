@@ -69,10 +69,18 @@ Deno.serve(async (req: Request) => {
       const reference = String(transfer.reference || "");
       if (reference) {
         const { data: payout, error: payoutLookupError } = await supabase
-          .from("vet_payout_requests").select("id, status, transfer_code")
+          .from("vet_payout_requests").select("id, status, transfer_code, amount, currency")
           .eq("provider_reference", reference).maybeSingle();
         if (payoutLookupError) throw new Error(payoutLookupError.message);
         if (payout) {
+          if (event.event === "transfer.success" &&
+              (Math.round(Number(transfer.amount)) !== Math.round(Number(payout.amount) * 100) ||
+               String(transfer.currency || "").toUpperCase() !== String(payout.currency).toUpperCase())) {
+            console.error("[paystack-webhook] Vet payout transfer amount/currency mismatch; payout held for reconciliation", payout.id);
+            return new Response(JSON.stringify({ received: true, reconciliation_required: true }), {
+              headers: { ...corsHeaders, "Content-Type": "application/json" },
+            });
+          }
           const finalStatus = event.event === "transfer.success" ? "PAID" : event.event === "transfer.reversed" ? "REVERSED" : "FAILED";
           const { error: payoutFinalizeError } = await supabase.rpc("finalize_vet_payout_transfer", {
             p_request_id: payout.id, p_status: finalStatus, p_provider_reference: reference,
