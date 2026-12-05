@@ -146,7 +146,7 @@ export default function VetBillingAdminPage() {
         <div className="pt-2">
           <div className="flex flex-wrap gap-2">
             <Button asChild variant="outline"><Link href="/app/vet/admin/clinics"><Building2 className="mr-2 h-4 w-4" />Clinic approvals</Link></Button>
-            <Button asChild variant="outline"><Link href="/app/vet/admin/payouts"><Wallet className="mr-2 h-4 w-4" />Payout reconciliation</Link></Button>
+            <Button asChild variant="outline"><Link href="/app/vet/admin/payout-requests"><Wallet className="mr-2 h-4 w-4" />Payout requests</Link></Button><Button asChild variant="outline"><Link href="/app/vet/admin/payouts"><Wallet className="mr-2 h-4 w-4" />Legacy payout reconciliation</Link></Button>
           </div>
         </div>
       </div>
