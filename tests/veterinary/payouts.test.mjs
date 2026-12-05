@@ -16,7 +16,7 @@ test('veterinarian payout schema preserves immutable invoice commission and secu
   assert.match(sql, /GRANT EXECUTE ON FUNCTION public\.request_vet_payout\(uuid\) TO authenticated/i);
   assert.match(sql, /GRANT EXECUTE ON FUNCTION public\.claim_vet_payout_request\(uuid,uuid\) TO service_role/i);
   assert.match(sql, /GRANT EXECUTE ON FUNCTION public\.finalize_vet_payout_transfer/i);
-  const feeMigration = await read('supabase/migrations/20261205091012_vet_payout_processing_fee.sql');
+  const feeMigration = await read('supabase/migrations/20261205093000_vet_payout_processing_fee.sql');
   assert.match(feeMigration, /payout_fee_up_to_1500/i);
   assert.match(feeMigration, /processing_fee/i);
   assert.match(feeMigration, /v_net:=round\(v_gross-v_fee,2\)/i);
