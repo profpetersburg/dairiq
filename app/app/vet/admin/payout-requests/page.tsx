@@ -53,11 +53,11 @@ export default function VetPayoutRequestsAdminPage(){
  const saveStpSettings=async()=>{
   setSavingStp(true);
   try{
-   const {data,error}=await supabase.rpc('update_vet_payout_stp_settings',{
-    p_enabled:stpSettings.enabled,p_max_single:stpSettings.maxSingle,p_daily_limit:stpSettings.dailyLimit,
-    p_max_daily_count:stpSettings.maxDailyCount,p_min_destination_age_hours:stpSettings.minDestinationAgeHours,
-   });
-   if(error)throw error;if(!data?.success)throw new Error('Could not save STP settings');
+   const {data,error}=await supabase.functions.invoke('vet-payouts',{body:{
+    action:'update_stp_settings',enabled:stpSettings.enabled,maxSingle:stpSettings.maxSingle,dailyLimit:stpSettings.dailyLimit,
+    maxDailyCount:stpSettings.maxDailyCount,minDestinationAgeHours:stpSettings.minDestinationAgeHours,
+   }});
+   if(error)throw error;if(!data?.success)throw new Error(data?.error||'Could not save STP settings');
    toast.success('Automatic payout controls saved');await load();
   }catch(e){toast.error(e instanceof Error?e.message:'Could not save STP settings');}
   finally{setSavingStp(false);}
