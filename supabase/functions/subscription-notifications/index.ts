@@ -151,7 +151,7 @@ async function sendSms(
 async function processQueue(
   supabase: ReturnType<typeof serviceClient>,
   rows: NotificationRow[],
-  table: "subscription_notifications" | "vet_subscription_notifications",
+  table: "subscription_notifications" | "vet_subscription_notifications" | "vet_email_outbox",
 ) {
   let sent = 0;
   let skipped = 0;
@@ -185,6 +185,7 @@ async function processQueue(
       attempts: nextAttempt,
       sent_at: result.ok ? new Date().toISOString() : null,
       last_error: result.ok ? null : result.error,
+      provider_ref: result.ref || null,
       scheduled_for: retryable ? new Date(Date.now() + retryMinutes * 60_000).toISOString() : null,
       claimed_at: null,
     };
@@ -236,10 +237,12 @@ Deno.serve(async (req: Request) => {
         .eq("status", "PROCESSING").lt("claimed_at", staleClaim),
       supabase.from("vet_subscription_notifications").update({ status: "PENDING", claimed_at: null })
         .eq("status", "PROCESSING").lt("claimed_at", staleClaim),
+      supabase.from("vet_email_outbox").update({ status: "PENDING", claimed_at: null })
+        .eq("status", "PROCESSING").lt("claimed_at", staleClaim),
     ]);
 
     const scheduledFor = new Date().toISOString();
-    const [standardQueue, vetQueue] = await Promise.all([
+    const [standardQueue, vetQueue, eventEmailQueue] = await Promise.all([
       supabase.from("subscription_notifications")
         .select("id, channel, subject, body, user_id, org_id, attempts")
         .eq("status", "PENDING")
@@ -252,10 +255,16 @@ Deno.serve(async (req: Request) => {
         .lte("scheduled_for", scheduledFor)
         .order("created_at", { ascending: true })
         .limit(50),
+      supabase.from("vet_email_outbox")
+        .select("id, channel, subject, body, user_id, attempts")
+        .eq("status", "PENDING")
+        .lte("scheduled_for", scheduledFor)
+        .order("created_at", { ascending: true })
+        .limit(100),
     ]);
 
-    if (standardQueue.error || vetQueue.error) {
-      const message = standardQueue.error?.message || vetQueue.error?.message || "Queue read failed";
+    if (standardQueue.error || vetQueue.error || eventEmailQueue.error) {
+      const message = standardQueue.error?.message || vetQueue.error?.message || eventEmailQueue.error?.message || "Queue read failed";
       console.error("[subscription-notifications] claim failed", message);
       return new Response(JSON.stringify({ error: "Could not claim the notification queue" }), {
         status: 500,
@@ -265,16 +274,19 @@ Deno.serve(async (req: Request) => {
 
     const standardRows = (standardQueue.data ?? []) as NotificationRow[];
     const vetRows = (vetQueue.data ?? []) as NotificationRow[];
-    const [standardResult, vetResult] = await Promise.all([
+    const eventEmailRows = (eventEmailQueue.data ?? []) as NotificationRow[];
+    const [standardResult, vetResult, eventEmailResult] = await Promise.all([
       processQueue(supabase, standardRows, "subscription_notifications"),
       processQueue(supabase, vetRows, "vet_subscription_notifications"),
+      processQueue(supabase, eventEmailRows, "vet_email_outbox"),
     ]);
 
     return new Response(
       JSON.stringify({
-        claimed: standardRows.length + vetRows.length,
+        claimed: standardRows.length + vetRows.length + eventEmailRows.length,
         standard: standardResult,
-        veterinary: vetResult,
+        veterinaryLifecycle: vetResult,
+        veterinaryEvents: eventEmailResult,
         lifecycle,
       }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } },
