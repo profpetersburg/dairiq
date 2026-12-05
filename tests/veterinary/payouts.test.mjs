@@ -68,6 +68,8 @@ test('vet earnings UI supports M-Pesa destination, earnings breakdown and payout
   assert.match(page, /request_vet_payout/);
   assert.match(page, /payout history/i);
   assert.match(admin, /process_request/);
+  assert.match(admin, /DairiQ commission retained/);
+  assert.match(admin, /Configure the commission rate/);
   assert.match(admin, /finalize_otp/);
   assert.match(admin, /Check status/);
   assert.match(workspace, /app\/vet\/earnings/);
