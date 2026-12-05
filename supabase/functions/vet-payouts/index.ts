@@ -120,6 +120,17 @@ Deno.serve(async (req: Request) => {
       if (profile?.verification_status !== "APPROVED") {
         return json({ error: "Only approved veterinarians can register payout details." }, 403);
       }
+      const banksResponse = await fetch("https://api.paystack.co/bank?currency=KES&type=kepss", {
+        headers: { Authorization: `Bearer ${secret}` },
+      });
+      const banksResult = await banksResponse.json();
+      if (!banksResponse.ok || !banksResult?.status || !Array.isArray(banksResult?.data)) {
+        return json({ error: banksResult?.message || "Could not validate the selected bank with Paystack." }, 502);
+      }
+      const selectedBank = banksResult.data.find((bank: Record<string, unknown>) =>
+        String(bank.code) === bankCode && bank.active !== false);
+      if (!selectedBank) return json({ error: "The selected bank is not currently available for Paystack KES payouts." }, 400);
+      const canonicalBankName = String(selectedBank.name);
 
       // Re-resolve on the server at save time; never trust an account name supplied by the browser.
       const verifyResponse = await fetch(
@@ -151,7 +162,7 @@ Deno.serve(async (req: Request) => {
       const { data: account, error: insertError } = await admin.from("vet_payout_accounts").insert({
         veterinarian_user_id: user.id, method: "BANK", account_holder_name: resolvedName,
         recipient_code: recipient.data.recipient_code, bank_code: bankCode,
-        destination_label: bankName, destination_masked: `••••${accountNumber.slice(-4)}`,
+        destination_label: canonicalBankName, destination_masked: `••••${accountNumber.slice(-4)}`,
         currency: "KES", status: "ACTIVE", is_default: true,
       }).select("id,method,account_holder_name,destination_label,destination_masked,currency,is_default,status").single();
       if (insertError) throw insertError;
