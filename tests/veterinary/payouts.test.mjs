@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 const read = (path) => readFile(new URL('../../' + path, import.meta.url), 'utf8');
 
 test('veterinarian payout schema preserves immutable invoice commission and secures account data', async () => {
-  const sql = await read('supabase/migrations/20261205093000_vet_earnings_and_payout_requests.sql');
+  const sql = await read('supabase/migrations/20261205090434_vet_earnings_and_payout_requests.sql');
   assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.vet_payout_accounts/i);
   assert.match(sql, /recipient_code text NOT NULL UNIQUE/i);
   assert.match(sql, /destination_masked text NOT NULL/i);
@@ -19,12 +19,12 @@ test('veterinarian payout schema preserves immutable invoice commission and secu
 });
 
 test('vet payout requests are serialized and cannot double-reserve ledger entries', async () => {
-  const sql = await read('supabase/migrations/20261205093100_vet_payout_request_concurrency_guard.sql');
+  const sql = await read('supabase/migrations/20261205090612_vet_payout_request_concurrency_guard.sql');
   assert.match(sql, /vet_payout_one_open_request_per_vet/i);
   assert.match(sql, /FOR UPDATE/i);
   assert.match(sql, /status IN \('REQUESTED','PROCESSING'\)/i);
   assert.match(sql, /status='REQUESTED',payout_request_id=v_request_id/i);
-  const minimum = await read('supabase/migrations/20261205093500_vet_payout_minimum_amount.sql');
+  const minimum = await read('supabase/migrations/20261205090901_vet_payout_minimum_amount.sql');
   assert.match(minimum, /v_amount<10/i);
 });
 
@@ -41,8 +41,8 @@ test('Paystack payout endpoint creates M-Pesa recipients server-side and restric
 
 test('Paystack transfer webhooks alone mark vet payouts paid and failures release ledger for retry', async () => {
   const webhook = await read('supabase/functions/paystack-webhook/index.ts');
-  const sql = await read('supabase/migrations/20261205093200_vet_payout_transfer_final_state_guards.sql');
-  const raceGuard = await read('supabase/migrations/20261205093400_vet_payout_ignore_late_failure.sql');
+  const sql = await read('supabase/migrations/20261205090628_vet_payout_transfer_final_state_guards.sql');
+  const raceGuard = await read('supabase/migrations/20261205090736_vet_payout_ignore_late_failure.sql');
   assert.match(webhook, /transfer\.success/);
   assert.match(webhook, /transfer\.failed/);
   assert.match(webhook, /transfer\.reversed/);
