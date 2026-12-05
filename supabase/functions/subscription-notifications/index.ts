@@ -213,15 +213,18 @@ Deno.serve(async (req: Request) => {
     });
   }
 
-  if (token !== Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")) {
-    return new Response(JSON.stringify({ error: "Not authorized" }), {
-      status: 401,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
-  }
-
   try {
     const supabase = serviceClient();
+    const { data: authorized, error: authorizationError } = await supabase.rpc(
+      "verify_vet_notification_worker_token",
+      { p_token: token },
+    );
+    if (authorizationError || authorized !== true) {
+      return new Response(JSON.stringify({ error: "Not authorized" }), {
+        status: 401,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
     const { data: lifecycle, error: lifecycleError } = await supabase.rpc("process_vet_subscription_lifecycle");
     if (lifecycleError) {
