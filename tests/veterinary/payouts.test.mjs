@@ -37,6 +37,12 @@ test('Paystack payout endpoint creates M-Pesa recipients server-side and restric
   const fn = await read('supabase/functions/vet-payouts/index.ts');
   assert.match(fn, /api\.paystack\.co\/transferrecipient/i);
   assert.match(fn, /bank_code: "MPESA"/i);
+  assert.match(fn, /action === "list_banks"/);
+  assert.match(fn, /currency=KES&type=kepss/);
+  assert.match(fn, /action === "resolve_bank"/);
+  assert.match(fn, /api.paystack.co\/bank\/resolve/);
+  assert.match(fn, /action === "save_bank"/);
+  assert.match(fn, /type: "kepss"/);
   assert.match(fn, /recipient_code: recipient\.data\.recipient_code/i);
   assert.match(fn, /is_platform_super_admin/i);
   assert.match(fn, /api\.paystack\.co\/transfer/i);
@@ -74,9 +80,15 @@ test('vet earnings UI supports M-Pesa destination, earnings breakdown and payout
   assert.match(page, /Paystack processing fee/);
   assert.match(page, /estimatedNetPayout/);
   assert.match(admin, /Paystack fee/);
+  assert.match(page, /Bank account/);
+  assert.match(page, /Verify account/);
+  assert.match(page, /save_bank/);
+  assert.match(page, /resolve_bank/);
   const billing = await read('app/app/vet/admin/billing/page.tsx');
   assert.match(billing, /payout_fee_up_to_1500/);
   assert.match(billing, /update_vet_payout_fee_settings/);
+  assert.match(billing, /bank_payout_fee_up_to_1500/);
+  assert.match(billing, /update_vet_bank_payout_fee_settings/);
   assert.match(page, /payout history/i);
   assert.match(admin, /process_request/);
   assert.match(admin, /DairiQ commission retained/);
@@ -84,4 +96,15 @@ test('vet earnings UI supports M-Pesa destination, earnings breakdown and payout
   assert.match(admin, /finalize_otp/);
   assert.match(admin, /Check status/);
   assert.match(workspace, /app\/vet\/earnings/);
+});
+test("Kenyan bank payouts use Paystack KEPSS recipients and separate fee settings", async () => {
+  const migration = await read("supabase/migrations/20261205104822_vet_bank_payout_destinations.sql");
+  assert.match(migration, /ADD COLUMN IF NOT EXISTS bank_code/i);
+  assert.match(migration, /bank_payout_fee_up_to_1500/i);
+  assert.match(migration, /update_vet_bank_payout_fee_settings/i);
+  assert.match(migration, /v_account.method=.*BANK/i);
+  assert.match(migration, /v_settings.bank_payout_fee_up_to_20000/i);
+  const fn = await read("supabase/functions/vet-payouts/index.ts");
+  assert.match(fn, /type: "kepss"/);
+  assert.match(fn, /bank_code: bankCode/);
 });
