@@ -87,7 +87,7 @@ test('vet earnings UI supports M-Pesa destination, earnings breakdown and payout
   const billing = await read('app/app/vet/admin/billing/page.tsx');
   assert.match(billing, /payout_fee_up_to_1500/);
   assert.match(billing, /update_vet_payout_fee_settings/);
-  assert.match(billing, /bank_payout_fee_up_to_1500/);
+  assert.match(billing, /bank_payout_fee_up_to_10000/);
   assert.match(billing, /update_vet_bank_payout_fee_settings/);
   assert.match(page, /payout history/i);
   assert.match(admin, /process_request/);
@@ -98,9 +98,13 @@ test('vet earnings UI supports M-Pesa destination, earnings breakdown and payout
   assert.match(workspace, /app\/vet\/earnings/);
 });
 test("Kenyan bank payouts use Paystack KEPSS recipients and separate fee settings", async () => {
-  const migration = await read("supabase/migrations/20261205104822_vet_bank_payout_destinations.sql");
-  assert.match(migration, /ADD COLUMN IF NOT EXISTS bank_code/i);
+  const destinationMigration = await read("supabase/migrations/20261205104822_vet_bank_payout_destinations.sql");
+  const migration = await read("supabase/migrations/20261205130000_vet_paystack_withdrawal_fee_tiers.sql");
+  assert.match(destinationMigration, /ADD COLUMN IF NOT EXISTS bank_code/i);
   assert.match(migration, /bank_payout_fee_up_to_10000/i);
+  assert.match(migration, /payout_fee_up_to_1500=20/i);
+  assert.match(migration, /payout_fee_up_to_20000=40/i);
+  assert.match(migration, /payout_fee_above_20000=60/i);
   assert.match(migration, /update_vet_bank_payout_fee_settings/i);
   assert.match(migration, /v_account.method=.*BANK/i);
   assert.match(migration, /v_settings.bank_payout_fee_up_to_50000/i);
