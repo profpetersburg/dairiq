@@ -106,7 +106,7 @@ Deno.serve(async (req: Request) => {
           p_failure_reason: finalStatus === "FAILED" || finalStatus === "REVERSED" ? (transfer.reason || providerStatus) : null,
         });
         if (finalizeError) throw finalizeError;
-        return json({ success: true, status: providerStatus, finalStatus });
+        return json({ success: true, status: providerStatus, finalStatus, otpRequired: providerStatus === "otp" });
       }
 
       if (action === "process_request") {
