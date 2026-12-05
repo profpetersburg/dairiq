@@ -109,7 +109,15 @@ export default function VetEarningsPage() {
     try {
       const { data, error } = await supabase.rpc('request_vet_payout', { p_payout_account_id: accountId });
       if (error) throw error;
-      toast.success(`Payout submitted. Gross ${money(Number(data.gross_amount), data.currency)} · fee ${money(Number(data.processing_fee), data.currency)} · vet receives ${money(Number(data.amount), data.currency)}`);
+      const { data: stp, error: stpError } = await supabase.functions.invoke('vet-payouts', {
+        body: { action: 'process_stp_request', requestId: data.request_id },
+      });
+      if (stpError) throw stpError;
+      if (stp?.automatic) {
+        toast.success(`Payout submitted automatically to Paystack. Gross ${money(Number(data.gross_amount), data.currency)} · fee ${money(Number(data.processing_fee), data.currency)} · net ${money(Number(data.amount), data.currency)} · status ${String(stp.status || 'PROCESSING').toUpperCase()}`);
+      } else {
+        toast.success(`Payout request submitted for review. ${stp?.reason || 'This request requires manual approval.'} Gross ${money(Number(data.gross_amount), data.currency)} · fee ${money(Number(data.processing_fee), data.currency)} · net ${money(Number(data.amount), data.currency)}`);
+      }
       await load();
     } catch (e) { toast.error(e instanceof Error ? e.message : 'Could not submit payout request'); }
     finally { setRequesting(false); }
