@@ -151,6 +151,29 @@ Deno.serve(async (req: Request) => {
       return json({ success: true, account });
     }
 
+    if (action === "update_stp_settings") {
+      const { data: isAdmin, error: roleError } = await userClient.rpc("is_platform_super_admin");
+      if (roleError) throw roleError;
+      if (!isAdmin) return json({ error: "DairiQ platform administrator access required." }, 403);
+      const maxSingle = Number(body.maxSingle);
+      const dailyLimit = Number(body.dailyLimit);
+      const maxDailyCount = Number(body.maxDailyCount);
+      const minDestinationAgeHours = Number(body.minDestinationAgeHours);
+      if (!Number.isFinite(maxSingle) || !Number.isFinite(dailyLimit) || !Number.isInteger(maxDailyCount) ||
+          !Number.isInteger(minDestinationAgeHours) || maxSingle < 10 || dailyLimit < maxSingle ||
+          maxDailyCount < 1 || minDestinationAgeHours < 0 || minDestinationAgeHours > 720) {
+        return json({ error: "Invalid STP limits." }, 400);
+      }
+      const { error: updateError } = await admin.from("vet_platform_settings").update({
+        payout_stp_enabled: body.enabled === true, payout_stp_max_single: maxSingle,
+        payout_stp_daily_limit: dailyLimit, payout_stp_max_daily_count: maxDailyCount,
+        payout_stp_min_destination_age_hours: minDestinationAgeHours,
+        updated_at: new Date().toISOString(), updated_by: user.id,
+      }).eq("id", 1);
+      if (updateError) throw updateError;
+      return json({ success: true });
+    }
+
     if (action === "process_stp_request") {
       const requestId = String(body.requestId || "");
       if (!/^[0-9a-f-]{36}$/i.test(requestId)) return json({ error: "Invalid payout request." }, 400);
