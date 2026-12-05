@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Wallet, RefreshCw, Loader2, Smartphone, Landmark, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, Wallet, RefreshCw, Loader2, Smartphone, Landmark } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth-context';
 import { Button } from '@/components/ui/button';
@@ -71,8 +71,8 @@ export default function VetEarningsPage() {
   const paid = ledger.filter(x => x.status === 'PAID').reduce((s,x) => s + Number(x.net_amount), 0);
   const selectedAccount = accounts.find((a) => a.id === accountId);
   const estimatedProcessingFee = selectedAccount?.method === 'BANK'
-    ? (available <= 10000 ? payoutFees.bankUpTo10000 : available <= 50000 ? payoutFees.bankUpTo50000 : available <= 999999 ? payoutFees.bankUpTo999999 : payoutFees.bankAbove999999)
-    : (available <= 1500 ? payoutFees.upTo1500 : available <= 20000 ? payoutFees.upTo20000 : payoutFees.above20000);
+    ? (available <= 10080 ? payoutFees.bankUpTo10000 : available <= 50120 ? payoutFees.bankUpTo50000 : available <= 1000139 ? payoutFees.bankUpTo999999 : payoutFees.bankAbove999999)
+    : (available <= 1520 ? payoutFees.upTo1500 : available <= 20040 ? payoutFees.upTo20000 : payoutFees.above20000);
   const estimatedNetPayout = Math.max(0, available - estimatedProcessingFee);
 
   const saveAccount = async () => {
@@ -142,7 +142,7 @@ export default function VetEarningsPage() {
         <Button variant="outline" onClick={() => void saveAccount()} disabled={saving}>{saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Smartphone className="mr-2 h-4 w-4" />}Save M-Pesa destination</Button>
         <p className="rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground">Your mobile number is sent securely to Paystack to create a transfer recipient. DairiQ stores the recipient reference and a masked number, not your full number.</p>
       </div> : <div className="space-y-3">
-        <div className="space-y-1"><Label htmlFor="vet-bank-name">Kenyan bank</Label><select id="vet-bank-name" className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={bankCode} onChange={e=>{setBankCode(e.target.value);setVerifiedBankName('');}}><option value="">Select your bank</option>{banks.map(b=><option key={b.code} value={b.code}>{b.name}</option>)}</select><p className="text-xs text-muted-foreground">Bank names and codes are loaded from Paystack's live KES bank directory.</p></div>
+        <div className="space-y-1"><Label htmlFor="vet-bank-name">Kenyan bank</Label><select id="vet-bank-name" className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={bankCode} onChange={e=>setBankCode(e.target.value)}><option value="">Select your bank</option>{banks.map(b=><option key={b.code} value={b.code}>{b.name}</option>)}</select><p className="text-xs text-muted-foreground">Bank names and codes are loaded from Paystack's live KES bank directory.</p></div>
         <div className="space-y-1"><Label htmlFor="vet-bank-account">Bank account number</Label><Input id="vet-bank-account" inputMode="numeric" autoComplete="off" value={bankAccountNumber} onChange={e=>setBankAccountNumber(e.target.value.replace(/\s/g,''))} placeholder="Enter your account number" /></div>
         <div className="space-y-1"><Label htmlFor="vet-bank-account-holder">Account holder name</Label><Input id="vet-bank-account-holder" autoComplete="name" value={bankAccountHolderName} onChange={e=>setBankAccountHolderName(e.target.value)} placeholder="Name exactly as registered with your bank" /></div>
         <Button onClick={() => void saveBank()} disabled={bankSaving || !bankCode || !/^\d{5,20}$/.test(bankAccountNumber.trim()) || bankAccountHolderName.trim().length < 2}>{bankSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Landmark className="mr-2 h-4 w-4" />}Save bank account</Button>
