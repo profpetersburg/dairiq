@@ -138,6 +138,9 @@ export default function VetWorkspacePage() {
               <Link href="/app/vet/invoices"><Receipt className="mr-2 h-4 w-4" />Invoices</Link>
             </Button>
             <Button asChild variant="outline" size="sm">
+              <Link href="/app/vet/earnings"><Wallet className="mr-2 h-4 w-4" />Earnings & payouts</Link>
+            </Button>
+            <Button asChild variant="outline" size="sm">
               <Link href="/app/vet/treatments"><ClipboardList className="mr-2 h-4 w-4" />{t('vet.treatments.title', 'Treatment administration')}</Link>
             </Button>
             <Button asChild variant="outline" size="sm">
