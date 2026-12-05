@@ -22,9 +22,10 @@ type Settings = {
   payout_fee_up_to_1500: number;
   payout_fee_up_to_20000: number;
   payout_fee_above_20000: number;
-  bank_payout_fee_up_to_1500: number;
-  bank_payout_fee_up_to_20000: number;
-  bank_payout_fee_above_20000: number;
+  bank_payout_fee_up_to_10000: number;
+  bank_payout_fee_up_to_50000: number;
+  bank_payout_fee_up_to_999999: number;
+  bank_payout_fee_above_999999: number;
 };
 
 const initialSettings: Settings = {
@@ -38,9 +39,10 @@ const initialSettings: Settings = {
   payout_fee_up_to_1500: 20,
   payout_fee_up_to_20000: 40,
   payout_fee_above_20000: 60,
-  bank_payout_fee_up_to_1500: 0,
-  bank_payout_fee_up_to_20000: 0,
-  bank_payout_fee_above_20000: 0,
+  bank_payout_fee_up_to_10000: 80,
+  bank_payout_fee_up_to_50000: 120,
+  bank_payout_fee_up_to_999999: 140,
+  bank_payout_fee_above_999999: 350,
 };
 
 export default function VetBillingAdminPage() {
@@ -64,7 +66,7 @@ export default function VetBillingAdminPage() {
           return;
         }
         const { data, error } = await supabase.from('vet_platform_settings')
-          .select('currency, individual_monthly_fee, individual_annual_fee, clinic_monthly_fee, clinic_annual_fee, consultation_commission_percent, grace_period_days, payout_fee_up_to_1500, payout_fee_up_to_20000, payout_fee_above_20000, bank_payout_fee_up_to_1500, bank_payout_fee_up_to_20000, bank_payout_fee_above_20000')
+          .select('currency, individual_monthly_fee, individual_annual_fee, clinic_monthly_fee, clinic_annual_fee, consultation_commission_percent, grace_period_days, payout_fee_up_to_1500, payout_fee_up_to_20000, payout_fee_above_20000, bank_payout_fee_up_to_10000, bank_payout_fee_up_to_50000, bank_payout_fee_up_to_999999, bank_payout_fee_above_999999')
           .eq('id', 1).single();
         if (error) throw error;
         if (active) {
@@ -79,9 +81,10 @@ export default function VetBillingAdminPage() {
             payout_fee_up_to_1500: Number(data.payout_fee_up_to_1500),
             payout_fee_up_to_20000: Number(data.payout_fee_up_to_20000),
             payout_fee_above_20000: Number(data.payout_fee_above_20000),
-            bank_payout_fee_up_to_1500: Number(data.bank_payout_fee_up_to_1500),
-            bank_payout_fee_up_to_20000: Number(data.bank_payout_fee_up_to_20000),
-            bank_payout_fee_above_20000: Number(data.bank_payout_fee_above_20000),
+            bank_payout_fee_up_to_10000: Number(data.bank_payout_fee_up_to_10000),
+            bank_payout_fee_up_to_50000: Number(data.bank_payout_fee_up_to_50000),
+            bank_payout_fee_up_to_999999: Number(data.bank_payout_fee_up_to_999999),
+            bank_payout_fee_above_999999: Number(data.bank_payout_fee_above_999999),
           });
           setAuthorised(true);
         }
@@ -107,7 +110,7 @@ export default function VetBillingAdminPage() {
         [settings.individual_monthly_fee, settings.individual_annual_fee, settings.clinic_monthly_fee,
           settings.clinic_annual_fee, settings.consultation_commission_percent, settings.grace_period_days,
           settings.payout_fee_up_to_1500, settings.payout_fee_up_to_20000, settings.payout_fee_above_20000,
-          settings.bank_payout_fee_up_to_1500, settings.bank_payout_fee_up_to_20000, settings.bank_payout_fee_above_20000]
+          settings.bank_payout_fee_up_to_10000, settings.bank_payout_fee_up_to_50000, settings.bank_payout_fee_up_to_999999, settings.bank_payout_fee_above_999999]
           .some((value) => !Number.isFinite(value) || value < 0) ||
         settings.consultation_commission_percent > 100 || settings.grace_period_days > 60) {
       toast.error('Check the currency, prices, commission and grace-period values');
@@ -132,9 +135,10 @@ export default function VetBillingAdminPage() {
       });
       if (payoutFeeError) throw payoutFeeError;
       const { error: bankFeeError } = await supabase.rpc('update_vet_bank_payout_fee_settings', {
-        p_fee_up_to_1500: settings.bank_payout_fee_up_to_1500,
-        p_fee_up_to_20000: settings.bank_payout_fee_up_to_20000,
-        p_fee_above_20000: settings.bank_payout_fee_above_20000,
+        p_fee_up_to_10000: settings.bank_payout_fee_up_to_10000,
+        p_fee_up_to_50000: settings.bank_payout_fee_up_to_50000,
+        p_fee_up_to_999999: settings.bank_payout_fee_up_to_999999,
+        p_fee_above_999999: settings.bank_payout_fee_above_999999,
       });
       if (bankFeeError) throw bankFeeError;
       toast.success('Veterinary billing and payout fee settings saved');
@@ -167,9 +171,10 @@ export default function VetBillingAdminPage() {
     { key: 'payout_fee_up_to_1500', label: 'Paystack M-Pesa withdrawal fee · up to KES 1,500', step: '1' },
     { key: 'payout_fee_up_to_20000', label: 'Paystack M-Pesa withdrawal fee · KES 1,501–20,000', step: '1' },
     { key: 'payout_fee_above_20000', label: 'Paystack M-Pesa withdrawal fee · above KES 20,000', step: '1' },
-    { key: 'bank_payout_fee_up_to_1500', label: 'Bank transfer fee · up to KES 1,500', step: '1' },
-    { key: 'bank_payout_fee_up_to_20000', label: 'Bank transfer fee · KES 1,501–20,000', step: '1' },
-    { key: 'bank_payout_fee_above_20000', label: 'Bank transfer fee · above KES 20,000', step: '1' },
+    { key: 'bank_payout_fee_up_to_10000', label: 'Bank transfer fee · up to KES 10,000', step: '1' },
+    { key: 'bank_payout_fee_up_to_50000', label: 'Bank transfer fee · KES 10,001–50,000', step: '1' },
+    { key: 'bank_payout_fee_up_to_999999', label: 'Bank transfer fee · KES 50,001–999,999', step: '1' },
+    { key: 'bank_payout_fee_above_999999', label: 'Bank transfer fee · KES 1,000,000 and above', step: '1' },
   ];
 
   return (
@@ -212,7 +217,7 @@ export default function VetBillingAdminPage() {
             ))}
           </div>
           <div className="rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground">
-            Set separate fee estimates for M-Pesa and bank transfers. Bank-transfer fees default to KES 0 until DairiQ confirms its Paystack bank-transfer pricing. Configure these values to match your actual Paystack rates; each payout request saves its fee snapshot.
+            Paystack Kenya transfer fees are prefilled separately: M-Pesa KES 20 / 40 / 60 and bank KES 80 / 120 / 140 / 350 by withdrawal band. Confirm your merchant-specific rates with Paystack; each payout request saves its fee snapshot.
           </div>
           <div className="flex justify-end">
             <Button onClick={save} disabled={saving}>
