@@ -79,6 +79,8 @@ test('abandoned Paystack attempts are verified and released before invoice retry
   assert.match(farmerInvoices, /invoice\.status === 'ISSUED' \|\| invoice\.status === 'PENDING_PAYMENT'/);
   assert.match(farmerInvoices, /Retry Paystack/);
   assert.match(farmerInvoices, /verify the previous attempt/);
+  assert.match(farmerInvoices, /data\?\.paymentConfirmed/);
+  assert.match(checkout, /paymentConfirmed: true/);
   assert.match(guard, /CREATE UNIQUE INDEX IF NOT EXISTS vet_payment_transactions_one_pending_per_invoice/);
   assert.match(guard, /status = 'PENDING'/);
 });
