@@ -158,6 +158,7 @@ async function processQueue(
   let sent = 0;
   let skipped = 0;
   let failed = 0;
+  let deferred = 0;
 
   for (const row of rows) {
     // Atomic status transition prevents two overlapping dispatcher runs from sending the same email.
@@ -180,11 +181,11 @@ async function processQueue(
     const nextAttempt = (row.attempts ?? 0) + 1;
     const notConfigured = /not configured/.test(result.error ?? "");
     const missingRecipient = /No email address|No user_id/.test(result.error ?? "");
-    const retryable = !result.ok && !notConfigured && !missingRecipient && nextAttempt < 5;
-    const retryMinutes = Math.min(60, 5 * (2 ** Math.max(0, nextAttempt - 1)));
+    const retryable = !result.ok && !missingRecipient && (notConfigured || nextAttempt < 5);
+    const retryMinutes = notConfigured ? 30 : Math.min(60, 5 * (2 ** Math.max(0, nextAttempt - 1)));
     const updateData: Record<string, unknown> = {
-      status: result.ok ? "SENT" : notConfigured ? "SKIPPED" : retryable ? "PENDING" : "FAILED",
-      attempts: nextAttempt,
+      status: result.ok ? "SENT" : missingRecipient ? "SKIPPED" : retryable ? "PENDING" : "FAILED",
+      attempts: notConfigured ? (row.attempts ?? 0) : nextAttempt,
       sent_at: result.ok ? new Date().toISOString() : null,
       last_error: result.ok ? null : result.error,
       scheduled_for: retryable ? new Date(Date.now() + retryMinutes * 60_000).toISOString() : null,
@@ -194,10 +195,11 @@ async function processQueue(
     await supabase.from(table).update(updateData).eq("id", row.id).eq("status", "PROCESSING");
 
     if (result.ok) sent++;
-    else if (/not configured/.test(result.error ?? "")) skipped++;
+    else if (missingRecipient) skipped++;
+    else if (notConfigured) deferred++;
     else failed++;
   }
-  return { sent, skipped, failed };
+  return { sent, skipped, failed, deferred };
 }
 
 Deno.serve(async (req: Request) => {
