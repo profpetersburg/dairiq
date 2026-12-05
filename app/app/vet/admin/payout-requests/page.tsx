@@ -15,6 +15,7 @@ type RequestRow = { id:string; veterinarian_user_id:string; payout_account_id:st
 type Account = { id:string; account_holder_name:string; destination_label:string; destination_masked:string; method?:string };
 type Profile = { user_id:string; full_name:string };
 type LedgerSummaryRow = { gross_amount:number; platform_commission:number; net_amount:number; currency:string; status:string };
+type StpAudit = { id:string; payout_request_id:string; veterinarian_user_id:string; event_type:string; decision:string; reason:string|null; details:Record<string,unknown>; created_at:string };
 const money=(n:number,c:string)=>new Intl.NumberFormat(undefined,{style:'currency',currency:c}).format(n);
 
 export default function VetPayoutRequestsAdminPage(){
@@ -24,6 +25,7 @@ export default function VetPayoutRequestsAdminPage(){
  const [commissionSummary,setCommissionSummary]=useState({gross:0,commission:0,vetOutstanding:0,vetPaid:0});
  const [stpSettings,setStpSettings]=useState({enabled:false,maxSingle:20000,dailyLimit:100000,maxDailyCount:10,minDestinationAgeHours:24});
  const [savingStp,setSavingStp]=useState(false);
+ const [stpAudit,setStpAudit]=useState<StpAudit[]>([]);
  const load=useCallback(async()=>{
   if(!user)return; setLoading(true);
   try{
@@ -35,6 +37,9 @@ export default function VetPayoutRequestsAdminPage(){
    ]);
    if(requestResult.error)throw requestResult.error;if(ledgerResult.error)throw ledgerResult.error;if(settingsResult.error)throw settingsResult.error;
    setStpSettings({enabled:Boolean(settingsResult.data.payout_stp_enabled),maxSingle:Number(settingsResult.data.payout_stp_max_single),dailyLimit:Number(settingsResult.data.payout_stp_daily_limit),maxDailyCount:Number(settingsResult.data.payout_stp_max_daily_count),minDestinationAgeHours:Number(settingsResult.data.payout_stp_min_destination_age_hours)});
+   const {data:auditData,error:auditError}=await supabase.functions.invoke('vet-payouts',{body:{action:'list_stp_audit'}});
+   if(auditError)throw auditError;if(!auditData?.success)throw new Error(auditData?.error||'Could not load STP audit events');
+   setStpAudit((auditData.events??[]) as StpAudit[]);
    const list=(requestResult.data??[]) as RequestRow[]; setRows(list);
    const paidLedger=(ledgerResult.data??[]) as LedgerSummaryRow[];
    setCommissionSummary({
@@ -108,6 +113,10 @@ export default function VetPayoutRequestsAdminPage(){
   </div>
   <p className="text-xs text-muted-foreground">Commission is calculated from the rate captured on each invoice and is retained by DairiQ when the vet receives the net payout. Unpaid invoices are excluded. <Link className="underline" href="/app/vet/admin/billing">Configure the commission rate</Link>.</p>
   {otpRequest&&<Card><CardContent className="space-y-3 p-4"><div><p className="font-semibold">Paystack transfer approval</p><p className="text-sm text-muted-foreground">Enter the OTP sent to the Paystack business owner's registered contact.</p></div><div className="flex gap-2"><div className="flex-1"><Label htmlFor="vet-transfer-otp">OTP</Label><Input id="vet-transfer-otp" value={otp} onChange={e=>setOtp(e.target.value)} inputMode="numeric" maxLength={8}/></div><Button className="self-end" onClick={()=>void finalize()} disabled={busy===otpRequest||!otp.trim()}>{busy===otpRequest?<Loader2 className="h-4 w-4 animate-spin"/>:'Approve transfer'}</Button></div></CardContent></Card>}
+  <Card><CardContent className="space-y-3 p-4">
+   <div><h2 className="font-semibold">STP decisions & exceptions</h2><p className="text-sm text-muted-foreground">Recent automated eligibility decisions and Paystack transfer outcomes. Held requests remain in the manual queue.</p></div>
+   {stpAudit.length===0?<p className="py-4 text-center text-sm text-muted-foreground">No STP events recorded yet.</p>:stpAudit.map(event=><div key={event.id} className="flex flex-wrap items-start justify-between gap-3 border-b pb-3 last:border-0"><div className="min-w-0 flex-1"><p className="text-sm font-medium">{event.event_type.replaceAll('_',' ')} · {event.decision.replaceAll('_',' ')}</p><p className="text-xs text-muted-foreground">Vet {names[event.veterinarian_user_id]||event.veterinarian_user_id.slice(0,8)} · Request {event.payout_request_id.slice(0,8)} · {new Date(event.created_at).toLocaleString()}</p>{event.reason&&<p className="mt-1 text-sm text-muted-foreground">{event.reason}</p>}<p className="mt-1 break-all text-xs text-muted-foreground">{event.details?.reference ? "Paystack ref: " + String(event.details.reference) : ""}</p></div><Badge variant={event.decision==='AUTO'||event.decision==='SUCCESS'?'default':event.decision==='FAILURE'?'destructive':'secondary'}>{event.decision.replaceAll('_',' ')}</Badge></div>)}
+  </CardContent></Card>
   {rows.length===0?<Card><CardContent className="py-12 text-center text-sm text-muted-foreground">No payout requests have been submitted.</CardContent></Card>:<div className="space-y-3">{rows.map(r=>{const a=accounts[r.payout_account_id];return <Card key={r.id}><CardContent className="flex flex-wrap items-start justify-between gap-4 p-4"><div className="min-w-0 flex-1 space-y-1"><p className="font-semibold">{names[r.veterinarian_user_id]||'Veterinarian'} · Vet receives {money(Number(r.amount),r.currency)}</p><p className="text-sm text-muted-foreground">Gross {money(Number(r.gross_amount),r.currency)} · Paystack fee {money(Number(r.processing_fee),r.currency)} · {a?.account_holder_name||'Account holder'} · {a?.method==='BANK'?'Bank transfer':'M-PESA'} · {a?.destination_label||'M-PESA'} · {a?.destination_masked||'—'}</p><p className="text-xs text-muted-foreground">Requested {new Date(r.requested_at).toLocaleString()}{r.provider_reference?' · '+r.provider_reference:''}</p>{r.failure_reason&&<p className="text-xs text-destructive">{r.failure_reason}</p>}</div><div className="flex items-center gap-2"><Badge variant={r.status==='PAID'?'default':r.status==='FAILED'?'destructive':'secondary'}>{r.status}</Badge>{r.status==='REQUESTED'&&<Button size="sm" onClick={()=>void process(r.id)} disabled={busy===r.id}>{busy===r.id?<Loader2 className="mr-2 h-4 w-4 animate-spin"/>:<Send className="mr-2 h-4 w-4"/>}Process payout</Button>}{r.status==='PROCESSING'&&<Button size="sm" variant="outline" onClick={()=>void verify(r.id)} disabled={busy===r.id}>{busy===r.id?<Loader2 className="mr-2 h-4 w-4 animate-spin"/>:<RefreshCw className="mr-2 h-4 w-4"/>}Check status</Button>}</div></CardContent></Card>})}</div>}
  </div>;
 }
