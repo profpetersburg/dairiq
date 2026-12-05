@@ -66,6 +66,98 @@ Deno.serve(async (req: Request) => {
       return json({ success: true, account });
     }
 
+    if (action === "list_banks") {
+      const response = await fetch("https://api.paystack.co/bank?currency=KES&type=kepss", {
+        headers: { Authorization: `Bearer ${secret}` },
+      });
+      const result = await response.json();
+      if (!response.ok || !result?.status || !Array.isArray(result?.data)) {
+        return json({ error: result?.message || "Could not load Kenyan banks from Paystack." }, 502);
+      }
+      const banks = result.data
+        .filter((bank: Record<string, unknown>) => bank.active !== false && bank.code && bank.name)
+        .map((bank: Record<string, unknown>) => ({
+          code: String(bank.code), name: String(bank.name), slug: bank.slug ? String(bank.slug) : null,
+        }))
+        .sort((a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name));
+      return new Response(JSON.stringify({ success: true, banks }), {
+        status: 200,
+        headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "private, max-age=3600" },
+      });
+    }
+
+    if (action === "resolve_bank") {
+      const bankCode = String(body.bankCode || "").trim();
+      const accountNumber = String(body.accountNumber || "").replace(/\\s/g, "");
+      if (!bankCode || bankCode.length > 32 || !/^\\d{5,20}$/.test(accountNumber)) {
+        return json({ error: "Select a bank and enter a valid account number." }, 400);
+      }
+      const response = await fetch(
+        `https://api.paystack.co/bank/resolve?account_number=${encodeURIComponent(accountNumber)}&bank_code=${encodeURIComponent(bankCode)}`,
+        { headers: { Authorization: `Bearer ${secret}` } },
+      );
+      const result = await response.json();
+      if (!response.ok || !result?.status || !result?.data?.account_name) {
+        return json({ error: result?.message || "Paystack could not verify this bank account. Check the bank and account number." }, 422);
+      }
+      return json({
+        success: true,
+        account: { accountName: String(result.data.account_name), accountNumber: String(result.data.account_number || accountNumber) },
+      });
+    }
+
+    if (action === "save_bank") {
+      const bankCode = String(body.bankCode || "").trim();
+      const bankName = String(body.bankName || "").trim();
+      const accountNumber = String(body.accountNumber || "").replace(/\\s/g, "");
+      if (!bankCode || bankCode.length > 32 || bankName.length < 2 || bankName.length > 120 ||
+          !/^\\d{5,20}$/.test(accountNumber)) {
+        return json({ error: "Select a bank and enter a valid account number." }, 400);
+      }
+      const { data: profile, error: profileError } = await admin.from("veterinarian_profiles")
+        .select("verification_status").eq("user_id", user.id).maybeSingle();
+      if (profileError) throw profileError;
+      if (profile?.verification_status !== "APPROVED") {
+        return json({ error: "Only approved veterinarians can register payout details." }, 403);
+      }
+
+      // Re-resolve on the server at save time; never trust an account name supplied by the browser.
+      const verifyResponse = await fetch(
+        `https://api.paystack.co/bank/resolve?account_number=${encodeURIComponent(accountNumber)}&bank_code=${encodeURIComponent(bankCode)}`,
+        { headers: { Authorization: `Bearer ${secret}` } },
+      );
+      const verification = await verifyResponse.json();
+      if (!verifyResponse.ok || !verification?.status || !verification?.data?.account_name) {
+        return json({ error: verification?.message || "Paystack could not verify this bank account." }, 422);
+      }
+      const resolvedName = String(verification.data.account_name).trim();
+      const recipientResponse = await fetch("https://api.paystack.co/transferrecipient", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "kepss", name: resolvedName, account_number: accountNumber,
+          bank_code: bankCode, currency: "KES",
+        }),
+      });
+      const recipient = await recipientResponse.json();
+      if (!recipientResponse.ok || !recipient.status || !recipient.data?.recipient_code) {
+        return json({ error: recipient.message || "Paystack could not register this bank account." }, 502);
+      }
+
+      const { error: defaultsError } = await admin.from("vet_payout_accounts")
+        .update({ is_default: false, updated_at: new Date().toISOString() })
+        .eq("veterinarian_user_id", user.id).eq("status", "ACTIVE");
+      if (defaultsError) throw defaultsError;
+      const { data: account, error: insertError } = await admin.from("vet_payout_accounts").insert({
+        veterinarian_user_id: user.id, method: "BANK", account_holder_name: resolvedName,
+        recipient_code: recipient.data.recipient_code, bank_code: bankCode,
+        destination_label: bankName, destination_masked: `••••${accountNumber.slice(-4)}`,
+        currency: "KES", status: "ACTIVE", is_default: true,
+      }).select("id,method,account_holder_name,destination_label,destination_masked,currency,is_default,status").single();
+      if (insertError) throw insertError;
+      return json({ success: true, account });
+    }
+
     if (action === "process_request" || action === "finalize_otp" || action === "verify_request") {
       const { data: isAdmin, error: roleError } = await userClient.rpc("is_platform_super_admin");
       if (roleError) throw roleError;
