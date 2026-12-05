@@ -24,6 +24,8 @@ test('vet payout requests are serialized and cannot double-reserve ledger entrie
   assert.match(sql, /FOR UPDATE/i);
   assert.match(sql, /status IN \('REQUESTED','PROCESSING'\)/i);
   assert.match(sql, /status='REQUESTED',payout_request_id=v_request_id/i);
+  const minimum = await read('supabase/migrations/20261205093500_vet_payout_minimum_amount.sql');
+  assert.match(minimum, /v_amount<10/i);
 });
 
 test('Paystack payout endpoint creates M-Pesa recipients server-side and restricts transfers to platform admins', async () => {
