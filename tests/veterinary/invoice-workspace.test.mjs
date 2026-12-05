@@ -57,7 +57,7 @@ test('consultation completion cannot report offline queueing as a successful sav
 
 
 test('vet farm label RPC exposes only linked farm metadata', async () => {
-  const migration = await read('../../supabase/migrations/20261205001000_vet_private_farm_labels.sql');
+  const migration = await read('../../supabase/migrations/20261205000411_vet_private_farm_labels.sql');
   assert.match(migration, /SECURITY DEFINER/);
   assert.match(migration, /fv\.veterinarian_user_id = auth\.uid\(\)/);
   assert.match(migration, /verification_status = 'APPROVED'/);
