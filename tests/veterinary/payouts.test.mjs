@@ -40,12 +40,14 @@ test('Paystack payout endpoint creates M-Pesa recipients server-side and restric
 test('Paystack transfer webhooks alone mark vet payouts paid and failures release ledger for retry', async () => {
   const webhook = await read('supabase/functions/paystack-webhook/index.ts');
   const sql = await read('supabase/migrations/20261205093200_vet_payout_transfer_final_state_guards.sql');
+  const raceGuard = await read('supabase/migrations/20261205093400_vet_payout_ignore_late_failure.sql');
   assert.match(webhook, /transfer\.success/);
   assert.match(webhook, /transfer\.failed/);
   assert.match(webhook, /transfer\.reversed/);
   assert.match(webhook, /finalize_vet_payout_transfer/);
   assert.match(sql, /p_status='PAID'/i);
   assert.match(sql, /status='AVAILABLE',payout_request_id=NULL/i);
+  assert.match(raceGuard, /v_request\.status='PAID' AND p_status IN\('PROCESSING','FAILED'\)/i);
   assert.match(sql, /v_request\.status='PAID' AND p_status='PROCESSING'/i);
 });
 
