@@ -48,6 +48,8 @@ export default function VetInvoicesPage() {
     if (!user) return;
     setLoading(true);
     try {
+      const { error: accountSetupError } = await supabase.rpc('ensure_vet_individual_billing_account');
+      if (accountSetupError) throw accountSetupError;
       const [farmRows, accountResult] = await Promise.all([
         fetchMyVetFarms(user.id),
         supabase.from('vet_billing_accounts').select('id, account_type, clinic_id, status').eq('status', 'ACTIVE'),
