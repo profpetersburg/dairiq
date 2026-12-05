@@ -119,7 +119,7 @@ Deno.serve(async (req: Request) => {
           p_provider_payload: verified,
         });
         if (confirmError) throw new Error(confirmError.message);
-        return json({ error: "Payment has been confirmed. Refresh the invoice to see it marked as paid.", code: "PAYMENT_CONFIRMED" }, 409);
+        return json({ paymentConfirmed: true, message: "This invoice has already been paid. The invoice is being refreshed." });
       }
 
       if (["abandoned", "failed", "reversed"].includes(providerStatus)) {
@@ -129,7 +129,7 @@ Deno.serve(async (req: Request) => {
         });
         if (failedError) throw new Error("Could not close the previous payment attempt");
         if (failureResult?.status === "SUCCEEDED") {
-          return json({ error: "This invoice has already been paid. Refresh to see the confirmed payment.", code: "PAYMENT_CONFIRMED" }, 409);
+          return json({ paymentConfirmed: true, message: "This invoice has already been paid. The invoice is being refreshed." });
         }
       } else {
         // pending, ongoing, processing, queued, or an unknown status must not
