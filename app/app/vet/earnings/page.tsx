@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Wallet, RefreshCw, Loader2, Smartphone, Clock3, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, Wallet, RefreshCw, Loader2, Smartphone } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth-context';
 import { Button } from '@/components/ui/button';
