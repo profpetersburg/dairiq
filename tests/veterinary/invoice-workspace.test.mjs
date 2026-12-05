@@ -64,3 +64,21 @@ test('vet farm label RPC exposes only linked farm metadata', async () => {
   assert.match(migration, /RETURNS TABLE\(farm_id uuid, farm_name text, farm_location text\)/);
   assert.doesNotMatch(migration, /CREATE POLICY.*farms/i);
 });
+
+
+test('abandoned Paystack attempts are verified and released before invoice retry', async () => {
+  const checkout = await read('../../supabase/functions/vet-paystack-checkout/index.ts');
+  const farmerInvoices = await read('../../components/vet/vet-invoices.tsx');
+  const guard = await read('../../supabase/migrations/20261205080321_vet_invoice_single_pending_attempt_guard.sql');
+  assert.match(checkout, /transaction\/verify\//);
+  assert.match(checkout, /\["abandoned", "failed", "reversed"\]/);
+  assert.match(checkout, /confirm_vet_consultation_payment/);
+  assert.match(checkout, /PAYMENT_STATUS_UNCONFIRMED/);
+  assert.match(checkout, /PAYMENT_STILL_PROCESSING/);
+  assert.match(checkout, /status: "FAILED"/);
+  assert.match(farmerInvoices, /invoice\.status === 'ISSUED' \|\| invoice\.status === 'PENDING_PAYMENT'/);
+  assert.match(farmerInvoices, /Retry Paystack/);
+  assert.match(farmerInvoices, /verify the previous attempt/);
+  assert.match(guard, /CREATE UNIQUE INDEX IF NOT EXISTS vet_payment_transactions_one_pending_per_invoice/);
+  assert.match(guard, /status = 'PENDING'/);
+});
