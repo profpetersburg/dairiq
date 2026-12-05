@@ -155,8 +155,6 @@ export async function fetchContactableVets(farmId: string): Promise<VetContact[]
   }));
 }
 
-type VetContactRow = { full_name: string | null; phone: string | null; photo_path: string | null };
-
 export async function findOrCreateConversation(params: {
   farmId: string;
   vetUserId: string;
