@@ -82,3 +82,17 @@ test('abandoned Paystack attempts are verified and released before invoice retry
   assert.match(guard, /CREATE UNIQUE INDEX IF NOT EXISTS vet_payment_transactions_one_pending_per_invoice/);
   assert.match(guard, /status = 'PENDING'/);
 });
+
+
+test('failed veterinary payment releases invoice atomically and preserves successful payments', async () => {
+  const webhook = await read('../../supabase/functions/paystack-webhook/index.ts');
+  const checkout = await read('../../supabase/functions/vet-paystack-checkout/index.ts');
+  const failureMigration = await read('../../supabase/migrations/20261205080356_vet_consultation_payment_failure_lock_invoice.sql');
+  assert.match(webhook, /rpc\("fail_vet_consultation_payment"/);
+  assert.match(webhook, /invoice held for reconciliation/);
+  assert.match(checkout, /rpc\("fail_vet_consultation_payment"/);
+  assert.match(failureMigration, /WHERE id = v_payment\.invoice_id\s+FOR UPDATE/);
+  assert.match(failureMigration, /v_payment\.status = 'SUCCEEDED'/);
+  assert.match(failureMigration, /WHERE invoice_id = v_payment\.invoice_id AND status = 'PENDING'/);
+  assert.match(failureMigration, /status = 'ISSUED'/);
+});
