@@ -55,6 +55,11 @@ export function VetInvoicesSection({ farmId }: { farmId: string }) {
     try {
       const { data, error } = await supabase.functions.invoke('vet-paystack-checkout', { body: { invoiceId } });
       if (error) throw error;
+      if (data?.paymentConfirmed) {
+        toast.success(data.message || 'Payment confirmed.');
+        await load();
+        return;
+      }
       if (!data?.authorizationUrl) throw new Error(data?.error || 'Could not start Paystack payment');
       window.location.assign(data.authorizationUrl);
     } catch (error) {
