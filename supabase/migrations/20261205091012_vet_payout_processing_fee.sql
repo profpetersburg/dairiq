@@ -8,6 +8,7 @@ ALTER TABLE public.vet_payout_requests
  ADD COLUMN IF NOT EXISTS processing_fee numeric(12,2) NOT NULL DEFAULT 0;
 UPDATE public.vet_payout_requests SET gross_amount=amount WHERE gross_amount IS NULL;
 ALTER TABLE public.vet_payout_requests ALTER COLUMN gross_amount SET NOT NULL;
+ALTER TABLE public.vet_payout_requests DROP CONSTRAINT IF EXISTS vet_payout_request_fee_nonnegative;
 ALTER TABLE public.vet_payout_requests ADD CONSTRAINT vet_payout_request_fee_nonnegative CHECK(processing_fee>=0 AND gross_amount>=amount);
 
 CREATE OR REPLACE FUNCTION public.update_vet_payout_fee_settings(
