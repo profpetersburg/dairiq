@@ -1,7 +1,7 @@
 do $$
 begin
  if not exists (select 1 from vault.secrets where name='vet_notification_worker_token') then
-  perform vault.create_secret(encode(gen_random_bytes(32),'hex'),'vet_notification_worker_token','Internal authentication token for the veterinary notification dispatcher');
+  perform vault.create_secret(encode(extensions.gen_random_bytes(32),'hex'),'vet_notification_worker_token','Internal authentication token for the veterinary notification dispatcher');
  end if;
 end $$;
 create or replace function public.verify_vet_notification_worker_token(p_token text)
