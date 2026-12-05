@@ -662,7 +662,7 @@ export async function fetchFarmVetLinks(farmId: string): Promise<{
   }
 
   const { data: profiles, error: profilesError } = await supabase
-    .from('veterinarian_profiles')
+    .from('veterinarian_relationship_profiles')
     .select('user_id, full_name, county, phone')
     .in('user_id', vetUserIds);
   if (profilesError) throw profilesError;
