@@ -42,9 +42,9 @@ test('vet dashboard links to the invoice workspace', async () => {
 test('vet farm labels resolve independently of PostgREST relationship inference', async () => {
   const lib = await read('../../lib/vet.ts');
   assert.match(lib, /from\('farm_veterinarians'\)[\s\S]*?select\('id, farm_id, relationship_type, status, responded_at'\)/);
-  assert.match(lib, /from\('farms'\)\.select\('id, name, location'\)/);
+  assert.match(lib, /rpc\('get_my_vet_farm_labels'/);
   assert.match(lib, /farm_name: farm\?\.name/);
-  assert.match(lib, /from\('farms'\)\.select\('id, name'\)/);
+  assert.match(lib, /farm_name: labels\.get\(row\.farm_id\)/);
 });
 
 test('consultation completion cannot report offline queueing as a successful save', async () => {
@@ -53,4 +53,14 @@ test('consultation completion cannot report offline queueing as a successful sav
   assert.match(lib, /Reconnect before completing this consultation/);
   assert.match(lib, /saved\?\.status !== 'COMPLETED'/);
   assert.doesNotMatch(lib, /enqueueOperation\('vet_consultation_save'/);
+});
+
+
+test('vet farm label RPC exposes only linked farm metadata', async () => {
+  const migration = await read('../../supabase/migrations/20261205001000_vet_private_farm_labels.sql');
+  assert.match(migration, /SECURITY DEFINER/);
+  assert.match(migration, /fv\.veterinarian_user_id = auth\.uid\(\)/);
+  assert.match(migration, /verification_status = 'APPROVED'/);
+  assert.match(migration, /RETURNS TABLE\(farm_id uuid, farm_name text, farm_location text\)/);
+  assert.doesNotMatch(migration, /CREATE POLICY.*farms/i);
 });
