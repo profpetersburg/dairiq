@@ -19,6 +19,9 @@ type Settings = {
   clinic_annual_fee: number;
   consultation_commission_percent: number;
   grace_period_days: number;
+  payout_fee_up_to_1500: number;
+  payout_fee_up_to_20000: number;
+  payout_fee_above_20000: number;
 };
 
 const initialSettings: Settings = {
@@ -29,6 +32,9 @@ const initialSettings: Settings = {
   clinic_annual_fee: 0,
   consultation_commission_percent: 0,
   grace_period_days: 7,
+  payout_fee_up_to_1500: 20,
+  payout_fee_up_to_20000: 40,
+  payout_fee_above_20000: 60,
 };
 
 export default function VetBillingAdminPage() {
@@ -52,7 +58,7 @@ export default function VetBillingAdminPage() {
           return;
         }
         const { data, error } = await supabase.from('vet_platform_settings')
-          .select('currency, individual_monthly_fee, individual_annual_fee, clinic_monthly_fee, clinic_annual_fee, consultation_commission_percent, grace_period_days')
+          .select('currency, individual_monthly_fee, individual_annual_fee, clinic_monthly_fee, clinic_annual_fee, consultation_commission_percent, grace_period_days, payout_fee_up_to_1500, payout_fee_up_to_20000, payout_fee_above_20000')
           .eq('id', 1).single();
         if (error) throw error;
         if (active) {
@@ -64,6 +70,9 @@ export default function VetBillingAdminPage() {
             clinic_annual_fee: Number(data.clinic_annual_fee),
             consultation_commission_percent: Number(data.consultation_commission_percent),
             grace_period_days: Number(data.grace_period_days),
+            payout_fee_up_to_1500: Number(data.payout_fee_up_to_1500),
+            payout_fee_up_to_20000: Number(data.payout_fee_up_to_20000),
+            payout_fee_above_20000: Number(data.payout_fee_above_20000),
           });
           setAuthorised(true);
         }
@@ -87,7 +96,8 @@ export default function VetBillingAdminPage() {
   const save = async () => {
     if (!/^[A-Z]{3}$/.test(settings.currency) ||
         [settings.individual_monthly_fee, settings.individual_annual_fee, settings.clinic_monthly_fee,
-          settings.clinic_annual_fee, settings.consultation_commission_percent, settings.grace_period_days]
+          settings.clinic_annual_fee, settings.consultation_commission_percent, settings.grace_period_days,
+          settings.payout_fee_up_to_1500, settings.payout_fee_up_to_20000, settings.payout_fee_above_20000]
           .some((value) => !Number.isFinite(value) || value < 0) ||
         settings.consultation_commission_percent > 100 || settings.grace_period_days > 60) {
       toast.error('Check the currency, prices, commission and grace-period values');
@@ -105,7 +115,13 @@ export default function VetBillingAdminPage() {
         p_grace_period_days: Math.trunc(settings.grace_period_days),
       });
       if (error) throw error;
-      toast.success('Veterinary billing settings saved');
+      const { error: payoutFeeError } = await supabase.rpc('update_vet_payout_fee_settings', {
+        p_fee_up_to_1500: settings.payout_fee_up_to_1500,
+        p_fee_up_to_20000: settings.payout_fee_up_to_20000,
+        p_fee_above_20000: settings.payout_fee_above_20000,
+      });
+      if (payoutFeeError) throw payoutFeeError;
+      toast.success('Veterinary billing and payout fee settings saved');
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Could not save billing settings');
     } finally {
@@ -132,6 +148,9 @@ export default function VetBillingAdminPage() {
     { key: 'clinic_annual_fee', label: 'Clinic — annual fee', step: '0.01' },
     { key: 'consultation_commission_percent', label: 'DairiQ consultation commission (%)', step: '0.01', max: 100 },
     { key: 'grace_period_days', label: 'Subscription grace period (days)', step: '1', max: 60 },
+    { key: 'payout_fee_up_to_1500', label: 'Paystack M-Pesa withdrawal fee · up to KES 1,500', step: '1' },
+    { key: 'payout_fee_up_to_20000', label: 'Paystack M-Pesa withdrawal fee · KES 1,501–20,000', step: '1' },
+    { key: 'payout_fee_above_20000', label: 'Paystack M-Pesa withdrawal fee · above KES 20,000', step: '1' },
   ];
 
   return (
@@ -142,7 +161,7 @@ export default function VetBillingAdminPage() {
           <Settings2 className="h-6 w-6 text-leaf-700" />
           <h1 className="font-display text-2xl font-bold">Veterinary platform billing</h1>
         </div>
-        <p className="text-sm text-muted-foreground">Configure veterinarian and clinic subscription pricing, consultation commission and grace period.</p>
+        <p className="text-sm text-muted-foreground">Configure veterinarian and clinic subscription pricing, consultation commission, payout processing fees and grace period.</p>
         <div className="pt-2">
           <div className="flex flex-wrap gap-2">
             <Button asChild variant="outline"><Link href="/app/vet/admin/clinics"><Building2 className="mr-2 h-4 w-4" />Clinic approvals</Link></Button>
@@ -179,7 +198,7 @@ export default function VetBillingAdminPage() {
               Save billing settings
             </Button>
           </div>
-          <p className="text-xs text-muted-foreground">Changes affect new subscription checkouts and future consultation invoices. Existing invoices retain their original commission snapshot.</p>
+          <p className="text-xs text-muted-foreground">Changes affect new subscription checkouts, future consultation invoices and new payout requests. Existing invoices and submitted payout requests retain their original fee snapshots.</p>
         </CardContent>
       </Card>
     </div>
