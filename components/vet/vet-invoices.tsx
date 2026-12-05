@@ -100,7 +100,7 @@ export function VetInvoicesSection({ farmId }: { farmId: string }) {
       {loading ? <div className="flex justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
       : invoices.length === 0 ? <Card><CardContent className="py-10 text-center text-sm text-muted-foreground">There are no veterinary invoices for this farm yet.</CardContent></Card>
       : <div className="space-y-3">{invoices.map((invoice) => {
-        const payable = invoice.status === 'ISSUED';
+        const payable = invoice.status === 'ISSUED' || invoice.status === 'PENDING_PAYMENT';
         const pending = invoice.status === 'PENDING_PAYMENT';
         return <Card key={invoice.id}><CardContent className="space-y-3 p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -113,10 +113,10 @@ export function VetInvoicesSection({ farmId }: { farmId: string }) {
             <tbody>{(invoice.vet_consultation_invoice_items ?? []).map((item) => <tr key={item.line_number} className="border-b last:border-0"><td className="py-2">{item.description}</td><td className="py-2 text-right">{item.quantity}</td><td className="py-2 text-right">{money(Number(item.unit_price), invoice.currency)}</td><td className="py-2 text-right">{money(Number(item.line_total), invoice.currency)}</td></tr>)}</tbody>
             <tfoot><tr><td colSpan={3} className="py-2 text-right font-semibold">Total due</td><td className="py-2 text-right font-bold">{money(Number(invoice.gross_amount), invoice.currency)}</td></tr></tfoot>
           </table></div>
-          {pending && <p className="text-xs text-muted-foreground">A payment attempt is awaiting provider confirmation. Refresh after the callback is received; do not pay again while it is pending.</p>}
+          {pending && <p className="text-xs text-muted-foreground">A previous payment attempt has not yet been confirmed. You can retry Paystack: DairiQ will first verify the previous attempt and only start a new checkout if Paystack confirms it failed or was abandoned.</p>}
           <div className="flex flex-wrap gap-2">
-            {payable && <><Button onClick={() => void startPaystack(invoice.id)} disabled={busyInvoice === invoice.id}>{busyInvoice === invoice.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CreditCard className="mr-2 h-4 w-4" />}Pay with Paystack · M-Pesa or Card</Button>
-              {invoice.currency.toUpperCase() === 'KES' && <Button variant="outline" onClick={() => void startMpesa(invoice.id)} disabled={busyInvoice === invoice.id}>{busyInvoice === invoice.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Smartphone className="mr-2 h-4 w-4" />}Pay by M-Pesa</Button>}</>}
+            {payable && <><Button onClick={() => void startPaystack(invoice.id)} disabled={busyInvoice === invoice.id}>{busyInvoice === invoice.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CreditCard className="mr-2 h-4 w-4" />}{pending ? 'Retry Paystack · M-Pesa or Card' : 'Pay with Paystack · M-Pesa or Card'}</Button>
+              {!pending && invoice.currency.toUpperCase() === 'KES' && <Button variant="outline" onClick={() => void startMpesa(invoice.id)} disabled={busyInvoice === invoice.id}>{busyInvoice === invoice.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Smartphone className="mr-2 h-4 w-4" />}Pay by M-Pesa</Button>}</>}
             <Button variant="outline" size="sm" onClick={() => window.print()}><Printer className="mr-2 h-4 w-4" />Print / Save PDF</Button>
             <Button variant="outline" size="sm" onClick={() => window.open(`https://wa.me/?text=${encodeURIComponent(shareText(invoice))}`, '_blank', 'noopener,noreferrer')}><MessageCircle className="mr-2 h-4 w-4" />Share invoice</Button>
           </div>
