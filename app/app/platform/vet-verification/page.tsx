@@ -55,6 +55,11 @@ export default function VetVerificationPage() {
       .select('*')
       .order('updated_at', { ascending: false });
     if (error) {
+      // Keep database details out of the UI; log only a safe diagnostic code
+      // so production failures can be correlated without exposing profile data.
+      console.error('[vet-verification] applications query failed', {
+        code: error.code ?? 'UNKNOWN',
+      });
       setFailed(true);
     } else {
       setProfiles((data ?? []) as VetProfile[]);
@@ -199,7 +204,12 @@ export default function VetVerificationPage() {
       {failed && (
         <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2.5">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
-          <p className="text-sm text-destructive">{t('vet.admin.loadFailed')}</p>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm text-destructive">{t('vet.admin.loadFailed')}</p>
+            <Button type="button" size="sm" variant="outline" className="mt-2" onClick={load}>
+              Retry
+            </Button>
+          </div>
         </div>
       )}
 

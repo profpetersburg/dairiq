@@ -38,8 +38,8 @@ SELECT ok(EXISTS (
   WHERE schemaname = 'storage' AND tablename = 'objects'
     AND policyname = 'vet_documents_select'
     AND qual LIKE '%current_vet_profile_id%'
-    AND qual LIKE '%is_platform_super_admin%'
-), 'vet document reads are limited to the owner and platform reviewer');
+    AND qual LIKE '%is_platform_admin%'
+), 'vet document reads are limited to the owner and authorised platform reviewers');
 
 SELECT * FROM finish();
 ROLLBACK;
