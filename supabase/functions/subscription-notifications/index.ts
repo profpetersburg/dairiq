@@ -47,6 +47,7 @@ type NotificationRow = {
   user_id: string | null;
   org_id?: string;
   attempts?: number;
+  claimed_at?: string | null;
 };
 
 async function sendEmail(
@@ -62,6 +63,12 @@ async function sendEmail(
   if (!user?.user?.email) return { ok: false, error: "No email address on file" };
 
   const subject = row.subject || "DairiQ notification";
+  const { data: siteSettings } = await supabase
+    .from("site_settings")
+    .select("from_email")
+    .eq("id", 1)
+    .maybeSingle();
+  const fromEmail = siteSettings?.from_email || "noreply@dairiq.app";
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {
@@ -69,7 +76,7 @@ async function sendEmail(
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      from: "DairiQ <noreply@dairiq.com>",
+      from: `DairiQ <${fromEmail}>`,
       to: [user.user.email],
       subject,
       html: emailHtml(subject, row.body),
@@ -151,6 +158,12 @@ async function processQueue(
   let failed = 0;
 
   for (const row of rows) {
+    // Atomic status transition prevents two overlapping dispatcher runs from sending the same email.
+    const { data: claim, error: claimError } = await supabase.from(table)
+      .update({ status: "PROCESSING", claimed_at: new Date().toISOString() })
+      .eq("id", row.id).eq("status", "PENDING").select("id").maybeSingle();
+    if (claimError || !claim) continue;
+
     let result: { ok: boolean; ref?: string; error?: string };
     if (row.channel === "IN_APP") {
       result = { ok: true };
@@ -162,13 +175,20 @@ async function processQueue(
       result = { ok: false, error: "Unknown channel" };
     }
 
+    const nextAttempt = (row.attempts ?? 0) + 1;
+    const notConfigured = /not configured/.test(result.error ?? "");
+    const missingRecipient = /No email address|No user_id/.test(result.error ?? "");
+    const retryable = !result.ok && !notConfigured && !missingRecipient && nextAttempt < 5;
+    const retryMinutes = Math.min(60, 5 * (2 ** Math.max(0, nextAttempt - 1)));
     const updateData: Record<string, unknown> = {
-      status: result.ok ? "SENT" : (/not configured/.test(result.error ?? "") ? "SKIPPED" : "FAILED"),
-      attempts: (row.attempts ?? 0) + 1,
+      status: result.ok ? "SENT" : notConfigured ? "SKIPPED" : retryable ? "PENDING" : "FAILED",
+      attempts: nextAttempt,
       sent_at: result.ok ? new Date().toISOString() : null,
       last_error: result.ok ? null : result.error,
+      scheduled_for: retryable ? new Date(Date.now() + retryMinutes * 60_000).toISOString() : null,
+      claimed_at: null,
     };
-    await supabase.from(table).update(updateData).eq("id", row.id);
+    await supabase.from(table).update(updateData).eq("id", row.id).eq("status", "PROCESSING");
 
     if (result.ok) sent++;
     else if (/not configured/.test(result.error ?? "")) skipped++;
@@ -208,6 +228,15 @@ Deno.serve(async (req: Request) => {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
+
+    // Recover rows left PROCESSING by a crashed invocation; do not resend immediately.
+    const staleClaim = new Date(Date.now() - 10 * 60_000).toISOString();
+    await Promise.all([
+      supabase.from("subscription_notifications").update({ status: "PENDING", claimed_at: null })
+        .eq("status", "PROCESSING").lt("claimed_at", staleClaim),
+      supabase.from("vet_subscription_notifications").update({ status: "PENDING", claimed_at: null })
+        .eq("status", "PROCESSING").lt("claimed_at", staleClaim),
+    ]);
 
     const scheduledFor = new Date().toISOString();
     const [standardQueue, vetQueue] = await Promise.all([
