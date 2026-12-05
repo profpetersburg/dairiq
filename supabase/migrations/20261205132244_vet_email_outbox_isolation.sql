@@ -30,4 +30,3 @@ begin
  on conflict(dedupe_key) do nothing;
 end; $$;
 revoke all on function public.queue_vet_email_notification(uuid,text,text,text,text) from public,anon,authenticated;
-create index if not exists idx_vet_email_outbox_user on public.vet_email_outbox(user_id,created_at desc);
