@@ -1,0 +1,53 @@
+'use client';
+import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { ArrowLeft, Loader2, RefreshCw, ShieldAlert, Send } from 'lucide-react';
+import { supabase } from '@/lib/supabase';
+import { useAuth } from '@/lib/auth-context';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Badge } from '@/components/ui/badge';
+import { toast } from 'sonner';
+
+type RequestRow = { id:string; veterinarian_user_id:string; payout_account_id:string; amount:number; currency:string; status:string; requested_at:string; provider_reference:string|null; transfer_code:string|null; failure_reason:string|null };
+type Account = { id:string; account_holder_name:string; destination_label:string; destination_masked:string };
+type Profile = { user_id:string; full_name:string };
+const money=(n:number,c:string)=>new Intl.NumberFormat(undefined,{style:'currency',currency:c}).format(n);
+
+export default function VetPayoutRequestsAdminPage(){
+ const {user}=useAuth(); const [allowed,setAllowed]=useState(false); const [checking,setChecking]=useState(true); const [loading,setLoading]=useState(false);
+ const [rows,setRows]=useState<RequestRow[]>([]); const [accounts,setAccounts]=useState<Record<string,Account>>({}); const [names,setNames]=useState<Record<string,string>>({});
+ const [busy,setBusy]=useState<string|null>(null); const [otpRequest,setOtpRequest]=useState<string|null>(null); const [otp,setOtp]=useState('');
+ const load=useCallback(async()=>{
+  if(!user)return; setLoading(true);
+  try{
+   const {data:isAdmin,error:roleError}=await supabase.rpc('is_platform_super_admin'); if(roleError)throw roleError; setAllowed(Boolean(isAdmin)); if(!isAdmin)return;
+   const {data,error}=await supabase.from('vet_payout_requests').select('id,veterinarian_user_id,payout_account_id,amount,currency,status,requested_at,provider_reference,transfer_code,failure_reason').order('requested_at',{ascending:false}).limit(300); if(error)throw error;
+   const list=(data??[]) as RequestRow[]; setRows(list);
+   const ids=[...new Set(list.map(x=>x.payout_account_id))], vets=[...new Set(list.map(x=>x.veterinarian_user_id))];
+   const [a,v]=await Promise.all([ids.length?supabase.from('vet_payout_accounts').select('id,account_holder_name,destination_label,destination_masked').in('id',ids):Promise.resolve({data:[],error:null}),vets.length?supabase.from('veterinarian_profiles').select('user_id,full_name').in('user_id',vets):Promise.resolve({data:[],error:null})]);
+   if(a.error)throw a.error;if(v.error)throw v.error;
+   setAccounts(Object.fromEntries(((a.data??[]) as Account[]).map(x=>[x.id,x])));setNames(Object.fromEntries(((v.data??[]) as Profile[]).map(x=>[x.user_id,x.full_name])));
+  }catch(e){toast.error(e instanceof Error?e.message:'Could not load payout requests');}finally{setLoading(false);setChecking(false);}
+ },[user]);
+ useEffect(()=>{void load();},[load]);
+ const process=async(id:string)=>{
+  setBusy(id);try{const {data,error}=await supabase.functions.invoke('vet-payouts',{body:{action:'process_request',requestId:id}});if(error)throw error;if(!data?.success)throw new Error(data?.error||'Could not initiate transfer');if(data.otpRequired){setOtpRequest(id);toast.info('Paystack requires a transfer approval OTP.');}else toast.success('Paystack transfer initiated. Final payment status will be confirmed by webhook.');await load();}catch(e){toast.error(e instanceof Error?e.message:'Transfer initiation failed');}finally{setBusy(null);}
+ };
+ const finalize=async()=>{
+  if(!otpRequest)return;setBusy(otpRequest);
+  try{const {data,error}=await supabase.functions.invoke('vet-payouts',{body:{action:'finalize_otp',requestId:otpRequest,otp}});if(error)throw error;if(!data?.success)throw new Error(data?.error||'Could not approve transfer');toast.success('Transfer approval submitted. Waiting for Paystack confirmation.');setOtpRequest(null);setOtp('');await load();}catch(e){toast.error(e instanceof Error?e.message:'Could not approve transfer');}finally{setBusy(null);}
+ };
+ if(checking)return <div className="flex justify-center py-20"><Loader2 className="h-6 w-6 animate-spin"/></div>;
+ if(!allowed)return <div className="mx-auto flex max-w-xl flex-col items-center py-20 text-center"><ShieldAlert className="mb-4 h-10 w-10 text-destructive"/><h1 className="text-xl font-semibold">Platform administrator access required</h1></div>;
+ return <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-6">
+  <div className="space-y-2"><Button asChild variant="ghost" size="sm" className="-ml-2"><Link href="/app/vet/admin/billing"><ArrowLeft className="mr-2 h-4 w-4"/>Veterinary billing</Link></Button>
+   <div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="font-display text-2xl font-bold">Veterinarian payout requests</h1><p className="text-sm text-muted-foreground">Review and initiate Paystack M-Pesa disbursements from DairiQ's Paystack balance.</p></div><Button variant="outline" onClick={()=>void load()} disabled={loading}><RefreshCw className="mr-2 h-4 w-4"/>Refresh</Button></div>
+  </div>
+  <Card className="border-amber-500/30 bg-amber-50/60"><CardContent className="p-4 text-sm text-amber-950"><strong>Before processing:</strong> confirm DairiQ's Paystack business transfer access and available balance. Transfer initiation sends real money. Paystack may require an OTP from the business owner; final PAID status is set only from a verified Paystack transfer webhook.</CardContent></Card>
+  {otpRequest&&<Card><CardContent className="space-y-3 p-4"><div><p className="font-semibold">Paystack transfer approval</p><p className="text-sm text-muted-foreground">Enter the OTP sent to the Paystack business owner's registered contact.</p></div><div className="flex gap-2"><div className="flex-1"><Label htmlFor="vet-transfer-otp">OTP</Label><Input id="vet-transfer-otp" value={otp} onChange={e=>setOtp(e.target.value)} inputMode="numeric" maxLength={8}/></div><Button className="self-end" onClick={()=>void finalize()} disabled={busy===otpRequest||!otp.trim()}>{busy===otpRequest?<Loader2 className="h-4 w-4 animate-spin"/>:'Approve transfer'}</Button></div></CardContent></Card>}
+  {rows.length===0?<Card><CardContent className="py-12 text-center text-sm text-muted-foreground">No payout requests have been submitted.</CardContent></Card>:<div className="space-y-3">{rows.map(r=>{const a=accounts[r.payout_account_id];return <Card key={r.id}><CardContent className="flex flex-wrap items-start justify-between gap-4 p-4"><div className="min-w-0 flex-1 space-y-1"><p className="font-semibold">{names[r.veterinarian_user_id]||'Veterinarian'} · {money(Number(r.amount),r.currency)}</p><p className="text-sm text-muted-foreground">{a?.account_holder_name||'Account holder'} · {a?.destination_label||'M-PESA'} · {a?.destination_masked||'—'}</p><p className="text-xs text-muted-foreground">Requested {new Date(r.requested_at).toLocaleString()}{r.provider_reference?' · '+r.provider_reference:''}</p>{r.failure_reason&&<p className="text-xs text-destructive">{r.failure_reason}</p>}</div><div className="flex items-center gap-2"><Badge variant={r.status==='PAID'?'default':r.status==='FAILED'?'destructive':'secondary'}>{r.status}</Badge>{r.status==='REQUESTED'&&<Button size="sm" onClick={()=>void process(r.id)} disabled={busy===r.id}>{busy===r.id?<Loader2 className="mr-2 h-4 w-4 animate-spin"/>:<Send className="mr-2 h-4 w-4"/>}Process payout</Button>}</div></CardContent></Card>})}</div>}
+ </div>;
+}
