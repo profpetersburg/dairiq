@@ -64,6 +64,28 @@ Deno.serve(async (req: Request) => {
   );
 
   try {
+    if (["transfer.success", "transfer.failed", "transfer.reversed"].includes(String(event.event))) {
+      const transfer = event.data || {};
+      const reference = String(transfer.reference || "");
+      if (reference) {
+        const { data: payout, error: payoutLookupError } = await supabase
+          .from("vet_payout_requests").select("id, status, transfer_code")
+          .eq("provider_reference", reference).maybeSingle();
+        if (payoutLookupError) throw new Error(payoutLookupError.message);
+        if (payout) {
+          const finalStatus = event.event === "transfer.success" ? "PAID" : "FAILED";
+          const { error: payoutFinalizeError } = await supabase.rpc("finalize_vet_payout_transfer", {
+            p_request_id: payout.id, p_status: finalStatus, p_provider_reference: reference,
+            p_transfer_code: transfer.transfer_code || payout.transfer_code,
+            p_failure_reason: finalStatus === "FAILED" ? (transfer.reason || transfer.gateway_response || String(event.event)) : null,
+          });
+          if (payoutFinalizeError) throw new Error(payoutFinalizeError.message);
+        } else { console.warn("[paystack-webhook] No veterinarian payout matched transfer reference", reference); }
+      }
+      return new Response(JSON.stringify({ received: true }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
     if (event.data?.metadata?.kind === "vet_subscription") {
       await processVetSubscriptionEvent(supabase, event);
     } else if (event.data?.metadata?.kind === "vet_consultation") {
