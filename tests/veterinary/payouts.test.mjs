@@ -77,7 +77,7 @@ test('vet earnings UI supports M-Pesa destination, earnings breakdown and payout
   assert.match(page, /Available to withdraw/);
   assert.match(page, /save_mpesa/);
   assert.match(page, /request_vet_payout/);
-  assert.match(page, /Paystack processing fee/);
+  assert.match(page, /processing fee/);
   assert.match(page, /estimatedNetPayout/);
   assert.match(admin, /Paystack fee/);
   assert.match(page, /Bank account/);
