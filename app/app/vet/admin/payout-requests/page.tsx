@@ -42,6 +42,7 @@ export default function VetPayoutRequestsAdminPage(){
    const {data,error}=await supabase.functions.invoke('vet-payouts',{body:{action:'verify_request',requestId:id}});
    if(error)throw error;
    if(!data?.success)throw new Error(data?.error||'Could not verify transfer');
+   if(data.otpRequired)setOtpRequest(id);
    toast.success('Paystack transfer status: '+String(data.status||data.finalStatus));
    await load();
   }catch(e){toast.error(e instanceof Error?e.message:'Could not verify payout transfer');}
