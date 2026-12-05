@@ -37,6 +37,7 @@ test('Paystack payout endpoint creates M-Pesa recipients server-side and restric
   const fn = await read('supabase/functions/vet-payouts/index.ts');
   assert.match(fn, /api\.paystack\.co\/transferrecipient/i);
   assert.match(fn, /bank_code: "MPESA"/i);
+  assert.match(fn, /if \(defaultsError\) throw defaultsError/);
   assert.match(fn, /action === "list_banks"/);
   assert.match(fn, /currency=KES&type=kepss/);
   assert.match(fn, /action === "resolve_bank"/);
