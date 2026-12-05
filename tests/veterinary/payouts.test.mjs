@@ -45,6 +45,8 @@ test('Paystack transfer webhooks alone mark vet payouts paid and failures releas
   assert.match(webhook, /transfer\.failed/);
   assert.match(webhook, /transfer\.reversed/);
   assert.match(webhook, /finalize_vet_payout_transfer/);
+  assert.match(webhook, /transfer\.amount/);
+  assert.match(webhook, /reconciliation_required/);
   assert.match(sql, /p_status='PAID'/i);
   assert.match(sql, /status='AVAILABLE',payout_request_id=NULL/i);
   assert.match(raceGuard, /v_request\.status='PAID' AND p_status IN\('PROCESSING','FAILED'\)/i);
