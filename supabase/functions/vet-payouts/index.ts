@@ -88,8 +88,8 @@ Deno.serve(async (req: Request) => {
 
     if (action === "resolve_bank") {
       const bankCode = String(body.bankCode || "").trim();
-      const accountNumber = String(body.accountNumber || "").replace(/\\s/g, "");
-      if (!bankCode || bankCode.length > 32 || !/^\\d{5,20}$/.test(accountNumber)) {
+      const accountNumber = String(body.accountNumber || "").replace(/\s/g, "");
+      if (!bankCode || bankCode.length > 32 || !/^\d{5,20}$/.test(accountNumber)) {
         return json({ error: "Select a bank and enter a valid account number." }, 400);
       }
       const response = await fetch(
@@ -109,9 +109,9 @@ Deno.serve(async (req: Request) => {
     if (action === "save_bank") {
       const bankCode = String(body.bankCode || "").trim();
       const bankName = String(body.bankName || "").trim();
-      const accountNumber = String(body.accountNumber || "").replace(/\\s/g, "");
+      const accountNumber = String(body.accountNumber || "").replace(/\s/g, "");
       if (!bankCode || bankCode.length > 32 || bankName.length < 2 || bankName.length > 120 ||
-          !/^\\d{5,20}$/.test(accountNumber)) {
+          !/^\d{5,20}$/.test(accountNumber)) {
         return json({ error: "Select a bank and enter a valid account number." }, 400);
       }
       const { data: profile, error: profileError } = await admin.from("veterinarian_profiles")
