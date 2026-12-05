@@ -1,0 +1,131 @@
+import { createClient } from "npm:@supabase/supabase-js@2.58.0";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client-Info, Apikey",
+};
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
+  status, headers: { ...cors, "Content-Type": "application/json" },
+});
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response(null, { status: 200, headers: cors });
+  if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
+  const authorization = req.headers.get("Authorization");
+  if (!authorization?.startsWith("Bearer ")) return json({ error: "Authentication required" }, 401);
+
+  const url = Deno.env.get("SUPABASE_URL");
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const secret = Deno.env.get("PAYSTACK_SECRET_KEY");
+  if (!url || !anonKey || !serviceKey || !secret) return json({ error: "Payout service is not configured" }, 503);
+
+  const userClient = createClient(url, anonKey, { global: { headers: { Authorization: authorization } } });
+  const admin = createClient(url, serviceKey);
+  const { data: authData, error: authError } = await userClient.auth.getUser();
+  if (authError || !authData.user) return json({ error: "Invalid session" }, 401);
+  const user = authData.user;
+
+  try {
+    const body = await req.json();
+    const action = String(body.action || "");
+
+    if (action === "save_mpesa") {
+      const holder = String(body.accountHolderName || "").trim();
+      const phone = String(body.phone || "").replace(/[\s-]/g, "");
+      if (holder.length < 2 || holder.length > 120 || !/^\+?254[17]\d{8}$/.test(phone)) {
+        return json({ error: "Enter the account holder name and a valid Kenyan M-Pesa number in +254 format." }, 400);
+      }
+      const { data: profile, error: profileError } = await admin.from("veterinarian_profiles")
+        .select("verification_status").eq("user_id", user.id).maybeSingle();
+      if (profileError) throw profileError;
+      if (profile?.verification_status !== "APPROVED") return json({ error: "Only approved veterinarians can register payout details." }, 403);
+
+      const recipientResponse = await fetch("https://api.paystack.co/transferrecipient", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "mobile_money", name: holder, account_number: phone,
+          bank_code: "MPESA", currency: "KES",
+        }),
+      });
+      const recipient = await recipientResponse.json();
+      if (!recipientResponse.ok || !recipient.status || !recipient.data?.recipient_code) {
+        return json({ error: recipient.message || "Paystack could not register this M-Pesa destination." }, 502);
+      }
+
+      await admin.from("vet_payout_accounts").update({ is_default: false, updated_at: new Date().toISOString() })
+        .eq("veterinarian_user_id", user.id).eq("status", "ACTIVE");
+      const { data: account, error: insertError } = await admin.from("vet_payout_accounts").insert({
+        veterinarian_user_id: user.id, method: "MPESA", account_holder_name: holder,
+        recipient_code: recipient.data.recipient_code, destination_label: "M-PESA",
+        destination_masked: `••••${phone.slice(-4)}`, currency: "KES", status: "ACTIVE", is_default: true,
+      }).select("id,method,account_holder_name,destination_label,destination_masked,currency,is_default,status").single();
+      if (insertError) throw insertError;
+      return json({ success: true, account });
+    }
+
+    if (action === "process_request" || action === "finalize_otp") {
+      const { data: isAdmin, error: roleError } = await userClient.rpc("is_platform_super_admin");
+      if (roleError) throw roleError;
+      if (!isAdmin) return json({ error: "DairiQ super administrator access required." }, 403);
+      const requestId = String(body.requestId || "");
+      if (!/^[0-9a-f-]{36}$/i.test(requestId)) return json({ error: "Invalid payout request." }, 400);
+
+      if (action === "process_request") {
+        const { data: claimed, error: claimError } = await admin.rpc("claim_vet_payout_request", {
+          p_request_id: requestId, p_admin_user_id: user.id,
+        });
+        if (claimError) throw claimError;
+        const reference = `dairiq_vet_payout_${requestId.replaceAll("-", "")}`;
+        const transferResponse = await fetch("https://api.paystack.co/transfer", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            source: "balance", amount: Math.round(Number(claimed.amount) * 100),
+            recipient: claimed.recipient_code, reason: `DairiQ veterinarian payout ${requestId}`,
+            reference, currency: claimed.currency,
+          }),
+        });
+        const transfer = await transferResponse.json();
+        if (!transferResponse.ok || !transfer.status) {
+          await admin.rpc("finalize_vet_payout_transfer", {
+            p_request_id: requestId, p_status: "FAILED", p_provider_reference: reference,
+            p_failure_reason: transfer.message || "Paystack rejected the transfer",
+          });
+          return json({ error: transfer.message || "Paystack could not initiate this payout." }, 502);
+        }
+        const status = String(transfer.data?.status || "").toLowerCase();
+        await admin.rpc("finalize_vet_payout_transfer", {
+          p_request_id: requestId, p_status: "PROCESSING", p_provider_reference: reference,
+          p_transfer_code: transfer.data?.transfer_code || null,
+        });
+        return json({
+          success: true, status: status || "pending", otpRequired: status === "otp",
+          transferCode: transfer.data?.transfer_code || null, message: transfer.message,
+        });
+      }
+
+      const otp = String(body.otp || "").trim();
+      if (!/^\d{4,8}$/.test(otp)) return json({ error: "Enter the transfer approval OTP." }, 400);
+      const { data: payout, error: payoutError } = await admin.from("vet_payout_requests")
+        .select("id,transfer_code,provider_reference,status").eq("id", requestId).single();
+      if (payoutError) throw payoutError;
+      if (payout.status !== "PROCESSING" || !payout.transfer_code) return json({ error: "This payout is not awaiting OTP approval." }, 409);
+      const finalizeResponse = await fetch("https://api.paystack.co/transfer/finalize_transfer", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ transfer_code: payout.transfer_code, otp }),
+      });
+      const finalized = await finalizeResponse.json();
+      if (!finalizeResponse.ok || !finalized.status) return json({ error: finalized.message || "Paystack could not approve the transfer." }, 502);
+      return json({ success: true, status: finalized.data?.status || "pending", message: finalized.message });
+    }
+
+    return json({ error: "Unknown payout action." }, 400);
+  } catch (error) {
+    console.error("[vet-payouts]", error);
+    return json({ error: error instanceof Error ? error.message : "Payout operation failed." }, 500);
+  }
+});
