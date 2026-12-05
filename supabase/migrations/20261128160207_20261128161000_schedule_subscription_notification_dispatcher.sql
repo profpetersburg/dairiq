@@ -41,7 +41,8 @@ BEGIN
             'Content-Type','application/json',
             'Authorization','Bearer ' || (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name='vet_notification_worker_token')
           ),
-          body := '{}'::jsonb
+          body := '{}'::jsonb,
+        timeout_milliseconds := 30000
         );
       $job$
     );
