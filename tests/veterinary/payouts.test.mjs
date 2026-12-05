@@ -117,3 +117,11 @@ test("Kenyan bank payouts use Paystack KEPSS recipients and separate fee setting
   assert.match(fn, /type: "kepss"/);
   assert.match(fn, /bank_code: bankCode/);
 });
+
+test('veterinarian directory view is RLS-invoker and read-only to authenticated users', async () => {
+  const migration = await read('supabase/migrations/20261205121600_secure_veterinarian_directory_view.sql');
+  assert.match(migration, /WITH \(security_invoker = true\)/i);
+  assert.match(migration, /REVOKE ALL ON TABLE public\.veterinarian_directory FROM PUBLIC, anon, authenticated/i);
+  assert.match(migration, /GRANT SELECT ON TABLE public\.veterinarian_directory TO authenticated/i);
+  assert.match(migration, /SET search_path = ''/i);
+});
