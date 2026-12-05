@@ -11,7 +11,7 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
 
-type RequestRow = { id:string; veterinarian_user_id:string; payout_account_id:string; amount:number; currency:string; status:string; requested_at:string; provider_reference:string|null; transfer_code:string|null; failure_reason:string|null };
+type RequestRow = { id:string; veterinarian_user_id:string; payout_account_id:string; gross_amount:number; processing_fee:number; amount:number; currency:string; status:string; requested_at:string; provider_reference:string|null; transfer_code:string|null; failure_reason:string|null };
 type Account = { id:string; account_holder_name:string; destination_label:string; destination_masked:string };
 type Profile = { user_id:string; full_name:string };
 type LedgerSummaryRow = { gross_amount:number; platform_commission:number; net_amount:number; currency:string; status:string };
