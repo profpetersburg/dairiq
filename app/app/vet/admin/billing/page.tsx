@@ -192,6 +192,9 @@ export default function VetBillingAdminPage() {
               </div>
             ))}
           </div>
+          <div className="rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground">
+            Paystack M-Pesa wallet transfer fees are charged per successful transfer. The default Kenya schedule is KES 20 up to KES 1,500, KES 40 from KES 1,501 to KES 20,000, and KES 60 above KES 20,000. You can adjust these values to match your negotiated Paystack rates. Each payout request saves its own fee snapshot.
+          </div>
           <div className="flex justify-end">
             <Button onClick={save} disabled={saving}>
               {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
