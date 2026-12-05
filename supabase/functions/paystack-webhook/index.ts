@@ -73,7 +73,7 @@ Deno.serve(async (req: Request) => {
           .eq("provider_reference", reference).maybeSingle();
         if (payoutLookupError) throw new Error(payoutLookupError.message);
         if (payout) {
-          const finalStatus = event.event === "transfer.success" ? "PAID" : "FAILED";
+          const finalStatus = event.event === "transfer.success" ? "PAID" : event.event === "transfer.reversed" ? "REVERSED" : "FAILED";
           const { error: payoutFinalizeError } = await supabase.rpc("finalize_vet_payout_transfer", {
             p_request_id: payout.id, p_status: finalStatus, p_provider_reference: reference,
             p_transfer_code: transfer.transfer_code || payout.transfer_code,
