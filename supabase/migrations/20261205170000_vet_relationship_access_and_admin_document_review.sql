@@ -27,7 +27,8 @@ WITH (security_invoker = false, security_barrier = true)
 AS
 SELECT vp.user_id, vp.full_name, vp.phone, vp.photo_path, vp.county
 FROM public.veterinarian_profiles vp
-WHERE EXISTS (
+WHERE vp.user_id = auth.uid()
+OR EXISTS (
   SELECT 1
   FROM public.farm_memberships fm
   JOIN public.farm_veterinarians fv ON fv.farm_id = fm.farm_id
