@@ -2,11 +2,12 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import {
   Shield, Building2, Users, Loader2, Ban, CheckCircle2, Search, Clock,
   Globe, CreditCard, ClipboardList, AlertTriangle, Eye, RotateCcw, Pencil, Save, X,
   UserPlus, Trash2, Crown, Mail, Phone, MapPin, ArrowUp, Beef, Plus, Minus,
-  ShieldCheck, KeyRound, Lock, Sparkles, ExternalLink, Receipt, Info, Send,
+  ShieldCheck, KeyRound, Lock, Sparkles, ExternalLink, Receipt, Info, Send, Stethoscope,
 } from 'lucide-react';
 import MessageTester from './message-tester';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -404,6 +405,18 @@ export default function PlatformAdminPage() {
           {t('platform.subtitle', { role: platformRole ? t(platformRoleKeys[platformRole], platformRole) : '' })}
         </p>
       </div>
+
+      {(isSuperAdmin || isSystemAdmin) && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
+          <div>
+            <h2 className="font-semibold">Vet Admin</h2>
+            <p className="text-sm text-muted-foreground">Manage veterinary billing, pricing, vet applications, clinics and payouts.</p>
+          </div>
+          <Button asChild>
+            <Link href="/app/platform/vet-admin"><Stethoscope className="mr-2 h-4 w-4" />Open Vet Admin</Link>
+          </Button>
+        </div>
+      )}
 
       {/* Stats */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
