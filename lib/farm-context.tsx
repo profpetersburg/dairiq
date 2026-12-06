@@ -343,6 +343,11 @@ export function FarmProvider({ children }: { children: ReactNode }) {
           setSubscription(null);
         }
         setSubscriptionAccessRestricted(!hasAccess);
+      } else {
+        // Farm records without an organisation cannot prove subscription
+        // entitlement, so do not grant the farm workspace by default.
+        setSubscription(null);
+        setSubscriptionAccessRestricted(true);
       }
     } else {
       setRole(null);
@@ -358,7 +363,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
       // Preserve the last known identity and role state on transient failures.
       // If a farm account was already identified, fail closed on entitlement;
       // on first-load failures keep the provider loading until a retry succeeds.
-      if (farm?.org_id) {
+      if (farm) {
         setSubscriptionAccessRestricted(true);
       }
       if (!farm && farms.length === 0) {
