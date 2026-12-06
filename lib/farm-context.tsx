@@ -355,22 +355,16 @@ export function FarmProvider({ children }: { children: ReactNode }) {
     }
 
     } catch {
-      // If any query throws (network failure, RLS error, etc.), don't leave the
-      // app stuck on the loading screen — reset to a safe empty state.
-      setFarms([]);
-      setSupportFarms([]);
-      setFarmState(null);
-      setRole(null);
-      setPlatformRole(null);
-      setOrganisation(null);
-      setIsOrgOwner(false);
-      setIsSupplier(false);
-      setIsDriver(false);
-      setIsVeterinarian(false);
-      setVetVerificationStatus(null);
-      setHasMarketplaceAdmin(false);
-      setHasInsuranceAdmin(false);
-      setActiveSupportSession(null);
+      // Preserve the last known identity and role state on transient failures.
+      // If a farm account was already identified, fail closed on entitlement;
+      // on first-load failures keep the provider loading until a retry succeeds.
+      if (farm?.org_id) {
+        setSubscriptionAccessRestricted(true);
+      }
+      if (!farm && farms.length === 0) {
+        setLoading(true);
+      }
+      return;
     }
     setLoading(false);
   };
