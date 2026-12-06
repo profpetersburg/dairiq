@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
   Beef, Droplets, Heart, AlertCircle, DollarSign, TrendingUp,
-  Calendar, CheckCircle, Clock, Sparkles, ArrowRight,
+  Calendar, CheckCircle, Clock, ArrowRight,
   Plus, Stethoscope, Wheat, CreditCard, AlertTriangle,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -469,7 +469,7 @@ export default function DashboardPage() {
         <Card variant="interactive">
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-sm font-semibold">
-              <Sparkles className="h-4 w-4 text-accent" aria-hidden="true" />
+              <CheckCircle className="h-4 w-4 text-primary" aria-hidden="true" />
               {t('dashboard.recentTasks')}
             </CardTitle>
           </CardHeader>
