@@ -692,14 +692,14 @@ export default function SettingsPage() {
   };
 
   return (
-    {subscriptionAccessRestricted && (
-        <style>{`
-          .subscription-renewal-only > *:not(#subscription) {
-            display: none !important;
-          }
-        `}</style>
-      )}
       <div className={`max-w-3xl mx-auto space-y-6 ${subscriptionAccessRestricted ? 'subscription-renewal-only' : ''}`}>
+        {subscriptionAccessRestricted && (
+          <style>{`
+            .subscription-renewal-only > *:not(#subscription) {
+              display: none !important;
+            }
+          `}</style>
+        )}
       <div>
         <h1 className="font-display text-2xl font-bold">{t('settings.title')}</h1>
         <p className="text-sm text-muted-foreground mt-0.5">
