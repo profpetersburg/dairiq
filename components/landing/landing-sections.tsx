@@ -5,6 +5,7 @@ import { Hero } from './hero';
 import { Benefits } from './benefits';
 import { ProductOverview } from './product-overview';
 import { Features } from './features';
+import { VeterinarySection } from './veterinary-section';
 import { Demo } from './demo-lazy';
 import { HowItWorks } from './how-it-works';
 import { AISpotlight } from './ai-spotlight';
@@ -31,6 +32,7 @@ export function LandingSections({ lang }: { lang: Language }) {
         <Benefits lang={lang} />
         <ProductOverview lang={lang} />
         <Features lang={lang} />
+        <VeterinarySection lang={lang} />
         <Demo lang={lang} />
         <HowItWorks lang={lang} />
         <AISpotlight lang={lang} />
