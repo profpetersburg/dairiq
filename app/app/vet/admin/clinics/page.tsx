@@ -83,7 +83,7 @@ export default function VetClinicApprovalsPage() {
   );
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6 p-4 md:p-6">
+    <div className="mx-auto max-w-[90rem] space-y-6 px-4 py-6 sm:px-6 lg:px-8">
       <div className="space-y-2">
         <Button asChild variant="ghost" size="sm" className="-ml-2"><Link href="/app/vet/admin/billing"><ArrowLeft className="mr-2 h-4 w-4" />Back to veterinary administration</Link></Button>
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -94,7 +94,7 @@ export default function VetClinicApprovalsPage() {
       {clinics.length === 0 ? <Card><CardContent className="py-12 text-center text-sm text-muted-foreground">No clinic registrations have been submitted.</CardContent></Card> : (
         <div className="space-y-3">
           {clinics.map((clinic) => (
-            <Card key={clinic.id}><CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-start sm:justify-between">
+            <Card key={clinic.id} className="rounded-2xl border-border/80 shadow-[0_1px_3px_rgba(15,61,46,0.035)]"><CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-start sm:justify-between">
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2"><h2 className="font-semibold">{clinic.display_name}</h2><Badge variant={clinic.status === 'ACTIVE' ? 'default' : clinic.status === 'SUSPENDED' ? 'destructive' : 'secondary'}>{clinic.status}</Badge></div>
                 <p className="text-sm text-muted-foreground">{clinic.legal_name}</p>
