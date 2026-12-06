@@ -37,7 +37,7 @@ const footerSections = [
       { key: 'footer.joinFarm', href: '/join' },
       { key: 'footer.joinSupplier', href: '/signup?intent=supplier' },
       { key: 'footer.joinDriver', href: '/signup?intent=driver' },
-      { key: 'footer.joinVeterinarian', href: '/signup?intent=veterinarian' },
+      { key: 'footer.joinVeterinarian', href: '/veterinarians' },
     ],
   },
   {
