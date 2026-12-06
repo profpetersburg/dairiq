@@ -87,7 +87,7 @@ export function Hero({ lang }: { lang: Language }) {
           </div>
 
           <div
-            className="animate-fade-up relative hidden lg:block"
+            className="animate-fade-up relative mt-8 lg:mt-0"
             style={{ animationDelay: '0.4s' }}
           >
             <div
@@ -99,7 +99,7 @@ export function Hero({ lang }: { lang: Language }) {
               <img
                 src={HERO_IMAGE_URL}
                 alt={t('hero.image.alt')}
-                className="h-[28rem] w-full object-cover"
+                className="h-64 w-full object-cover sm:h-80 lg:h-[28rem]"
                 loading="eager"
                 width={800}
                 height={448}
