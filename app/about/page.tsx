@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { ArrowLeft, Heart, Target, Coins, WifiOff, Languages } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { FAQ } from '@/components/landing/faq';
+import { FAQAccordion } from '@/components/landing/faq-accordion';
 import { Card } from '@/components/ui/card';
 
 export default function AboutPage() {
@@ -125,7 +125,18 @@ export default function AboutPage() {
         </div>
 
         <div className="mt-12 rounded-2xl border border-border bg-card/60 py-2">
-          <FAQ lang="en" />
+          <section id="faq" className="px-6 py-10 lg:px-8">
+            <div className="mx-auto max-w-3xl">
+              <div className="mb-8 text-center">
+                <p className="text-sm font-semibold uppercase tracking-wide text-brand-600">Help and answers</p>
+                <h2 className="mt-3 font-display text-3xl font-bold leading-tight tracking-tight">Frequently asked questions</h2>
+              </div>
+              <FAQAccordion lang="en" />
+              <p className="mt-8 text-center text-sm text-muted-foreground">
+                Still have questions? <Link href="/contact" className="font-medium text-brand-700 underline-offset-4 hover:underline">Talk to our team</Link>
+              </p>
+            </div>
+          </section>
         </div>
 
         <div className="mt-12 text-center">
