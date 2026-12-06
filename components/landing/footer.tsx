@@ -13,22 +13,23 @@ const footerSections = [
   {
     titleKey: 'footer.section.product',
     links: [
-      { key: 'footer.herd', href: '#features' },
-      { key: 'footer.milk', href: '#features' },
-      { key: 'footer.breeding', href: '#features' },
-      { key: 'footer.health', href: '#features' },
-      { key: 'footer.feed', href: '#features' },
-      { key: 'footer.finance', href: '#features' },
+      { key: 'footer.herd', href: '/#features' },
+      { key: 'footer.milk', href: '/#features' },
+      { key: 'footer.breeding', href: '/#features' },
+      { key: 'footer.health', href: '/#features' },
+      { key: 'footer.feed', href: '/#features' },
+      { key: 'footer.finance', href: '/#features' },
     ],
   },
   {
     titleKey: 'footer.section.platform',
     links: [
-      { key: 'footer.ai', href: '#ai' },
-      { key: 'footer.offline', href: '#offline' },
-      { key: 'footer.analytics', href: '#features' },
-      { key: 'footer.demo', href: '#demo' },
-      { key: 'footer.pricing', href: '#pricing' },
+      { key: 'footer.ai', href: '/#ai' },
+      { key: 'footer.offline', href: '/#offline' },
+      { key: 'footer.analytics', href: '/#features' },
+      { key: 'footer.demo', href: '/#demo' },
+      { key: 'footer.marketplace', href: '/marketplace' },
+      { key: 'footer.pricing', href: '/pricing' },
     ],
   },
   {
@@ -102,7 +103,7 @@ export function Footer({ lang }: { lang: Language }) {
                 {section.links.map((link) => (
                   <li key={link.key}>
                     <Link
-                      href={link.key === 'footer.joinVeterinarian' ? (lang === 'sw' ? '/sw/veterinarians' : '/veterinarians') : link.href}
+                      href={link.key === 'footer.joinVeterinarian' ? (lang === 'sw' ? '/sw/veterinarians' : '/veterinarians') : link.key === 'footer.pricing' ? (lang === 'sw' ? '/sw/pricing' : '/pricing') : link.key === 'footer.marketplace' ? (lang === 'sw' ? '/sw/marketplace' : '/marketplace') : link.href}
                       className="text-sm text-brand-200 transition-colors hover:text-white hover:underline"
                     >
                       {t(link.key)}
