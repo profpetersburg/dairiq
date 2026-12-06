@@ -248,7 +248,7 @@ export function Navbar({ lang }: { lang: Language }) {
               </Button>
               <div className="flex gap-2">
                 <Button variant="outline" className="flex-1" asChild>
-                  <Link href="#demo" onClick={() => setMobileOpen(false)}>{t('nav.liveDemo')}</Link>
+                  <Link href={resolveHref('#demo')} onClick={() => setMobileOpen(false)}>{t('nav.liveDemo')}</Link>
                 </Button>
                 <Button variant="outline" className="flex-1" asChild>
                   <Link href="/signin" onClick={() => setMobileOpen(false)}>{t('nav.signIn')}</Link>
