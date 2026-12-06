@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { ArrowLeft, Heart, Target, Coins, WifiOff, Languages } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { FAQ } from '@/components/landing/faq';
 import { Card } from '@/components/ui/card';
 
 export default function AboutPage() {
@@ -121,6 +122,10 @@ export default function AboutPage() {
               </li>
             </ul>
           </Card>
+        </div>
+
+        <div className="mt-12 rounded-2xl border border-border bg-card/60 py-2">
+          <FAQ lang="en" />
         </div>
 
         <div className="mt-12 text-center">
