@@ -8,13 +8,13 @@ const SEO_COPY = {
   en: {
     title: 'DairiQ — Run Your Dairy With Data',
     description:
-      "Track every cow, every litre and every shilling — even when you're offline. The complete dairy farm management platform with connected veterinary care, AI-powered insights, herd management, milk production tracking, breeding, health, and farm profitability analytics.",
+      "Track every cow, every litre and every shilling — even when you're offline. DairiQ brings herd management, milk production, breeding, feed, farm finances and AI-powered insights together. Veterinary services are available through a dedicated connected workspace.",
     orgDescription:
-      'Dairy farm management platform with connected veterinary care, AI-powered insights, herd management, milk production tracking, breeding, health, and farm profitability analytics.',
+      'Dairy farm management platform with AI-powered insights, herd management, milk production tracking, breeding, animal health, feed and farm profitability analytics.',
     siteDescription:
       'Complete dairy farm management platform with AI-powered insights, offline-first design, and herd management tools.',
     appDescription:
-      'Complete dairy farm management platform with connected veterinary care, AI-powered insights, herd management, milk production tracking, breeding, health, and farm profitability analytics. Works offline and syncs when online.',
+      'Complete dairy farm management platform with AI-powered insights, herd management, milk production tracking, breeding, animal health, feed and farm profitability analytics. Works offline and syncs when online.',
     offerFree: 'Free for up to 10 animals',
     offerPro: 'For growing herds',
     offerEnterprise: 'For large operations',
@@ -23,7 +23,6 @@ const SEO_COPY = {
       'Herd Management',
       'Milk Production Tracking',
       'Breeding & Pregnancy Management',
-      'Connected Veterinary Care & Digital Animal Health Records',
       'Animal Health & Treatment Records',
       'Feed & Inventory Management',
       'Farm Profitability Analytics',
@@ -36,13 +35,13 @@ const SEO_COPY = {
   sw: {
     title: 'DairiQ — Endesha Shamba Lako la Maziwa kwa Data',
     description:
-      'Fuatilia kila ng\u2019ombe, kila lita na kila shilingi — hata ukiwa bila mtandao. Jukwaa kamili la usimamizi wa shamba la maziwa lenye huduma ya mifugo unaounganishwa, maarifa ya AI, usimamizi wa mifugo, ufuatiliaji wa maziwa, uzazi, afya na uchanganuzi wa faida.',
+      'Fuatilia kila ng\u2019ombe, kila lita na kila shilingi — hata ukiwa bila mtandao. Jukwaa kamili la usimamizi wa shamba la maziwa lenye maarifa ya AI, usimamizi wa mifugo, ufuatiliaji wa maziwa, uzazi, chakula na uchanganuzi wa faida. Huduma za madaktari wa mifugo zinapatikana kupitia sehemu maalum iliyounganishwa.',
     orgDescription:
-      'Jukwaa la usimamizi wa shamba la maziwa lenye huduma ya mifugo unaounganishwa, maarifa ya AI, usimamizi wa mifugo, ufuatiliaji wa maziwa, uzazi, afya na uchanganuzi wa faida ya shamba.',
+      'Jukwaa la usimamizi wa shamba la maziwa lenye maarifa ya AI, usimamizi wa mifugo, ufuatiliaji wa maziwa, uzazi, afya, chakula na uchanganuzi wa faida ya shamba.',
     siteDescription:
       'Jukwaa kamili la usimamizi wa shamba la maziwa lenye maarifa ya AI, muundo wa kufanya kazi bila mtandao na zana za usimamizi wa mifugo.',
     appDescription:
-      'Jukwaa kamili la usimamizi wa shamba la maziwa lenye huduma ya mifugo unaounganishwa, maarifa ya AI, usimamizi wa mifugo, ufuatiliaji wa maziwa, uzazi, afya na uchanganuzi wa faida ya shamba. Inafanya kazi bila mtandao na inasawazisha unapoingia mtandaoni.',
+      'Jukwaa kamili la usimamizi wa shamba la maziwa lenye maarifa ya AI, usimamizi wa mifugo, ufuatiliaji wa maziwa, uzazi, afya, chakula na uchanganuzi wa faida ya shamba. Inafanya kazi bila mtandao na inasawazisha unapoingia mtandaoni.',
     offerFree: 'Bure kwa hadi wanyama 10',
     offerPro: 'Kwa mifugo inayokua',
     offerEnterprise: 'Kwa shamba kubwa',
@@ -51,7 +50,6 @@ const SEO_COPY = {
       'Usimamizi wa Mifugo',
       'Ufuatiliaji wa Uzalishaji wa Maziwa',
       'Usimamizi wa Uzazi na Ujauzito',
-      'Huduma ya Mifugo Unaounganishwa na Rekodi za Afya za Kidijitali',
       'Rekodi za Afya na Matibabu ya Wanyama',
       'Usimamizi wa Chakula na Akiba',
       'Uchanganuzi wa Faida ya Shamba',
