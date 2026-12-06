@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import {
   Menu, X, ChevronDown, Beef, Milk, Heart, Stethoscope, Calculator, Bot, Wheat,
   BarChart3, ArrowRight, Sparkles, Users,
@@ -34,6 +35,9 @@ const productLinks = [
 
 export function Navbar({ lang }: { lang: Language }) {
   const t = (key: string) => landingT(lang, key);
+  const pathname = usePathname();
+  const homePath = lang === 'sw' ? '/sw' : '/';
+  const resolveHref = (href: string) => href.startsWith('#') && pathname !== homePath ? `${homePath}${href}` : href;
   const [scrolled, setScrolled] = useState(false);
   const [progress, setProgress] = useState(0);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -99,7 +103,7 @@ export function Navbar({ lang }: { lang: Language }) {
                       {productLinks.map((item) => (
                         <Link
                           key={item.key}
-                          href={item.href}
+                          href={resolveHref(item.href)}
                           className="group/item flex items-start gap-3 rounded-tile p-3 transition-colors hover:bg-muted"
                         >
                           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-secondary text-secondary-foreground transition-colors group-hover/item:bg-primary group-hover/item:text-primary-foreground">
@@ -113,7 +117,7 @@ export function Navbar({ lang }: { lang: Language }) {
                       ))}
                     </div>
                     <Link
-                      href="#demo"
+                      href={resolveHref('#demo')}
                       className="mt-1.5 flex items-center justify-between rounded-tile bg-muted/60 px-4 py-3 text-sm font-medium transition-colors hover:bg-muted"
                     >
                       <span className="flex items-center gap-2">
@@ -129,7 +133,7 @@ export function Navbar({ lang }: { lang: Language }) {
             {navLinks.map((link) => (
               <Link
                 key={link.key}
-                href={link.key === 'nav.veterinary' && lang === 'sw' ? '/sw/veterinarians' : link.href}
+                href={link.key === 'nav.veterinary' ? (lang === 'sw' ? '/sw/veterinarians' : '/veterinarians') : resolveHref(link.href)}
                 className="rounded-lg px-3 py-2 text-sm font-medium text-foreground/75 transition-colors hover:bg-muted/60 hover:text-foreground"
               >
                 {t(link.key)}
