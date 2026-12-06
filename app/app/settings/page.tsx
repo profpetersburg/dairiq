@@ -465,11 +465,16 @@ export default function SettingsPage() {
         supabase.from('subscription_plans').select('*').eq('is_active', true).order('monthly_price', { ascending: true }),
       ]);
       if (subRes.data) setSubscription(subRes.data);
-      if (plansRes.data) setPlans(plansRes.data);
+      if (plansRes.data) {
+        const availablePlans = subscriptionAccessRestricted
+          ? plansRes.data.filter((plan) => Number(plan.monthly_price) > 0 || Number(plan.annual_price) > 0)
+          : plansRes.data;
+        setPlans(availablePlans);
+      }
       await fetchPaymentHistory();
     };
     fetchSubscription();
-  }, [farms, farm, organisation, fetchPaymentHistory, isNonSubscriberAccount]);
+  }, [farms, farm, organisation, fetchPaymentHistory, isNonSubscriberAccount, subscriptionAccessRestricted]);
 
   // Preselect the plan chosen on the pricing page
   useEffect(() => {
