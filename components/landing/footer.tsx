@@ -102,7 +102,7 @@ export function Footer({ lang }: { lang: Language }) {
                 {section.links.map((link) => (
                   <li key={link.key}>
                     <Link
-                      href={link.href}
+                      href={link.key === 'footer.joinVeterinarian' ? (lang === 'sw' ? '/sw/veterinarians' : '/veterinarians') : link.href}
                       className="text-sm text-brand-200 transition-colors hover:text-white hover:underline"
                     >
                       {t(link.key)}
