@@ -1,19 +1,26 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowLeft, Heart, Target, Coins, WifiOff, Languages } from 'lucide-react';
+import { Heart, Target, Coins, WifiOff, Languages } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { FAQAccordion } from '@/components/landing/faq-accordion';
 import { Card } from '@/components/ui/card';
+import { Navbar } from '@/components/landing/navbar';
+import { PromoBanner } from '@/components/landing/promo-banner';
+import { Footer } from '@/components/landing/footer';
+import { DocumentLang } from '@/components/landing/document-lang';
+import { LandingSupportChat } from '@/components/landing/support-chat';
+import { CookieBanner } from '@/components/landing/cookie-banner';
+import { CookieConsentProvider } from '@/lib/cookie-consent';
 
 export default function AboutPage() {
   return (
-    <div className="min-h-screen bg-gradient-to-b from-background to-muted/20">
-      <div className="mx-auto max-w-4xl px-4 py-12 sm:px-6 lg:px-8 lg:py-20">
-        <Link href="/" className="mb-8 inline-flex min-h-touch items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground">
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          Back to home
-        </Link>
+    <CookieConsentProvider>
+      <DocumentLang lang="en" />
+      <Navbar lang="en" />
+      <PromoBanner lang="en" />
+      <div className="min-h-screen bg-gradient-to-b from-background to-muted/20">
+      <div className="mx-auto max-w-4xl px-4 pt-32 pb-12 sm:px-6 lg:px-8 lg:pb-20">
 
         <div className="mb-12 text-center">
           <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-panel bg-primary text-2xl font-bold text-primary-foreground shadow-elevate">
@@ -151,6 +158,10 @@ export default function AboutPage() {
           </div>
         </div>
       </div>
-    </div>
+      </div>
+      <Footer lang="en" />
+      <LandingSupportChat lang="en" />
+      <CookieBanner />
+    </CookieConsentProvider>
   );
 }
