@@ -15,6 +15,7 @@ export type NavItem = {
   financeOnly?: boolean;
   ownerOrPlatform?: boolean;
   platformOnly?: boolean;
+  superAdminOnly?: boolean;
   marketplaceAdminOnly?: boolean;
   insuranceAdminOnly?: boolean;
   supplierOnly?: boolean;
@@ -276,6 +277,13 @@ export const navGroups: NavGroup[] = [
         insuranceAdminOnly: true,
       },
       {
+        href: '/app/platform/vet-admin',
+        labelKey: 'nav.vetAdmin',
+        icon: Stethoscope,
+        descriptionKey: 'desc.vetAdmin',
+        superAdminOnly: true,
+      },
+      {
         href: '/app/platform',
         labelKey: 'nav.platform',
         icon: Globe,
@@ -295,6 +303,7 @@ export type NavAccess = {
   isAdmin: boolean;
   canAccessFinance: boolean;
   isPlatformAdmin: boolean;
+  isSuperAdmin: boolean;
   isMarketplaceAdmin: boolean;
   isInsuranceAdmin: boolean;
   isOrgOwner: boolean;
@@ -309,6 +318,7 @@ export function isNavItemVisible(item: NavItem, access: NavAccess): boolean {
   if (item.adminOnly && !access.isAdmin) return false;
   if (item.ownerOrPlatform && !access.isOrgOwner && !access.isPlatformAdmin) return false;
   if (item.platformOnly && !access.isPlatformAdmin) return false;
+  if (item.superAdminOnly && !access.isSuperAdmin) return false;
   if (item.marketplaceAdminOnly && !access.isMarketplaceAdmin) return false;
   if (item.insuranceAdminOnly && !access.isInsuranceAdmin) return false;
   if (item.supplierOnly && !access.isSupplier) return false;
