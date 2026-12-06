@@ -41,7 +41,6 @@ export function AISpotlight({ lang }: { lang: Language }) {
         <div className="grid items-center gap-12 lg:grid-cols-2">
           <div>
             <span className="inline-flex items-center gap-2 rounded-full border border-gold-200 bg-gold-50 px-3.5 py-1.5 text-sm font-medium text-gold-700">
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
               {t('aiSpotlight.badge')}
             </span>
             <h2 className="mt-5 font-display text-3xl font-bold leading-tight tracking-tight text-balance sm:text-4xl">
