@@ -188,11 +188,21 @@ async function processQueue(
       attempts: notConfigured ? (row.attempts ?? 0) : nextAttempt,
       sent_at: result.ok ? new Date().toISOString() : null,
       last_error: result.ok ? null : result.error,
-      scheduled_for: retryable ? new Date(Date.now() + retryMinutes * 60_000).toISOString() : null,
+      // vet_email_outbox.scheduled_for is NOT NULL. Keep its existing value for
+      // terminal outcomes; only move the schedule when a retry is actually needed.
       claimed_at: null,
     };
+    if (retryable) {
+      updateData.scheduled_for = new Date(Date.now() + retryMinutes * 60_000).toISOString();
+    }
     if (table === "vet_email_outbox") updateData.provider_ref = result.ref || null;
-    await supabase.from(table).update(updateData).eq("id", row.id).eq("status", "PROCESSING");
+    const { error: updateError } = await supabase.from(table)
+      .update(updateData).eq("id", row.id).eq("status", "PROCESSING");
+    if (updateError) {
+      console.error("[subscription-notifications] queue update failed", table, row.id, updateError.message);
+      // Leave the claimed row recoverable by the stale-claim handler.
+      continue;
+    }
 
     if (result.ok) sent++;
     else if (missingRecipient) skipped++;
