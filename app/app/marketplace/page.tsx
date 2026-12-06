@@ -123,7 +123,7 @@ export default function MarketplacePage() {
   const compareIds = useMemo(() => new Set(compare.map((p) => p.id)), [compare]);
 
   return (
-    <div className="mx-auto max-w-shell space-y-5">
+    <div className="mx-auto max-w-[90rem] space-y-6">
       <PageHeader
         title={t('mp.title')}
         description={t('mp.subtitle')}
@@ -242,7 +242,7 @@ export default function MarketplacePage() {
         />
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {products.map((p) => {
           const image = productImageUrl(p.image_path);
           const state = stockState(p);
@@ -252,7 +252,7 @@ export default function MarketplacePage() {
           const bounds = orderBounds(p);
           const inBasket = basket?.lines.find((l) => l.productId === p.id)?.quantity ?? 0;
           return (
-            <Card key={p.id} className="group overflow-hidden transition-[box-shadow,transform] duration-300 ease-smooth hover:-translate-y-0.5 hover:shadow-lg">
+            <Card key={p.id} className="group overflow-hidden rounded-2xl border-border/80 shadow-[0_1px_3px_rgba(15,61,46,0.035)] transition-[box-shadow,transform,border-color] duration-200 hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-elevate">
               <div className="relative aspect-[4/3] overflow-hidden bg-muted">
                 {image ? (
                   // eslint-disable-next-line @next/next/no-img-element
