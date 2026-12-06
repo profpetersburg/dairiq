@@ -223,7 +223,7 @@ export function Navbar({ lang }: { lang: Language }) {
               {navLinks.map((link) => (
                 <Link
                   key={link.key}
-                  href={link.key === 'nav.veterinary' ? (lang === 'sw' ? '/sw/veterinarians' : '/veterinarians') : resolveHref(link.href)}
+                  href={resolveHref(link.href)}
                   className="flex min-h-touch items-center rounded-lg px-4 text-sm font-medium text-foreground/80 transition-colors hover:bg-muted"
                   onClick={() => setMobileOpen(false)}
                 >
