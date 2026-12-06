@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   Menu, X, ChevronDown, Beef, Milk, Heart, Stethoscope, Calculator, Bot, Wheat,
-  BarChart3, ArrowRight, Sparkles, Users,
+  BarChart3, ArrowRight, Users,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Logo } from '@/components/brand/logo';
@@ -130,10 +130,7 @@ export function Navbar({ lang }: { lang: Language }) {
                       href={resolveHref('#demo')}
                       className="mt-1.5 flex items-center justify-between rounded-tile bg-muted/60 px-4 py-3 text-sm font-medium transition-colors hover:bg-muted"
                     >
-                      <span className="flex items-center gap-2">
-                        <Sparkles className="h-4 w-4 text-accent" aria-hidden="true" />
-                        {t('nav.seeDemo')}
-                      </span>
+                      <span>{t('nav.seeDemo')}</span>
                       <ArrowRight className="h-4 w-4" aria-hidden="true" />
                     </Link>
                   </div>
