@@ -161,10 +161,44 @@ export default function VetBillingPage() {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
-    if (params.get('vet_subscription') === 'success') {
-      setCallbackNotice('Payment submitted. Your subscription will become active once Paystack confirms the payment.');
-      void load();
-    }
+    if (params.get('vet_subscription') !== 'success') return;
+    const reference = params.get('reference');
+    let cancelled = false;
+    void (async () => {
+      if (!reference) {
+        setCallbackNotice('Returned from Paystack, but no payment reference was provided. Refresh status or contact support before trying another payment.');
+        await load();
+        return;
+      }
+      setCallbackNotice('Verifying your payment securely with Paystack…');
+      try {
+        const { data, error } = await supabase.functions.invoke('vet-payment-verify', { body: { reference } });
+        if (error) throw error;
+        if (cancelled) return;
+        if (data?.status === 'COMPLETED') {
+          setCallbackNotice('Payment confirmed. Your veterinary subscription has been updated.');
+          toast.success('Veterinary subscription payment confirmed.');
+        } else if (data?.status === 'FAILED') {
+          setCallbackNotice('Paystack reports that this payment did not complete. You can retry once the status is refreshed.');
+          toast.error('Payment was not completed.');
+        } else {
+          setCallbackNotice('Paystack is still processing this payment. Your subscription will update after confirmation; please do not pay again yet.');
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setCallbackNotice(error instanceof Error ? error.message : 'Could not verify the payment. Please do not pay again while it is being checked.');
+        }
+      } finally {
+        if (!cancelled) {
+          const url = new URL(window.location.href);
+          url.searchParams.delete('vet_subscription');
+          url.searchParams.delete('reference');
+          window.history.replaceState({}, '', url.toString());
+          await load();
+        }
+      }
+    })();
+    return () => { cancelled = true; };
   }, [load]);
 
   const availableClinics = clinics.filter((clinic) => clinicAdminIds.includes(clinic.id) && clinic.status === 'ACTIVE');
