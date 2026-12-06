@@ -47,7 +47,7 @@ export function StatTile({
 }: StatTileProps) {
   if (loading) {
     return (
-      <Card className={cn('p-4', className)} aria-busy="true">
+      <Card className={cn('rounded-2xl border-border/80 p-4 shadow-[0_1px_3px_rgba(15,61,46,0.035)] sm:p-5', className)} aria-busy="true">
         <div className="h-3 w-20 animate-pulse rounded bg-muted" />
         <div className="mt-3 h-7 w-24 animate-pulse rounded bg-muted" />
         <div className="mt-2 h-3 w-16 animate-pulse rounded bg-muted" />
@@ -62,13 +62,13 @@ export function StatTile({
   const DeltaIcon = flat ? Minus : rising ? ArrowUpRight : ArrowDownRight;
 
   return (
-    <Card className={cn('group p-4', className)}>
+    <Card className={cn('group rounded-2xl border-border/80 p-4 shadow-[0_1px_3px_rgba(15,61,46,0.035)] transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-elevate sm:p-5', className)}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-xs font-medium text-muted-foreground">{label}</p>
+          <p className="text-[11px] font-semibold tracking-wide text-muted-foreground">{label}</p>
           <p
             data-numeric
-            className="mt-1 truncate font-display text-2xl font-bold tabular-nums tracking-tight"
+            className="mt-2 truncate font-display text-2xl font-bold tabular-nums tracking-tight sm:text-[1.7rem]"
           >
             {value}
           </p>
