@@ -44,10 +44,35 @@ export function VetInvoicesSection({ farmId }: { farmId: string }) {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
-    if (params.get('vet_payment') === 'success') {
-      toast.success('Payment submitted. The invoice will update after provider confirmation.');
+    if (params.get('vet_payment') !== 'success') return;
+    const reference = params.get('reference');
+    if (!reference) {
+      toast.info('Returned from Paystack. Refresh the invoice to check its latest status.');
       void load();
+      return;
     }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const { data, error } = await supabase.functions.invoke('vet-payment-verify', { body: { reference } });
+        if (error) throw error;
+        if (cancelled) return;
+        if (data?.status === 'COMPLETED') toast.success('Veterinary invoice payment confirmed.');
+        else if (data?.status === 'FAILED') toast.error('Paystack reports that this payment did not complete. You can retry from the invoice.');
+        else toast.info('Paystack is still processing this payment. The invoice will update when confirmation arrives.');
+      } catch (error) {
+        if (!cancelled) toast.error(error instanceof Error ? error.message : 'Could not verify the Paystack payment. Do not pay again while it is being checked.');
+      } finally {
+        if (!cancelled) {
+          const url = new URL(window.location.href);
+          url.searchParams.delete('vet_payment');
+          url.searchParams.delete('reference');
+          window.history.replaceState({}, '', url.toString());
+          await load();
+        }
+      }
+    })();
+    return () => { cancelled = true; };
   }, [load]);
 
   const startPaystack = async (invoiceId: string) => {
