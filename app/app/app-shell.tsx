@@ -63,7 +63,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, loading, signOut, twoFactorRequired, twoFactorVerified, twoFactorChecked } = useAuth();
   const {
     farm, farms, setFarm, loading: farmLoading, role, isAdmin, canAccessFinance,
-    isPlatformAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, isVeterinarian, vetVerificationStatus, activeSupportSession, endSupportSession, subscription, subscriptionAccessRestricted,
+    isPlatformAdmin, isSuperAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, isVeterinarian, vetVerificationStatus, activeSupportSession, endSupportSession, subscription, subscriptionAccessRestricted,
   } = useFarm();
   const { isOnline } = useOffline();
   const { t, startTour } = usePreferences();
@@ -81,8 +81,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const vetOnboardingIncomplete = canEditVetProfile(vetVerificationStatus ?? undefined);
 
   const access = useMemo(
-    () => ({ isAdmin, canAccessFinance, isPlatformAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, isFarmMember, isVeterinarian }),
-    [isAdmin, canAccessFinance, isPlatformAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, isFarmMember, isVeterinarian]
+    () => ({ isAdmin, canAccessFinance, isPlatformAdmin, isSuperAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, isFarmMember, isVeterinarian }),
+    [isAdmin, canAccessFinance, isPlatformAdmin, isSuperAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, isFarmMember, isVeterinarian]
   );
 
   const visibleGroups = useMemo(
