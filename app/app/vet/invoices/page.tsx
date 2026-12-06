@@ -50,11 +50,14 @@ export default function VetInvoicesPage() {
     try {
       const { error: accountSetupError } = await supabase.rpc('ensure_vet_individual_billing_account');
       if (accountSetupError) throw accountSetupError;
-      const [farmRows, accountResult] = await Promise.all([
+      const [farmRows, accountResult, settingsResult] = await Promise.all([
         fetchMyVetFarms(user.id),
         supabase.from('vet_billing_accounts').select('id, account_type, clinic_id, status').eq('status', 'ACTIVE'),
+        supabase.from('vet_platform_settings').select('currency').eq('id', 1).single(),
       ]);
       if (accountResult.error) throw accountResult.error;
+      if (settingsResult.error) throw settingsResult.error;
+      setCurrency(settingsResult.data.currency || 'KES');
       const accepted = farmRows.filter((farm) => farm.status === 'ACCEPTED');
       setFarms(accepted);
       const [consultRows, invoiceResult] = await Promise.all([
