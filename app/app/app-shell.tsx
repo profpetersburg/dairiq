@@ -5,7 +5,7 @@ import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
 import {
   Menu, X, LogOut, ChevronDown, Plus, ShieldCheck,
-  AlertTriangle, XCircle, Loader2, KeyRound, User, Search, Sparkles,
+  AlertTriangle, XCircle, Loader2, KeyRound, User, Search, Compass,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -368,14 +368,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {sidebarOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setSidebarOpen(false)} />
-          <aside className="relative flex h-full w-72 animate-slide-in-right flex-col border-r border-border bg-card">
-            <div className="flex h-16 items-center justify-between border-b border-border px-4">
+          <aside className="relative flex h-full w-[17rem] animate-slide-in-right flex-col border-r border-border/80 bg-card shadow-float">
+            <div className="flex h-[4.5rem] items-center justify-between border-b border-border/80 px-5">
               <Link href={isSupplier ? '/app/supplier' : isDriver ? '/app/driver' : isVeterinarianOnlyAccount ? (vetOnboardingIncomplete ? '/app/vet/onboarding' : '/app/vet') : '/app/dashboard'} className="group" onClick={() => setSidebarOpen(false)}>
                 <Logo />
               </Link>
               <button
                 onClick={() => setSidebarOpen(false)}
-                className="flex h-11 w-11 items-center justify-center rounded-lg transition-colors hover:bg-muted"
+                className="flex h-11 w-11 items-center justify-center rounded-xl border border-border/70 transition-colors hover:bg-muted"
                 aria-label={t('shell.closeMenu')}
               >
                 <X className="h-5 w-5" />
@@ -397,7 +397,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <header className="sticky top-0 z-30 flex h-[4.5rem] items-center justify-between gap-3 border-b border-border/80 bg-card/95 px-4 shadow-[0_1px_0_rgba(15,61,46,0.025)] backdrop-blur-xl lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <button
-              className="-ml-2 flex h-11 w-11 items-center justify-center rounded-lg transition-colors hover:bg-muted lg:hidden"
+              className="-ml-2 flex h-11 w-11 items-center justify-center rounded-xl border border-border/70 transition-colors hover:bg-muted lg:hidden"
               onClick={() => setSidebarOpen(true)}
               aria-label={t('shell.openMenu')}
             >
@@ -485,7 +485,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   {t('shell.changePassword')}
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={startTour}>
-                  <Sparkles className="mr-2 h-4 w-4" />
+                  <Compass className="mr-2 h-4 w-4" />
                   {t('tour.take')}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
