@@ -42,7 +42,12 @@ export function Navbar({ lang }: { lang: Language }) {
   const languagePaths = pageSlug
     ? { en: `/${pageSlug}`, sw: `/sw/${pageSlug}` }
     : { en: '/', sw: '/sw' };
-  const resolveHref = (href: string) => href.startsWith('#') && pathname !== homePath ? `${homePath}${href}` : href;
+  const resolveHref = (href: string) => {
+    if (href === '/veterinarians') return lang === 'sw' ? '/sw/veterinarians' : '/veterinarians';
+    if (href === '/marketplace') return lang === 'sw' ? '/sw/marketplace' : '/marketplace';
+    if (href === '/pricing') return lang === 'sw' ? '/sw/pricing' : '/pricing';
+    return href.startsWith('#') && pathname !== homePath ? `${homePath}${href}` : href;
+  };
   const [scrolled, setScrolled] = useState(false);
   const [progress, setProgress] = useState(0);
   const [mobileOpen, setMobileOpen] = useState(false);
