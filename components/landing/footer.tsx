@@ -58,13 +58,19 @@ const footerSections = [
 export function Footer({ lang }: { lang: Language }) {
   const t = (key: string, params?: Record<string, string | number>) => landingT(lang, key, params);
   const { openSettings } = useCookieConsent();
+  const homePath = lang === 'sw' ? '/sw' : '/';
+  const resolveFooterHref = (href: string) => {
+    if (href.startsWith('/#')) return `${homePath}${href.slice(1)}`;
+    if (href === '#demo') return `${homePath}#demo`;
+    return href;
+  };
 
   return (
     <footer className="border-t border-neutral-800 bg-neutral-900 text-brand-200">
       <div className="mx-auto max-w-shell px-4 py-16 sm:px-6 lg:px-8">
         <div className="grid gap-10 lg:grid-cols-12">
           <div className="lg:col-span-4">
-            <Link href="/" className="group inline-flex" aria-label="DairiQ home">
+            <Link href={homePath} className="group inline-flex" aria-label="DairiQ home">
               <Logo />
             </Link>
             <p className="mt-4 max-w-sm text-sm leading-relaxed text-brand-300 text-pretty">
@@ -79,7 +85,7 @@ export function Footer({ lang }: { lang: Language }) {
                 </Link>
               </Button>
               <Button size="sm" variant="outline" asChild>
-                <Link href="#demo">{t('footer.liveDemo')}</Link>
+                <Link href={resolveFooterHref('#demo')}>{t('footer.liveDemo')}</Link>
               </Button>
             </div>
 
@@ -104,7 +110,7 @@ export function Footer({ lang }: { lang: Language }) {
                 {section.links.map((link) => (
                   <li key={link.key}>
                     <Link
-                      href={link.key === 'footer.joinVeterinarian' ? (lang === 'sw' ? '/sw/veterinarians' : '/veterinarians') : link.key === 'footer.pricing' ? (lang === 'sw' ? '/sw/pricing' : '/pricing') : link.key === 'footer.marketplace' ? (lang === 'sw' ? '/sw/marketplace' : '/marketplace') : link.href}
+                      href={link.key === 'footer.joinVeterinarian' ? (lang === 'sw' ? '/sw/veterinarians' : '/veterinarians') : link.key === 'footer.pricing' ? (lang === 'sw' ? '/sw/pricing' : '/pricing') : link.key === 'footer.marketplace' ? (lang === 'sw' ? '/sw/marketplace' : '/marketplace') : resolveFooterHref(link.href)}
                       className="text-sm text-brand-200 transition-colors hover:text-white hover:underline"
                     >
                       {t(link.key)}
