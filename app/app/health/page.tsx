@@ -125,7 +125,7 @@ export default function HealthPage() {
   const activeTreatments = events.filter((e) => e.status === 'Active');
 
   return (
-    <div className="mx-auto max-w-shell space-y-4">
+    <div className="mx-auto max-w-[90rem] space-y-6">
       <PageHeader
         title={t('health.title')}
         description={t('health.subtitle')}
@@ -143,7 +143,7 @@ export default function HealthPage() {
       />
 
       <Tabs defaultValue="records">
-      <TabsList>
+      <TabsList className="h-auto w-full justify-start gap-1 overflow-x-auto rounded-xl border border-border/70 bg-muted/50 p-1 sm:w-auto">
         <TabsTrigger value="records">{t('health.tab.records')}</TabsTrigger>
         <TabsTrigger value="vet">{t('health.tab.vet')}</TabsTrigger>
         <TabsTrigger value="invoices">Invoices</TabsTrigger>
@@ -151,7 +151,7 @@ export default function HealthPage() {
         <TabsTrigger value="messages">{t('health.tab.messages')}</TabsTrigger>
       </TabsList>
 
-      <TabsContent value="records" className="mt-4 space-y-4">
+      <TabsContent value="records" className="mt-5 space-y-5">
       {activeWithdrawalRecords.length > 0 && (
         <div className="grid gap-3 md:grid-cols-2">
           {activeMilkWithdrawals.length > 0 && (
@@ -215,14 +215,14 @@ export default function HealthPage() {
         </Card>
       )}
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <StatTile label={t('health.statActive')} value={activeTreatments.length} icon={Stethoscope} tone="info" />
         <StatTile label={t('health.statWithdrawals')} value={activeWithdrawals.length} icon={Droplets} tone="danger" />
         <StatTile label={t('health.statTotalEvents')} value={events.length} icon={AlertCircle} tone="neutral" />
         <StatTile label={t('health.statAnimals')} value={animals.length} icon={Beef} tone="primary" />
       </div>
 
-      <Card className="overflow-hidden">
+      <Card className="overflow-hidden rounded-2xl border-border/80 shadow-[0_1px_3px_rgba(15,61,46,0.035)]">
         <CardContent className="p-0">
           {loading ? (
             <div className="space-y-2 p-4" aria-busy="true">
@@ -245,7 +245,7 @@ export default function HealthPage() {
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b border-border bg-muted/50">
+                  <tr className="border-b border-border/70 bg-muted/40">
                     <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">{t('common.date')}</th>
                     <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">{t('health.col.cow')}</th>
                     <th className="text-left px-4 py-2.5 font-medium text-muted-foreground hidden sm:table-cell">{t('health.col.event')}</th>
@@ -256,7 +256,7 @@ export default function HealthPage() {
                 </thead>
                 <tbody>
                   {events.map((e) => (
-                    <tr key={e.id} className="border-b border-border/50 hover:bg-muted/30">
+                    <tr key={e.id} className="border-b border-border/50 transition-colors hover:bg-muted/40">
                       <td className="px-4 py-2.5 text-muted-foreground">{e.date}</td>
                       <td className="px-4 py-2.5">
                         {(() => { const a = Array.isArray(e.animals) ? e.animals[0] : e.animals; return a ? (
