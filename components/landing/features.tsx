@@ -1,5 +1,5 @@
 import {
-  Beef, Milk, Heart, Wheat, Calculator, Bot, WifiOff, ArrowRight,
+  Beef, Milk, Heart, Stethoscope, Wheat, Calculator, Bot, WifiOff, ArrowRight,
   CloudOff, RefreshCw, CheckCircle2,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -8,7 +8,7 @@ import { landingT } from '@/lib/i18n/landing/dictionary';
 import type { Language } from '@/lib/i18n/dictionary';
 
 const iconMap: Record<string, React.ElementType> = {
-  Beef, Milk, Heart, Wheat, Calculator, Bot, WifiOff,
+  Beef, Milk, Heart, Stethoscope, Wheat, Calculator, Bot, WifiOff,
 };
 
 const featureIds = ['herd', 'milk', 'breeding', 'health', 'feed', 'finance', 'ai', 'offline'];
