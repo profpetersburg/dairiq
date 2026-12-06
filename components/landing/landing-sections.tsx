@@ -32,12 +32,12 @@ export function LandingSections({ lang }: { lang: Language }) {
         <Benefits lang={lang} />
         <ProductOverview lang={lang} />
         <Features lang={lang} />
-        <VeterinarySection lang={lang} />
         <Demo lang={lang} />
         <HowItWorks lang={lang} />
         <AISpotlight lang={lang} />
         <OfflineSection lang={lang} />
         <MarketplaceSection lang={lang} />
+        <VeterinarySection lang={lang} />
         <Pricing lang={lang} />
         <Testimonials lang={lang} />
         <FAQ lang={lang} />
