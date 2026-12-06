@@ -178,7 +178,7 @@ export default function VetBillingAdminPage() {
   ];
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6 p-4 md:p-6">
+    <div className="mx-auto max-w-[90rem] space-y-6 px-4 py-6 sm:px-6 lg:px-8">
       <div className="space-y-2">
         <Button asChild variant="ghost" size="sm" className="-ml-2"><Link href="/app/vet"><ArrowLeft className="mr-2 h-4 w-4" />Back to veterinary workspace</Link></Button>
         <div className="flex items-center gap-2">
@@ -193,7 +193,7 @@ export default function VetBillingAdminPage() {
           </div>
         </div>
       </div>
-      <Card>
+      <Card className="rounded-2xl border-border/80 shadow-[0_1px_3px_rgba(15,61,46,0.035)]">
         <CardHeader><CardTitle>Commercial settings</CardTitle></CardHeader>
         <CardContent className="space-y-4">
           <div className="max-w-xs space-y-2">
