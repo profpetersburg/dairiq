@@ -180,7 +180,7 @@ export default function VetBillingAdminPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-6 p-4 md:p-6">
       <div className="space-y-2">
-        <Button asChild variant="ghost" size="sm" className="-ml-2"><Link href="/app/vet"><ArrowLeft className="mr-2 h-4 w-4" />Back to veterinary workspace</Link></Button>
+        <Button asChild variant="ghost" size="sm" className="-ml-2"><Link href="/app/platform/vet-admin"><ArrowLeft className="mr-2 h-4 w-4" />Back to Vet Admin</Link></Button>
         <div className="flex items-center gap-2">
           <Settings2 className="h-6 w-6 text-leaf-700" />
           <h1 className="font-display text-2xl font-bold">Veterinary platform billing</h1>
