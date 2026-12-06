@@ -74,6 +74,7 @@ const coreEn: Dictionary = {
   'nav.vetPortal': 'Vet Workspace',
   'nav.vetOnboarding': 'Vet Verification',
   'nav.vetVerification': 'Vet Applications',
+  'nav.vetAdmin': 'Vet Admin',
 
   // Navigation descriptions (search palette)
   'desc.dashboard': 'Today at a glance',
@@ -268,6 +269,7 @@ const coreSw: Dictionary = {
   'nav.vetPortal': 'Eneo la Daktari',
   'nav.vetOnboarding': 'Uthibitisho wa Daktari',
   'nav.vetVerification': 'Maombi ya Madaktari',
+  'nav.vetAdmin': 'Usimamizi wa Madaktari',
 
   // Navigation descriptions (search palette)
   'desc.dashboard': 'Muhtasari wa leo',
