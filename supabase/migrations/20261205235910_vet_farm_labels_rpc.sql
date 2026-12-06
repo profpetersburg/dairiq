@@ -1,4 +1,4 @@
-CREATE OR REPLACE FUNCTION public.get_my_vet_farm_labels(p_farm_ids uuid[])
+CREATE OR REPLACE FUNCTION public.get_my_vet_farm_labels(p_farm_ids uuid[] DEFAULT NULL)
 RETURNS TABLE(farm_id uuid, farm_name text, farm_location text)
 LANGUAGE sql
 STABLE
