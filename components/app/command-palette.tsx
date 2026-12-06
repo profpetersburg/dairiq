@@ -23,7 +23,7 @@ export function CommandPalette({
   onOpenChange: (open: boolean) => void;
 }) {
   const router = useRouter();
-  const { isAdmin, canAccessFinance, isPlatformAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, isVeterinarian, farm, farms } = useFarm();
+  const { isAdmin, canAccessFinance, isPlatformAdmin, isSuperAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, isVeterinarian, farm, farms } = useFarm();
   const { t } = usePreferences();
   const isFarmMember = farms.length > 0 || !!farm;
 
@@ -39,7 +39,7 @@ export function CommandPalette({
         <CommandEmpty>{t('shell.noResults')}</CommandEmpty>
         {navGroups.map((group) => {
           const items = group.items.filter((item) =>
-            isNavItemVisible(item, { isAdmin, canAccessFinance, isPlatformAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, isFarmMember, isVeterinarian })
+            isNavItemVisible(item, { isAdmin, canAccessFinance, isPlatformAdmin, isSuperAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, isFarmMember, isVeterinarian })
           );
           if (items.length === 0) return null;
           return (
