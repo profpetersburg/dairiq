@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Lock, CreditCard, ArrowRight, LifeBuoy } from 'lucide-react';
+import { Lock, CreditCard, ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { LogoMark } from '@/components/brand/logo';
@@ -62,17 +62,11 @@ export function SubscriptionRestrictionScreen({
             </div>
 
             <div className="flex flex-col gap-2">
-              <Link href="/app/settings">
+              <Link href="/app/settings#subscription">
                 <Button className="w-full" size="lg">
                   <CreditCard className="mr-2 h-4 w-4" aria-hidden />
                   {t('sub.restriction.renew')}
                   <ArrowRight className="ml-2 h-4 w-4" aria-hidden />
-                </Button>
-              </Link>
-              <Link href="/app/help">
-                <Button variant="outline" className="w-full">
-                  <LifeBuoy className="mr-2 h-4 w-4" aria-hidden />
-                  {t('sub.restriction.support')}
                 </Button>
               </Link>
             </div>
