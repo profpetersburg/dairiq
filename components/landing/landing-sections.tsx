@@ -6,7 +6,6 @@ import { Features } from './features';
 import { Demo } from './demo-lazy';
 import { HowItWorks } from './how-it-works';
 import { AISpotlight } from './ai-spotlight';
-import { VeterinaryPromo } from './veterinary-promo';
 import { CTA } from './cta';
 import { Footer } from './footer';
 import { DocumentLang } from './document-lang';
@@ -26,7 +25,6 @@ export function LandingSections({ lang }: { lang: Language }) {
         <Demo lang={lang} />
         <HowItWorks lang={lang} />
         <AISpotlight lang={lang} />
-        <VeterinaryPromo lang={lang} />
         <CTA lang={lang} />
       </main>
       <Footer lang={lang} />
