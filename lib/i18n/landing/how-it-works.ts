@@ -20,8 +20,6 @@ export const howItWorksMessages: PageMessages = {
       'Each morning you get a briefing on what needs attention, backed by your own records — never guesses.',
     'howItWorks.item.decideMeta': 'Every morning at 6am',
 
-    'howItWorks.startFree': 'Start free today',
-    'howItWorks.freeNote': 'Free for up to 10 animals · No credit card',
   },
   sw: {
     'howItWorks.eyebrow': 'Jinsi inavyofanya kazi',
@@ -42,7 +40,5 @@ export const howItWorksMessages: PageMessages = {
       'Kila asubuhi unapata muhtasari wa kile kinachohitaji uangalizi, ukitokana na rekodi zako mwenyewe — si makisio.',
     'howItWorks.item.decideMeta': 'Kila asubuhi saa 6',
 
-    'howItWorks.startFree': 'Anza bure leo',
-    'howItWorks.freeNote': 'Bure kwa hadi wanyama 10 · Bila kadi ya mkopo',
   },
 };

@@ -1,6 +1,4 @@
-import Link from 'next/link';
-import { UserPlus, ClipboardList, Sparkles, ArrowRight, Clock } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { UserPlus, ClipboardList, Sparkles, Clock } from 'lucide-react';
 import { landingT } from '@/lib/i18n/landing/dictionary';
 import type { Language } from '@/lib/i18n/dictionary';
 
@@ -68,15 +66,6 @@ export function HowItWorks({ lang }: { lang: Language }) {
           ))}
         </div>
 
-        <div className="mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row">
-          <Button size="lg" className="group w-full sm:w-auto" asChild>
-            <Link href="/join">
-              {t('howItWorks.startFree')}
-              <ArrowRight className="ml-2 h-4 w-4 transition-transform group-hover:translate-x-1" aria-hidden="true" />
-            </Link>
-          </Button>
-          <p className="text-sm text-muted-foreground">{t('howItWorks.freeNote')}</p>
-        </div>
       </div>
     </section>
   );

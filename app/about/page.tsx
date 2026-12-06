@@ -1,18 +1,26 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowLeft, Heart, Target, Coins, WifiOff, Languages } from 'lucide-react';
+import { Heart, Target, Coins, WifiOff, Languages } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { FAQAccordion } from '@/components/landing/faq-accordion';
 import { Card } from '@/components/ui/card';
+import { Navbar } from '@/components/landing/navbar';
+import { PromoBanner } from '@/components/landing/promo-banner';
+import { Footer } from '@/components/landing/footer';
+import { DocumentLang } from '@/components/landing/document-lang';
+import { LandingSupportChat } from '@/components/landing/support-chat';
+import { CookieBanner } from '@/components/landing/cookie-banner';
+import { CookieConsentProvider } from '@/lib/cookie-consent';
 
 export default function AboutPage() {
   return (
-    <div className="min-h-screen bg-gradient-to-b from-background to-muted/20">
-      <div className="mx-auto max-w-4xl px-4 py-12 sm:px-6 lg:px-8 lg:py-20">
-        <Link href="/" className="mb-8 inline-flex min-h-touch items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground">
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          Back to home
-        </Link>
+    <CookieConsentProvider>
+      <DocumentLang lang="en" />
+      <Navbar lang="en" />
+      <PromoBanner lang="en" />
+      <div className="min-h-screen bg-gradient-to-b from-background to-muted/20">
+      <div className="mx-auto max-w-4xl px-4 pt-32 pb-12 sm:px-6 lg:px-8 lg:pb-20">
 
         <div className="mb-12 text-center">
           <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-panel bg-primary text-2xl font-bold text-primary-foreground shadow-elevate">
@@ -123,6 +131,21 @@ export default function AboutPage() {
           </Card>
         </div>
 
+        <div className="mt-12 rounded-2xl border border-border bg-card/60 py-2">
+          <section id="faq" className="px-6 py-10 lg:px-8">
+            <div className="mx-auto max-w-3xl">
+              <div className="mb-8 text-center">
+                <p className="text-sm font-semibold uppercase tracking-wide text-brand-600">Help and answers</p>
+                <h2 className="mt-3 font-display text-3xl font-bold leading-tight tracking-tight">Frequently asked questions</h2>
+              </div>
+              <FAQAccordion lang="en" />
+              <p className="mt-8 text-center text-sm text-muted-foreground">
+                Still have questions? <Link href="/contact" className="font-medium text-brand-700 underline-offset-4 hover:underline">Talk to our team</Link>
+              </p>
+            </div>
+          </section>
+        </div>
+
         <div className="mt-12 text-center">
           <p className="mb-4 text-muted-foreground">Ready to transform your dairy farm?</p>
           <div className="flex flex-col justify-center gap-3 sm:flex-row">
@@ -135,6 +158,10 @@ export default function AboutPage() {
           </div>
         </div>
       </div>
-    </div>
+      </div>
+      <Footer lang="en" />
+      <LandingSupportChat lang="en" />
+      <CookieBanner />
+    </CookieConsentProvider>
   );
 }

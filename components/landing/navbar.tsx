@@ -2,9 +2,10 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import {
   Menu, X, ChevronDown, Beef, Milk, Heart, Stethoscope, Calculator, Bot, Wheat,
-  WifiOff, BarChart3, ArrowRight, Sparkles, Users,
+  BarChart3, ArrowRight, Sparkles, Users,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Logo } from '@/components/brand/logo';
@@ -15,8 +16,10 @@ import { cn } from '@/lib/utils';
 
 const navLinks = [
   { key: 'nav.features', href: '#features' },
+  { key: 'nav.marketplace', href: '/marketplace' },
+  { key: 'nav.veterinary', href: '/veterinarians' },
   { key: 'nav.howItWorks', href: '#how-it-works' },
-  { key: 'nav.pricing', href: '#pricing' },
+  { key: 'nav.pricing', href: '/pricing' },
   { key: 'nav.about', href: '/about' },
 ];
 
@@ -33,6 +36,18 @@ const productLinks = [
 
 export function Navbar({ lang }: { lang: Language }) {
   const t = (key: string) => landingT(lang, key);
+  const pathname = usePathname();
+  const homePath = lang === 'sw' ? '/sw' : '/';
+  const pageSlug = ['veterinarians', 'marketplace', 'pricing'].find((slug) => pathname.endsWith('/' + slug));
+  const languagePaths = pageSlug
+    ? { en: `/${pageSlug}`, sw: `/sw/${pageSlug}` }
+    : { en: '/', sw: '/sw' };
+  const resolveHref = (href: string) => {
+    if (href === '/veterinarians') return lang === 'sw' ? '/sw/veterinarians' : '/veterinarians';
+    if (href === '/marketplace') return lang === 'sw' ? '/sw/marketplace' : '/marketplace';
+    if (href === '/pricing') return lang === 'sw' ? '/sw/pricing' : '/pricing';
+    return href.startsWith('#') && pathname !== homePath ? `${homePath}${href}` : href;
+  };
   const [scrolled, setScrolled] = useState(false);
   const [progress, setProgress] = useState(0);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -71,7 +86,7 @@ export function Navbar({ lang }: { lang: Language }) {
     >
       <nav className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="flex h-16 items-center justify-between gap-4">
-          <Link href="/" className="group shrink-0">
+          <Link href={homePath} className="group shrink-0">
             <Logo />
           </Link>
 
@@ -98,7 +113,7 @@ export function Navbar({ lang }: { lang: Language }) {
                       {productLinks.map((item) => (
                         <Link
                           key={item.key}
-                          href={item.href}
+                          href={resolveHref(item.href)}
                           className="group/item flex items-start gap-3 rounded-tile p-3 transition-colors hover:bg-muted"
                         >
                           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-secondary text-secondary-foreground transition-colors group-hover/item:bg-primary group-hover/item:text-primary-foreground">
@@ -112,7 +127,7 @@ export function Navbar({ lang }: { lang: Language }) {
                       ))}
                     </div>
                     <Link
-                      href="#demo"
+                      href={resolveHref('#demo')}
                       className="mt-1.5 flex items-center justify-between rounded-tile bg-muted/60 px-4 py-3 text-sm font-medium transition-colors hover:bg-muted"
                     >
                       <span className="flex items-center gap-2">
@@ -128,7 +143,7 @@ export function Navbar({ lang }: { lang: Language }) {
             {navLinks.map((link) => (
               <Link
                 key={link.key}
-                href={link.href}
+                href={resolveHref(link.href)}
                 className="rounded-lg px-3 py-2 text-sm font-medium text-foreground/75 transition-colors hover:bg-muted/60 hover:text-foreground"
               >
                 {t(link.key)}
@@ -144,7 +159,7 @@ export function Navbar({ lang }: { lang: Language }) {
           </div>
 
           <div className="hidden items-center gap-2 lg:flex">
-            <LandingLanguageSwitcher lang={lang} />
+            <LandingLanguageSwitcher lang={lang} paths={languagePaths} />
             <Button variant="ghost" size="sm" asChild>
               <Link href="/signin">{t('nav.signIn')}</Link>
             </Button>
@@ -193,7 +208,7 @@ export function Navbar({ lang }: { lang: Language }) {
                 {productLinks.map((item) => (
                   <Link
                     key={item.key}
-                    href={item.href}
+                    href={resolveHref(item.href)}
                     className="flex min-h-touch items-center gap-2.5 rounded-lg bg-muted/50 p-2.5"
                     onClick={() => setMobileOpen(false)}
                   >
@@ -208,7 +223,7 @@ export function Navbar({ lang }: { lang: Language }) {
               {navLinks.map((link) => (
                 <Link
                   key={link.key}
-                  href={link.href}
+                  href={resolveHref(link.href)}
                   className="flex min-h-touch items-center rounded-lg px-4 text-sm font-medium text-foreground/80 transition-colors hover:bg-muted"
                   onClick={() => setMobileOpen(false)}
                 >
@@ -226,7 +241,7 @@ export function Navbar({ lang }: { lang: Language }) {
             </div>
 
             <div className="mt-3 border-t border-border pt-3">
-              <LandingLanguageSwitcher lang={lang} variant="full" />
+              <LandingLanguageSwitcher lang={lang} variant="full" paths={languagePaths} />
             </div>
 
             <div className="mt-4 flex flex-col gap-2 border-t border-border pt-4">
@@ -238,7 +253,7 @@ export function Navbar({ lang }: { lang: Language }) {
               </Button>
               <div className="flex gap-2">
                 <Button variant="outline" className="flex-1" asChild>
-                  <Link href="#demo" onClick={() => setMobileOpen(false)}>{t('nav.liveDemo')}</Link>
+                  <Link href={resolveHref('#demo')} onClick={() => setMobileOpen(false)}>{t('nav.liveDemo')}</Link>
                 </Button>
                 <Button variant="outline" className="flex-1" asChild>
                   <Link href="/signin" onClick={() => setMobileOpen(false)}>{t('nav.signIn')}</Link>

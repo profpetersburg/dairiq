@@ -4,7 +4,9 @@ export const sharedMessages: PageMessages = {
   en: {
     // Navbar
     'nav.product': 'Product',
-    'nav.features': 'Features',
+    'nav.features': 'Dairy management',
+    'nav.marketplace': 'Marketplace',
+    'nav.veterinary': 'Vet care',
     'nav.howItWorks': 'How it works',
     'nav.pricing': 'Pricing',
     'nav.about': 'About',
@@ -58,7 +60,9 @@ export const sharedMessages: PageMessages = {
     'footer.analytics': 'Analytics & Reports',
     'footer.demo': 'Live Demo',
     'footer.pricing': 'Pricing',
+    'footer.marketplace': 'Marketplace',
     'footer.about': 'About Us',
+    'footer.faq': 'Frequently Asked Questions',
     'footer.contact': 'Contact',
     'footer.help': 'Help Centre',
     'footer.privacy': 'Privacy Policy',
@@ -83,7 +87,9 @@ export const sharedMessages: PageMessages = {
   sw: {
     // Navbar
     'nav.product': 'Bidhaa',
-    'nav.features': 'Vipengele',
+    'nav.features': 'Usimamizi wa Maziwa',
+    'nav.marketplace': 'Soko',
+    'nav.veterinary': 'Huduma ya Mifugo',
     'nav.howItWorks': 'Jinsi inavyofanya kazi',
     'nav.pricing': 'Bei',
     'nav.about': 'Kuhusu',
@@ -137,7 +143,9 @@ export const sharedMessages: PageMessages = {
     'footer.analytics': 'Uchanganuzi na Ripoti',
     'footer.demo': 'Majaribio ya Moja kwa Moja',
     'footer.pricing': 'Bei',
+    'footer.marketplace': 'Soko',
     'footer.about': 'Kutuhusu',
+    'footer.faq': 'Maswali Yanayoulizwa Mara kwa Mara',
     'footer.contact': 'Wasiliana Nasi',
     'footer.help': 'Kituo cha Msaada',
     'footer.privacy': 'Sera ya Faragha',
