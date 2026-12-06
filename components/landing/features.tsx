@@ -77,7 +77,7 @@ export function Features({ lang }: { lang: Language }) {
                   </div>
                 )}
 
-                {i === features.length - 1 && (
+                {i === dairyFeatures.length - 1 && (
                   <div className="relative mt-6 flex items-center gap-3 border-t border-border pt-5">
                     <div className="flex items-center gap-2 rounded-lg bg-muted/60 px-3 py-2 text-xs font-medium">
                       <CloudOff className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
