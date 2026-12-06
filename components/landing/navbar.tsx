@@ -16,9 +16,10 @@ import { cn } from '@/lib/utils';
 
 const navLinks = [
   { key: 'nav.features', href: '#features' },
+  { key: 'nav.marketplace', href: '/marketplace' },
   { key: 'nav.veterinary', href: '/veterinarians' },
   { key: 'nav.howItWorks', href: '#how-it-works' },
-  { key: 'nav.pricing', href: '#pricing' },
+  { key: 'nav.pricing', href: '/pricing' },
   { key: 'nav.about', href: '/about' },
 ];
 
@@ -37,9 +38,9 @@ export function Navbar({ lang }: { lang: Language }) {
   const t = (key: string) => landingT(lang, key);
   const pathname = usePathname();
   const homePath = lang === 'sw' ? '/sw' : '/';
-  const isVeterinaryPage = pathname.endsWith('/veterinarians');
-  const languagePaths = isVeterinaryPage
-    ? { en: '/veterinarians', sw: '/sw/veterinarians' }
+  const pageSlug = ['veterinarians', 'marketplace', 'pricing'].find((slug) => pathname.endsWith('/' + slug));
+  const languagePaths = pageSlug
+    ? { en: `/${pageSlug}`, sw: `/sw/${pageSlug}` }
     : { en: '/', sw: '/sw' };
   const resolveHref = (href: string) => href.startsWith('#') && pathname !== homePath ? `${homePath}${href}` : href;
   const [scrolled, setScrolled] = useState(false);
@@ -137,7 +138,7 @@ export function Navbar({ lang }: { lang: Language }) {
             {navLinks.map((link) => (
               <Link
                 key={link.key}
-                href={link.key === 'nav.veterinary' ? (lang === 'sw' ? '/sw/veterinarians' : '/veterinarians') : resolveHref(link.href)}
+                href={resolveHref(link.href)}
                 className="rounded-lg px-3 py-2 text-sm font-medium text-foreground/75 transition-colors hover:bg-muted/60 hover:text-foreground"
               >
                 {t(link.key)}
@@ -202,7 +203,7 @@ export function Navbar({ lang }: { lang: Language }) {
                 {productLinks.map((item) => (
                   <Link
                     key={item.key}
-                    href={item.href}
+                    href={resolveHref(item.href)}
                     className="flex min-h-touch items-center gap-2.5 rounded-lg bg-muted/50 p-2.5"
                     onClick={() => setMobileOpen(false)}
                   >
@@ -217,7 +218,7 @@ export function Navbar({ lang }: { lang: Language }) {
               {navLinks.map((link) => (
                 <Link
                   key={link.key}
-                  href={link.href}
+                  href={link.key === 'nav.veterinary' ? (lang === 'sw' ? '/sw/veterinarians' : '/veterinarians') : resolveHref(link.href)}
                   className="flex min-h-touch items-center rounded-lg px-4 text-sm font-medium text-foreground/80 transition-colors hover:bg-muted"
                   onClick={() => setMobileOpen(false)}
                 >
