@@ -203,7 +203,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // left available is the subscription renewal screen in Settings; all other
   // routes, including help/contact, are replaced by the lock screen.
   // Standalone platform, supplier, driver and veterinarian workspaces remain exempt.
-  const isSubjectToSubscription = isFarmMember && !isPlatformAdmin && !isSupplier && !isDriver && !isVeterinarian;
+  const isSubjectToSubscription = isFarmMember && !isPlatformAdmin && !isSupplier && !isDriver;
   if (isSubjectToSubscription && subscriptionAccessRestricted) {
     if (pathname === '/app/settings') {
       return <div className="min-h-screen bg-background p-4 sm:p-6">{children}</div>;
