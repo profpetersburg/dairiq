@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils';
 
 const navLinks = [
   { key: 'nav.features', href: '#features' },
-  { key: 'nav.veterinary', href: '#veterinary' },
+  { key: 'nav.veterinary', href: '/veterinarians' },
   { key: 'nav.howItWorks', href: '#how-it-works' },
   { key: 'nav.pricing', href: '#pricing' },
   { key: 'nav.about', href: '/about' },
@@ -129,7 +129,7 @@ export function Navbar({ lang }: { lang: Language }) {
             {navLinks.map((link) => (
               <Link
                 key={link.key}
-                href={link.href}
+                href={link.key === 'nav.veterinary' && lang === 'sw' ? '/sw/veterinarians' : link.href}
                 className="rounded-lg px-3 py-2 text-sm font-medium text-foreground/75 transition-colors hover:bg-muted/60 hover:text-foreground"
               >
                 {t(link.key)}
