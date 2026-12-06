@@ -124,7 +124,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       window.removeEventListener('focus', refreshEntitlement);
       document.removeEventListener('visibilitychange', refreshEntitlement);
     };
-  }, [user?.id]);
+  }, [user?.id, refreshFarms]);
 
   const handleEndSupport = async () => {
     await endSupportSession();
