@@ -62,7 +62,7 @@ const subscriptionColor = (status: string) =>
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, loading, signOut, twoFactorRequired, twoFactorVerified, twoFactorChecked } = useAuth();
   const {
-    farm, farms, setFarm, loading: farmLoading, role, isAdmin, canAccessFinance,
+    farm, farms, setFarm, refreshFarms, loading: farmLoading, role, isAdmin, canAccessFinance,
     isPlatformAdmin, isSuperAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, isVeterinarian, vetVerificationStatus, activeSupportSession, endSupportSession, subscription, subscriptionAccessRestricted,
   } = useFarm();
   const { isOnline } = useOffline();
@@ -107,6 +107,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     setSidebarOpen(false);
   }, [pathname]);
+
+  // Re-check server-side entitlement while the app is open and whenever the
+  // user returns to the tab. This makes expiry lock the workspace promptly
+  // without requiring a sign-out or a fresh login.
+  useEffect(() => {
+    if (!user) return;
+    const refreshEntitlement = () => {
+      if (document.visibilityState === 'visible') void refreshFarms();
+    };
+    const interval = window.setInterval(refreshEntitlement, 30_000);
+    window.addEventListener('focus', refreshEntitlement);
+    document.addEventListener('visibilitychange', refreshEntitlement);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', refreshEntitlement);
+      document.removeEventListener('visibilitychange', refreshEntitlement);
+    };
+  }, [user?.id]);
 
   const handleEndSupport = async () => {
     await endSupportSession();
@@ -181,17 +199,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return <>{children}</>;
   }
 
-  // Subscription access restriction: when the org's subscription has expired
-  // and access is restricted, show a dedicated screen that allows the user to
-  // reach billing/support but blocks all farm management features.
-  // Platform admins, suppliers, and drivers are not subject to this check.
+  // Expired farm accounts get a hard workspace lock. The only in-app route
+  // left available is the subscription renewal screen in Settings; all other
+  // routes, including help/contact, are replaced by the lock screen.
+  // Standalone platform, supplier, driver and veterinarian workspaces remain exempt.
   const isSubjectToSubscription = isFarmMember && !isPlatformAdmin && !isSupplier && !isDriver && !isVeterinarian;
-  const allowedPathsDuringRestriction = ['/app/settings', '/app/help', '/app/contact', '/app/vet/onboarding'];
-  if (
-    isSubjectToSubscription &&
-    subscriptionAccessRestricted &&
-    !allowedPathsDuringRestriction.includes(pathname)
-  ) {
+  if (isSubjectToSubscription && subscriptionAccessRestricted) {
+    if (pathname === '/app/settings') {
+      return <div className="min-h-screen bg-background p-4 sm:p-6">{children}</div>;
+    }
     return <SubscriptionRestrictionScreen subscription={subscription} />;
   }
 
