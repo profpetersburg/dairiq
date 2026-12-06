@@ -5,6 +5,7 @@ export const sharedMessages: PageMessages = {
     // Navbar
     'nav.product': 'Product',
     'nav.features': 'Dairy management',
+    'nav.marketplace': 'Marketplace',
     'nav.veterinary': 'For veterinarians',
     'nav.howItWorks': 'How it works',
     'nav.pricing': 'Pricing',
@@ -59,6 +60,7 @@ export const sharedMessages: PageMessages = {
     'footer.analytics': 'Analytics & Reports',
     'footer.demo': 'Live Demo',
     'footer.pricing': 'Pricing',
+    'footer.marketplace': 'Marketplace',
     'footer.about': 'About Us',
     'footer.contact': 'Contact',
     'footer.help': 'Help Centre',
@@ -85,6 +87,7 @@ export const sharedMessages: PageMessages = {
     // Navbar
     'nav.product': 'Bidhaa',
     'nav.features': 'Usimamizi wa Maziwa',
+    'nav.marketplace': 'Soko',
     'nav.veterinary': 'Kwa Madaktari wa Mifugo',
     'nav.howItWorks': 'Jinsi inavyofanya kazi',
     'nav.pricing': 'Bei',
@@ -139,6 +142,7 @@ export const sharedMessages: PageMessages = {
     'footer.analytics': 'Uchanganuzi na Ripoti',
     'footer.demo': 'Majaribio ya Moja kwa Moja',
     'footer.pricing': 'Bei',
+    'footer.marketplace': 'Soko',
     'footer.about': 'Kutuhusu',
     'footer.contact': 'Wasiliana Nasi',
     'footer.help': 'Kituo cha Msaada',
