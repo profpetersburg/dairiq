@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   Loader2, Stethoscope, MapPin, CalendarDays, ClipboardCheck, ShieldCheck, Clock,
-  FileText, Milk, Ban, Building2, ClipboardList, CreditCard, Settings, Receipt, Wallet,
+  FileText, Milk, Ban, Building2, ClipboardList, CreditCard, Settings, Receipt, Wallet, Pencil, AlertTriangle,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -462,6 +462,12 @@ export default function VetWorkspacePage() {
                       onSaved={() => user && loadAll(user.id)}
                     />
                   )}
+                  {c.status === 'COMPLETED' && (
+                    <ConsultationCorrectionActions
+                      consultation={c}
+                      onChanged={() => user && loadAll(user.id)}
+                    />
+                  )}
                 </CardContent>
               </Card>
             ))}
@@ -469,6 +475,137 @@ export default function VetWorkspacePage() {
         )}
       </section>
     </div>
+  );
+}
+
+
+function ConsultationCorrectionActions({
+  consultation, onChanged,
+}: {
+  consultation: VetConsultation;
+  onChanged: () => void;
+}) {
+  const { t } = usePreferences();
+  const [editOpen, setEditOpen] = useState(false);
+  const [errorOpen, setErrorOpen] = useState(false);
+  const [findings, setFindings] = useState(consultation.findings ?? '');
+  const [reason, setReason] = useState(consultation.reason ?? '');
+  const [scheduledAt, setScheduledAt] = useState(() => {
+    const date = new Date(consultation.scheduled_at);
+    return Number.isNaN(date.getTime()) ? '' : new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  });
+  const [changeReason, setChangeReason] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const correct = async () => {
+    setSaving(true);
+    try {
+      const { error } = await supabase.rpc('correct_vet_consultation', {
+        p_consultation_id: consultation.id,
+        p_reason: changeReason,
+        p_findings: findings,
+        p_consultation_reason: reason,
+        p_scheduled_at: new Date(scheduledAt).toISOString(),
+      });
+      if (error) throw error;
+      toast.success('Consultation corrected. The change has been recorded in the audit trail.');
+      setEditOpen(false);
+      setChangeReason('');
+      onChanged();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Could not correct this consultation.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const markEnteredInError = async () => {
+    setSaving(true);
+    try {
+      const { error } = await supabase.rpc('mark_vet_consultation_entered_in_error', {
+        p_consultation_id: consultation.id,
+        p_reason: changeReason,
+      });
+      if (error) throw error;
+      toast.success('Consultation marked as entered in error. The record is retained for audit.');
+      setErrorOpen(false);
+      setChangeReason('');
+      onChanged();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Could not mark this consultation as entered in error.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <>
+      <Button size="sm" variant="outline" onClick={() => {
+        setFindings(consultation.findings ?? '');
+        setReason(consultation.reason ?? '');
+        setChangeReason('');
+        setEditOpen(true);
+      }}>
+        <Pencil className="mr-1.5 h-4 w-4" />Edit
+      </Button>
+      <Button size="sm" variant="outline" className="text-destructive" onClick={() => {
+        setChangeReason('');
+        setErrorOpen(true);
+      }}>
+        <AlertTriangle className="mr-1.5 h-4 w-4" />Entered in error
+      </Button>
+
+      <Dialog open={editOpen} onOpenChange={setEditOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader><DialogTitle>Correct consultation</DialogTitle></DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label htmlFor={`consult-reason-${consultation.id}`}>Consultation reason</Label>
+              <Input id={`consult-reason-${consultation.id}`} value={reason} onChange={(e) => setReason(e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor={`consult-date-${consultation.id}`}>Consultation date and time</Label>
+              <Input id={`consult-date-${consultation.id}`} type="datetime-local" value={scheduledAt} onChange={(e) => setScheduledAt(e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor={`consult-findings-${consultation.id}`}>Clinical findings</Label>
+              <Textarea id={`consult-findings-${consultation.id}`} rows={4} value={findings} onChange={(e) => setFindings(e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor={`consult-correction-reason-${consultation.id}`}>Reason for correction (required)</Label>
+              <Textarea id={`consult-correction-reason-${consultation.id}`} rows={2} value={changeReason} onChange={(e) => setChangeReason(e.target.value)} placeholder="Explain what was entered incorrectly and why it is being changed." />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" onClick={() => setEditOpen(false)} disabled={saving}>Cancel</Button>
+              <Button onClick={correct} disabled={saving || changeReason.trim().length < 5 || !scheduledAt}>
+                {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Save correction
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={errorOpen} onOpenChange={setErrorOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader><DialogTitle>Mark consultation as entered in error?</DialogTitle></DialogHeader>
+          <div className="space-y-3">
+            <p className="text-sm text-muted-foreground">
+              This will remove the consultation from active completed work and retain it in the audit history. It cannot be reversed from this screen. Any invoice or administered treatment must be resolved first.
+            </p>
+            <div className="space-y-1.5">
+              <Label htmlFor={`consult-void-reason-${consultation.id}`}>Reason (required)</Label>
+              <Textarea id={`consult-void-reason-${consultation.id}`} rows={3} value={changeReason} onChange={(e) => setChangeReason(e.target.value)} placeholder="Explain why this consultation was saved in error." />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" onClick={() => setErrorOpen(false)} disabled={saving}>Cancel</Button>
+              <Button variant="destructive" onClick={markEnteredInError} disabled={saving || changeReason.trim().length < 5}>
+                {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Confirm entered in error
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 
