@@ -190,7 +190,7 @@ export type VetConsultation = {
   completed_at: string | null;
   reason: string;
   findings: string | null;
-  status: 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+  status: 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED' | 'ENTERED_IN_ERROR';
   cancellation_reason: string | null;
   animals: { tag: string; name: string } | null;
   farms: { name: string } | null;
