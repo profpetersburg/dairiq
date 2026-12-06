@@ -1,6 +1,6 @@
 import {
   Beef, Milk, Heart, Stethoscope, Wheat, Calculator, Bot, WifiOff, ArrowRight,
-  CloudOff, RefreshCw, CheckCircle2, HeartPulse,
+  CloudOff, RefreshCw, CheckCircle2,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { features } from '@/lib/demo-data';
@@ -8,10 +8,11 @@ import { landingT } from '@/lib/i18n/landing/dictionary';
 import type { Language } from '@/lib/i18n/dictionary';
 
 const iconMap: Record<string, React.ElementType> = {
-  Beef, Milk, Heart, Stethoscope, Wheat, Calculator, Bot, WifiOff, HeartPulse,
+  Beef, Milk, Heart, Stethoscope, Wheat, Calculator, Bot, WifiOff,
 };
 
-const featureIds = ['herd', 'milk', 'breeding', 'health', 'vet', 'feed', 'finance', 'ai', 'offline'];
+const featureIds = ['herd', 'milk', 'breeding', 'health', 'feed', 'finance', 'ai', 'offline'];
+const dairyFeatures = features.filter((_, index) => index !== 4);
 
 export function Features({ lang }: { lang: Language }) {
   const t = (key: string, params?: Record<string, string | number>) => landingT(lang, key, params);
@@ -29,10 +30,10 @@ export function Features({ lang }: { lang: Language }) {
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {features.map((feature, i) => {
+          {dairyFeatures.map((feature, i) => {
             const Icon = iconMap[feature.icon];
             const id = featureIds[i];
-            const wide = i === 0 || i === features.length - 1;
+            const wide = i === 0 || i === dairyFeatures.length - 1;
             return (
               <div
                 key={feature.title}
@@ -76,7 +77,7 @@ export function Features({ lang }: { lang: Language }) {
                   </div>
                 )}
 
-                {i === features.length - 1 && (
+                {i === dairyFeatures.length - 1 && (
                   <div className="relative mt-6 flex items-center gap-3 border-t border-border pt-5">
                     <div className="flex items-center gap-2 rounded-lg bg-muted/60 px-3 py-2 text-xs font-medium">
                       <CloudOff className="h-4 w-4 text-muted-foreground" aria-hidden="true" />

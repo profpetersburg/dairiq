@@ -3,9 +3,9 @@ import type { PageMessages } from '../dictionary';
 export const featuresMessages: PageMessages = {
   en: {
     'features.eyebrow': 'Everything in one place',
-    'features.title': "Your farm's operating system",
+    'features.title': 'The whole dairy, working as one',
     'features.subtitle':
-      'From herd management to AI-powered insights — DairiQ connects every part of your dairy operation.',
+      'Bring your animals, milk, breeding, feed, finances and daily decisions into one clear view of your dairy business.',
 
     'features.item.herd': 'Herd Management',
     'features.item.herdDesc':
@@ -48,9 +48,9 @@ export const featuresMessages: PageMessages = {
   },
   sw: {
     'features.eyebrow': 'Kila kitu mahali pamoja',
-    'features.title': 'Mfumo wa uendeshaji wa shamba lako',
+    'features.title': 'Shamba lote la maziwa, likifanya kazi pamoja',
     'features.subtitle':
-      'Kutoka usimamizi wa mifugo hadi maarifa yanayoendeshwa na AI — DairiQ inaunganisha kila sehemu ya shughuli zako za maziwa.',
+      'Unganisha mifugo, maziwa, uzazi, chakula, fedha na maamuzi ya kila siku katika mwonekano mmoja wa biashara yako ya maziwa.',
 
     'features.item.herd': 'Usimamizi wa Mifugo',
     'features.item.herdDesc':

@@ -15,6 +15,7 @@ import { ctaMessages } from './cta';
 import { joinMessages } from './join';
 import { marketplaceMessages } from './marketplace';
 import { supportMessages } from './support';
+import { veterinaryMessages } from './veterinary';
 
 export type LandingDictionary = Record<string, string>;
 export type SectionMessages = PageMessages;
@@ -36,6 +37,7 @@ const sections: SectionMessages[] = [
   joinMessages,
   marketplaceMessages,
   supportMessages,
+  veterinaryMessages,
 ];
 
 function build(language: Language): LandingDictionary {
