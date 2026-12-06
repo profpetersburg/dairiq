@@ -19,23 +19,10 @@ export function VeterinarySection({ lang }: { lang: Language }) {
   ];
 
   return (
-    <section id="veterinary" className="relative overflow-hidden border-y border-border bg-muted/40 py-20 lg:py-28">
+    <section id="veterinary" className="relative overflow-hidden border-y border-border bg-muted/40 py-14 sm:py-16 lg:py-20">
       <div className="pointer-events-none absolute -right-32 top-0 h-96 w-96 rounded-full bg-leaf-200/40 blur-3xl" aria-hidden="true" />
       <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="mx-auto max-w-3xl text-center">
-          <span className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-background px-4 py-1.5 text-sm font-semibold text-primary">
-            <Stethoscope className="h-4 w-4" aria-hidden="true" />
-            {t('veterinary.eyebrow')}
-          </span>
-          <h2 className="mt-5 font-display text-3xl font-bold tracking-tight text-balance sm:text-4xl lg:text-5xl">
-            {t('veterinary.title')}
-          </h2>
-          <p className="mx-auto mt-5 max-w-2xl text-lg leading-relaxed text-muted-foreground text-pretty">
-            {t('veterinary.subtitle')}
-          </p>
-        </div>
-
-        <div className="mt-12 grid gap-6 lg:grid-cols-2">
+        <div className="grid gap-6 lg:grid-cols-2">
           <article className="group relative overflow-hidden rounded-2xl border border-border bg-card p-7 shadow-hairline transition-all duration-300 hover:-translate-y-1 hover:shadow-float sm:p-9">
             <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
               <HeartPulse className="h-6 w-6" aria-hidden="true" />
