@@ -6,7 +6,6 @@ import { Button } from '@/components/ui/button';
 import { Logo } from '@/components/brand/logo';
 import type { Language } from '@/lib/i18n/dictionary';
 import { landingT } from '@/lib/i18n/landing/dictionary';
-import { CookieBanner } from './cookie-banner';
 import { useCookieConsent } from '@/lib/cookie-consent';
 
 const footerSections = [
@@ -25,7 +24,7 @@ const footerSections = [
     titleKey: 'footer.section.platform',
     links: [
       { key: 'footer.ai', href: '/#ai' },
-      { key: 'footer.offline', href: '/#offline' },
+      { key: 'footer.offline', href: '/#features' },
       { key: 'footer.analytics', href: '/#features' },
       { key: 'footer.demo', href: '/#demo' },
       { key: 'footer.marketplace', href: '/marketplace' },
