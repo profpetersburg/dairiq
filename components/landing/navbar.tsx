@@ -85,7 +85,7 @@ export function Navbar({ lang }: { lang: Language }) {
       )}
     >
       <nav className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="flex h-16 items-center justify-between gap-4">
+        <div className="flex h-[4.5rem] items-center justify-between gap-4">
           <Link href={homePath} className="group shrink-0">
             <Logo />
           </Link>
@@ -97,7 +97,7 @@ export function Navbar({ lang }: { lang: Language }) {
               onMouseLeave={() => setProductsOpen(false)}
             >
               <button
-                className="flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-medium text-foreground/75 transition-colors hover:bg-muted/60 hover:text-foreground"
+                className="flex items-center gap-1 rounded-xl px-3 py-2.5 text-[13px] font-semibold text-foreground/70 transition-colors hover:bg-muted/70 hover:text-foreground"
                 aria-expanded={productsOpen}
               >
                 {t('nav.product')}
@@ -108,13 +108,13 @@ export function Navbar({ lang }: { lang: Language }) {
               </button>
               {productsOpen && (
                 <div className="absolute top-full left-0 pt-2">
-                  <div className="w-[34rem] rounded-panel border border-border bg-card p-2.5 shadow-float animate-scale-in">
+                  <div className="w-[34rem] rounded-2xl border border-border/80 bg-card p-3 shadow-float animate-scale-in">
                     <div className="grid grid-cols-2 gap-1">
                       {productLinks.map((item) => (
                         <Link
                           key={item.key}
                           href={resolveHref(item.href)}
-                          className="group/item flex items-start gap-3 rounded-tile p-3 transition-colors hover:bg-muted"
+                          className="group/item flex items-start gap-3 rounded-xl p-3.5 transition-colors hover:bg-muted/70"
                         >
                           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-secondary text-secondary-foreground transition-colors group-hover/item:bg-primary group-hover/item:text-primary-foreground">
                             <item.icon className="h-4 w-4" aria-hidden="true" />
@@ -141,7 +141,7 @@ export function Navbar({ lang }: { lang: Language }) {
               <Link
                 key={link.key}
                 href={resolveHref(link.href)}
-                className="rounded-lg px-3 py-2 text-sm font-medium text-foreground/75 transition-colors hover:bg-muted/60 hover:text-foreground"
+                className="rounded-xl px-3 py-2.5 text-[13px] font-semibold text-foreground/70 transition-colors hover:bg-muted/70 hover:text-foreground"
               >
                 {t(link.key)}
               </Link>
@@ -169,7 +169,7 @@ export function Navbar({ lang }: { lang: Language }) {
           </div>
 
           <button
-            className="flex h-11 w-11 items-center justify-center rounded-lg transition-colors hover:bg-muted lg:hidden"
+            className="flex h-11 w-11 items-center justify-center rounded-xl border border-border/70 bg-card transition-colors hover:bg-muted lg:hidden"
             onClick={() => setMobileOpen((v) => !v)}
             aria-label={t('nav.toggleMenu')}
             aria-expanded={mobileOpen}
@@ -187,8 +187,8 @@ export function Navbar({ lang }: { lang: Language }) {
       </div>
 
       {mobileOpen && (
-        <div className="lg:hidden max-h-[calc(100dvh-4rem)] overflow-y-auto border-t border-border bg-background animate-fade-in">
-          <div className="px-4 py-5">
+        <div className="lg:hidden max-h-[calc(100dvh-4.5rem)] overflow-y-auto border-t border-border/80 bg-background/98 shadow-elevate animate-fade-in">
+          <div className="px-4 py-6">
             <button
               className="flex min-h-touch w-full items-center justify-between rounded-tile border border-border px-4 py-3 text-sm font-medium"
               onClick={() => setOpenGroup(openGroup === 'product' ? null : 'product')}
