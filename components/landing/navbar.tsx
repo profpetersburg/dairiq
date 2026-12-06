@@ -37,6 +37,10 @@ export function Navbar({ lang }: { lang: Language }) {
   const t = (key: string) => landingT(lang, key);
   const pathname = usePathname();
   const homePath = lang === 'sw' ? '/sw' : '/';
+  const isVeterinaryPage = pathname.endsWith('/veterinarians');
+  const languagePaths = isVeterinaryPage
+    ? { en: '/veterinarians', sw: '/sw/veterinarians' }
+    : { en: '/', sw: '/sw' };
   const resolveHref = (href: string) => href.startsWith('#') && pathname !== homePath ? `${homePath}${href}` : href;
   const [scrolled, setScrolled] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -149,7 +153,7 @@ export function Navbar({ lang }: { lang: Language }) {
           </div>
 
           <div className="hidden items-center gap-2 lg:flex">
-            <LandingLanguageSwitcher lang={lang} />
+            <LandingLanguageSwitcher lang={lang} paths={languagePaths} />
             <Button variant="ghost" size="sm" asChild>
               <Link href="/signin">{t('nav.signIn')}</Link>
             </Button>
@@ -231,7 +235,7 @@ export function Navbar({ lang }: { lang: Language }) {
             </div>
 
             <div className="mt-3 border-t border-border pt-3">
-              <LandingLanguageSwitcher lang={lang} variant="full" />
+              <LandingLanguageSwitcher lang={lang} variant="full" paths={languagePaths} />
             </div>
 
             <div className="mt-4 flex flex-col gap-2 border-t border-border pt-4">
