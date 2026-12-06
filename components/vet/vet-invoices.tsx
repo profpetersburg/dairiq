@@ -75,6 +75,58 @@ export function VetInvoicesSection({ farmId }: { farmId: string }) {
     return () => { cancelled = true; };
   }, [load]);
 
+  // Reconcile pending Paystack attempts whenever the farmer returns to the invoice
+  // screen. This is verification-only: it never starts a new checkout or charges again.
+  const pendingInvoiceIds = invoices
+    .filter((invoice) => invoice.status === 'PENDING_PAYMENT')
+    .map((invoice) => invoice.id)
+    .join(',');
+
+  useEffect(() => {
+    if (!pendingInvoiceIds || typeof window === 'undefined') return;
+    let cancelled = false;
+    let running = false;
+
+    const reconcile = async () => {
+      if (cancelled || running || document.visibilityState !== 'visible') return;
+      running = true;
+      let shouldReload = false;
+      try {
+        for (const invoiceId of pendingInvoiceIds.split(',')) {
+          if (cancelled) break;
+          const { data, error } = await supabase.functions.invoke('vet-payment-reconcile', {
+            body: { invoiceId },
+          });
+          if (error) throw error;
+          if (data?.status === 'COMPLETED') {
+            shouldReload = true;
+            toast.success('Veterinary invoice payment confirmed.');
+          } else if (data?.status === 'FAILED') {
+            shouldReload = true;
+          }
+        }
+      } catch (error) {
+        console.warn('Automatic veterinary payment reconciliation is temporarily unavailable', error);
+      } finally {
+        running = false;
+        if (!cancelled && shouldReload) await load();
+      }
+    };
+
+    void reconcile();
+    const interval = window.setInterval(() => void reconcile(), 15000);
+    const onVisible = () => { if (document.visibilityState === 'visible') void reconcile(); };
+    window.addEventListener('focus', onVisible);
+    document.addEventListener('visibilitychange', onVisible);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+      window.removeEventListener('focus', onVisible);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [pendingInvoiceIds, load]);
+
   const startPaystack = async (invoiceId: string) => {
     setBusyInvoice(invoiceId);
     try {
