@@ -126,7 +126,7 @@ export default function VetWorkspacePage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl space-y-5">
+    <div className="mx-auto max-w-[90rem] space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-bold">{t('nav.vetPortal')}</h1>
@@ -163,8 +163,8 @@ export default function VetWorkspacePage() {
         <VetMessagesSection />
       </section>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">{t('vet.admin.approved')}</p><p className="mt-1 font-display text-2xl font-bold" data-numeric>{acceptedFarms.length}</p></CardContent></Card>
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        <Card className="rounded-2xl border-border/80 shadow-[0_1px_3px_rgba(15,61,46,0.035)]"><CardContent className="p-4"><p className="text-xs text-muted-foreground">{t('vet.admin.approved')}</p><p className="mt-1 font-display text-2xl font-bold" data-numeric>{acceptedFarms.length}</p></CardContent></Card>
         <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">{t('vet.admin.pending')}</p><p className="mt-1 font-display text-2xl font-bold" data-numeric>{pendingFarms.length}</p></CardContent></Card>
         <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">{t('vet.status.UNDER_REVIEW')}</p><p className="mt-1 font-display text-2xl font-bold" data-numeric>{openConsultations.length}</p></CardContent></Card>
         <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">{t('vet.status.APPROVED')}</p><p className="mt-1 font-display text-2xl font-bold" data-numeric>{completed.length}</p></CardContent></Card>
