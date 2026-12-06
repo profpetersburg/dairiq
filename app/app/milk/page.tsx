@@ -142,7 +142,7 @@ export default function MilkPage() {
     .slice(0, 6);
 
   return (
-    <div className="mx-auto max-w-shell space-y-4">
+    <div className="mx-auto max-w-[90rem] space-y-6">
       <PageHeader
         title={t('milk.title')}
         description={t('milk.subtitle')}
@@ -159,7 +159,7 @@ export default function MilkPage() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <StatTile
           label={t('common.today')}
           value={`${stats.today.toFixed(1)}L`}
@@ -194,7 +194,7 @@ export default function MilkPage() {
       <CowTrendChart farmId={farm.id} animals={animals} selectedCow={selectedCow} onSelectCow={setSelectedCow} />
 
       <div className="grid lg:grid-cols-2 gap-4">
-        <Card variant="interactive">
+        <Card variant="interactive" className="rounded-2xl border-border/80 shadow-[0_1px_3px_rgba(15,61,46,0.035)]">
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-medium text-muted-foreground">{t('milk.topProducers')}</CardTitle>
           </CardHeader>
@@ -243,7 +243,7 @@ export default function MilkPage() {
             {records.length > 0 ? (
               <div className="max-h-64 space-y-2 overflow-y-auto">
                 {records.map((r) => (
-                  <div key={r.id} className="flex items-center justify-between border-b border-border/50 pb-2 text-sm last:border-0">
+                  <div key={r.id} className="flex items-center justify-between gap-3 border-b border-border/50 py-2.5 text-sm last:border-0">
                     <div className="min-w-0 flex-1">
                       <p className="font-medium" data-numeric>{Number(r.litres).toFixed(1)}L</p>
                       <p className="text-xs text-muted-foreground">
