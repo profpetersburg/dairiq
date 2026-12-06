@@ -4,7 +4,8 @@ export const sharedMessages: PageMessages = {
   en: {
     // Navbar
     'nav.product': 'Product',
-    'nav.features': 'Features',
+    'nav.features': 'Dairy management',
+    'nav.veterinary': 'For veterinarians',
     'nav.howItWorks': 'How it works',
     'nav.pricing': 'Pricing',
     'nav.about': 'About',
@@ -83,7 +84,8 @@ export const sharedMessages: PageMessages = {
   sw: {
     // Navbar
     'nav.product': 'Bidhaa',
-    'nav.features': 'Vipengele',
+    'nav.features': 'Usimamizi wa Maziwa',
+    'nav.veterinary': 'Kwa Madaktari wa Mifugo',
     'nav.howItWorks': 'Jinsi inavyofanya kazi',
     'nav.pricing': 'Bei',
     'nav.about': 'Kuhusu',
