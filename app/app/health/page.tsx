@@ -89,10 +89,13 @@ export default function HealthPage() {
   const [editOpen, setEditOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<HealthEvent | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
-  const [initialTab] = useState(() => {
-    if (typeof window === 'undefined') return 'records';
-    return new URLSearchParams(window.location.search).get('tab') === 'invoices' ? 'invoices' : 'records';
-  });
+  const [activeTab, setActiveTab] = useState('records');
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('tab') === 'invoices') {
+      setActiveTab('invoices');
+    }
+  }, []);
 
   const fetchAll = useCallback(async () => {
     if (!farm) return;
@@ -146,7 +149,7 @@ export default function HealthPage() {
         }
       />
 
-      <Tabs defaultValue={initialTab}>
+      <Tabs value={activeTab} onValueChange={setActiveTab}>
       <TabsList>
         <TabsTrigger value="records">{t('health.tab.records')}</TabsTrigger>
         <TabsTrigger value="vet">{t('health.tab.vet')}</TabsTrigger>
