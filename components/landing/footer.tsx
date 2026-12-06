@@ -45,6 +45,7 @@ const footerSections = [
     titleKey: 'footer.section.company',
     links: [
       { key: 'footer.about', href: '/about' },
+      { key: 'footer.faq', href: '/about#faq' },
       { key: 'footer.contact', href: '/contact' },
       { key: 'footer.help', href: '/help' },
       { key: 'footer.privacy', href: '/privacy' },
