@@ -190,7 +190,13 @@ Deno.serve(async (req: Request) => {
       if (!/^[0-9a-f-]{36}$/i.test(requestId)) return json({ error: "Invalid payout request." }, 400);
       // The RPC derives the vet identity from the authenticated JWT and atomically evaluates STP eligibility.
       const { data: claimed, error: claimError } = await userClient.rpc("claim_vet_payout_request_stp", { p_request_id: requestId });
-      if (claimError) throw claimError;
+      if (claimError) {
+        const message = claimError.message || "Payout request could not be claimed.";
+        if (/already|not awaiting|processing|claimed/i.test(message)) {
+          return json({ error: "This payout has already been claimed or is being processed. Refresh the payout status before taking further action." }, 409);
+        }
+        throw claimError;
+      }
       if (!claimed?.eligible) return json({ success: true, automatic: false, manualReview: true, reason: claimed?.reason || "Manual review required." });
       const reference = `dairiq_vet_payout_${requestId.replaceAll("-", "")}`;
       const { error: referenceError } = await admin.from("vet_payout_requests")
@@ -282,7 +288,13 @@ Deno.serve(async (req: Request) => {
         const { data: claimed, error: claimError } = await admin.rpc("claim_vet_payout_request", {
           p_request_id: requestId, p_admin_user_id: user.id,
         });
-        if (claimError) throw claimError;
+        if (claimError) {
+          const message = claimError.message || "Payout request could not be claimed.";
+          if (/already|not awaiting|processing|claimed/i.test(message)) {
+            return json({ error: "This payout has already been claimed or is being processed. Refresh the payout status before taking further action." }, 409);
+          }
+          throw claimError;
+        }
         const reference = `dairiq_vet_payout_${requestId.replaceAll("-", "")}`;
         const { error: referenceError } = await admin.from("vet_payout_requests")
           .update({ provider_reference: reference, updated_at: new Date().toISOString() })
