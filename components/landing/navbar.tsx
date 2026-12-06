@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import {
   Menu, X, ChevronDown, Beef, Milk, Heart, Calculator, Bot, Wheat,
-  WifiOff, BarChart3, ArrowRight, Sparkles, Users,
+  BarChart3, ArrowRight, Sparkles, Users,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Logo } from '@/components/brand/logo';
