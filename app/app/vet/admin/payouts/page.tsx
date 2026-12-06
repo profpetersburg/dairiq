@@ -114,7 +114,7 @@ export default function VetPayoutReconciliationPage() {
   );
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-6">
+    <div className="mx-auto max-w-[90rem] space-y-6 px-4 py-6 sm:px-6 lg:px-8">
       <div className="space-y-2">
         <Button asChild variant="ghost" size="sm" className="-ml-2"><Link href="/app/vet/admin/billing"><ArrowLeft className="mr-2 h-4 w-4" />Back to veterinary billing</Link></Button>
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -141,7 +141,7 @@ export default function VetPayoutReconciliationPage() {
           {rows.map((row) => {
             const available = row.status === 'AVAILABLE' && (!row.available_at || new Date(row.available_at).getTime() <= Date.now());
             return (
-              <Card key={row.id}>
+              <Card key={row.id} className="rounded-2xl border-border/80 shadow-[0_1px_3px_rgba(15,61,46,0.035)]">
                 <CardContent className="space-y-3 p-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
