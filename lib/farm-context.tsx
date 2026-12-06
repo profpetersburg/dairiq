@@ -315,17 +315,20 @@ export function FarmProvider({ children }: { children: ReactNode }) {
           .maybeSingle();
         setIsOrgOwner(orgMembership?.role === 'ORG_OWNER');
 
-        // Fetch subscription status with entitlement check
-        const { data: sub } = await supabase
-          .from('org_subscriptions')
-          .select('status, billing_cycle, trial_ends_at, renews_at, paid_through_at, grace_period_ends_at, subscription_plans!org_subscriptions_plan_id_fkey(name)')
-          .eq('org_id', activeFarm.org_id)
-          .maybeSingle();
-        if (sub) {
-          const { data: entitlement } = await supabase.rpc('check_subscription_entitlement', {
+        // Fetch subscription details and entitlement independently. A missing
+        // subscription must fail closed rather than silently granting access.
+        const [{ data: sub }, { data: entitlement, error: entitlementError }] = await Promise.all([
+          supabase
+            .from('org_subscriptions')
+            .select('status, billing_cycle, trial_ends_at, renews_at, paid_through_at, grace_period_ends_at, subscription_plans!org_subscriptions_plan_id_fkey(name)')
+            .eq('org_id', activeFarm.org_id)
+            .maybeSingle(),
+          supabase.rpc('check_subscription_entitlement', {
             p_org_id: activeFarm.org_id,
-          });
-          const hasAccess = entitlement?.has_access ?? false;
+          }),
+        ]);
+        const hasAccess = !entitlementError && entitlement?.has_access === true;
+        if (sub) {
           setSubscription({
             status: sub.status,
             plan_name: (sub.subscription_plans as any)?.name || '—',
@@ -336,11 +339,10 @@ export function FarmProvider({ children }: { children: ReactNode }) {
             grace_period_ends_at: sub.grace_period_ends_at,
             has_access: hasAccess,
           });
-          setSubscriptionAccessRestricted(!hasAccess);
         } else {
           setSubscription(null);
-          setSubscriptionAccessRestricted(false);
         }
+        setSubscriptionAccessRestricted(!hasAccess);
       }
     } else {
       setRole(null);
