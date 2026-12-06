@@ -69,7 +69,7 @@ export function SubscriptionRestrictionScreen({
                   <ArrowRight className="ml-2 h-4 w-4" aria-hidden />
                 </Button>
               </Link>
-              <Link href="/app/help">
+              <Link href="/app/contact">
                 <Button variant="outline" className="w-full">
                   <LifeBuoy className="mr-2 h-4 w-4" aria-hidden />
                   {t('sub.restriction.support')}
