@@ -856,7 +856,7 @@ export default function DriverPortalPage() {
                                   {t('mp.drv.openMaps')}
                                 </Button>
                               </a>
-                            )}
+                            ) : null}
                             {['ASSIGNED', 'ACCEPTED', 'IN_TRANSIT', 'ARRIVED', 'COMPLETED'].includes(item.assignment_status) && (
                               <Button
                                 size="sm"
