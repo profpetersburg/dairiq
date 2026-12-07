@@ -335,7 +335,7 @@ export default function MarketplaceAdminPage() {
             ) : (
               <BarChart3 className="h-3.5 w-3.5" />
             )}
-            {t(
+            {key === 'driver-pricing' ? 'Driver pricing' : t(
               key === 'commission'
                 ? 'mp.admin.tabCommission'
                 : key === 'suppliers'
