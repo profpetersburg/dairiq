@@ -178,7 +178,7 @@ export default function MyOrdersPage() {
                   variant="outline"
                   className={orderStatusTone(order.status)}
                 >
-                  {t(`mp.status.${order.status}`)}
+                  {order.fulfilment_method === 'COLLECTION' && order.status === 'DISPATCHED' ? 'Ready for collection' : order.fulfilment_method === 'COLLECTION' && order.status === 'DELIVERED' ? 'Collected' : t(`mp.status.${order.status}`)}
                 </Badge>
               </div>
 
