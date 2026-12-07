@@ -153,6 +153,7 @@ export default function SupplierOrdersPage() {
                         {t('mp.orders.placedOn', { date: formatDate(order.created_at) })}
                       </p>
                     </div>
+                    <Badge variant="secondary" className="text-xs">{order.fulfilment_method === 'COLLECTION' ? 'Self-collection' : 'Delivery'}</Badge>
                     <Badge variant="outline" className={cn('text-xs', orderStatusTone(order.status))}>
                       {t(`mp.status.${order.status}`)}
                     </Badge>
@@ -169,7 +170,9 @@ export default function SupplierOrdersPage() {
                     ))}
                   </div>
 
-                  {order.delivery_address && (
+                  {order.fulfilment_method === 'COLLECTION' ? (
+                    <p className="rounded-md border border-brand-200 bg-brand-50 px-2.5 py-1.5 text-xs text-brand-800">Buyer collection — no driver required</p>
+                  ) : order.delivery_address && (
                     <p className="rounded-md border border-border bg-muted/40 px-2.5 py-1.5 text-xs text-muted-foreground">
                       <Truck className="mr-1 inline h-3 w-3" aria-hidden />
                       {order.delivery_address}
