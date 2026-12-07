@@ -23,6 +23,8 @@ type Claim = {
   claim_id: string; assignment_id: string; driver_id: string; driver_name: string; driver_phone: string;
   order_number: string; claim_type: string; delay_minutes: number; notes: string; requested_amount: number;
   status: string; approved_amount: number; created_at: string; latitude: number | null; longitude: number | null;
+  gps_point_count?: number; first_gps_at?: string | null; last_gps_at?: string | null;
+  latest_latitude?: number | null; latest_longitude?: number | null;
 };
 type RuleForm = Omit<Rule, 'id'> & { id: string; reason: string };
 
@@ -172,6 +174,12 @@ export default function DriverPricingTab() {
                 <p className="text-xs text-muted-foreground">Order {claim.order_number} · {claim.delay_minutes} minutes · {formatDate(claim.created_at)}</p>
                 <p className="text-sm">{claim.notes}</p>
                 <p className="text-xs text-muted-foreground">Requested: {formatMoney(claim.requested_amount, 'KES')}{claim.status === 'APPROVED' ? ` · Approved: ${formatMoney(claim.approved_amount,'KES')}` : ''}</p>
+                <p className="text-xs text-muted-foreground">
+                  {claim.gps_point_count ? `Consented GPS history: ${claim.gps_point_count} points · ${claim.first_gps_at ? formatDate(claim.first_gps_at) : '—'} to ${claim.last_gps_at ? formatDate(claim.last_gps_at) : '—'}` : 'No consented GPS route history available for this delivery.'}
+                </p>
+                {claim.latest_latitude != null && claim.latest_longitude != null && (
+                  <a className="text-xs font-medium text-primary hover:underline" href={`https://www.google.com/maps/search/?api=1&query=${claim.latest_latitude},${claim.latest_longitude}`} target="_blank" rel="noopener noreferrer">Open latest recorded location</a>
+                )}
               </div>
               {claim.status === 'PENDING' && <Button size="sm" variant="outline" onClick={() => openReview(claim)}>Review claim</Button>}
             </div>
