@@ -1,0 +1,44 @@
+name: Partners and careers staging checks
+
+on:
+  push:
+    branches:
+      - feature/partners-careers-staging
+  pull_request:
+    branches:
+      - feat/veterinary-platform-enhancements
+
+permissions:
+  contents: read
+
+jobs:
+  app-and-database-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Run application tests
+        run: npm run test:vet
+      - name: TypeScript
+        run: npm run typecheck
+      - name: Lint changed feature files
+        run: npx eslint components/landing/navbar.tsx app/app/platform/page.tsx app/app/platform/corporate-content-settings.tsx app/partners/page.tsx app/careers/page.tsx
+      - name: Production build
+        run: npm run build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-anon-key-not-for-deployment
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Start disposable local Supabase
+        run: supabase start -x studio,edge-runtime,logflare,vector
+      - name: Replay all migrations
+        run: supabase db reset
+      - name: Run database regression tests
+        run: supabase test db

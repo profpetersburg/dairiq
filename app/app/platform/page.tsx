@@ -9,6 +9,7 @@ import {
   ShieldCheck, KeyRound, Lock, Sparkles, ExternalLink, Receipt, Info, Send,
 } from 'lucide-react';
 import MessageTester from './message-tester';
+import CorporateContentSettings from './corporate-content-settings';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -460,6 +461,7 @@ export default function PlatformAdminPage() {
           <TabsTrigger value="superusers">{t('platform.tab.superUsers')}</TabsTrigger>
           <TabsTrigger value="security">{t('platform.tab.security')}</TabsTrigger>
           <TabsTrigger value="site-settings">{t('platform.tab.siteSettings')}</TabsTrigger>
+          <TabsTrigger value="corporate-content">Partners & Careers</TabsTrigger>
           <TabsTrigger value="audit">{t('platform.tab.audit')}</TabsTrigger>
           <TabsTrigger value="messages">{t('platform.tab.messages')}</TabsTrigger>
         </TabsList>
@@ -988,6 +990,10 @@ export default function PlatformAdminPage() {
         {/* Site Settings */}
         <TabsContent value="site-settings" className="space-y-3">
           <ContactSettings canEdit={isSuperAdmin} />
+        </TabsContent>
+
+        <TabsContent value="corporate-content" className="space-y-3">
+          <CorporateContentSettings canEdit={isSuperAdmin} />
         </TabsContent>
 
         {/* Platform Audit */}
