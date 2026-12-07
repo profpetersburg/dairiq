@@ -24,6 +24,7 @@ import { cn } from '@/lib/utils';
 import { validatePassword, passwordRules, passwordStrength } from '@/lib/password-rules';
 import { LanguageSwitcher } from '@/components/app/language-switcher';
 import { usePreferences } from '@/lib/preferences-context';
+import { KENYA_COUNTIES, townsForCounty } from '@/lib/kenya-locations';
 
 const currencies = ['KES', 'USD', 'UGX', 'TZS', 'RWF', 'ZAR', 'GBP', 'EUR'];
 
@@ -36,6 +37,8 @@ export default function SettingsPage() {
   const [farmName, setFarmName] = useState('');
   const [location, setLocation] = useState('');
   const [country, setCountry] = useState('Kenya');
+  const [county, setCounty] = useState('');
+  const [town, setTown] = useState('');
   const [currency, setCurrency] = useState('KES');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -519,6 +522,10 @@ export default function SettingsPage() {
   const handleAddFarm = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!farmName.trim() || !user) return;
+    if (country.trim().toLowerCase() === 'kenya' && (!county || !town)) {
+      setError('Please select a county and town for the farm.');
+      return;
+    }
     setLoading(true);
     setError('');
     const orgId = organisation?.id || farm?.org_id;
@@ -526,8 +533,10 @@ export default function SettingsPage() {
       .from('farms')
       .insert({
         name: farmName.trim(),
-        location: location.trim(),
+        location: location.trim() || town,
         country,
+        county: county || null,
+        town: town || null,
         currency,
         user_id: user.id,
         org_id: orgId,
@@ -541,6 +550,8 @@ export default function SettingsPage() {
     } else {
       setFarmName('');
       setLocation('');
+      setCounty('');
+      setTown('');
       await refreshFarms();
       if (data) setFarm(data);
       setLoading(false);
@@ -777,12 +788,34 @@ export default function SettingsPage() {
                 <Input id="farmName" value={farmName} onChange={(e) => setFarmName(e.target.value)} placeholder="North Farm" required />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="location">{t('settings.label.location')}</Label>
-                <Input id="location" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Eldoret" />
-              </div>
-              <div className="space-y-2">
                 <Label htmlFor="country">{t('settings.label.country')}</Label>
-                <Input id="country" value={country} onChange={(e) => setCountry(e.target.value)} placeholder="Kenya" />
+                <Input id="country" value={country} onChange={(e) => { setCountry(e.target.value); setCounty(''); setTown(''); }} placeholder="Kenya" />
+              </div>
+              {country.trim().toLowerCase() === 'kenya' && (
+                <>
+                  <div className="space-y-2">
+                    <Label htmlFor="farm-county">County</Label>
+                    <Select value={county} onValueChange={(value) => { setCounty(value); setTown(''); }}>
+                      <SelectTrigger id="farm-county"><SelectValue placeholder="Select county" /></SelectTrigger>
+                      <SelectContent>
+                        {KENYA_COUNTIES.map((value) => <SelectItem key={value} value={value}>{value}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="farm-town">Town</Label>
+                    <Select value={town} onValueChange={setTown} disabled={!county}>
+                      <SelectTrigger id="farm-town"><SelectValue placeholder={county ? 'Select town' : 'Select county first'} /></SelectTrigger>
+                      <SelectContent>
+                        {townsForCounty(county).map((value) => <SelectItem key={value} value={value}>{value}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </>
+              )}
+              <div className="space-y-2">
+                <Label htmlFor="location">Additional location details (optional)</Label>
+                <Input id="location" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Village, ward or farm area" />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="currency">{t('settings.label.currency')}</Label>
