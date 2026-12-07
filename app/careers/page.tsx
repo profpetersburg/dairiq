@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { BriefcaseBusiness, MapPin, Clock3, Send, CheckCircle2 } from 'lucide-react';
+import { Briefcase, MapPin, Clock3, Send, CheckCircle2 } from 'lucide-react';
 import { Navbar } from '@/components/landing/navbar';
 import { Footer } from '@/components/landing/footer';
 import { PromoBanner } from '@/components/landing/promo-banner';
