@@ -212,7 +212,7 @@ export default function SupplierOrdersPage() {
                             ) : (
                               <ArrowRight className="mr-1.5 h-3.5 w-3.5" aria-hidden />
                             )}
-                            {t(`mp.sord.${SUPPLIER_ADVANCE_KEY[next]}`)}
+                            {order.fulfilment_method === 'COLLECTION' && next === 'DISPATCHED' ? 'Mark ready for collection' : order.fulfilment_method === 'COLLECTION' && next === 'DELIVERED' ? 'Mark collected' : t(`mp.sord.${SUPPLIER_ADVANCE_KEY[next]}`)}
                           </Button>
                         )}
                       </div>
