@@ -11,8 +11,8 @@ SELECT has_column('public', 'job_applications', 'status', 'applications have a r
 SELECT ok((SELECT relrowsecurity FROM pg_class WHERE oid = 'public.site_partners'::regclass), 'partner RLS is enabled');
 SELECT ok((SELECT relrowsecurity FROM pg_class WHERE oid = 'public.job_vacancies'::regclass), 'vacancy RLS is enabled');
 SELECT ok((SELECT relrowsecurity FROM pg_class WHERE oid = 'public.job_applications'::regclass), 'application RLS is enabled');
-SELECT ok(EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename='site_partners' AND policyname='Super admins manage partners'), 'only super admins manage partner rows');
-SELECT ok(EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename='job_vacancies' AND policyname='Super admins manage vacancies'), 'only super admins manage vacancy rows');
+SELECT ok(EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename='site_partners' AND policyname='Super admins insert partners'), 'only super admins manage partner rows');
+SELECT ok(EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename='job_vacancies' AND policyname='Super admins insert vacancies'), 'only super admins manage vacancy rows');
 SELECT ok(EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename='job_applications' AND policyname='Public can submit job applications'), 'public can submit applications');
 SELECT ok(EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename='job_applications' AND policyname='Super admins read applications'), 'application read access is restricted to super admins');
 SELECT ok(NOT has_table_privilege('anon', 'public.job_applications', 'SELECT'), 'anonymous visitors cannot read candidate applications');
