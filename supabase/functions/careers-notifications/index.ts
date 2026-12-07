@@ -49,6 +49,21 @@ Deno.serve(async (req: Request) => {
       .maybeSingle();
     if (applicationError || !application) return json({ error: "Application not found" }, 404);
 
+    const { data: priorLogs } = await admin.from("job_application_email_log")
+      .select("id").eq("application_id", applicationId).limit(1);
+    if (!priorLogs || priorLogs.length === 0) {
+      const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+      const [{ count: sameEmailCount }, { count: totalCount }] = await Promise.all([
+        admin.from("job_applications").select("id", { count: "exact", head: true })
+          .ilike("email", String(application.email).trim()).gte("created_at", oneHourAgo),
+        admin.from("job_applications").select("id", { count: "exact", head: true })
+          .gte("created_at", oneHourAgo),
+      ]);
+      if ((sameEmailCount || 0) > 3 || (totalCount || 0) > 40) {
+        return json({ error: "Application email limit reached. Please try again later." }, 429);
+      }
+    }
+
     const { data: settings } = await admin.from("site_settings")
       .select("contact_email, from_email").eq("id", 1).maybeSingle();
     const recruitmentEmail = String(settings?.contact_email || "").trim();
