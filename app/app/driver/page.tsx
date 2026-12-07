@@ -113,6 +113,9 @@ export default function DriverPortalPage() {
       if (profile) {
         const rows = await fetchDriverQueue();
         setQueue(rows);
+        setRouteItem((current) => current ?? rows.find((item) =>
+          ['ASSIGNED', 'ACCEPTED', 'IN_TRANSIT', 'ARRIVED'].includes(item.assignment_status)
+        )?.assignment_id ?? null);
         const proofRows = await fetchDeliveryProof(rows.map((r) => r.assignment_id));
         setProofs(new Map(proofRows.map((p) => [p.assignment_id, p])));
 
