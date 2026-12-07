@@ -38,7 +38,7 @@ export function Features({ lang }: { lang: Language }) {
               <div
                 key={feature.title}
                 className={cn(
-                  'group animate-fade-up relative overflow-hidden rounded-panel border border-border bg-card p-6 transition-[transform,box-shadow,border-color] duration-300 ease-smooth hover:-translate-y-1 hover:border-primary/25 hover:shadow-elevate',
+                  'group animate-fade-up relative overflow-hidden rounded-2xl border border-border/80 bg-card p-6 shadow-[0_1px_3px_rgba(15,61,46,0.035)] transition-[transform,box-shadow,border-color] duration-200 ease-smooth hover:-translate-y-1 hover:border-primary/25 hover:shadow-elevate sm:p-7',
                   wide && 'lg:col-span-2'
                 )}
                 style={{ animationDelay: `${i * 0.05}s` }}
@@ -48,7 +48,7 @@ export function Features({ lang }: { lang: Language }) {
                   aria-hidden="true"
                 />
                 <div className="relative flex items-start gap-4">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-tile bg-secondary text-secondary-foreground transition-colors duration-300 group-hover:bg-primary group-hover:text-primary-foreground">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-800 transition-colors duration-300 group-hover:bg-primary group-hover:text-primary-foreground">
                     <Icon className="h-5 w-5" aria-hidden="true" />
                   </div>
                   <div className="min-w-0">
@@ -67,7 +67,7 @@ export function Features({ lang }: { lang: Language }) {
                       { labelKey: 'features.stat.today', value: '24.2 L' },
                       { labelKey: 'features.stat.avg', value: '22.8 L' },
                     ].map((f) => (
-                      <div key={f.labelKey} className="rounded-lg bg-muted/60 px-3 py-2">
+                      <div key={f.labelKey} className="rounded-xl border border-border/60 bg-muted/40 px-3 py-2">
                         <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
                           {t(f.labelKey)}
                         </p>
