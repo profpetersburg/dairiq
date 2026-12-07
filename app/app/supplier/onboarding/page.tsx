@@ -78,6 +78,21 @@ const EMPTY_PAYOUT: PayoutForm = {
   mobile_number: '',
 };
 
+const KENYAN_MOBILE_MONEY_PROVIDERS = ['M-PESA (Safaricom)', 'Airtel Money', 'T-Kash (Telkom)'] as const;
+
+const KENYAN_BANKS = [
+  'Absa Bank Kenya', 'Access Bank Kenya', 'African Banking Corporation (ABC Bank)',
+  'Bank of Africa Kenya', 'Citibank N.A. Kenya', 'Consolidated Bank of Kenya',
+  'Co-operative Bank of Kenya', 'Credit Bank', 'Development Bank of Kenya',
+  'Diamond Trust Bank Kenya', 'DIB Bank Kenya', 'Ecobank Kenya', 'Equity Bank Kenya',
+  'Family Bank', 'First Community Bank', 'Guaranty Trust Bank Kenya',
+  'Guardian Bank', 'Gulf African Bank', 'Habib Bank AG Zurich', 'I&M Bank',
+  'Kingdom Bank', 'Mayfair CIB Bank', 'M-Oriental Bank', 'National Bank of Kenya',
+  'NCBA Bank Kenya', 'Paramount Bank', 'Prime Bank', 'Sidian Bank',
+  'Spire Bank', 'Standard Chartered Bank Kenya', 'Stanbic Bank Kenya',
+  'UBA Kenya Bank', 'Victoria Commercial Bank',
+] as const;
+
 const MAX_DOC_BYTES = 10 * 1024 * 1024;
 
 export default function SupplierOnboardingPage() {
@@ -795,11 +810,17 @@ export default function SupplierOnboardingPage() {
                 <>
                   <div className="space-y-1.5">
                     <Label htmlFor="po-bank">{t('mp.onb.bankName')}</Label>
-                    <Input
-                      id="po-bank"
+                    <Select
                       value={payout.bank_name}
-                      onChange={(e) => setPayout({ ...payout, bank_name: e.target.value })}
-                    />
+                      onValueChange={(value) => setPayout({ ...payout, bank_name: value })}
+                    >
+                      <SelectTrigger id="po-bank"><SelectValue placeholder="Select Kenyan bank" /></SelectTrigger>
+                      <SelectContent>
+                        {KENYAN_BANKS.map((bank) => (
+                          <SelectItem key={bank} value={bank}>{bank}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="po-branch">{t('mp.onb.bankBranch')}</Label>
@@ -825,12 +846,17 @@ export default function SupplierOnboardingPage() {
                 <>
                   <div className="space-y-1.5">
                     <Label htmlFor="po-provider">{t('mp.onb.mobileProvider')}</Label>
-                    <Input
-                      id="po-provider"
+                    <Select
                       value={payout.mobile_provider}
-                      onChange={(e) => setPayout({ ...payout, mobile_provider: e.target.value })}
-                      placeholder={t('mp.onb.mobileProviderHint')}
-                    />
+                      onValueChange={(value) => setPayout({ ...payout, mobile_provider: value })}
+                    >
+                      <SelectTrigger id="po-provider"><SelectValue placeholder="Select mobile money provider" /></SelectTrigger>
+                      <SelectContent>
+                        {KENYAN_MOBILE_MONEY_PROVIDERS.map((provider) => (
+                          <SelectItem key={provider} value={provider}>{provider}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="po-mobile">{t('mp.onb.mobileNumber')}</Label>
