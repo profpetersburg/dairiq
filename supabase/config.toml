@@ -78,3 +78,6 @@ verify_jwt = true
 
 [functions.vet-mpesa-checkout]
 verify_jwt = true
+
+[functions.careers-notifications]
+verify_jwt = false
