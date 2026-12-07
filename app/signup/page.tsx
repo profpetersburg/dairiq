@@ -231,6 +231,7 @@ export default function SignUpPage() {
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-4">
               {!inviteToken && !intent && (
+                <>
                 <div className="space-y-2">
                   <Label htmlFor="farmName">Farm name</Label>
                   <Input
@@ -261,6 +262,7 @@ export default function SignUpPage() {
                     </SelectContent>
                   </Select>
                 </div>
+                </>
               )}
               <div className="space-y-2">
                 <Label htmlFor="email">Email</Label>
