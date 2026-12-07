@@ -12,7 +12,7 @@ export function Hero({ lang }: { lang: Language }) {
   const t = (key: string, params?: Record<string, string | number>) => landingT(lang, key, params);
 
   return (
-    <section className="relative overflow-hidden pt-36 pb-16 lg:pt-44 lg:pb-24">
+    <section className="relative overflow-hidden pt-32 pb-16 sm:pt-36 lg:pt-44 lg:pb-24">
       <div className="absolute inset-0 bg-aurora" aria-hidden="true" />
       <div className="absolute inset-0 bg-dot-fade opacity-60" aria-hidden="true" />
       <div
@@ -23,13 +23,13 @@ export function Hero({ lang }: { lang: Language }) {
       <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="grid items-center gap-12 lg:grid-cols-2">
           <div className="text-center lg:text-left">
-            <div className="animate-fade-up inline-flex items-center gap-2 rounded-full border border-primary/20 bg-background/70 px-4 py-1.5 text-sm font-medium shadow-hairline backdrop-blur">
+            <div className="animate-fade-up inline-flex items-center gap-2 rounded-full border border-primary/15 bg-card/85 px-4 py-2 text-[13px] font-semibold shadow-hairline backdrop-blur">
               <span className="h-2 w-2 rounded-full bg-leaf-500 animate-pulse" aria-hidden="true" />
               <span>{t('hero.badge')}</span>
             </div>
 
             <h1
-              className="animate-fade-up mt-6 font-display text-4xl font-bold tracking-tight text-balance sm:text-5xl lg:text-[3.5rem]"
+              className="animate-fade-up mt-6 font-display text-[2.35rem] font-bold leading-[1.08] tracking-tight text-balance sm:text-5xl lg:text-[3.65rem]"
               style={{ animationDelay: '0.08s' }}
             >
               {t('hero.titleLead')}{' '}
@@ -38,7 +38,7 @@ export function Hero({ lang }: { lang: Language }) {
             </h1>
 
             <p
-              className="animate-fade-up mx-auto mt-6 max-w-xl text-lg text-muted-foreground text-pretty lg:mx-0 sm:text-xl"
+              className="animate-fade-up mx-auto mt-6 max-w-xl text-base leading-relaxed text-muted-foreground text-pretty sm:text-lg lg:mx-0"
               style={{ animationDelay: '0.16s' }}
             >
               {t('hero.subtitle')}
@@ -94,7 +94,7 @@ export function Hero({ lang }: { lang: Language }) {
               className="pointer-events-none absolute -inset-4 rounded-[2rem] bg-brand-100/50 blur-2xl"
               aria-hidden="true"
             />
-            <div className="relative overflow-hidden rounded-panel border border-border bg-card shadow-float">
+            <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-card shadow-float">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={HERO_IMAGE_URL}

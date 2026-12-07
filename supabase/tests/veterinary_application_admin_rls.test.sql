@@ -35,13 +35,35 @@ SELECT ok(
     WHERE n.nspname = 'public'
       AND c.relname = 'veterinarian_directory'
       AND c.relkind = 'v'
-      AND coalesce(c.reloptions::text, '') ILIKE '%security_invoker=false%'
+      AND c.reloptions @> ARRAY['security_invoker=true', 'security_barrier=true']
   )
-  AND position('registration_number' IN pg_get_viewdef('public.veterinarian_directory'::regclass, true)) = 0
-  AND position('email' IN lower(pg_get_viewdef('public.veterinarian_directory'::regclass, true))) = 0,
-  'farmer directory uses a limited owner-context view without sensitive application fields'
+  AND position('get_veterinarian_directory' IN
+      pg_get_viewdef('public.veterinarian_directory'::regclass, true)) > 0
+  AND position('registration_number' IN lower(
+      pg_get_viewdef('public.veterinarian_directory'::regclass, true))) = 0
+  AND position('email' IN lower(
+      pg_get_viewdef('public.veterinarian_directory'::regclass, true))) = 0
+  AND EXISTS (
+    SELECT 1
+    FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'public'
+      AND p.proname = 'get_veterinarian_directory'
+      AND p.prosecdef
+      AND p.provolatile = 's'
+      AND p.proconfig @> ARRAY['search_path=""']
+      AND pg_get_function_result(p.oid) NOT ILIKE '%registration_number%'
+      AND pg_get_function_result(p.oid) NOT ILIKE '%email%'
+      AND has_function_privilege('authenticated', p.oid, 'EXECUTE')
+      AND NOT has_function_privilege('anon', p.oid, 'EXECUTE')
+      AND NOT EXISTS (
+        SELECT 1
+        FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+        WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE'
+      )
+  ),
+  'farmer directory uses an invoker security-barrier view backed by an authenticated-only, limited owner-context function'
 );
-
 
 SELECT ok(
   EXISTS (
@@ -51,7 +73,7 @@ SELECT ok(
     WHERE n.nspname = 'public'
       AND c.relname = 'veterinarian_directory'
       AND c.relkind = 'v'
-      AND coalesce(c.reloptions::text, '') ILIKE '%security_barrier=true%'
+      AND c.reloptions @> ARRAY['security_barrier=true']
   ),
   'approved-vet directory enforces a security barrier'
 );
@@ -64,13 +86,36 @@ SELECT ok(
     WHERE n.nspname = 'public'
       AND c.relname = 'veterinarian_relationship_profiles'
       AND c.relkind = 'v'
-      AND coalesce(c.reloptions::text, '') ILIKE '%security_barrier=true%'
+      AND c.reloptions @> ARRAY['security_invoker=true', 'security_barrier=true']
   )
-  AND position('farm_memberships' IN pg_get_viewdef('public.veterinarian_relationship_profiles'::regclass, true)) > 0
-  AND position('farm_veterinarians' IN pg_get_viewdef('public.veterinarian_relationship_profiles'::regclass, true)) > 0
-  AND position('vet_service_requests' IN pg_get_viewdef('public.veterinarian_relationship_profiles'::regclass, true)) > 0
-  AND position('auth.uid' IN pg_get_viewdef('public.veterinarian_relationship_profiles'::regclass, true)) > 0,
-  'linked-vet contact view is relationship-scoped and protected by a security barrier'
+  AND position('get_veterinarian_relationship_profiles' IN
+      pg_get_viewdef('public.veterinarian_relationship_profiles'::regclass, true)) > 0
+  AND EXISTS (
+    SELECT 1
+    FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'public'
+      AND p.proname = 'get_veterinarian_relationship_profiles'
+      AND p.prosecdef
+      AND p.provolatile = 's'
+      AND p.proconfig @> ARRAY['search_path=""']
+      AND pg_get_function_result(p.oid) ILIKE '%user_id uuid, full_name text, phone text, photo_path text, county text%'
+      AND has_function_privilege('authenticated', p.oid, 'EXECUTE')
+      AND NOT has_function_privilege('anon', p.oid, 'EXECUTE')
+      AND NOT EXISTS (
+        SELECT 1
+        FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+        WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE'
+      )
+      AND position('farm_memberships' IN pg_get_functiondef(p.oid)) > 0
+      AND position('farm_veterinarians' IN pg_get_functiondef(p.oid)) > 0
+      AND position('vet_service_requests' IN pg_get_functiondef(p.oid)) > 0
+      AND position('auth.uid' IN pg_get_functiondef(p.oid)) > 0
+      AND position('APPROVED' IN pg_get_functiondef(p.oid)) > 0
+      AND position('ACCEPTED' IN pg_get_functiondef(p.oid)) > 0
+      AND position('ACTIVE' IN pg_get_functiondef(p.oid)) > 0
+  ),
+  'linked-vet contacts are relationship-scoped by a restricted authenticated-only function behind an invoker security-barrier view'
 );
 
 SELECT ok(

@@ -21,17 +21,17 @@ export function PageHeader({
   return (
     <header
       className={cn(
-        'flex flex-wrap items-start justify-between gap-4 pb-1',
+        'flex flex-wrap items-start justify-between gap-4 border-b border-border/60 pb-5',
         className
       )}
     >
       <div className="min-w-0">
         {eyebrow && (
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-primary/80">
             {eyebrow}
           </p>
         )}
-        <h1 className="font-display text-2xl font-bold tracking-tight sm:text-[1.75rem]">
+        <h1 className="font-display text-[1.7rem] font-bold tracking-tight sm:text-3xl">
           {title}
         </h1>
         {description && (
@@ -59,9 +59,9 @@ export function SectionHeading({
   className,
 }: SectionHeadingProps) {
   return (
-    <div className={cn('mb-3 flex items-end justify-between gap-3', className)}>
+    <div className={cn('mb-4 flex items-end justify-between gap-3', className)}>
       <div className="min-w-0">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+        <h2 className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">
           {title}
         </h2>
         {description && (

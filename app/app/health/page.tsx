@@ -132,7 +132,7 @@ export default function HealthPage() {
   const activeTreatments = events.filter((e) => e.status === 'Active');
 
   return (
-    <div className="mx-auto max-w-shell space-y-4">
+    <div className="mx-auto max-w-[90rem] space-y-6">
       <PageHeader
         title={t('health.title')}
         description={t('health.subtitle')}
@@ -150,7 +150,7 @@ export default function HealthPage() {
       />
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
-      <TabsList>
+      <TabsList className="h-auto w-full justify-start gap-1 overflow-x-auto rounded-xl border border-border/70 bg-muted/50 p-1 sm:w-auto">
         <TabsTrigger value="records">{t('health.tab.records')}</TabsTrigger>
         <TabsTrigger value="vet">{t('health.tab.vet')}</TabsTrigger>
         <TabsTrigger value="invoices">Invoices</TabsTrigger>
@@ -158,7 +158,7 @@ export default function HealthPage() {
         <TabsTrigger value="messages">{t('health.tab.messages')}</TabsTrigger>
       </TabsList>
 
-      <TabsContent value="records" className="mt-4 space-y-4">
+      <TabsContent value="records" className="mt-5 space-y-5">
       {activeWithdrawalRecords.length > 0 && (
         <div className="grid gap-3 md:grid-cols-2">
           {activeMilkWithdrawals.length > 0 && (

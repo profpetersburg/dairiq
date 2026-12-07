@@ -17,14 +17,14 @@ const dairyFeatures = features.filter((_, index) => index !== 4);
 export function Features({ lang }: { lang: Language }) {
   const t = (key: string, params?: Record<string, string | number>) => landingT(lang, key, params);
   return (
-    <section id="features" className="relative py-20 lg:py-28">
+    <section id="features" className="relative py-16 sm:py-20 lg:py-28">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="mx-auto mb-14 max-w-2xl text-center">
-          <p className="text-sm font-semibold uppercase tracking-wide text-primary">{t('features.eyebrow')}</p>
-          <h2 className="mt-3 font-display text-3xl font-bold tracking-tight text-balance sm:text-4xl">
+        <div className="mx-auto mb-10 max-w-2xl text-center sm:mb-14">
+          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-primary">{t('features.eyebrow')}</p>
+          <h2 className="mt-3 font-display text-3xl font-bold tracking-tight text-balance sm:text-4xl lg:text-[2.75rem]">
             {t('features.title')}
           </h2>
-          <p className="mt-4 text-lg text-muted-foreground text-pretty">
+          <p className="mt-4 text-base leading-relaxed text-muted-foreground text-pretty sm:text-lg">
             {t('features.subtitle')}
           </p>
         </div>
@@ -38,7 +38,7 @@ export function Features({ lang }: { lang: Language }) {
               <div
                 key={feature.title}
                 className={cn(
-                  'group animate-fade-up relative overflow-hidden rounded-panel border border-border bg-card p-6 transition-[transform,box-shadow,border-color] duration-300 ease-smooth hover:-translate-y-1 hover:border-primary/25 hover:shadow-elevate',
+                  'group animate-fade-up relative overflow-hidden rounded-2xl border border-border/80 bg-card p-6 shadow-[0_1px_3px_rgba(15,61,46,0.035)] transition-[transform,box-shadow,border-color] duration-200 ease-smooth hover:-translate-y-1 hover:border-primary/25 hover:shadow-elevate sm:p-7',
                   wide && 'lg:col-span-2'
                 )}
                 style={{ animationDelay: `${i * 0.05}s` }}
@@ -48,7 +48,7 @@ export function Features({ lang }: { lang: Language }) {
                   aria-hidden="true"
                 />
                 <div className="relative flex items-start gap-4">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-tile bg-secondary text-secondary-foreground transition-colors duration-300 group-hover:bg-primary group-hover:text-primary-foreground">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-800 transition-colors duration-300 group-hover:bg-primary group-hover:text-primary-foreground">
                     <Icon className="h-5 w-5" aria-hidden="true" />
                   </div>
                   <div className="min-w-0">
@@ -67,7 +67,7 @@ export function Features({ lang }: { lang: Language }) {
                       { labelKey: 'features.stat.today', value: '24.2 L' },
                       { labelKey: 'features.stat.avg', value: '22.8 L' },
                     ].map((f) => (
-                      <div key={f.labelKey} className="rounded-lg bg-muted/60 px-3 py-2">
+                      <div key={f.labelKey} className="rounded-xl border border-border/60 bg-muted/40 px-3 py-2">
                         <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
                           {t(f.labelKey)}
                         </p>

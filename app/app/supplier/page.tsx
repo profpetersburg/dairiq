@@ -211,7 +211,7 @@ export default function SupplierPortalPage() {
   const BannerIcon = banner?.icon;
 
   return (
-    <div className="mx-auto max-w-5xl space-y-5">
+    <div className="mx-auto max-w-[90rem] space-y-6">
       <PageHeader
         title={t('mp.sup.title')}
         description={supplier.trading_name || supplier.legal_name}
@@ -298,7 +298,7 @@ export default function SupplierPortalPage() {
                   <Link
                     key={order.id}
                     href={`/app/supplier/orders/${order.id}`}
-                    className="flex items-center justify-between gap-3 rounded-tile border border-border p-3 transition-colors hover:bg-muted/50"
+                    className="flex items-center justify-between gap-3 rounded-xl border border-border/70 p-3.5 transition-colors hover:border-primary/20 hover:bg-muted/40"
                   >
                     <div className="min-w-0">
                       <p className="font-mono text-xs font-medium" data-numeric>{order.order_number}</p>
