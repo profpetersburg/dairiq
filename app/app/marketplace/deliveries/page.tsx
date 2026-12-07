@@ -21,7 +21,7 @@ import { cn } from '@/lib/utils';
 import { BuyerLiveTrackingMap } from '@/components/marketplace/buyer-live-tracking-map';
 
 /** Poll interval for the tracking map while a delivery is underway. */
-const TRACKING_POLL_MS = 30000;
+const TRACKING_POLL_MS = 10000;
 
 type TrackState = {
   tracking: BuyerTracking | null;
