@@ -137,7 +137,7 @@ export default function SupplierOrderDetailPage() {
 
   const eligibleDrivers = useMemo(
     () => drivers.filter(
-      (d) => d.relationship_status === 'ACTIVE' && d.verification_status === 'VERIFIED'
+      (d) => d.relationship_status === 'ACTIVE' && d.verification_status === 'VERIFIED' && d.availability === 'AVAILABLE' && d.live_assignments === 0
     ),
     [drivers]
   );
