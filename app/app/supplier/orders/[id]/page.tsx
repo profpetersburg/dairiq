@@ -336,7 +336,7 @@ export default function SupplierOrderDetailPage() {
                     ) : index === timelineIndex ? (
                       <span className="h-1.5 w-1.5 rounded-full bg-primary" />
                     ) : null}
-                    {t(`mp.status.${step}`)}
+                    {order.fulfilment_method === 'COLLECTION' && step === 'DISPATCHED' ? 'Ready for collection' : order.fulfilment_method === 'COLLECTION' && step === 'DELIVERED' ? 'Collected' : t(`mp.status.${step}`)}
                   </div>
                   {index < TIMELINE.length - 1 && (
                     <span className="text-muted-foreground/40">—</span>
