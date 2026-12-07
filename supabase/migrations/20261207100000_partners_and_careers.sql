@@ -34,7 +34,7 @@ create table if not exists public.job_applications (
   vacancy_id uuid references public.job_vacancies(id) on delete set null,
   vacancy_title text not null,
   full_name text not null check (char_length(trim(full_name)) between 2 and 160),
-  email text not null check (email ~* '^[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}$'),
+  email text not null check (email ~* '^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$'),
   phone text not null default '',
   linkedin_url text,
   cv_url text,
