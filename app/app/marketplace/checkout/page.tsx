@@ -52,6 +52,7 @@ export default function CheckoutPage() {
   const [fulfilmentMethod, setFulfilmentMethod] = useState<FulfilmentMethod>('DELIVERY');
   const [routeQuote, setRouteQuote] = useState<MarketplaceRouteQuote | null>(null);
   const [routeLoading, setRouteLoading] = useState(false);
+  const [routeRefresh, setRouteRefresh] = useState(0);
   const [routeError, setRouteError] = useState('');
   const [quotedFee, setQuotedFee] = useState<number | null>(null);
   const [address, setAddress] = useState('');
@@ -147,7 +148,7 @@ export default function CheckoutPage() {
       .catch((err) => { if (!cancelled) setRouteError(err instanceof Error ? err.message : 'Could not calculate the road route.'); })
       .finally(() => { if (!cancelled) setRouteLoading(false); });
     return () => { cancelled = true; };
-  }, [fulfilmentMethod, supplierId, zoneId, coords?.lat, coords?.lng]);
+  }, [fulfilmentMethod, supplierId, zoneId, coords?.lat, coords?.lng, routeRefresh]);
 
   useEffect(() => {
     if (fulfilmentMethod === 'COLLECTION') {
@@ -683,6 +684,12 @@ export default function CheckoutPage() {
               {routeLoading && <p className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Calculating road route…</p>}
               {routeError && <p className="rounded-md border border-amber-500/30 bg-amber-50 px-3 py-2 text-xs text-amber-800">{routeError}</p>}
               {routeQuote && <p className="text-xs text-muted-foreground">Road route: <strong>{routeQuote.roadDistanceKm.toFixed(2)} km</strong>{routeQuote.durationSeconds != null ? ` · approx. ${Math.max(1, Math.round(routeQuote.durationSeconds / 60))} min` : ''} · quote valid for 15 minutes</p>}
+              {coords && zoneId && (
+                <Button type="button" variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={() => setRouteRefresh((value) => value + 1)} disabled={routeLoading}>
+                  {routeLoading ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
+                  Recalculate road route
+                </Button>
+              )}
                 </>
               )}
             </CardContent>
