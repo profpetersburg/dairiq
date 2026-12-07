@@ -20,7 +20,6 @@ const navLinks = [
   { key: 'nav.veterinary', href: '/veterinarians' },
   { key: 'nav.howItWorks', href: '#how-it-works' },
   { key: 'nav.pricing', href: '/pricing' },
-  { key: 'nav.about', href: '/about' },
 ];
 
 const productLinks = [
@@ -52,6 +51,7 @@ export function Navbar({ lang }: { lang: Language }) {
   const [progress, setProgress] = useState(0);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [productsOpen, setProductsOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
   const [openGroup, setOpenGroup] = useState<string | null>(null);
 
   const onScroll = useCallback(() => {
@@ -149,6 +149,14 @@ export function Navbar({ lang }: { lang: Language }) {
                 {t(link.key)}
               </Link>
             ))}
+            <div className="relative" onMouseEnter={() => setAboutOpen(true)} onMouseLeave={() => setAboutOpen(false)}>
+              <button type="button" onClick={() => setAboutOpen(v => !v)} aria-expanded={aboutOpen} className="flex items-center gap-1 rounded-xl px-3 py-2.5 text-[13px] font-semibold text-foreground/70 transition-colors hover:bg-muted/70 hover:text-foreground">
+                {t('nav.about')}<ChevronDown className={cn('h-4 w-4 transition-transform', aboutOpen && 'rotate-180')} aria-hidden="true" />
+              </button>
+              {aboutOpen && <div className="absolute right-0 top-full pt-2"><div className="w-52 rounded-xl border border-border bg-card p-2 shadow-float">
+                {[{ label: 'Overview', href: '/about' }, { label: 'Partners', href: '/partners' }, { label: 'Careers', href: '/careers' }].map(item => <Link key={item.href} href={item.href} onClick={() => setAboutOpen(false)} className="block rounded-lg px-3 py-2.5 text-sm font-medium text-foreground/80 hover:bg-muted hover:text-foreground">{item.label}</Link>)}
+              </div></div>}
+            </div>
             <Link
               href="/join"
               className="ml-1 flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-3 py-2 text-sm font-semibold text-primary transition-all hover:border-primary/50 hover:bg-primary/15"
@@ -230,6 +238,12 @@ export function Navbar({ lang }: { lang: Language }) {
                   {t(link.key)}
                 </Link>
               ))}
+              <button type="button" className="flex min-h-touch w-full items-center justify-between rounded-lg px-4 text-left text-sm font-medium text-foreground/80 hover:bg-muted" onClick={() => setOpenGroup(openGroup === 'about' ? null : 'about')} aria-expanded={openGroup === 'about'}>
+                {t('nav.about')}<ChevronDown className={cn('h-4 w-4 transition-transform', openGroup === 'about' && 'rotate-180')} />
+              </button>
+              {openGroup === 'about' && <div className="ml-3 border-l border-border pl-3">
+                {[{ label: 'Overview', href: '/about' }, { label: 'Partners', href: '/partners' }, { label: 'Careers', href: '/careers' }].map(item => <Link key={item.href} href={item.href} onClick={() => setMobileOpen(false)} className="flex min-h-touch items-center rounded-lg px-4 text-sm text-muted-foreground hover:bg-muted hover:text-foreground">{item.label}</Link>)}
+              </div>}
               <Link
                 href="/join"
                 className="mt-1.5 flex min-h-touch items-center gap-2 rounded-lg border border-primary/30 bg-primary/10 px-4 text-sm font-semibold text-primary transition-colors hover:bg-primary/15"
