@@ -21,7 +21,7 @@ import { useSupplier } from '@/lib/use-supplier';
 import { formatMoney, type DeliveryZone } from '@/lib/marketplace';
 import { cn } from '@/lib/utils';
 
-type PricingMode = 'FLAT' | 'ORDER_VALUE' | 'WEIGHT_BASED';
+type PricingMode = 'FLAT' | 'ORDER_VALUE' | 'WEIGHT_BASED' | 'DISTANCE_BAND';
 
 type Band = { threshold: string; fee: string };
 
@@ -53,7 +53,7 @@ const EMPTY_ZONE: ZoneForm = {
   bands: [{ threshold: '', fee: '' }],
 };
 
-const PRICING_MODES: PricingMode[] = ['FLAT', 'ORDER_VALUE', 'WEIGHT_BASED'];
+const PRICING_MODES: PricingMode[] = ['FLAT', 'ORDER_VALUE', 'WEIGHT_BASED', 'DISTANCE_BAND'];
 
 /** Read whichever band column matches the pricing mode. */
 function bandsFor(mode: PricingMode, zone: DeliveryZone): Band[] {
@@ -67,6 +67,11 @@ function bandsFor(mode: PricingMode, zone: DeliveryZone): Band[] {
     if (bands.length === 0) return [{ threshold: '', fee: '' }];
     return bands.map((b) => ({ threshold: String(b.max_kg ?? ''), fee: String(b.fee ?? '') }));
   }
+  if (mode === 'DISTANCE_BAND') {
+    const bands = zone.distance_bands ?? [];
+    if (bands.length === 0) return [{ threshold: '', fee: '' }];
+    return bands.map((b) => ({ threshold: String(b.max_km ?? ''), fee: String(b.fee ?? '') }));
+  }
   return [{ threshold: '', fee: '' }];
 }
 
@@ -77,9 +82,9 @@ function buildBands(mode: PricingMode, bands: Band[]) {
     .sort((a, b) => a.threshold - b.threshold);
 
   if (clean.length === 0) return null;
-  return mode === 'ORDER_VALUE'
-    ? clean.map((b) => ({ min_value: b.threshold, fee: b.fee }))
-    : clean.map((b) => ({ max_kg: b.threshold, fee: b.fee }));
+  if (mode === 'ORDER_VALUE') return clean.map((b) => ({ min_value: b.threshold, fee: b.fee }));
+  if (mode === 'DISTANCE_BAND') return clean.map((b) => ({ max_km: b.threshold, fee: b.fee }));
+  return clean.map((b) => ({ max_kg: b.threshold, fee: b.fee }));
 }
 
 export default function SupplierDeliveryPage() {
@@ -183,7 +188,7 @@ export default function SupplierDeliveryPage() {
       estimated_days_max: maxDays,
       is_active: form.is_active,
       is_rural: form.is_rural,
-      distance_bands: null,
+      distance_bands: form.pricing_mode === 'DISTANCE_BAND' ? bands : null,
       order_value_rules: form.pricing_mode === 'ORDER_VALUE' ? bands : null,
       weight_bands: form.pricing_mode === 'WEIGHT_BASED' ? bands : null,
     };
@@ -253,8 +258,11 @@ export default function SupplierDeliveryPage() {
     );
   }
 
-  const bandLabel =
-    form.pricing_mode === 'ORDER_VALUE' ? t('mp.del.minValue') : t('mp.del.maxWeight');
+  const bandLabel = form.pricing_mode === 'ORDER_VALUE'
+    ? t('mp.del.minValue')
+    : form.pricing_mode === 'DISTANCE_BAND'
+      ? 'Maximum road distance (km)'
+      : t('mp.del.maxWeight');
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
@@ -403,12 +411,12 @@ export default function SupplierDeliveryPage() {
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {PRICING_MODES.map((m) => (
-                        <SelectItem key={m} value={m}>{t(`mp.del.mode.${m}`)}</SelectItem>
+                        <SelectItem key={m} value={m}>{m === 'DISTANCE_BAND' ? 'Distance-based (road km)' : t(`mp.del.mode.${m}`)}</SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                   <p className="text-xs text-muted-foreground">
-                    {t(`mp.del.modeHint.${form.pricing_mode}`)}
+                    {form.pricing_mode === 'DISTANCE_BAND' ? 'The buyer sees a delivery fee based on the automatically calculated road distance from your saved pickup GPS location.' : t(`mp.del.modeHint.${form.pricing_mode}`)}
                   </p>
                 </div>
 
