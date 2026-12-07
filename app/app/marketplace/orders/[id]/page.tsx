@@ -107,6 +107,7 @@ export default function OrderDetailPage() {
   const [items, setItems] = useState<OrderItem[]>([]);
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [supplierName, setSupplierName] = useState('');
+  const [supplierPickupAddress, setSupplierPickupAddress] = useState('');
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [acting, setActing] = useState(false);
@@ -147,15 +148,18 @@ export default function OrderDetailPage() {
       const record = data as MarketplaceOrder;
       setOrder(record);
 
-      const [lines, pays, sup] = await Promise.all([
+      const [lines, pays, sup, pickup] = await Promise.all([
         fetchOrderItems([record.id]),
         fetchOrderPayments([record.id]),
         supabase.rpc('marketplace_public_supplier', { p_supplier_id: record.supplier_id }),
+        supabase.rpc('marketplace_public_supplier_pickup', { p_supplier_id: record.supplier_id }),
       ]);
       setItems(lines);
       setPayments(pays);
       const supplierRow = (sup.data as { trading_name: string | null; legal_name: string }[] | null)?.[0];
       setSupplierName(supplierRow?.trading_name || supplierRow?.legal_name || '');
+      const pickupRow = (pickup.data as { physical_address: string | null; county: string | null; town: string | null }[] | null)?.[0];
+      setSupplierPickupAddress([pickupRow?.physical_address, pickupRow?.town, pickupRow?.county].filter(Boolean).join(', '));
 
       // Reviews only exist once the order has arrived, so there is nothing to fetch before then.
       if (record.status === 'DELIVERED') {
@@ -435,6 +439,7 @@ export default function OrderDetailPage() {
                 <div className="rounded-tile border border-brand-200 bg-brand-50 px-3 py-3 text-sm text-brand-800">
                   <p className="font-semibold">Self-collection selected</p>
                   <p className="mt-1">No delivery fee was charged. The supplier will confirm when your order is ready for collection.</p>
+                  {supplierPickupAddress && <p className="mt-2 font-medium">Collection point: {supplierPickupAddress}</p>}
                 </div>
               ) : <p>{order.delivery_address || '—'}</p>}
               {order.fulfilment_method !== 'COLLECTION' && order.delivery_instructions && (
