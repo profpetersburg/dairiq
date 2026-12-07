@@ -403,11 +403,12 @@ export default function SupplierOrderDetailPage() {
               <div className="flex items-start gap-2 rounded-md border border-border bg-muted/40 px-3 py-2">
                 <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
                 <div className="min-w-0">
-                  <p>{order.delivery_address || '—'}</p>
-                  {order.delivery_instructions && (
+                  <p>{order.fulfilment_method === 'COLLECTION' ? 'Buyer will collect from your supplier location.' : order.delivery_address || '—'}</p>
+                  {order.fulfilment_method === 'COLLECTION' ? <p className="mt-1 text-xs text-muted-foreground">No driver assignment is required. Confirm when the order is ready, then mark it collected after handover.</p> : order.delivery_instructions && (
                     <p className="mt-1 text-xs text-muted-foreground">{order.delivery_instructions}</p>
                   )}
-                  {order.delivery_lat != null && order.delivery_lng != null && (
+                  {order.fulfilment_method === 'DELIVERY' && order.delivery_distance_km != null && <p className="mt-1 text-xs text-muted-foreground">Road distance: {Number(order.delivery_distance_km).toFixed(2)} km</p>}
+                  {order.fulfilment_method !== 'COLLECTION' && order.delivery_lat != null && order.delivery_lng != null && (
                     <p className="mt-1 font-mono text-xs text-muted-foreground">
                       {Number(order.delivery_lat).toFixed(5)}, {Number(order.delivery_lng).toFixed(5)}
                     </p>
@@ -576,8 +577,8 @@ export default function SupplierOrderDetailPage() {
                   </div>
                 )}
                 <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground">{t('mp.basket.delivery')}</span>
-                  <span className="tabular-nums">{formatMoney(order.delivery_fee, order.currency)}</span>
+                  <span className="text-muted-foreground">{order.fulfilment_method === 'COLLECTION' ? 'Collection' : t('mp.basket.delivery')}</span>
+                  <span className="tabular-nums">{order.fulfilment_method === 'COLLECTION' ? 'No charge' : formatMoney(order.delivery_fee, order.currency)}</span>
                 </div>
                 <div className="flex items-center justify-between border-t border-border pt-2">
                   <span className="font-semibold">{t('mp.basket.total')}</span>
@@ -614,11 +615,11 @@ export default function SupplierOrderDetailPage() {
                     ) : (
                       <CheckCircle2 className="mr-1.5 h-4 w-4" />
                     )}
-                    {t(`mp.sord.${SUPPLIER_ADVANCE_KEY[next]}`)}
+                    {order.fulfilment_method === 'COLLECTION' && next === 'DISPATCHED' ? 'Mark ready for collection' : order.fulfilment_method === 'COLLECTION' && next === 'DELIVERED' ? 'Mark collected' : t(`mp.sord.${SUPPLIER_ADVANCE_KEY[next]}`)}
                   </Button>
                 )}
 
-                {!isAwaitingPayment && !assignment && eligibleDrivers.length > 0 &&
+                {order.fulfilment_method !== 'COLLECTION' && !isAwaitingPayment && !assignment && eligibleDrivers.length > 0 &&
                   ['ACCEPTED', 'PREPARING', 'DISPATCHED'].includes(order.status) && (
                   <Button
                     variant="outline"
