@@ -87,6 +87,10 @@ export default function DriverPortalPage() {
   const [busy, setBusy] = useState<string | null>(null);
 
   const [form, setForm] = useState(EMPTY_REGISTRATION);
+  const [kycFiles, setKycFiles] = useState<{
+    idFront: File | null; idBack: File | null; licence: File | null;
+    logbook: File | null; vehiclePhoto: File | null;
+  }>({ idFront: null, idBack: null, licence: null, logbook: null, vehiclePhoto: null });
   const [formError, setFormError] = useState('');
   const [expanded, setExpanded] = useState<string | null>(null);
   const [proofDraft, setProofDraft] = useState<Record<string, ProofDraft>>({});
@@ -198,33 +202,64 @@ export default function DriverPortalPage() {
 
   const register = async () => {
     setFormError('');
-    if (form.fullName.trim().length < 2) {
-      setFormError(t('mp.drv.fullName'));
-      return;
-    }
-    if (form.phone.replace(/\D/g, '').length < 9) {
-      setFormError(t('mp.drv.phonePlaceholder'));
-      return;
-    }
+    const digits = form.phone.replace(/\D/g, '');
+    const normalizedPhone = digits.startsWith('0') ? `254${digits.slice(1)}`
+      : digits.startsWith('254') ? digits : `254${digits}`;
+    const isMotorVehicle = form.vehicleType !== 'BICYCLE';
+    const plate = form.vehicleRegistration.toUpperCase().replace(/\s+/g, ' ').trim();
+    if (form.fullName.trim().length < 2) return setFormError('Enter the driver’s full legal name.');
+    if (!/^254[17]\d{8}$/.test(normalizedPhone)) return setFormError('Enter a valid Kenyan mobile number, e.g. 0712 345 678 or +254 712 345 678.');
+    if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) return setFormError('Enter a valid email address.');
+    if (!/^\d{7,8}$/.test(form.idNumber.trim())) return setFormError('Enter a Kenyan National ID number (7–8 digits).');
+    if (isMotorVehicle && !/^K[A-Z]{2}\s?\d{3}[A-Z]$/.test(plate)) return setFormError('Enter the vehicle registration in Kenyan format, e.g. KDA 123A.');
+    if (isMotorVehicle && !/^[A-Z0-9/-]{5,20}$/i.test(form.licenceNumber.trim())) return setFormError('Enter a valid driving licence reference (5–20 letters or numbers).');
+    if (!form.baseCounty || !form.baseTown) return setFormError('Select the driver’s base county and town.');
+    const capacity = Number(form.vehicleCapacity);
+    if (!form.vehicleCapacity || !Number.isFinite(capacity) || capacity <= 0) return setFormError('Enter vehicle carrying capacity in kilograms.');
+    if (!kycFiles.idFront || !kycFiles.idBack || !kycFiles.vehiclePhoto) return setFormError('Upload both sides of the National ID and a clear vehicle photo.');
+    if (isMotorVehicle && (!kycFiles.licence || !kycFiles.logbook)) return setFormError('Upload the driving licence and vehicle logbook or proof of authorisation.');
+    const allFiles = Object.values(kycFiles).filter((file): file is File => file instanceof File);
+    if (allFiles.some(file => file.size > 10 * 1024 * 1024)) return setFormError('Each document must be 10 MB or smaller.');
+    if (allFiles.some(file => !['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(file.type))) return setFormError('Documents must be JPG, PNG, WebP or PDF files.');
     setBusy('register');
+    const uploadedPaths: string[] = [];
     try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) throw new Error('Please sign in again before submitting your application.');
+      const uploadDocument = async (kind: string, file: File | null) => {
+        if (!file) return;
+        const extension = file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin';
+        const path = `${user.id}/${kind}-${crypto.randomUUID()}.${extension}`;
+        const { error } = await supabase.storage.from('driver-kyc').upload(path, file, {
+          contentType: file.type, upsert: false,
+        });
+        if (error) throw error;
+        uploadedPaths.push(path);
+      };
+      await uploadDocument('national-id-front', kycFiles.idFront);
+      await uploadDocument('national-id-back', kycFiles.idBack);
+      await uploadDocument('driving-licence', kycFiles.licence);
+      await uploadDocument('vehicle-logbook', kycFiles.logbook);
+      await uploadDocument('vehicle-photo', kycFiles.vehiclePhoto);
       await registerAsDriver({
         fullName: form.fullName.trim(),
-        phone: form.phone.trim(),
+        phone: `+${normalizedPhone}`,
         email: form.email.trim() || null,
         vehicleType: form.vehicleType,
-        vehicleRegistration: form.vehicleRegistration.trim() || null,
-        vehicleCapacityKg: form.vehicleCapacity ? Number(form.vehicleCapacity) : null,
-        baseTown: form.baseTown.trim() || null,
-        baseCounty: form.baseCounty.trim() || null,
-        idNumber: form.idNumber.trim() || null,
-        licenceNumber: form.licenceNumber.trim() || null,
+        vehicleRegistration: isMotorVehicle ? plate : null,
+        vehicleCapacityKg: capacity,
+        baseTown: form.baseTown,
+        baseCounty: form.baseCounty,
+        idNumber: form.idNumber.trim(),
+        licenceNumber: isMotorVehicle ? form.licenceNumber.trim().toUpperCase() : null,
         acceptsTracking: form.acceptsTracking,
       });
-      toast.success(t('mp.drv.registeredToast'));
+      toast.success('Application submitted. Your documents are private and your driver profile is pending verification.');
+      setKycFiles({ idFront: null, idBack: null, licence: null, logbook: null, vehiclePhoto: null });
       await load();
-    } catch {
-      setFormError(t('mp.drv.registerFailed'));
+    } catch (error) {
+      if (uploadedPaths.length) await supabase.storage.from('driver-kyc').remove(uploadedPaths);
+      setFormError(error instanceof Error ? error.message : t('mp.drv.registerFailed'));
     }
     setBusy(null);
   };
@@ -452,7 +487,7 @@ export default function DriverPortalPage() {
                   name="phone"
                   autoComplete="tel"
                   inputMode="tel"
-                  placeholder={t('mp.drv.phonePlaceholder')}
+                  placeholder="0712 345 678 or +254 712 345 678"
                   value={form.phone}
                   onChange={(e) => setForm({ ...form, phone: e.target.value })}
                 />
@@ -487,22 +522,15 @@ export default function DriverPortalPage() {
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="drv-reg">{t('mp.drv.vehicleRegistration')}</Label>
-                <Input
-                  id="drv-reg"
-                  name="vehicle-registration"
-                  autoComplete="off"
-                  value={form.vehicleRegistration}
-                  onChange={(e) => setForm({ ...form, vehicleRegistration: e.target.value })}
-                />
-              </div>
-              <div className="space-y-1.5">
                 <Label htmlFor="drv-cap">{t('mp.drv.vehicleCapacity')}</Label>
                 <Input
                   id="drv-cap"
                   name="vehicle-capacity"
-                  inputMode="numeric"
+                  type="number"
+                  min="0.1"
+                  step="0.1"
                   autoComplete="off"
+                  placeholder="e.g. 500"
                   value={form.vehicleCapacity}
                   onChange={(e) => setForm({ ...form, vehicleCapacity: e.target.value })}
                 />
@@ -537,27 +565,50 @@ export default function DriverPortalPage() {
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="drv-id">{t('mp.drv.idNumber')}</Label>
-                <Input
-                  id="drv-id"
-                  name="id-number"
-                  autoComplete="off"
-                  value={form.idNumber}
-                  onChange={(e) => setForm({ ...form, idNumber: e.target.value })}
-                />
+                <Label htmlFor="drv-id">Kenyan National ID number</Label>
+                <Input id="drv-id" name="id-number" inputMode="numeric" maxLength={8}
+                  placeholder="7 or 8 digit ID number" value={form.idNumber}
+                  onChange={(e) => setForm({ ...form, idNumber: e.target.value.replace(/\\D/g, '').slice(0, 8) })} />
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="drv-licence">{t('mp.drv.licenceNumber')}</Label>
-                <Input
-                  id="drv-licence"
-                  name="licence-number"
-                  autoComplete="off"
-                  value={form.licenceNumber}
-                  onChange={(e) => setForm({ ...form, licenceNumber: e.target.value })}
-                />
-              </div>
+              {form.vehicleType !== 'BICYCLE' && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="drv-licence">Driving licence number</Label>
+                  <Input id="drv-licence" name="licence-number" autoComplete="off"
+                    placeholder="Enter licence reference" value={form.licenceNumber}
+                    onChange={(e) => setForm({ ...form, licenceNumber: e.target.value.toUpperCase() })} />
+                </div>
+              )}
+              {form.vehicleType !== 'BICYCLE' && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="drv-reg">Vehicle registration (Kenya)</Label>
+                  <Input id="drv-reg" name="vehicle-registration" autoComplete="off"
+                    placeholder="KDA 123A" value={form.vehicleRegistration.toUpperCase()}
+                    onChange={(e) => setForm({ ...form, vehicleRegistration: e.target.value.toUpperCase() })} />
+                </div>
+              )}
             </div>
 
+            <div className="space-y-3 rounded-lg border p-4">
+              <div>
+                <h3 className="text-sm font-semibold">Identity and vehicle documents</h3>
+                <p className="text-xs text-muted-foreground">Private uploads for administrator verification only. JPG, PNG, WebP or PDF; maximum 10 MB each.</p>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                {([
+                  ['idFront', 'National ID – front', true],
+                  ['idBack', 'National ID – back', true],
+                  ['licence', 'Driving licence', form.vehicleType !== 'BICYCLE'],
+                  ['logbook', 'Vehicle logbook / proof of authorisation', form.vehicleType !== 'BICYCLE'],
+                  ['vehiclePhoto', 'Vehicle photo', true],
+                ] as const).filter(([, , required]) => required).map(([key, label]) => (
+                  <div className="space-y-1.5" key={key}>
+                    <Label htmlFor={`drv-doc-${key}`}>{label} <span className="text-destructive">*</span></Label>
+                    <Input id={`drv-doc-${key}`} type="file" accept="image/jpeg,image/png,image/webp,application/pdf"
+                      onChange={(e) => setKycFiles(prev => ({ ...prev, [key]: e.target.files?.[0] ?? null }))} />
+                  </div>
+                ))}
+              </div>
+            </div>
             <div className="flex items-start gap-3 rounded-lg border border-border bg-muted/40 p-3">
               <Switch
                 checked={form.acceptsTracking}

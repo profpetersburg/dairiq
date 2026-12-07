@@ -12,11 +12,15 @@ import { Logo } from '@/components/brand/logo';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth-context';
 import { cn } from '@/lib/utils';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { KENYA_COUNTIES, townsForCounty } from '@/lib/kenya-locations';
 
 export default function SignUpPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [farmName, setFarmName] = useState('');
+  const [farmCounty, setFarmCounty] = useState('');
+  const [farmTown, setFarmTown] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -98,6 +102,11 @@ export default function SignUpPage() {
     }
 
     // Normal signup — create account + org + farm
+    if (!intent && (!farmName.trim() || !farmCounty || !farmTown)) {
+      setError('Please enter your farm name and select its county and town.');
+      setLoading(false);
+      return;
+    }
     const { data, error } = await supabase.auth.signUp({ email, password });
     if (error) {
       setError(error.message);
@@ -122,7 +131,7 @@ export default function SignUpPage() {
 
       const { error: farmError } = await supabase
         .from('farms')
-        .insert({ name: farmName, user_id: data.user.id, org_id: orgData.id });
+        .insert({ name: farmName.trim(), location: farmTown, country: 'Kenya', county: farmCounty, town: farmTown, currency: 'KES', user_id: data.user.id, org_id: orgData.id });
       if (farmError) {
         setError('Account created but farm setup failed. You can add your farm later.');
       }
@@ -222,6 +231,7 @@ export default function SignUpPage() {
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-4">
               {!inviteToken && !intent && (
+                <>
                 <div className="space-y-2">
                   <Label htmlFor="farmName">Farm name</Label>
                   <Input
@@ -231,8 +241,28 @@ export default function SignUpPage() {
                     value={farmName}
                     onChange={(e) => setFarmName(e.target.value)}
                     disabled={loading}
+                    required
                   />
                 </div>
+                <div className="space-y-2">
+                  <Label htmlFor="signup-farm-county">County</Label>
+                  <Select value={farmCounty} onValueChange={(value) => { setFarmCounty(value); setFarmTown(''); }} disabled={loading}>
+                    <SelectTrigger id="signup-farm-county"><SelectValue placeholder="Select county" /></SelectTrigger>
+                    <SelectContent>
+                      {KENYA_COUNTIES.map((value) => <SelectItem key={value} value={value}>{value}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="signup-farm-town">Town</Label>
+                  <Select value={farmTown} onValueChange={setFarmTown} disabled={loading || !farmCounty}>
+                    <SelectTrigger id="signup-farm-town"><SelectValue placeholder={farmCounty ? 'Select town' : 'Select county first'} /></SelectTrigger>
+                    <SelectContent>
+                      {townsForCounty(farmCounty).map((value) => <SelectItem key={value} value={value}>{value}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+                </>
               )}
               <div className="space-y-2">
                 <Label htmlFor="email">Email</Label>
