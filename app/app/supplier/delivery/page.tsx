@@ -35,6 +35,7 @@ type ZoneForm = {
   estimated_days_min: string;
   estimated_days_max: string;
   is_active: boolean;
+  is_rural: boolean;
   bands: Band[];
 };
 
@@ -48,6 +49,7 @@ const EMPTY_ZONE: ZoneForm = {
   estimated_days_min: '1',
   estimated_days_max: '3',
   is_active: true,
+  is_rural: false,
   bands: [{ threshold: '', fee: '' }],
 };
 
@@ -134,6 +136,7 @@ export default function SupplierDeliveryPage() {
       estimated_days_min: String(zone.estimated_days_min),
       estimated_days_max: String(zone.estimated_days_max),
       is_active: zone.is_active,
+      is_rural: Boolean(zone.is_rural),
       bands: bandsFor(mode, zone),
     });
     setFormError('');
@@ -179,6 +182,7 @@ export default function SupplierDeliveryPage() {
       estimated_days_min: minDays,
       estimated_days_max: maxDays,
       is_active: form.is_active,
+      is_rural: form.is_rural,
       distance_bands: null,
       order_value_rules: form.pricing_mode === 'ORDER_VALUE' ? bands : null,
       weight_bands: form.pricing_mode === 'WEIGHT_BASED' ? bands : null,
@@ -308,6 +312,7 @@ export default function SupplierDeliveryPage() {
                         </Badge>
                       )}
                     </div>
+                    {zone.is_rural && <Badge variant="secondary" className="mt-1">Rural return allowance</Badge>}
                     <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
                       <Clock className="h-3 w-3" />
                       {t('mp.del.etaValue', {
@@ -527,6 +532,17 @@ export default function SupplierDeliveryPage() {
                   ))}
                 </div>
               )}
+
+              <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2.5">
+                <div>
+                  <p className="text-sm font-medium">Rural delivery zone</p>
+                  <p className="text-xs text-muted-foreground">Adds the configured partial return-distance allowance to driver earnings.</p>
+                </div>
+                <Switch
+                  checked={form.is_rural}
+                  onCheckedChange={(v) => setForm({ ...form, is_rural: v })}
+                />
+              </div>
 
               <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2.5">
                 <div>
