@@ -43,6 +43,12 @@ jobs:
         uses: supabase/setup-cli@v1
         with:
           version: latest
+      - name: Set an isolated local database port
+        run: |
+          cat >> supabase/config.toml <<'EOF'
+          [db]
+          port = 55432
+          EOF
       - name: Start disposable local Supabase
         run: supabase start -x studio,edge-runtime,logflare,vector
       - name: Rebuild local database from migrations
