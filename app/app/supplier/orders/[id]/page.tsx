@@ -70,7 +70,6 @@ export default function SupplierOrderDetailPage() {
   const [cancelReason, setCancelReason] = useState('');
   const [assignOpen, setAssignOpen] = useState(false);
   const [assignDriverId, setAssignDriverId] = useState('');
-  const [assignFee, setAssignFee] = useState('');
   const [assignNotes, setAssignNotes] = useState('');
   const [assignError, setAssignError] = useState('');
 
@@ -184,12 +183,11 @@ export default function SupplierOrderDetailPage() {
         driverId: assignDriverId,
         notes: assignNotes.trim() || undefined,
         estimatedArrivalAt: null,
-        feeToDriver: assignFee ? Number(assignFee) : null,
+        distanceKm: order.fulfilment_method === 'DELIVERY' ? order.delivery_distance_km : null,
       });
       toast.success(t('mp.sd.assigned'));
       setAssignOpen(false);
       setAssignDriverId('');
-      setAssignFee('');
       setAssignNotes('');
       await load();
     } catch {
@@ -729,16 +727,13 @@ export default function SupplierOrderDetailPage() {
                     </div>
                   </div>
 
-                  <div className="space-y-1.5">
-                    <Label htmlFor="assign-fee">{t('mp.sord.feeToDriver')}</Label>
-                    <Input
-                      id="assign-fee"
-                      type="number"
-                      inputMode="decimal"
-                      placeholder="0.00"
-                      value={assignFee}
-                      onChange={(e) => setAssignFee(e.target.value)}
-                    />
+                  <div className="rounded-lg border border-border bg-muted/30 p-3 text-sm">
+                    <p className="font-medium">Automatic driver earnings</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {order.delivery_distance_km != null
+                        ? `Calculated from the buyer's ${Number(order.delivery_distance_km).toFixed(2)} km road route and the selected driver's vehicle pricing.`
+                        : 'A valid road distance is required before assigning a driver.'}
+                    </p>
                   </div>
 
                   <div className="space-y-1.5">
