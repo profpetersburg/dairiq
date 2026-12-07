@@ -10,9 +10,10 @@ type Props = {
   destinationLat?: number | null;
   destinationLng?: number | null;
   destinationAddress?: string | null;
+  useDeviceLocation?: boolean;
 };
 
-export function DeliveryRouteMap({ assignmentId, destinationLat, destinationLng, destinationAddress }: Props) {
+export function DeliveryRouteMap({ assignmentId, destinationLat, destinationLng, destinationAddress, useDeviceLocation = false }: Props) {
   const { t } = usePreferences();
   const [points, setPoints] = useState<RoutePoint[]>([]);
   const [current, setCurrent] = useState<{ lat: number; lng: number } | null>(null);
@@ -37,13 +38,13 @@ export function DeliveryRouteMap({ assignmentId, destinationLat, destinationLng,
   }, [load]);
 
   useEffect(() => {
-    if (!('geolocation' in navigator)) return;
+    if (!useDeviceLocation || !('geolocation' in navigator)) return;
     navigator.geolocation.getCurrentPosition(
       (position) => setCurrent({ lat: position.coords.latitude, lng: position.coords.longitude }),
       () => undefined,
       { enableHighAccuracy: true, maximumAge: 60000, timeout: 10000 }
     );
-  }, []);
+  }, [useDeviceLocation]);
 
   const dest = destinationLat != null && destinationLng != null
     ? { lat: Number(destinationLat), lng: Number(destinationLng) }
