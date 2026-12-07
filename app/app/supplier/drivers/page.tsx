@@ -28,6 +28,7 @@ import {
 } from '@/lib/marketplace';
 import { cn } from '@/lib/utils';
 import { Star } from 'lucide-react';
+import { DeliveryRouteMap } from '@/components/driver/delivery-route-map';
 
 export default function SupplierDeliveriesPage() {
   const { t } = usePreferences();
@@ -104,6 +105,18 @@ export default function SupplierDeliveriesPage() {
     else setLoading(false);
   }, [supplier, load]);
 
+  // Keep the selected supplier tracking panel fresh while it is open.
+  useEffect(() => {
+    if (!track) return;
+    const timer = window.setInterval(async () => {
+      try {
+        const points = await fetchDeliveryLocations(track.id);
+        setTrack((current) => current?.id === track.id ? { id: track.id, points } : current);
+      } catch { /* retain last known point during temporary network loss */ }
+    }, 20000);
+    return () => window.clearInterval(timer);
+  }, [track?.id]);
+
   const liveAssignmentByOrder = useMemo(() => {
     const map = new Map<string, DeliveryAssignment>();
     for (const a of assignments) {
@@ -123,7 +136,11 @@ export default function SupplierDeliveriesPage() {
   const eligibleDrivers = useMemo(
     () =>
       drivers.filter(
-        (d) => d.relationship_status === 'ACTIVE' && d.verification_status === 'VERIFIED'
+        (d) =>
+          d.relationship_status === 'ACTIVE' &&
+          d.verification_status === 'VERIFIED' &&
+          d.availability === 'AVAILABLE' &&
+          d.live_assignments === 0
       ),
     [drivers]
   );
@@ -456,6 +473,14 @@ export default function SupplierDeliveriesPage() {
                               </>
                             )}
                           </div>
+                        )}
+                        {['ACCEPTED', 'IN_TRANSIT', 'ARRIVED'].includes(assignment.status) && (
+                          <DeliveryRouteMap
+                            assignmentId={assignment.id}
+                            destinationLat={order.delivery_lat}
+                            destinationLng={order.delivery_lng}
+                            destinationAddress={order.delivery_address}
+                          />
                         )}
                       </div>
                     ) : (

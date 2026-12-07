@@ -32,6 +32,7 @@ import {
   type SupplierDriver,
 } from '@/lib/marketplace';
 import { OrderChat } from '@/components/order/order-chat';
+import { DeliveryRouteMap } from '@/components/driver/delivery-route-map';
 import { cn } from '@/lib/utils';
 
 const TIMELINE: MarketplaceOrder['status'][] = [
@@ -136,7 +137,7 @@ export default function SupplierOrderDetailPage() {
 
   const eligibleDrivers = useMemo(
     () => drivers.filter(
-      (d) => d.relationship_status === 'ACTIVE' && d.verification_status === 'VERIFIED'
+      (d) => d.relationship_status === 'ACTIVE' && d.verification_status === 'VERIFIED' && d.availability === 'AVAILABLE' && d.live_assignments === 0
     ),
     [drivers]
   );
@@ -511,6 +512,15 @@ export default function SupplierOrderDetailPage() {
                       </Button>
                     )}
                   </div>
+                )}
+
+                {['ACCEPTED', 'IN_TRANSIT', 'ARRIVED'].includes(assignment.status) && (
+                  <DeliveryRouteMap
+                    assignmentId={assignment.id}
+                    destinationLat={order.delivery_lat}
+                    destinationLng={order.delivery_lng}
+                    destinationAddress={order.delivery_address}
+                  />
                 )}
 
                 {['ACCEPTED', 'IN_TRANSIT'].includes(assignment.status) && (
