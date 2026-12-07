@@ -124,6 +124,8 @@ Deno.serve(async (req: Request) => {
         buyer_user_id: user.id,
         supplier_id: supplierId,
         delivery_zone_id: zoneId,
+        origin_lat: supplier.location_lat,
+        origin_lng: supplier.location_lng,
         destination_lat: destinationLat,
         destination_lng: destinationLng,
         road_distance_km: roadDistanceKm,
