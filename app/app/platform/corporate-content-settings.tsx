@@ -100,6 +100,11 @@ export default function CorporateContentSettings({ canEdit }: { canEdit: boolean
   };
 
   const slugify = (value: string) => value.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const removeVacancy = async (vacancy: Vacancy) => {
+    if (!canEdit || !window.confirm('Delete the vacancy "' + vacancy.title + '"? Existing applications will be retained.')) return;
+    const { error } = await supabase.from('job_vacancies').delete().eq('id', vacancy.id);
+    if (error) toast.error(error.message); else { toast.success('Vacancy deleted'); await refresh(); }
+  };
 
   if (!canEdit) return <div className="rounded-xl border border-border p-5 text-sm text-muted-foreground">Only platform super admins can manage partners, vacancies and candidate applications.</div>;
 
@@ -139,7 +144,7 @@ export default function CorporateContentSettings({ canEdit }: { canEdit: boolean
 
       {tab === 'vacancies' && <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-muted-foreground">Create roles and publish them to the Careers page.</p><button className={buttonClass} onClick={() => setVacancyDraft({ title: '', slug: '', department: '', location: 'Kenya / Remote', employment_type: 'Full-time', summary: '', description: '', requirements: '', is_published: false })}>Add vacancy</button></div>
-        {loading ? <p className="text-sm text-muted-foreground">Loading vacancies…</p> : vacancies.map(v => <div key={v.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-4"><div><p className="font-semibold">{v.title}</p><p className="text-sm text-muted-foreground">{v.department} · {v.location} · {v.employment_type}</p><p className="mt-1 text-xs text-muted-foreground">{v.is_published ? 'Published' : 'Draft'}</p></div><button className={secondaryClass} onClick={() => setVacancyDraft({ ...v })}>Edit</button></div>)}
+        {loading ? <p className="text-sm text-muted-foreground">Loading vacancies…</p> : vacancies.map(v => <div key={v.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-4"><div><p className="font-semibold">{v.title}</p><p className="text-sm text-muted-foreground">{v.department} · {v.location} · {v.employment_type}</p><p className="mt-1 text-xs text-muted-foreground">{v.is_published ? 'Published' : 'Draft'}</p></div><div className="flex gap-2"><button className={secondaryClass} onClick={() => setVacancyDraft({ ...v })}>Edit</button><button className={secondaryClass} onClick={() => void removeVacancy(v)}>Delete</button></div></div>)}
         {vacancyDraft && <div className="grid gap-3 rounded-xl border border-primary/30 bg-muted/20 p-4 sm:grid-cols-2">
           <label className="space-y-1 text-sm">Job title<input className={inputClass} value={vacancyDraft.title || ''} onChange={e => setVacancyDraft({ ...vacancyDraft, title: e.target.value, slug: vacancyDraft.id ? vacancyDraft.slug : slugify(e.target.value) })} /></label>
           <label className="space-y-1 text-sm">URL slug<input className={inputClass} value={vacancyDraft.slug || ''} onChange={e => setVacancyDraft({ ...vacancyDraft, slug: slugify(e.target.value) })} /></label>
