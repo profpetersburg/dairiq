@@ -18,6 +18,7 @@ import {
 } from '@/lib/marketplace';
 import { usePreferences } from '@/lib/preferences-context';
 import { cn } from '@/lib/utils';
+import { BuyerLiveTrackingMap } from '@/components/marketplace/buyer-live-tracking-map';
 
 /** Poll interval for the tracking map while a delivery is underway. */
 const TRACKING_POLL_MS = 30000;
@@ -334,9 +335,8 @@ function TrackingPanel({ track, row }: { track: TrackState | null; row: BuyerDel
 }
 
 /**
- * Static map built from the two known points (destination and the driver's latest
- * genuine GPS ping). Uses OpenStreetMap embed — no API key, no fabricated route —
- * and falls back to a coordinate readout when the map cannot load.
+ * Buyer-facing live map with separate driver and farm markers.
+ * Driver coordinates are refreshed by the existing order-scoped tracking poll.
  */
 function MapPanel({ tracking }: { tracking: BuyerTracking }) {
   const { t } = usePreferences();
@@ -350,16 +350,15 @@ function MapPanel({ tracking }: { tracking: BuyerTracking }) {
   }
 
   const destination = dest ? `${dest.lat},${dest.lng}` : tracking.delivery_address ?? '';
-  const mapUrl = dest
-    ? driver
-      ? `https://www.google.com/maps?output=embed&saddr=${driver.lat},${driver.lng}&daddr=${dest.lat},${dest.lng}`
-      : `https://www.google.com/maps?output=embed&q=${dest.lat},${dest.lng}`
-    : null;
   const directionsUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}&travelmode=driving`;
 
   return (
     <div className="space-y-2">
-      {mapUrl ? <div className="overflow-hidden rounded-lg border border-border bg-background"><iframe title="Driver and farm delivery route" src={mapUrl} className="h-64 w-full" loading="lazy" /></div> : <div className="rounded-lg border border-border bg-background p-3 text-sm text-muted-foreground">{tracking.delivery_address}</div>}
+      {dest ? (
+        <BuyerLiveTrackingMap driver={driver} destination={dest} />
+      ) : (
+        <div className="rounded-lg border border-border bg-background p-3 text-sm text-muted-foreground">{tracking.delivery_address}</div>
+      )}
       <div className="grid gap-2 sm:grid-cols-2">
         <div className="rounded-md border border-border bg-background p-2.5 text-xs"><p className="font-semibold text-foreground">Driver location</p><p className="text-muted-foreground">{driver ? `${driver.lat.toFixed(5)}, ${driver.lng.toFixed(5)}` : t('mp.trk.noDriverLocation')}</p>{tracking.last_ping_at && <p className="mt-1 text-muted-foreground">Updated {new Date(tracking.last_ping_at).toLocaleTimeString()}</p>}</div>
         <div className="rounded-md border border-border bg-background p-2.5 text-xs"><p className="font-semibold text-foreground">Farm destination</p><p className="text-muted-foreground">{tracking.delivery_address || destination}</p></div>
