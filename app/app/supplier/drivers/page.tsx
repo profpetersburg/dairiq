@@ -214,6 +214,7 @@ export default function SupplierDeliveriesPage() {
   useEffect(() => {
     if (!assigning || !assignForm.driverId || !assignForm.distanceKm || Number(assignForm.distanceKm) <= 0) {
       setQuotePreview(null);
+      setQuoteLoading(false);
       return;
     }
     let cancelled = false;
