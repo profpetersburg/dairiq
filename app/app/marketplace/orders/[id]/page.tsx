@@ -313,7 +313,7 @@ export default function OrderDetailPage() {
           </p>
         </div>
         <Badge variant="outline" className={cn('text-sm', orderStatusTone(order.status))}>
-          {t(`mp.status.${order.status}`)}
+          {order.fulfilment_method === 'COLLECTION' && order.status === 'DISPATCHED' ? 'Ready for collection' : order.fulfilment_method === 'COLLECTION' && order.status === 'DELIVERED' ? 'Collected' : t(`mp.status.${order.status}`)}
         </Badge>
       </div>
 
@@ -381,7 +381,7 @@ export default function OrderDetailPage() {
                     ) : index === timelineIndex ? (
                       <span className="h-1.5 w-1.5 rounded-full bg-primary" />
                     ) : null}
-                    {t(`mp.status.${step}`)}
+                    {order.fulfilment_method === 'COLLECTION' && step === 'DISPATCHED' ? 'Ready for collection' : order.fulfilment_method === 'COLLECTION' && step === 'DELIVERED' ? 'Collected' : t(`mp.status.${step}`)}
                   </div>
                   {index < TIMELINE.length - 1 && (
                     <span className="text-muted-foreground/40">—</span>
