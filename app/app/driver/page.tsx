@@ -899,7 +899,7 @@ export default function DriverPortalPage() {
                             </span>
                             {item.fee_to_driver != null && (
                               <span>
-                                <span className="text-muted-foreground">{t('mp.drv.paidToDriver')}: </span>
+                                <span className="text-muted-foreground">{item.assignment_status === 'ASSIGNED' ? 'Expected driver earnings' : 'Driver earnings'}: </span>
                                 <span className="font-medium tabular-nums">
                                   {formatMoney(item.fee_to_driver, item.currency)}
                                 </span>
