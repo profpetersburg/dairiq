@@ -522,16 +522,6 @@ export default function DriverPortalPage() {
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="drv-reg">{t('mp.drv.vehicleRegistration')}</Label>
-                <Input
-                  id="drv-reg"
-                  name="vehicle-registration"
-                  autoComplete="off"
-                  value={form.vehicleRegistration}
-                  onChange={(e) => setForm({ ...form, vehicleRegistration: e.target.value })}
-                />
-              </div>
-              <div className="space-y-1.5">
                 <Label htmlFor="drv-cap">{t('mp.drv.vehicleCapacity')}</Label>
                 <Input
                   id="drv-cap"
