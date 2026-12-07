@@ -119,7 +119,7 @@ export default function HerdPage() {
   if (!farm) return <NoFarm />;
 
   return (
-    <div className="mx-auto max-w-shell space-y-4">
+    <div className="mx-auto max-w-[90rem] space-y-6">
       <PageHeader
         title={t('herd.title')}
         description={t('herd.summary', {
@@ -139,7 +139,7 @@ export default function HerdPage() {
         }
       />
 
-      <div className="relative max-w-md">
+      <div className="relative w-full max-w-xl">
         <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
         <Input
           placeholder={t('herd.searchPlaceholder')}
@@ -168,11 +168,11 @@ export default function HerdPage() {
           }
         />
       ) : (
-        <Card className="overflow-hidden">
+        <Card className="overflow-hidden rounded-2xl border-border/80 shadow-[0_1px_3px_rgba(15,61,46,0.035)]">
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full min-w-[42rem] text-sm">
               <thead>
-                <tr className="border-b border-border bg-muted/50">
+                <tr className="border-b border-border/70 bg-muted/40">
                   <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">{t('herd.col.tag')}</th>
                   <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">{t('herd.col.name')}</th>
                   <th className="text-left px-4 py-2.5 font-medium text-muted-foreground hidden sm:table-cell">{t('herd.col.breed')}</th>
@@ -187,7 +187,7 @@ export default function HerdPage() {
                   <tr
                     key={a.id}
                     onClick={() => setSelected(a)}
-                    className="border-b border-border/50 cursor-pointer hover:bg-muted/50 transition-colors"
+                    className="cursor-pointer border-b border-border/50 transition-colors hover:bg-brand-50/60"
                   >
                     <td className="px-4 py-2.5 font-mono font-medium">{a.tag}</td>
                     <td className="px-4 py-2.5">{a.name || '—'}</td>
