@@ -842,7 +842,7 @@ export default function DriverPortalPage() {
                           </div>
 
                           <div className="flex flex-wrap items-center gap-2">
-                            {item.delivery_lat != null && item.delivery_lng != null && (
+                            {(item.delivery_lat != null && item.delivery_lng != null) || item.delivery_address ? (
                               <a
                                 href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(item.delivery_lat != null && item.delivery_lng != null ? `${item.delivery_lat},${item.delivery_lng}` : item.delivery_address ?? '')}&travelmode=driving`}
                                 target="_blank"
@@ -854,7 +854,7 @@ export default function DriverPortalPage() {
                                 </Button>
                               </a>
                             )}
-                            {['ACCEPTED', 'IN_TRANSIT', 'ARRIVED', 'COMPLETED'].includes(item.assignment_status) && (
+                            {['ASSIGNED', 'ACCEPTED', 'IN_TRANSIT', 'ARRIVED', 'COMPLETED'].includes(item.assignment_status) && (
                               <Button
                                 size="sm"
                                 variant="outline"
