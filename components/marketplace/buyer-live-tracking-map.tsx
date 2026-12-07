@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 declare global {
   interface Window {
@@ -73,6 +73,7 @@ export function BuyerLiveTrackingMap({
   destination: Point | null;
 }) {
   const elementRef = useRef<HTMLDivElement>(null);
+  const [mapError, setMapError] = useState(false);
   const mapRef = useRef<LeafletMap | null>(null);
   const driverMarkerRef = useRef<LeafletMarker | null>(null);
   const destinationMarkerRef = useRef<LeafletMarker | null>(null);
@@ -98,7 +99,7 @@ export function BuyerLiveTrackingMap({
       window.setTimeout(() => map.invalidateSize(), 100);
       updateMap();
     }).catch(() => {
-      if (elementRef.current) elementRef.current.dataset.mapError = 'true';
+      setMapError(true);
     });
 
     return () => {
@@ -161,7 +162,7 @@ export function BuyerLiveTrackingMap({
         <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-green-600" /> Farm destination</span>
         <span className="text-muted-foreground">Dashed line shows direct distance, not the road route</span>
       </div>
-      <p className="mt-1 hidden text-xs text-destructive" data-map-fallback>Map tiles could not load. Use the Google Maps route link below.</p>
+      {mapError && <p className="mt-1 text-xs text-destructive">The live map could not load. You can still open the delivery destination in Google Maps below.</p>}
     </div>
   );
 }
