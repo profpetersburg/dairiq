@@ -171,6 +171,7 @@ export type DeliveryZone = {
   estimated_days_min: number | null;
   estimated_days_max: number | null;
   is_active: boolean;
+  is_rural?: boolean;
   order_value_rules?: { min_value?: number; fee?: number }[] | null;
   weight_bands?: { max_kg?: number; fee?: number }[] | null;
   distance_bands?: { max_km?: number; fee?: number }[] | null;
@@ -745,6 +746,14 @@ export type DriverQueueItem = {
   fee_to_driver: number | null;
   has_proof: boolean;
   assigned_at: string;
+  vehicle_type?: DriverVehicleType | null;
+  outbound_distance_km?: number | null;
+  billable_distance_km?: number | null;
+  rural_return_km?: number | null;
+  base_fee?: number | null;
+  distance_fee?: number | null;
+  traffic_delay_fee?: number | null;
+  waiting_fee?: number | null;
 };
 
 export type DeliverySettings = {
