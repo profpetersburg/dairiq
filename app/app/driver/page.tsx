@@ -155,6 +155,14 @@ export default function DriverPortalPage() {
     load();
   }, [load]);
 
+  // Refresh the queue immediately when the app-wide realtime listener receives
+  // a new assignment for this driver.
+  useEffect(() => {
+    const handleNewJob = () => { void load(); };
+    window.addEventListener('dairiq:driver-job-request', handleNewJob);
+    return () => window.removeEventListener('dairiq:driver-job-request', handleNewJob);
+  }, [load]);
+
   // Capture consented GPS while the driver portal is foregrounded. The database
   // permits one live assignment per driver; keep the loop defensive in case old
   // data contains more than one underway job.
