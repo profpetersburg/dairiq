@@ -146,7 +146,7 @@ export default function CheckoutPage() {
       .then((fee) => { if (!cancelled) setQuotedFee(fee); })
       .catch(() => { if (!cancelled) setQuotedFee(null); });
     return () => { cancelled = true; };
-  }, [fulfilmentMethod, zoneId, subtotal, weightKg, routeQuote?.routeQuoteId]);
+  }, [fulfilmentMethod, zoneId, subtotal, weightKg, routeQuote?.routeQuoteId, routeQuote?.roadDistanceKm]);
 
   const deliveryFee = fulfilmentMethod === 'COLLECTION' ? 0 : selectedZone ? quotedFee : null;
   const total = subtotal + (deliveryFee ?? 0);
