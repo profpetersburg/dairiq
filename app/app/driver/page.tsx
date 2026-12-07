@@ -42,6 +42,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { PushNotifications } from '@/components/driver/push-notifications';
 import { DriverPayoutRequest } from '@/components/driver/payout-request';
 import { DeliveryRouteMap } from '@/components/driver/delivery-route-map';
+import { DriverDelayClaim } from '@/components/driver/delay-claim';
 
 type InviteRow = {
   id: string;
@@ -903,6 +904,12 @@ export default function DriverPortalPage() {
                                 </span>
                               </span>
                             )}
+                            {item.billable_distance_km != null && (
+                              <span className="text-xs text-muted-foreground">
+                                {Number(item.outbound_distance_km ?? 0).toFixed(1)} km outbound
+                                {Number(item.rural_return_km ?? 0) > 0 ? ` + ${Number(item.rural_return_km).toFixed(1)} km rural return` : ''}
+                              </span>
+                            )}
                           </div>
 
                           <div className="flex flex-wrap items-center gap-2">
@@ -983,6 +990,16 @@ export default function DriverPortalPage() {
                         destinationLng={item.delivery_lng}
                         destinationAddress={item.delivery_address}
                       />
+                    )}
+
+                    {canReport && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/20 p-3">
+                        <div>
+                          <p className="text-sm font-medium">Unexpected delay?</p>
+                          <p className="text-xs text-muted-foreground">Report traffic, road closures or waiting time for review.</p>
+                        </div>
+                        <DriverDelayClaim assignmentId={item.assignment_id} />
+                      </div>
                     )}
 
                     {isOpen && (
