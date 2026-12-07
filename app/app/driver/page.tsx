@@ -911,6 +911,17 @@ export default function DriverPortalPage() {
                                 {Number(item.rural_return_km ?? 0) > 0 ? ` + ${Number(item.rural_return_km).toFixed(1)} km rural return` : ''}
                               </span>
                             )}
+                            {item.base_fee != null && item.distance_fee != null && (
+                              <span className="text-xs text-muted-foreground">
+                                Base {formatMoney(item.base_fee, item.currency)} + distance {formatMoney(item.distance_fee, item.currency)}
+                              </span>
+                            )}
+                            {Number(item.traffic_delay_fee ?? 0) > 0 && (
+                              <span className="text-xs text-muted-foreground">Traffic allowance {formatMoney(item.traffic_delay_fee ?? 0, item.currency)}</span>
+                            )}
+                            {Number(item.waiting_fee ?? 0) > 0 && (
+                              <span className="text-xs text-muted-foreground">Waiting allowance {formatMoney(item.waiting_fee ?? 0, item.currency)}</span>
+                            )}
                           </div>
 
                           <div className="flex flex-wrap items-center gap-2">
