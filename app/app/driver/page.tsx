@@ -578,7 +578,7 @@ export default function DriverPortalPage() {
   }
 
   return (
-    <div className="mx-auto max-w-4xl space-y-5">
+    <div className="mx-auto max-w-[90rem] space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="flex items-center gap-2 font-display text-2xl font-bold">
@@ -676,7 +676,7 @@ export default function DriverPortalPage() {
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="jobs" className="mt-4 space-y-4">
+        <TabsContent value="jobs" className="mt-5 space-y-5">
           <div className="grid gap-4 sm:grid-cols-2">
             <Card>
               <CardContent className="flex items-center gap-3 p-4">
@@ -1087,7 +1087,7 @@ export default function DriverPortalPage() {
         </div>
         </TabsContent>
 
-        <TabsContent value="earnings" className="mt-4 space-y-4">
+        <TabsContent value="earnings" className="mt-5 space-y-5">
           {earningsLoading ? (
             <Card>
               <CardContent className="flex items-center justify-center gap-2 py-14 text-muted-foreground">
@@ -1149,7 +1149,7 @@ export default function DriverPortalPage() {
           <DriverPayoutRequest />
         </TabsContent>
 
-        <TabsContent value="history" className="mt-4 space-y-4">
+        <TabsContent value="history" className="mt-5 space-y-5">
           {historyLoading ? (
             <Card>
               <CardContent className="flex items-center justify-center gap-2 py-14 text-muted-foreground">
