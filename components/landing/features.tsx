@@ -17,14 +17,14 @@ const dairyFeatures = features.filter((_, index) => index !== 4);
 export function Features({ lang }: { lang: Language }) {
   const t = (key: string, params?: Record<string, string | number>) => landingT(lang, key, params);
   return (
-    <section id="features" className="relative py-20 lg:py-28">
+    <section id="features" className="relative py-16 sm:py-20 lg:py-28">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="mx-auto mb-14 max-w-2xl text-center">
-          <p className="text-sm font-semibold uppercase tracking-wide text-primary">{t('features.eyebrow')}</p>
-          <h2 className="mt-3 font-display text-3xl font-bold tracking-tight text-balance sm:text-4xl">
+        <div className="mx-auto mb-10 max-w-2xl text-center sm:mb-14">
+          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-primary">{t('features.eyebrow')}</p>
+          <h2 className="mt-3 font-display text-3xl font-bold tracking-tight text-balance sm:text-4xl lg:text-[2.75rem]">
             {t('features.title')}
           </h2>
-          <p className="mt-4 text-lg text-muted-foreground text-pretty">
+          <p className="mt-4 text-base leading-relaxed text-muted-foreground text-pretty sm:text-lg">
             {t('features.subtitle')}
           </p>
         </div>
