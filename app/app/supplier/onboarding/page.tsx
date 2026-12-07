@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
-  Loader2, AlertTriangle, Check, Upload, FileText, Trash2, Building2, User,
+  Loader2, AlertTriangle, Check, Upload, FileText, Trash2, Building2, User, MapPin,
   CreditCard, ClipboardCheck, ArrowLeft, ArrowRight, ShieldCheck, Clock,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -36,6 +36,8 @@ type DetailsForm = {
   contact_phone: string;
   contact_email: string;
   physical_address: string;
+  location_lat: number | null;
+  location_lng: number | null;
   country: string;
   county: string;
   town: string;
@@ -61,6 +63,8 @@ const EMPTY_DETAILS: DetailsForm = {
   contact_phone: '',
   contact_email: '',
   physical_address: '',
+  location_lat: null,
+  location_lng: null,
   country: 'Kenya',
   county: '',
   town: '',
@@ -123,6 +127,8 @@ export default function SupplierOnboardingPage() {
       contact_phone: supplier.contact_phone ?? '',
       contact_email: supplier.contact_email ?? '',
       physical_address: supplier.physical_address ?? '',
+      location_lat: supplier.location_lat ?? null,
+      location_lng: supplier.location_lng ?? null,
       country: supplier.country ?? 'Kenya',
       county: supplier.county ?? '',
       town: supplier.town ?? '',
@@ -152,6 +158,21 @@ export default function SupplierOnboardingPage() {
 
   const isBusiness = details.supplier_type === 'BUSINESS';
 
+  const capturePickupLocation = () => {
+    if (!navigator.geolocation) {
+      toast.error('This device does not support location capture.');
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setDetails((current) => ({ ...current, location_lat: position.coords.latitude, location_lng: position.coords.longitude }));
+        toast.success('Supplier pickup location captured.');
+      },
+      () => toast.error('Could not access your location. Allow location access and try again.'),
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+    );
+  };
+
   const saveDetails = async () => {
     setError('');
     if (!details.legal_name.trim() || !details.country.trim()) {
@@ -175,6 +196,8 @@ export default function SupplierOnboardingPage() {
       contact_phone: details.contact_phone.trim() || null,
       contact_email: details.contact_email.trim() || null,
       physical_address: details.physical_address.trim() || null,
+      location_lat: details.location_lat,
+      location_lng: details.location_lng,
       country: details.country.trim(),
       county: details.county.trim() || null,
       town: details.town.trim() || null,
@@ -528,6 +551,22 @@ export default function SupplierOnboardingPage() {
                   value={details.physical_address}
                   onChange={(e) => setDetails({ ...details, physical_address: e.target.value })}
                 />
+              </div>
+              <div className="space-y-2 sm:col-span-2 rounded-lg border border-border p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-medium">Pickup GPS location</p>
+                    <p className="text-xs text-muted-foreground">Capture the exact place where drivers collect orders. This is used to calculate road distance for buyers.</p>
+                  </div>
+                  <Button type="button" size="sm" variant="outline" onClick={capturePickupLocation}>
+                    <MapPin className="mr-1.5 h-3.5 w-3.5" /> Capture location
+                  </Button>
+                </div>
+                {details.location_lat != null && details.location_lng != null ? (
+                  <p className="font-mono text-xs text-muted-foreground">{details.location_lat.toFixed(5)}, {details.location_lng.toFixed(5)}</p>
+                ) : (
+                  <p className="text-xs text-amber-700">Required to calculate automatic delivery routes.</p>
+                )}
               </div>
 
               <div className="space-y-1.5">
