@@ -75,7 +75,6 @@ export function WeatherWidget({ location, country, language = 'en' }: WeatherWid
       try {
         setLoading(true);
         setFailed(false);
-        const query = [location, country].filter(Boolean).join(', ');
         const geoUrl = new URL('https://geocoding-api.open-meteo.com/v1/search');
         geoUrl.search = new URLSearchParams({ name: location.split(',')[0].trim(), count: '10', language: 'en', format: 'json' }).toString();
         const geoResponse = await fetch(geoUrl.toString(), { signal: controller.signal });
