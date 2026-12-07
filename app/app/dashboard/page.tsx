@@ -17,6 +17,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { useFarm } from '@/lib/farm-context';
 import { useDashboardData } from '@/lib/use-dashboard-data';
 import { usePreferences } from '@/lib/preferences-context';
+import { WeatherWidget } from '@/components/app/weather-widget';
 import { useAuth } from '@/lib/auth-context';
 import { cn } from '@/lib/utils';
 
@@ -152,12 +153,17 @@ export default function DashboardPage() {
           aria-hidden="true"
         />
 
-        <div className="relative flex flex-col justify-between gap-7 sm:flex-row sm:items-end">
-          <div>
-            <p className="text-sm text-primary-foreground/75">{t(greetingKeyState)}</p>
-            <p className="mt-2 font-display text-2xl font-bold tracking-tight sm:text-3xl lg:text-4xl">
-              {farm.name}
-            </p>
+        <div className="relative flex flex-col gap-6">
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+            <div>
+              <p className="text-sm text-primary-foreground/75">{t(greetingKeyState)}</p>
+              <p className="mt-2 font-display text-2xl font-bold tracking-tight sm:text-3xl lg:text-4xl">
+                {farm.name}
+              </p>
+            </div>
+            <div className="self-start sm:ml-auto">
+              <WeatherWidget location={farm.location} country={farm.country} language={language} />
+            </div>
           </div>
 
           <div className="flex flex-wrap items-end gap-x-7 gap-y-4 sm:gap-x-8">
