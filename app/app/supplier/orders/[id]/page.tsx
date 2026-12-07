@@ -286,7 +286,7 @@ export default function SupplierOrderDetailPage() {
           </p>
         </div>
         <Badge variant="outline" className={cn('text-sm', orderStatusTone(order.status))}>
-          {t(`mp.status.${order.status}`)}
+          {order.fulfilment_method === 'COLLECTION' && order.status === 'DISPATCHED' ? 'Ready for collection' : order.fulfilment_method === 'COLLECTION' && order.status === 'DELIVERED' ? 'Collected' : t(`mp.status.${order.status}`)}
         </Badge>
       </div>
 
