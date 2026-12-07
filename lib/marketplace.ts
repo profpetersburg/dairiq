@@ -1155,6 +1155,7 @@ export async function assignOrderToDriver(params: {
   notes?: string;
   estimatedArrivalAt?: string | null;
   feeToDriver?: number | null;
+  distanceKm: number;
 }): Promise<DeliveryAssignment> {
   const { data, error } = await supabase.rpc('assign_order_to_driver', {
     p_order_id: params.orderId,
@@ -1162,6 +1163,7 @@ export async function assignOrderToDriver(params: {
     p_notes: params.notes ?? null,
     p_estimated_arrival_at: params.estimatedArrivalAt ?? null,
     p_fee_to_driver: params.feeToDriver ?? null,
+    p_distance_km: params.distanceKm,
   });
   if (error) throw error;
   return data as DeliveryAssignment;
