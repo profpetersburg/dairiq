@@ -48,6 +48,7 @@ export default function CheckoutPage() {
   const [zones, setZones] = useState<DeliveryZone[]>([]);
   const [zonesLoaded, setZonesLoaded] = useState(false);
   const [zoneId, setZoneId] = useState('');
+  const [collectionAddress, setCollectionAddress] = useState('');
   const [fulfilmentMethod, setFulfilmentMethod] = useState<FulfilmentMethod>('DELIVERY');
   const [routeQuote, setRouteQuote] = useState<MarketplaceRouteQuote | null>(null);
   const [routeLoading, setRouteLoading] = useState(false);
@@ -97,6 +98,22 @@ export default function CheckoutPage() {
     () => zones.find((z) => z.id === zoneId) ?? null,
     [zones, zoneId]
   );
+
+  useEffect(() => {
+    if (!supplierId) {
+      setCollectionAddress('');
+      return;
+    }
+    let cancelled = false;
+    supabase.rpc('marketplace_public_supplier_pickup', { p_supplier_id: supplierId })
+      .then(({ data }) => {
+        if (cancelled) return;
+        const row = (data as { physical_address: string | null; county: string | null; town: string | null }[] | null)?.[0];
+        setCollectionAddress([row?.physical_address, row?.town, row?.county].filter(Boolean).join(', '));
+      })
+      .catch(() => { if (!cancelled) setCollectionAddress(''); });
+    return () => { cancelled = true; };
+  }, [supplierId]);
 
   const weightKg = useMemo(
     () =>
@@ -570,14 +587,16 @@ export default function CheckoutPage() {
                   <span className="mt-0.5 block text-xs opacity-80">Road distance and delivery fee calculated before payment</span>
                 </button>
                 <button type="button" role="radio" aria-checked={fulfilmentMethod === 'COLLECTION'} onClick={() => setFulfilmentMethod('COLLECTION')}
-                  className={cn('rounded-tile border px-3 py-3 text-left text-sm transition-colors', fulfilmentMethod === 'COLLECTION' ? 'border-brand-300 bg-brand-50 text-brand-800' : 'border-border hover:bg-muted')}>
+                  disabled={!collectionAddress}
+                  className={cn('rounded-tile border px-3 py-3 text-left text-sm transition-colors', fulfilmentMethod === 'COLLECTION' ? 'border-brand-300 bg-brand-50 text-brand-800' : 'border-border hover:bg-muted'} disabled:cursor-not-allowed disabled:opacity-50)}>
                   <span className="block font-semibold">I’ll collect</span>
-                  <span className="mt-0.5 block text-xs opacity-80">Collect directly from the supplier at no delivery charge</span>
+                  <span className="mt-0.5 block text-xs opacity-80">{collectionAddress ? 'Collect directly from the supplier at no delivery charge' : 'Supplier pickup address not yet available'}</span>
                 </button>
               </div>
               {fulfilmentMethod === 'COLLECTION' ? (
                 <div className="rounded-tile border border-brand-200 bg-brand-50 px-3 py-3 text-sm text-brand-800">
                   You have selected self-collection. No driver will be assigned and no delivery fee will be added. The supplier will confirm when your order is ready for collection.
+                  <p className="mt-2 font-medium">Collection point: {collectionAddress}</p>
                 </div>
               ) : (
                 <>
