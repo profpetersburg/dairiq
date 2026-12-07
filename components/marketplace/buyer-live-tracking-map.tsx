@@ -31,7 +31,7 @@ function loadLeaflet(): Promise<void> {
   if (typeof window !== 'undefined' && window.L) return Promise.resolve();
   if (leafletPromise) return leafletPromise;
 
-  leafletPromise = new Promise((resolve, reject) => {
+  leafletPromise = new Promise<void>((resolve, reject) => {
     const cssId = 'dairiq-leaflet-css';
     if (!document.getElementById(cssId)) {
       const link = document.createElement('link');
