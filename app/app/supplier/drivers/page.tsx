@@ -57,9 +57,11 @@ export default function SupplierDeliveriesPage() {
     driverId: '',
     notes: '',
     estimatedArrivalAt: '',
-    feeToDriver: '',
+    distanceKm: '',
   });
   const [assignError, setAssignError] = useState('');
+  const [quotePreview, setQuotePreview] = useState<{ fee_to_driver: number; billable_distance_km: number; rural_return_km: number; is_rural: boolean; currency: string } | null>(null);
+  const [quoteLoading, setQuoteLoading] = useState(false);
 
   const load = useCallback(async () => {
     if (!supplier) return;
@@ -208,11 +210,34 @@ export default function SupplierDeliveriesPage() {
     setBusy(null);
   };
 
+  useEffect(() => {
+    if (!assigning || !assignForm.driverId || !assignForm.distanceKm || Number(assignForm.distanceKm) <= 0) {
+      setQuotePreview(null);
+      return;
+    }
+    let cancelled = false;
+    setQuoteLoading(true);
+    supabase.rpc('preview_driver_delivery_quote', {
+      p_order_id: assigning.id,
+      p_driver_id: assignForm.driverId,
+      p_distance_km: Number(assignForm.distanceKm),
+    }).then(({ data, error }) => {
+      if (cancelled) return;
+      setQuotePreview(error ? null : data as { fee_to_driver: number; billable_distance_km: number; rural_return_km: number; is_rural: boolean; currency: string });
+      setQuoteLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, [assigning?.id, assignForm.driverId, assignForm.distanceKm]);
+
   const assign = async () => {
     if (!assigning) return;
     setAssignError('');
     if (!assignForm.driverId) {
       setAssignError(t('mp.sd.selectDriverPlaceholder'));
+      return;
+    }
+    if (!Number.isFinite(Number(assignForm.distanceKm)) || Number(assignForm.distanceKm) <= 0 || Number(assignForm.distanceKm) > 1000) {
+      setAssignError('Enter the road distance in kilometres (between 0 and 1,000 km).');
       return;
     }
     setBusy('assign');
@@ -224,11 +249,11 @@ export default function SupplierDeliveriesPage() {
         estimatedArrivalAt: assignForm.estimatedArrivalAt
           ? new Date(assignForm.estimatedArrivalAt).toISOString()
           : null,
-        feeToDriver: assignForm.feeToDriver ? Number(assignForm.feeToDriver) : null,
+        distanceKm: Number(assignForm.distanceKm),
       });
       toast.success(t('mp.sd.assigned'));
       setAssigning(null);
-      setAssignForm({ driverId: '', notes: '', estimatedArrivalAt: '', feeToDriver: '' });
+      setAssignForm({ driverId: '', notes: '', estimatedArrivalAt: '', distanceKm: '' });
       await load();
     } catch {
       setAssignError(t('mp.sd.assignFailed'));
@@ -432,7 +457,7 @@ export default function SupplierDeliveriesPage() {
                                   driverId: '',
                                   notes: '',
                                   estimatedArrivalAt: '',
-                                  feeToDriver: '',
+                                  distanceKm: '',
                                 });
                                 setAssignError('');
                               }}
@@ -495,7 +520,7 @@ export default function SupplierDeliveriesPage() {
                               driverId: '',
                               notes: '',
                               estimatedArrivalAt: '',
-                              feeToDriver: '',
+                              distanceKm: '',
                             });
                             setAssignError('');
                           }}
@@ -816,14 +841,19 @@ export default function SupplierDeliveriesPage() {
 
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div className="space-y-1.5">
-                      <Label htmlFor="assign-fee">{t('mp.sd.driverFee')}</Label>
+                      <Label htmlFor="assign-distance">Road distance (km)</Label>
                       <Input
-                        id="assign-fee"
+                        id="assign-distance"
+                        type="number"
                         inputMode="decimal"
-                        value={assignForm.feeToDriver}
-                        onChange={(e) => setAssignForm({ ...assignForm, feeToDriver: e.target.value })}
+                        min="0.1"
+                        max="1000"
+                        step="0.1"
+                        placeholder="e.g. 12.5"
+                        value={assignForm.distanceKm}
+                        onChange={(e) => setAssignForm({ ...assignForm, distanceKm: e.target.value })}
                       />
-                      <p className="text-xs text-muted-foreground">{t('mp.sd.driverFeeHint')}</p>
+                      <p className="text-xs text-muted-foreground">Enter the road-route distance from supplier to farmer. Driver earnings are calculated automatically.</p>
                     </div>
                     <div className="space-y-1.5">
                       <Label htmlFor="assign-eta">{t('mp.sd.assignEta')}</Label>
@@ -836,6 +866,15 @@ export default function SupplierDeliveriesPage() {
                         }
                       />
                     </div>
+                  </div>
+
+                  <div className="rounded-lg border border-border bg-muted/30 p-3 text-sm">
+                    {quoteLoading ? <span className="text-muted-foreground">Calculating driver earnings…</span> : quotePreview ? (
+                      <div className="space-y-1">
+                        <p className="font-semibold">Estimated driver earnings: {formatMoney(quotePreview.fee_to_driver, quotePreview.currency || 'KES')}</p>
+                        <p className="text-xs text-muted-foreground">{Number(assignForm.distanceKm).toFixed(1)} km outbound · {quotePreview.billable_distance_km} km billable{quotePreview.is_rural ? ` · includes ${quotePreview.rural_return_km} km rural return allowance` : ''}</p>
+                      </div>
+                    ) : <span className="text-xs text-muted-foreground">Select a driver and enter the road distance to calculate the driver's guaranteed fee.</span>}
                   </div>
 
                   <div className="space-y-1.5">
