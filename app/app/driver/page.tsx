@@ -151,39 +151,41 @@ export default function DriverPortalPage() {
     load();
   }, [load]);
 
-  // Location capture runs only while the driver has a delivery underway and has
-  // switched sharing on. The watcher is torn down on every state change.
+  // Capture consented GPS while the driver portal is foregrounded. The database
+  // permits one live assignment per driver; keep the loop defensive in case old
+  // data contains more than one underway job.
   useEffect(() => {
-    const active = queue.find(
-      (item) =>
-        (item.assignment_status === 'ACCEPTED' || item.assignment_status === 'IN_TRANSIT') &&
-        driver?.accepts_location_tracking
-    );
-
     if (watchRef.current !== null && 'geolocation' in navigator) {
       navigator.geolocation.clearWatch(watchRef.current);
       watchRef.current = null;
     }
 
-    if (!active || !('geolocation' in navigator)) return;
+    const activeAssignments = queue.filter(
+      (item) =>
+        ['ACCEPTED', 'IN_TRANSIT', 'ARRIVED'].includes(item.assignment_status) &&
+        driver?.accepts_location_tracking
+    );
+    if (activeAssignments.length === 0 || !('geolocation' in navigator)) return;
 
     watchRef.current = navigator.geolocation.watchPosition(
       (position) => {
-        recordDeliveryLocation({
-          assignmentId: active.assignment_id,
-          latitude: position.coords.latitude,
-          longitude: position.coords.longitude,
-          accuracyM: position.coords.accuracy ?? null,
-          speedKmh: position.coords.speed != null ? position.coords.speed * 3.6 : null,
-          headingDeg: position.coords.heading ?? null,
-        }).catch(() => {
-          /* a dropped point is not worth interrupting the driver for */
-        });
+        // Ignore very imprecise fixes rather than showing a misleading live marker.
+        if (position.coords.accuracy != null && position.coords.accuracy > 100) return;
+        void Promise.all(activeAssignments.map((item) =>
+          recordDeliveryLocation({
+            assignmentId: item.assignment_id,
+            latitude: position.coords.latitude,
+            longitude: position.coords.longitude,
+            accuracyM: position.coords.accuracy ?? null,
+            speedKmh: position.coords.speed != null ? position.coords.speed * 3.6 : null,
+            headingDeg: position.coords.heading ?? null,
+          }).catch(() => undefined)
+        ));
       },
       () => {
-        /* permission refused; the driver can still complete the job */
+        /* permission refused; delivery completion remains available */
       },
-      { enableHighAccuracy: true, maximumAge: 30000, timeout: 20000 }
+      { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 }
     );
 
     return () => {

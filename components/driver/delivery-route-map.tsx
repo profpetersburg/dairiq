@@ -40,6 +40,10 @@ export function DeliveryRouteMap({ assignmentId, destinationLat, destinationLng,
     : null;
   const latest = points.length ? points[points.length - 1] : null;
   const origin = latest ? { lat: latest.latitude, lng: latest.longitude } : null;
+  const latestAgeSeconds = latest
+    ? Math.max(0, Math.floor((Date.now() - new Date(latest.recorded_at).getTime()) / 1000))
+    : null;
+  const locationIsFresh = latestAgeSeconds != null && latestAgeSeconds <= 120;
   const destination = dest ? `${dest.lat},${dest.lng}` : destinationAddress?.trim() ?? '';
   const directionsUrl = destination
     ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}&travelmode=driving`
@@ -66,7 +70,7 @@ export function DeliveryRouteMap({ assignmentId, destinationLat, destinationLng,
         </div>
       )}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-        <span className="flex items-center gap-1.5"><RouteIcon className="h-3.5 w-3.5" />{latest ? `GPS updated ${formatTime(latest.recorded_at)}` : 'Waiting for a GPS position'}{error ? ' · Location history temporarily unavailable' : ''}</span>
+        <span className="flex items-center gap-1.5"><RouteIcon className="h-3.5 w-3.5" />{latest ? `GPS updated ${formatTime(latest.recorded_at)}${locationIsFresh ? ' · Recent' : ' · Location may be delayed'}` : 'Waiting for a GPS position'}{error ? ' · Location history temporarily unavailable' : ''}</span>
         <div className="flex gap-3">
           <button type="button" className="flex items-center gap-1 font-medium text-primary hover:underline" onClick={load}><RefreshCw className="h-3 w-3" />Refresh</button>
           {directionsUrl && <a className="flex items-center gap-1 font-semibold text-primary hover:underline" href={directionsUrl} target="_blank" rel="noopener noreferrer"><Navigation className="h-3 w-3" />Start navigation</a>}
