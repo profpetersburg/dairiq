@@ -921,7 +921,6 @@ export default function DriverPortalPage() {
                         destinationLat={item.delivery_lat}
                         destinationLng={item.delivery_lng}
                         destinationAddress={item.delivery_address}
-                        useDeviceLocation
                       />
                     )}
 
