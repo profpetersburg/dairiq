@@ -43,6 +43,8 @@ export type Supplier = {
   contact_phone: string | null;
   contact_email: string | null;
   physical_address: string | null;
+  location_lat: number | null;
+  location_lng: number | null;
   country: string | null;
   county: string | null;
   town: string | null;
@@ -118,6 +120,8 @@ export type MarketplaceOrder = {
   subtotal: number;
   discount_total: number;
   delivery_fee: number;
+  fulfilment_method: 'DELIVERY' | 'COLLECTION';
+  delivery_distance_km: number | null;
   tax_total: number;
   total_amount: number;
   commission_amount: number;
@@ -517,15 +521,39 @@ export async function fetchDeliveryZones(supplierId: string): Promise<DeliveryZo
  * Server-computed delivery fee for a zone. Uses the same function the order uses,
  * so the quote the buyer sees is the amount they are charged.
  */
+export type MarketplaceRouteQuote = {
+  routeQuoteId: string;
+  roadDistanceKm: number;
+  durationSeconds: number | null;
+  expiresAt: string;
+};
+
+export async function quoteMarketplaceRoute(params: {
+  supplierId: string;
+  zoneId: string;
+  destinationLat: number;
+  destinationLng: number;
+}): Promise<MarketplaceRouteQuote> {
+  const { data, error } = await supabase.functions.invoke('marketplace-route-quote', {
+    body: params,
+  });
+  if (error) throw error;
+  if (!data?.routeQuoteId || !Number.isFinite(Number(data.roadDistanceKm))) {
+    throw new Error(data?.error || 'Could not calculate the road route.');
+  }
+  return data as MarketplaceRouteQuote;
+}
+
 export async function quoteDeliveryFee(
   zoneId: string,
   subtotal: number,
-  weightKg: number | null
+  weightKg: number | null,
+  distanceKm: number | null = null
 ): Promise<number> {
   const { data, error } = await supabase.rpc('resolve_delivery_fee', {
     p_zone_id: zoneId,
     p_subtotal: subtotal,
-    p_distance_km: null,
+    p_distance_km: distanceKm,
     p_weight_kg: weightKg,
   });
   if (error) throw error;
