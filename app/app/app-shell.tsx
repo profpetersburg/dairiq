@@ -250,10 +250,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   );
 
   const renderNav = (onNavClick?: () => void) => (
-    <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-4">
+    <nav className="flex-1 space-y-7 overflow-y-auto px-4 py-5">
       {visibleGroups.map((group) => (
         <div key={group.labelKey}>
-          <p className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70">
+          <p className="px-3 pb-2.5 text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground/65">
             {t(group.labelKey)}
           </p>
           <div className="space-y-1">
@@ -267,10 +267,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   id={`tour-nav-${item.href.split('/').pop()}`}
                   aria-current={active ? 'page' : undefined}
                   className={cn(
-                    'group relative flex min-h-touch items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-200',
+                    'group relative flex min-h-touch items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium transition-all duration-200',
                     active
-                      ? 'bg-primary text-primary-foreground shadow-hairline'
-                      : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                      ? 'bg-brand-50 text-brand-800 ring-1 ring-inset ring-brand-200/70'
+                      : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground'
                   )}
                 >
                   {active && (
@@ -334,7 +334,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   );
 
   const sidebarIdentity = (onSelect?: () => void) => (
-    <div className="space-y-2.5 border-b border-border p-3">
+    <div className="space-y-3 border-b border-border/80 p-4">
       {farm && farms.length > 0 && farmSwitcher(onSelect)}
       <div className="flex flex-wrap items-center gap-2">
         {roleBadge && (
@@ -364,13 +364,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="flex min-h-screen bg-background">
+    <div className="min-h-screen bg-[hsl(var(--background))]">
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
       <Toaster richColors position="top-center" />
       <GuidedTour />
 
-      <aside className="hidden w-64 flex-col border-r border-border bg-card lg:flex">
-        <div className="flex h-16 items-center border-b border-border px-5">
+      <aside className="fixed inset-y-0 left-0 hidden w-[17rem] flex-col border-r border-border/80 bg-card lg:flex">
+        <div className="flex h-[4.5rem] items-center border-b border-border/80 px-6">
           <Link href={isSupplier ? '/app/supplier' : isDriver ? '/app/driver' : isVeterinarianOnlyAccount ? (vetOnboardingIncomplete ? '/app/vet/onboarding' : '/app/vet') : '/app/dashboard'} className="group rounded-lg" aria-label="DairiQ home">
             <Logo />
           </Link>
@@ -409,8 +409,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-border bg-card/80 px-4 backdrop-blur-xl lg:px-6">
+      <div className="ml-0 flex min-w-0 flex-1 flex-col lg:ml-[17rem]">
+        <header className="sticky top-0 z-30 flex h-[4.5rem] items-center justify-between gap-3 border-b border-border/80 bg-card/95 px-4 shadow-[0_1px_0_rgba(15,61,46,0.025)] backdrop-blur-xl lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <button
               className="-ml-2 flex h-11 w-11 items-center justify-center rounded-lg transition-colors hover:bg-muted lg:hidden"
@@ -514,7 +514,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main id="main-content" className="flex-1 overflow-auto p-4 pb-16 lg:p-6">
+        <main id="main-content" className="flex-1 overflow-auto px-4 py-6 pb-20 sm:px-6 lg:px-8 lg:py-8">
           {activeSupportSession && (
             <div className="mb-4 flex items-center gap-3 rounded-xl border border-warning/30 bg-warning/5 px-4 py-3">
               <AlertTriangle className="h-4 w-4 shrink-0 text-warning" />
