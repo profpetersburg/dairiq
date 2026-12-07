@@ -16,9 +16,10 @@ declare global {
 }
 
 type LeafletLayer = { addTo: (map: LeafletMap) => LeafletLayer; setLatLngs?: (points: [number, number][]) => void; remove: () => void };
-type LeafletMarker = { addTo: (map: LeafletMap) => LeafletMarker; setLatLng: (point: [number, number]) => void; bindPopup: (content: string) => LeafletMarker };
+type LeafletMarker = { addTo: (map: LeafletMap) => LeafletMarker; setLatLng: (point: [number, number]) => void; bindPopup: (content: string) => LeafletMarker; openPopup: () => LeafletMarker };
 type LeafletMap = {
-  setView: (point: [number, number], zoom: number) => LeafletMap;
+  setView: (point: [number, number], zoom: number, options?: Record<string, unknown>) => LeafletMap;
+  getZoom: () => number;
   fitBounds: (bounds: unknown, options?: Record<string, unknown>) => void;
   remove: () => void;
   invalidateSize: () => void;
@@ -68,17 +69,21 @@ type Point = { lat: number; lng: number };
 export function BuyerLiveTrackingMap({
   driver,
   destination,
+  focusDriverSignal,
 }: {
   driver: Point | null;
   destination: Point | null;
+  focusDriverSignal: number;
 }) {
   const elementRef = useRef<HTMLDivElement>(null);
   const [mapError, setMapError] = useState(false);
+  const [routeError, setRouteError] = useState(false);
   const mapRef = useRef<LeafletMap | null>(null);
   const driverMarkerRef = useRef<LeafletMarker | null>(null);
   const destinationMarkerRef = useRef<LeafletMarker | null>(null);
   const lineRef = useRef<LeafletLayer | null>(null);
   const latestRef = useRef({ driver, destination });
+  const routeRequestRef = useRef(0);
 
   useEffect(() => {
     latestRef.current = { driver, destination };
@@ -95,7 +100,8 @@ export function BuyerLiveTrackingMap({
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
       }).addTo(map);
       mapRef.current = map;
-      map.setView([0, 0], 2);
+      const initialDriver = latestRef.current.driver;
+      map.setView(initialDriver ? [initialDriver.lat, initialDriver.lng] : [0, 0], initialDriver ? 13 : 2);
       window.setTimeout(() => map.invalidateSize(), 100);
       updateMap();
     }).catch(() => {
@@ -143,16 +149,46 @@ export function BuyerLiveTrackingMap({
 
     if (lineRef.current) lineRef.current.remove();
     lineRef.current = points.length === 2
-      ? L.polyline(points, { color: '#2563eb', weight: 4, opacity: 0.75, dashArray: '8 8' }).addTo(map)
+      ? L.polyline(points, { color: '#2563eb', weight: 5, opacity: 0.85 }).addTo(map)
       : null;
 
-    if (points.length === 2) map.fitBounds(L.latLngBounds(points), { padding: [36, 36], maxZoom: 15 });
-    else if (points.length === 1) map.setView(points[0], 14);
+    if (currentDriver) {
+      map.setView([currentDriver.lat, currentDriver.lng], Math.max(map.getZoom(), 13), { animate: true });
+    } else if (currentDestination && map.getZoom() < 10) {
+      map.setView([currentDestination.lat, currentDestination.lng], 13);
+    }
+
+    // Request a road-following route; retain the direct line if routing is unavailable.
+    if (currentDriver && currentDestination) {
+      const requestId = ++routeRequestRef.current;
+      const url = 'https://router.project-osrm.org/route/v1/driving/' +
+        currentDriver.lng + ',' + currentDriver.lat + ';' +
+        currentDestination.lng + ',' + currentDestination.lat +
+        '?overview=full&geometries=geojson';
+      fetch(url)
+        .then((response) => response.ok ? response.json() : Promise.reject(new Error('Route request failed')))
+        .then((data: { routes?: Array<{ geometry?: { coordinates?: [number, number][] } }> }) => {
+          if (requestId !== routeRequestRef.current || !data.routes?.[0]?.geometry?.coordinates?.length || !window.L || !mapRef.current) return;
+          const roadPoints = data.routes[0].geometry.coordinates.map(([lng, lat]) => [lat, lng] as [number, number]);
+          if (lineRef.current) lineRef.current.remove();
+          lineRef.current = window.L.polyline(roadPoints, { color: '#2563eb', weight: 5, opacity: 0.9 }).addTo(mapRef.current);
+          setRouteError(false);
+        })
+        .catch(() => {
+          if (requestId === routeRequestRef.current) setRouteError(true);
+        });
+    }
   }
 
   useEffect(() => {
     updateMap();
   }, [driver?.lat, driver?.lng, destination?.lat, destination?.lng]);
+
+  useEffect(() => {
+    if (!driver || !mapRef.current || !driverMarkerRef.current) return;
+    mapRef.current.setView([driver.lat, driver.lng], 16, { animate: true });
+    driverMarkerRef.current.openPopup();
+  }, [focusDriverSignal]);
 
   return (
     <div className="relative">
@@ -160,7 +196,7 @@ export function BuyerLiveTrackingMap({
       <div className="mt-2 flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
         <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-blue-600" /> Driver — live GPS</span>
         <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-green-600" /> Farm destination</span>
-        <span className="text-muted-foreground">Dashed line shows direct distance, not the road route</span>
+        <span className="text-muted-foreground">{routeError ? "Road route unavailable; showing a direct-line preview." : "Blue line shows the driving route when available."}</span>
       </div>
       {mapError && <p className="mt-1 text-xs text-destructive">The live map could not load. You can still open the delivery destination in Google Maps below.</p>}
     </div>
