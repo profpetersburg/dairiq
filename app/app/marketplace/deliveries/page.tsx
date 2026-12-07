@@ -59,9 +59,10 @@ export default function DeliveriesPage() {
     }
   }, [t]);
 
-  // Poll while the tracking panel is open and the delivery is underway.
+  // Keep polling live assignments even when GPS is temporarily stale, so tracking recovers.
   useEffect(() => {
-    if (!orderId || !track.tracking?.tracking_active) return;
+    if (!orderId || !track.tracking?.assignment_status ||
+        !['ACCEPTED', 'IN_TRANSIT', 'ARRIVED'].includes(track.tracking.assignment_status)) return;
     const interval = setInterval(() => loadTracking(orderId), TRACKING_POLL_MS);
     return () => clearInterval(interval);
   }, [orderId, track.tracking?.tracking_active, loadTracking]);
@@ -339,62 +340,31 @@ function TrackingPanel({ track, row }: { track: TrackState | null; row: BuyerDel
  */
 function MapPanel({ tracking }: { tracking: BuyerTracking }) {
   const { t } = usePreferences();
-
   const dest = tracking.delivery_lat != null && tracking.delivery_lng != null
-    ? { lat: Number(tracking.delivery_lat), lng: Number(tracking.delivery_lng) }
-    : null;
+    ? { lat: Number(tracking.delivery_lat), lng: Number(tracking.delivery_lng) } : null;
   const driver = tracking.last_lat != null && tracking.last_lng != null
-    ? { lat: Number(tracking.last_lat), lng: Number(tracking.last_lng) }
+    ? { lat: Number(tracking.last_lat), lng: Number(tracking.last_lng) } : null;
+
+  if (!dest && !tracking.delivery_address) {
+    return <div className="flex items-center gap-2 rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-muted-foreground"><MapPin className="h-4 w-4 shrink-0" />{t('mp.trk.noDestination')}</div>;
+  }
+
+  const destination = dest ? `${dest.lat},${dest.lng}` : tracking.delivery_address ?? '';
+  const mapUrl = dest
+    ? driver
+      ? `https://www.google.com/maps?output=embed&saddr=${driver.lat},${driver.lng}&daddr=${dest.lat},${dest.lng}`
+      : `https://www.google.com/maps?output=embed&q=${dest.lat},${dest.lng}`
     : null;
-
-  if (!dest) {
-    return (
-      <div className="flex items-center gap-2 rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-muted-foreground">
-        <MapPin className="h-4 w-4 shrink-0" />
-        {t('mp.trk.noDestination')}
-      </div>
-    );
-  }
-
-  if (!driver) {
-    return (
-      <div className="flex items-center gap-2 rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-muted-foreground">
-        <Package className="h-4 w-4 shrink-0" />
-        {t('mp.trk.noDriverLocation')}
-      </div>
-    );
-  }
-
-  // Bounding box covering both points with a small margin.
-  const pad = 0.02;
-  const bbox = [
-    Math.min(driver.lng, dest.lng) - pad,
-    Math.min(driver.lat, dest.lat) - pad,
-    Math.max(driver.lng, dest.lng) + pad,
-    Math.max(driver.lat, dest.lat) + pad,
-  ].join('%2C');
-
-  const src = `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${dest.lat}%2C${dest.lng}`;
+  const directionsUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}&travelmode=driving`;
 
   return (
-    <div className="overflow-hidden rounded-lg border border-border bg-background">
-      <iframe
-        title="Delivery map"
-        src={src}
-        className="h-56 w-full"
-        loading="lazy"
-      />
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-3 py-2 text-xs text-muted-foreground">
-        <span>{t('mp.trk.mapLegend')}</span>
-        <a
-          className="font-medium text-primary hover:underline"
-          href={`https://www.openstreetmap.org/directions?to=${dest.lat}%2C${dest.lng}`}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          {t('mp.trk.openDirections')}
-        </a>
+    <div className="space-y-2">
+      {mapUrl ? <div className="overflow-hidden rounded-lg border border-border bg-background"><iframe title="Driver and farm delivery route" src={mapUrl} className="h-64 w-full" loading="lazy" /></div> : <div className="rounded-lg border border-border bg-background p-3 text-sm text-muted-foreground">{tracking.delivery_address}</div>}
+      <div className="grid gap-2 sm:grid-cols-2">
+        <div className="rounded-md border border-border bg-background p-2.5 text-xs"><p className="font-semibold text-foreground">Driver location</p><p className="text-muted-foreground">{driver ? `${driver.lat.toFixed(5)}, ${driver.lng.toFixed(5)}` : t('mp.trk.noDriverLocation')}</p>{tracking.last_ping_at && <p className="mt-1 text-muted-foreground">Updated {new Date(tracking.last_ping_at).toLocaleTimeString()}</p>}</div>
+        <div className="rounded-md border border-border bg-background p-2.5 text-xs"><p className="font-semibold text-foreground">Farm destination</p><p className="text-muted-foreground">{tracking.delivery_address || destination}</p></div>
       </div>
+      <div className="flex justify-end"><a className="text-xs font-semibold text-primary hover:underline" href={directionsUrl} target="_blank" rel="noopener noreferrer">Open route in Google Maps</a></div>
     </div>
   );
 }
