@@ -1,0 +1,21 @@
+-- Run with: supabase test db
+BEGIN;
+SET LOCAL search_path = public, extensions;
+SELECT plan(15);
+SELECT has_table('public', 'site_partners', 'partner directory table exists');
+SELECT has_table('public', 'job_vacancies', 'career vacancy table exists');
+SELECT has_table('public', 'job_applications', 'candidate application table exists');
+SELECT has_column('public', 'site_partners', 'is_active', 'partners can be published or hidden');
+SELECT has_column('public', 'job_vacancies', 'is_published', 'vacancies can be published or drafted');
+SELECT has_column('public', 'job_applications', 'status', 'applications have a review status');
+SELECT ok((SELECT relrowsecurity FROM pg_class WHERE oid = 'public.site_partners'::regclass), 'partner RLS is enabled');
+SELECT ok((SELECT relrowsecurity FROM pg_class WHERE oid = 'public.job_vacancies'::regclass), 'vacancy RLS is enabled');
+SELECT ok((SELECT relrowsecurity FROM pg_class WHERE oid = 'public.job_applications'::regclass), 'application RLS is enabled');
+SELECT ok(EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename='site_partners' AND policyname='Super admins manage partners'), 'only super admins manage partner rows');
+SELECT ok(EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename='job_vacancies' AND policyname='Super admins manage vacancies'), 'only super admins manage vacancy rows');
+SELECT ok(EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename='job_applications' AND policyname='Public can submit job applications'), 'public can submit applications');
+SELECT ok(EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename='job_applications' AND policyname='Super admins read applications'), 'application read access is restricted to super admins');
+SELECT ok(NOT has_table_privilege('anon', 'public.job_applications', 'SELECT'), 'anonymous visitors cannot read candidate applications');
+SELECT ok(NOT has_table_privilege('authenticated', 'public.job_applications', 'DELETE'), 'authenticated clients cannot delete candidate applications');
+SELECT * FROM finish();
+ROLLBACK;
