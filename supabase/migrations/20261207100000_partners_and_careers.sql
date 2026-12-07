@@ -47,6 +47,7 @@ create table if not exists public.job_applications (
 
 create index if not exists site_partners_public_order_idx on public.site_partners (is_active, display_order, name);
 create index if not exists job_vacancies_public_idx on public.job_vacancies (is_published, closing_date);
+create unique index if not exists job_applications_one_per_role_email_idx on public.job_applications (vacancy_id, lower(email)) where vacancy_id is not null;
 create index if not exists job_applications_vacancy_created_idx on public.job_applications (vacancy_id, created_at desc);
 create index if not exists job_applications_status_created_idx on public.job_applications (status, created_at desc);
 
