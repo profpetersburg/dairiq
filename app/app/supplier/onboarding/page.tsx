@@ -143,6 +143,10 @@ export default function SupplierOnboardingPage() {
       setError(t('mp.onb.required'));
       return false;
     }
+    if (details.country.trim().toLowerCase() === 'kenya' && (!details.county || !details.town)) {
+      setError('Please select a county and town for your business.');
+      return false;
+    }
     if (isBusiness && (!details.registration_number.trim() || !details.tax_pin.trim())) {
       setError(t('mp.onb.requiredForBusiness'));
       return false;
