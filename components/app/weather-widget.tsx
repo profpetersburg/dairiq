@@ -77,11 +77,12 @@ export function WeatherWidget({ location, country, language = 'en' }: WeatherWid
         setFailed(false);
         const query = [location, country].filter(Boolean).join(', ');
         const geoUrl = new URL('https://geocoding-api.open-meteo.com/v1/search');
-        geoUrl.search = new URLSearchParams({ name: query, count: '1', language: swahili ? 'en' : 'en', format: 'json' }).toString();
+        geoUrl.search = new URLSearchParams({ name: location.split(',')[0].trim(), count: '10', language: 'en', format: 'json' }).toString();
         const geoResponse = await fetch(geoUrl.toString(), { signal: controller.signal });
         if (!geoResponse.ok) throw new Error('Location lookup failed');
         const geoData = await geoResponse.json();
-        const place = geoData.results?.[0];
+        const matches = geoData.results || [];
+        const place = matches.find((item: { country?: string }) => country && item.country?.toLowerCase() === country.toLowerCase()) || matches[0];
         if (!place) throw new Error('Farm location not found');
 
         const forecastUrl = new URL('https://api.open-meteo.com/v1/forecast');
