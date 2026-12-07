@@ -431,16 +431,21 @@ export default function OrderDetailPage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-2 text-sm">
-              <p>{order.delivery_address || '—'}</p>
-              {order.delivery_instructions && (
+              {order.fulfilment_method === 'COLLECTION' ? (
+                <div className="rounded-tile border border-brand-200 bg-brand-50 px-3 py-3 text-sm text-brand-800">
+                  <p className="font-semibold">Self-collection selected</p>
+                  <p className="mt-1">No delivery fee was charged. The supplier will confirm when your order is ready for collection.</p>
+                </div>
+              ) : <p>{order.delivery_address || '—'}</p>}
+              {order.fulfilment_method !== 'COLLECTION' && order.delivery_instructions && (
                 <p className="text-xs text-muted-foreground">{order.delivery_instructions}</p>
               )}
-              {order.delivery_lat != null && order.delivery_lng != null && (
+              {order.fulfilment_method === 'DELIVERY' && order.delivery_lat != null && order.delivery_lng != null && (
                 <p className="font-mono text-xs text-muted-foreground">
                   {Number(order.delivery_lat).toFixed(5)}, {Number(order.delivery_lng).toFixed(5)}
                 </p>
               )}
-              {['DISPATCHED', 'OUT_FOR_DELIVERY'].includes(order.status) && (
+              {order.fulfilment_method === 'DELIVERY' && ['DISPATCHED', 'OUT_FOR_DELIVERY'].includes(order.status) && (
                 <Button asChild size="sm" className="mt-1 w-full sm:w-auto">
                   <Link href="/app/marketplace/deliveries">
                     <Truck className="mr-1.5 h-3.5 w-3.5" aria-hidden />
@@ -506,8 +511,8 @@ export default function OrderDetailPage() {
                   </div>
                 )}
                 <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground">{t('mp.basket.delivery')}</span>
-                  <span className="tabular-nums">{formatMoney(order.delivery_fee, order.currency)}</span>
+                  <span className="text-muted-foreground">{order.fulfilment_method === 'COLLECTION' ? 'Collection' : t('mp.basket.delivery')}</span>
+                  <span className="tabular-nums">{order.fulfilment_method === 'COLLECTION' ? 'No charge' : formatMoney(order.delivery_fee, order.currency)}</span>
                 </div>
                 <div className="flex items-center justify-between border-t border-border pt-2">
                   <span className="font-semibold">{t('mp.basket.total')}</span>
