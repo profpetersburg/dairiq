@@ -33,6 +33,7 @@ import { InstallButton } from '@/components/offline/install-prompt';
 import { navGroups, isNavItemVisible } from '@/lib/app-nav';
 import { canEditVetProfile } from '@/lib/vet';
 import { cn } from '@/lib/utils';
+import { DriverJobRequestListener } from '@/components/driver/driver-job-request-listener';
 
 const roleBadgeConfig: Record<FarmRole, { labelKey: string; color: string }> = {
   FARM_OWNER: { labelKey: 'role.owner', color: 'bg-warning/10 text-warning border-warning/20' },
@@ -73,6 +74,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
 
   const isFarmMember = farms.length > 0 || !!farm;
+  const isDriverOnlyAccount = isDriver && !isPlatformAdmin && !isMarketplaceAdmin && !isSuperAdmin;
   // A veterinarian-only account has no other workspace: no farm membership,
   // supplier or driver profile, or admin role. It may only reach the vet
   // portal, vet onboarding, and its own settings.
@@ -87,10 +89,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const visibleGroups = useMemo(
     () =>
-      navGroups
-        .map((group) => ({ ...group, items: group.items.filter((i) => isNavItemVisible(i, access)) }))
-        .filter((group) => group.items.length > 0),
-    [access]
+      (isDriverOnlyAccount
+        ? navGroups.map((group) => ({
+            ...group,
+            items: group.items.filter((item) => item.href === '/app/driver' || item.href === '/app/settings'),
+          }))
+        : navGroups.map((group) => ({ ...group, items: group.items.filter((item) => isNavItemVisible(item, access)) }))
+      ).filter((group) => group.items.length > 0),
+    [access, isDriverOnlyAccount]
   );
 
   useEffect(() => {
@@ -153,6 +159,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }, msUntilExpiry);
     return () => clearTimeout(timer);
   }, [activeSupportSession, router]);
+
+  // Driver-only accounts are restricted to their delivery portal and settings.
+  useEffect(() => {
+    if (!isDriverOnlyAccount) return;
+    if (pathname === '/app/driver' || pathname === '/app/settings') return;
+    router.replace('/app/driver');
+  }, [isDriverOnlyAccount, pathname, router]);
 
   // Veterinarian-only accounts are scoped to the vet portal, onboarding and
   // settings: redirect every other app route to their vet home.
@@ -365,8 +378,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen bg-[hsl(var(--background))]">
-      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
+      {!isDriverOnlyAccount && <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />}
       <Toaster richColors position="top-center" />
+      <DriverJobRequestListener enabled={isDriver} />
       <GuidedTour />
 
       <aside className="fixed inset-y-0 left-0 hidden w-[17rem] flex-col border-r border-border/80 bg-card lg:flex">
@@ -441,14 +455,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex items-center gap-2">
-            <CommandPaletteTrigger onOpen={() => setPaletteOpen(true)} />
-            <button
-              onClick={() => setPaletteOpen(true)}
-              className="flex h-11 w-11 items-center justify-center rounded-full transition-colors hover:bg-muted md:hidden"
-              aria-label={t('shell.search')}
-            >
-              <Search className="h-4 w-4" />
-            </button>
+            {!isDriverOnlyAccount && <CommandPaletteTrigger onOpen={() => setPaletteOpen(true)} />}
+            {!isDriverOnlyAccount && (
+              <button
+                onClick={() => setPaletteOpen(true)}
+                className="flex h-11 w-11 items-center justify-center rounded-full transition-colors hover:bg-muted md:hidden"
+                aria-label={t('shell.search')}
+              >
+                <Search className="h-4 w-4" />
+              </button>
+            )}
 
             {activeSupportSession && (
               <button
@@ -474,7 +490,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               {isOnline ? t('shell.online') : t('shell.offline')}
             </span>
 
-            <LanguageSwitcher />
+            {!isDriverOnlyAccount && <LanguageSwitcher />}
 
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
