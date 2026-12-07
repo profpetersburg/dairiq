@@ -10,13 +10,11 @@ type Props = {
   destinationLat?: number | null;
   destinationLng?: number | null;
   destinationAddress?: string | null;
-  useDeviceLocation?: boolean;
 };
 
-export function DeliveryRouteMap({ assignmentId, destinationLat, destinationLng, destinationAddress, useDeviceLocation = false }: Props) {
+export function DeliveryRouteMap({ assignmentId, destinationLat, destinationLng, destinationAddress }: Props) {
   const { t } = usePreferences();
   const [points, setPoints] = useState<RoutePoint[]>([]);
-  const [current, setCurrent] = useState<{ lat: number; lng: number } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
 
@@ -37,20 +35,11 @@ export function DeliveryRouteMap({ assignmentId, destinationLat, destinationLng,
     return () => window.clearInterval(interval);
   }, [load]);
 
-  useEffect(() => {
-    if (!useDeviceLocation || !('geolocation' in navigator)) return;
-    navigator.geolocation.getCurrentPosition(
-      (position) => setCurrent({ lat: position.coords.latitude, lng: position.coords.longitude }),
-      () => undefined,
-      { enableHighAccuracy: true, maximumAge: 60000, timeout: 10000 }
-    );
-  }, [useDeviceLocation]);
-
   const dest = destinationLat != null && destinationLng != null
     ? { lat: Number(destinationLat), lng: Number(destinationLng) }
     : null;
   const latest = points.length ? points[points.length - 1] : null;
-  const origin = latest ? { lat: latest.latitude, lng: latest.longitude } : current;
+  const origin = latest ? { lat: latest.latitude, lng: latest.longitude } : null;
   const destination = dest ? `${dest.lat},${dest.lng}` : destinationAddress?.trim() ?? '';
   const directionsUrl = destination
     ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}&travelmode=driving`
