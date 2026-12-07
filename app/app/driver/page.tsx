@@ -844,7 +844,7 @@ export default function DriverPortalPage() {
                           <div className="flex flex-wrap items-center gap-2">
                             {item.delivery_lat != null && item.delivery_lng != null && (
                               <a
-                                href={`https://www.google.com/maps/search/?api=1&query=${item.delivery_lat},${item.delivery_lng}`}
+                                href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(item.delivery_lat != null && item.delivery_lng != null ? `${item.delivery_lat},${item.delivery_lng}` : item.delivery_address ?? '')}&travelmode=driving`}
                                 target="_blank"
                                 rel="noopener noreferrer"
                               >
@@ -917,6 +917,7 @@ export default function DriverPortalPage() {
                         assignmentId={item.assignment_id}
                         destinationLat={item.delivery_lat}
                         destinationLng={item.delivery_lng}
+                        destinationAddress={item.delivery_address}
                       />
                     )}
 
