@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, Clock, Loader2, Save, ShieldCheck, Truck } from 'lucide-react';
+import { Clock, Loader2, Save, ShieldCheck, Truck } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -54,8 +54,8 @@ export default function DriverPricingTab() {
     if (rulesRes.error || claimsRes.error) {
       toast.error('Could not load driver pricing or delay claims.');
     } else {
-      const byType = new Map((rulesRes.data ?? []).map((r: Rule) => [r.vehicle_type, r]));
-      setRules(VEHICLES.map((vehicle) => ({ ...emptyRule(vehicle), ...(byType.get(vehicle) ?? {}), reason: '' })));
+      const loadedRules = (rulesRes.data ?? []) as Rule[];
+      setRules(VEHICLES.map((vehicle) => ({ ...emptyRule(vehicle), ...(loadedRules.find((r) => r.vehicle_type === vehicle) ?? {}), reason: '' })));
       setClaims((claimsRes.data ?? []) as Claim[]);
     }
     setLoading(false);
