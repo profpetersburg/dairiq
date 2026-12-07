@@ -588,7 +588,7 @@ export default function CheckoutPage() {
                 </button>
                 <button type="button" role="radio" aria-checked={fulfilmentMethod === 'COLLECTION'} onClick={() => setFulfilmentMethod('COLLECTION')}
                   disabled={!collectionAddress}
-                  className={cn('rounded-tile border px-3 py-3 text-left text-sm transition-colors', fulfilmentMethod === 'COLLECTION' ? 'border-brand-300 bg-brand-50 text-brand-800' : 'border-border hover:bg-muted'} disabled:cursor-not-allowed disabled:opacity-50)}>
+                  className={cn('rounded-tile border px-3 py-3 text-left text-sm transition-colors', fulfilmentMethod === 'COLLECTION' ? 'border-brand-300 bg-brand-50 text-brand-800' : 'border-border hover:bg-muted', !collectionAddress && 'cursor-not-allowed opacity-50')}>
                   <span className="block font-semibold">I’ll collect</span>
                   <span className="mt-0.5 block text-xs opacity-80">{collectionAddress ? 'Collect directly from the supplier at no delivery charge' : 'Supplier pickup address not yet available'}</span>
                 </button>
