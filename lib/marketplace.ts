@@ -537,7 +537,17 @@ export async function quoteMarketplaceRoute(params: {
   const { data, error } = await supabase.functions.invoke('marketplace-route-quote', {
     body: params,
   });
-  if (error) throw error;
+  if (error) {
+    let message = error.message;
+    try {
+      const response = (error as { context?: Response }).context;
+      const payload = response ? await response.clone().json() as { error?: string } : null;
+      if (payload?.error) message = payload.error;
+    } catch {
+      // Keep the SDK error message when no structured function response is available.
+    }
+    throw new Error(message);
+  }
   if (!data?.routeQuoteId || !Number.isFinite(Number(data.roadDistanceKm))) {
     throw new Error(data?.error || 'Could not calculate the road route.');
   }
