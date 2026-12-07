@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
   Beef, Droplets, Heart, AlertCircle, DollarSign, TrendingUp,
-  Calendar, CheckCircle, Clock, Sparkles, ArrowRight,
+  Calendar, CheckCircle, Clock, ArrowRight,
   Plus, Stethoscope, Wheat, CreditCard, AlertTriangle,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -75,9 +75,9 @@ export default function DashboardPage() {
 
   if (loading || !data) {
     return (
-      <div className="mx-auto max-w-7xl space-y-6">
+      <div className="mx-auto max-w-[90rem] space-y-7">
         <div className="h-28 animate-pulse rounded-panel bg-muted" />
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
           {[...Array(4)].map((_, i) => (
             <StatTile key={i} label="" value="" loading />
           ))}
@@ -145,22 +145,22 @@ export default function DashboardPage() {
         </>
       )}
 
-      <div className="relative overflow-hidden rounded-panel bg-gradient-to-br from-brand-700 via-brand-600 to-brand-700 p-5 text-primary-foreground shadow-elevate lg:p-6">
-        <div className="absolute inset-0 bg-dot opacity-10" aria-hidden="true" />
+      <div className="relative overflow-hidden rounded-2xl bg-brand-800 p-6 text-white shadow-elevate sm:p-7 lg:p-8">
+        <div className="absolute inset-0 bg-dot opacity-[0.06]" aria-hidden="true" />
         <div
-          className="pointer-events-none absolute -right-10 -top-16 h-56 w-56 rounded-full bg-accent/25 blur-3xl"
+          className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full bg-gold-400/10 blur-3xl"
           aria-hidden="true"
         />
 
-        <div className="relative flex flex-wrap items-end justify-between gap-6">
+        <div className="relative flex flex-col justify-between gap-7 sm:flex-row sm:items-end">
           <div>
             <p className="text-sm text-primary-foreground/75">{t(greetingKeyState)}</p>
-            <p className="mt-1 font-display text-2xl font-bold tracking-tight lg:text-3xl">
+            <p className="mt-2 font-display text-2xl font-bold tracking-tight sm:text-3xl lg:text-4xl">
               {farm.name}
             </p>
           </div>
 
-          <div className="flex flex-wrap items-end gap-x-8 gap-y-3">
+          <div className="flex flex-wrap items-end gap-x-7 gap-y-4 sm:gap-x-8">
             <div>
               <p className="text-xs uppercase tracking-wide text-primary-foreground/70">
                 {t('dashboard.todaysMilk')}
@@ -197,13 +197,13 @@ export default function DashboardPage() {
 
       <section aria-labelledby="quick-actions">
         <SectionHeading title={t('dashboard.quickActions')} />
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2.5">
           {[...quickActions, ...(canAccessFinance ? [{ href: '/app/finance', labelKey: 'dashboard.addExpense', icon: DollarSign }] : [])].map(
             (action) => (
               <Link
                 key={action.href}
                 href={action.href}
-                className="group flex min-h-touch items-center gap-2.5 rounded-tile border border-border bg-card px-3.5 py-2.5 text-sm font-medium transition-[transform,box-shadow,border-color] duration-300 ease-smooth hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-elevate"
+                className="group flex min-h-touch items-center gap-2.5 rounded-xl border border-border/80 bg-card px-4 py-3 text-[13px] font-semibold shadow-[0_1px_2px_rgba(15,61,46,0.035)] transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-elevate"
               >
                 <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-secondary text-secondary-foreground transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
                   <action.icon className="h-3.5 w-3.5" aria-hidden="true" />
@@ -469,7 +469,7 @@ export default function DashboardPage() {
         <Card variant="interactive">
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-sm font-semibold">
-              <Sparkles className="h-4 w-4 text-accent" aria-hidden="true" />
+              <CheckCircle className="h-4 w-4 text-primary" aria-hidden="true" />
               {t('dashboard.recentTasks')}
             </CardTitle>
           </CardHeader>
