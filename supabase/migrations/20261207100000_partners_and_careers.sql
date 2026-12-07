@@ -56,7 +56,11 @@ alter table public.job_applications enable row level security;
 
 drop policy if exists "Public can view active partners" on public.site_partners;
 create policy "Public can view active partners" on public.site_partners
-  for select to anon, authenticated using (is_active = true or public.is_super_admin());
+  for select to anon, authenticated using (is_active = true);
+
+drop policy if exists "Super admins read all partners" on public.site_partners;
+create policy "Super admins read all partners" on public.site_partners
+  for select to authenticated using (public.is_super_admin());
 
 drop policy if exists "Super admins manage partners" on public.site_partners;
 create policy "Super admins manage partners" on public.site_partners
@@ -65,9 +69,12 @@ create policy "Super admins manage partners" on public.site_partners
 drop policy if exists "Public can view published vacancies" on public.job_vacancies;
 create policy "Public can view published vacancies" on public.job_vacancies
   for select to anon, authenticated using (
-    (is_published = true and (closing_date is null or closing_date >= current_date))
-    or public.is_super_admin()
+    is_published = true and (closing_date is null or closing_date >= current_date)
   );
+
+drop policy if exists "Super admins read all vacancies" on public.job_vacancies;
+create policy "Super admins read all vacancies" on public.job_vacancies
+  for select to authenticated using (public.is_super_admin());
 
 drop policy if exists "Super admins manage vacancies" on public.job_vacancies;
 create policy "Super admins manage vacancies" on public.job_vacancies
