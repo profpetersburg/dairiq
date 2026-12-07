@@ -155,7 +155,7 @@ export default function SupplierOrdersPage() {
                     </div>
                     <Badge variant="secondary" className="text-xs">{order.fulfilment_method === 'COLLECTION' ? 'Self-collection' : 'Delivery'}</Badge>
                     <Badge variant="outline" className={cn('text-xs', orderStatusTone(order.status))}>
-                      {t(`mp.status.${order.status}`)}
+                      {order.fulfilment_method === 'COLLECTION' && order.status === 'DISPATCHED' ? 'Ready for collection' : order.fulfilment_method === 'COLLECTION' && order.status === 'DELIVERED' ? 'Collected' : t(`mp.status.${order.status}`)}
                     </Badge>
                   </div>
 
