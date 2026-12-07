@@ -442,7 +442,8 @@ export default function OrderDetailPage() {
                   {supplierPickupAddress && <p className="mt-2 font-medium">Collection point: {supplierPickupAddress}</p>}
                 </div>
               ) : <p>{order.delivery_address || '—'}</p>}
-              {order.fulfilment_method !== 'COLLECTION' && order.delivery_instructions && (
+              {order.fulfilment_method === 'DELIVERY' && order.delivery_distance_km != null && <p className="text-xs text-muted-foreground">Road distance: {Number(order.delivery_distance_km).toFixed(2)} km</p>}
+              {order.fulfilment_method === 'DELIVERY' && order.delivery_instructions && (
                 <p className="text-xs text-muted-foreground">{order.delivery_instructions}</p>
               )}
               {order.fulfilment_method === 'DELIVERY' && order.delivery_lat != null && order.delivery_lng != null && (
