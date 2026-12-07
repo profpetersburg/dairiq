@@ -843,6 +843,7 @@ export default function DriverPortalPage() {
                   const isOpen = expanded === item.assignment_id;
                   const draft = draftFor(item.assignment_id);
                   const canReport = ['ACCEPTED', 'IN_TRANSIT', 'ARRIVED'].includes(item.assignment_status);
+                  const canReportDelay = ['ACCEPTED', 'IN_TRANSIT', 'ARRIVED', 'COMPLETED'].includes(item.assignment_status);
                   const canProve = ['IN_TRANSIT', 'ARRIVED'].includes(item.assignment_status);
 
                   return (
@@ -992,7 +993,7 @@ export default function DriverPortalPage() {
                       />
                     )}
 
-                    {canReport && (
+                    {canReportDelay && (
                       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/20 p-3">
                         <div>
                           <p className="text-sm font-medium">Unexpected delay?</p>
