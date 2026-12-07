@@ -65,7 +65,7 @@ export default function DeliveriesPage() {
         !['ACCEPTED', 'IN_TRANSIT', 'ARRIVED'].includes(track.tracking.assignment_status)) return;
     const interval = setInterval(() => loadTracking(orderId), TRACKING_POLL_MS);
     return () => clearInterval(interval);
-  }, [orderId, track.tracking?.tracking_active, loadTracking]);
+  }, [orderId, track.tracking?.assignment_status, loadTracking]);
 
   const openTracking = (id: string) => {
     setOrderId(id);
