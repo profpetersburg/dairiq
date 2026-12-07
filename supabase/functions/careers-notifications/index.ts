@@ -119,7 +119,19 @@ Deno.serve(async (req: Request) => {
       }
 
       try {
-        const providerId = await sendEmail(resendKey, `DairiQ <${fromEmail}>`, item.recipient, item.subject, item.html);
+        let providerId = "";
+        let deliveryError: unknown = null;
+        for (let attempt = 1; attempt <= 2; attempt += 1) {
+          try {
+            providerId = await sendEmail(resendKey, `DairiQ <${fromEmail}>`, item.recipient, item.subject, item.html);
+            deliveryError = null;
+            break;
+          } catch (error) {
+            deliveryError = error;
+            if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 1000));
+          }
+        }
+        if (deliveryError) throw deliveryError;
         await admin.from("job_application_email_log").update({ status: "SENT", provider_message_id: providerId, sent_at: new Date().toISOString(), updated_at: new Date().toISOString(), last_error: null }).eq("id", claim.id);
         outcomes[item.type] = "SENT";
       } catch (error) {
