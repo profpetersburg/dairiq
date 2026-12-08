@@ -37,6 +37,7 @@ export function RefundRequestPanel({ orderId, orderStatus, totalAmount, currency
   const [description,setDescription] = useState('');
   const [amount,setAmount] = useState(String(totalAmount));
   const [response,setResponse] = useState('');
+  const [newRequest,setNewRequest] = useState(false);
 
   const load = useCallback(async () => {
     if (!user) return;
@@ -61,6 +62,7 @@ export function RefundRequestPanel({ orderId, orderStatus, totalAmount, currency
     if(error){toast.error(error.message || 'Could not submit refund request');return;}
     if(created?.id){const notification=await supabase.functions.invoke('marketplace-refund-notify',{body:{caseId:created.id}});if(notification.error||notification.data?.error)toast.warning('Request submitted, but the supplier email notification could not be sent.');}
     toast.success('Refund request submitted to DairiQ');
+    setNewRequest(false);
     setDescription('');
     await load();
   };
@@ -79,7 +81,7 @@ export function RefundRequestPanel({ orderId, orderStatus, totalAmount, currency
   };
 
   if(loading) return <div className="flex justify-center py-4"><Loader2 className="h-5 w-5 animate-spin"/></div>;
-  if(mode==='buyer' && !record && ['PAID','ACCEPTED','PREPARING','DISPATCHED','OUT_FOR_DELIVERY','DELIVERED','DISPUTED','CANCELLED'].includes(orderStatus)) return (
+  if(mode==='buyer' && (!record || (record.status==='REJECTED' && newRequest)) && ['PAID','ACCEPTED','PREPARING','DISPATCHED','OUT_FOR_DELIVERY','DELIVERED','DISPUTED','CANCELLED'].includes(orderStatus)) return (
     <Card><CardHeader className="pb-2"><CardTitle className="flex items-center gap-2 text-base"><RotateCcw className="h-4 w-4"/>Request a refund</CardTitle></CardHeader>
       <CardContent className="space-y-3">
         <p className="text-sm text-muted-foreground">Tell DairiQ what went wrong. Your request will be reviewed by the supplier and a DairiQ administrator. Suppliers cannot approve or issue refunds.</p>
@@ -104,6 +106,6 @@ export function RefundRequestPanel({ orderId, orderStatus, totalAmount, currency
     </Card>
   );
   return (
-    <Card><CardContent className="space-y-2 p-4"><div className="flex items-center gap-2"><AlertCircle className="h-4 w-4"/><p className="text-sm font-semibold">Refund request: {record.status.replaceAll('_',' ')}</p></div><p className="text-sm text-muted-foreground">{record.buyer_description}</p><p className="text-sm">Requested: {formatMoney(record.requested_amount,record.currency)}{record.approved_amount!=null ? ` · Approved: ${formatMoney(record.approved_amount,record.currency)}` : ''}</p>{record.supplier_response&&<p className="text-sm text-muted-foreground">Supplier response: {record.supplier_response}</p>}</CardContent></Card>
+    <Card><CardContent className="space-y-2 p-4"><div className="flex items-center gap-2"><AlertCircle className="h-4 w-4"/><p className="text-sm font-semibold">Refund request: {record.status.replaceAll('_',' ')}</p></div><p className="text-sm text-muted-foreground">{record.buyer_description}</p><p className="text-sm">Requested: {formatMoney(record.requested_amount,record.currency)}{record.approved_amount!=null ? ` · Approved: ${formatMoney(record.approved_amount,record.currency)}` : ''}</p>{record.supplier_response&&<p className="text-sm text-muted-foreground">Supplier response: {record.supplier_response}</p>}{mode==='buyer'&&record.status==='REJECTED'&&<Button variant="outline" size="sm" onClick={()=>{setRecord(null);setNewRequest(true);}}>Submit another request</Button>}</CardContent></Card>
   );
 }
