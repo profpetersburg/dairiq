@@ -22,8 +22,9 @@ Apply these migrations in timestamp order:
 4. `20261208225000_scope_refund_case_read_access.sql`
 5. `20261208226000_restrict_legacy_refund_and_dispute_entrypoints.sql`
 6. `20261208227000_guard_refund_order_status_transitions.sql`
+7. `20261208228000_keep_platform_finance_reconciliation_access.sql`
 
-The first migration creates the case and event tables, RLS, participant RPCs, admin queue, decision and confirmation functions. The second restricts admin actions to SUPER_ADMIN and SYSTEM_ADMIN. The third supports paid orders cancelled by a supplier and allows a new request after a prior request is rejected, while keeping only one active case per order. The fourth narrows case and event visibility to the buyer, the supplier and super/system administrators. The fifth closes older refund/dispute RPC paths to non-super admins. The sixth prevents non-super admins from moving orders into refund statuses through legacy status-transition functions.
+The first migration creates the case and event tables, RLS, participant RPCs, admin queue, decision and confirmation functions. The second restricts admin actions to SUPER_ADMIN and SYSTEM_ADMIN. The third supports paid orders cancelled by a supplier and allows a new request after a prior request is rejected, while keeping only one active case per order. The fourth narrows case and event visibility to the buyer, the supplier and super/system administrators. The fifth closes older refund/dispute RPC paths to non-super admins. The sixth prevents non-super admins from moving orders into refund statuses through legacy status-transition functions. The seventh preserves the existing platform finance reconciliation read access while keeping refund issuance restricted.
 
 ## Edge Function and secrets
 
