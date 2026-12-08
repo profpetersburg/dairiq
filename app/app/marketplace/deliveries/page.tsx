@@ -189,7 +189,9 @@ function DeliveryCard({
               </Badge>
             )}
             <Badge variant="outline" className="text-xs">
-              {t(`mp.status.${row.order_status}`)}
+              {row.order_status === 'DISPATCHED' ? 'Ready for driver collection'
+                : row.order_status === 'OUT_FOR_DELIVERY' ? 'Dispatched'
+                : t(`mp.status.${row.order_status}`)}
             </Badge>
           </div>
         </div>
@@ -273,6 +275,21 @@ function TrackingPanel({ track, row }: { track: TrackState | null; row: BuyerDel
         )}
       </div>
 
+      {tr.journey_stage === 'TO_SUPPLIER' && (
+        <Badge variant="outline" className="w-fit border-brand-200 bg-brand-50 text-brand-700">
+          Driver heading to collection point
+        </Badge>
+      )}
+      {tr.journey_stage === 'AT_SUPPLIER' && (
+        <Badge variant="outline" className="w-fit border-brand-200 bg-brand-50 text-brand-700">
+          Driver at collection point
+        </Badge>
+      )}
+      {tr.journey_stage === 'TO_BUYER' && (
+        <Badge variant="outline" className="w-fit border-brand-200 bg-brand-50 text-brand-700">
+          Dispatched — driver heading to your farm
+        </Badge>
+      )}
       <MapPanel tracking={tr} />
 
       <div className="grid gap-2 text-sm sm:grid-cols-2">
