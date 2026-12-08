@@ -15,7 +15,7 @@ import { formatMoney, formatDate } from '@/lib/marketplace';
 
 type Rule = {
   id: string; vehicle_type: string; base_fee: number; per_km_rate: number; minimum_fee: number;
-  rural_return_multiplier: number; waiting_free_minutes: number; waiting_interval_minutes: number;
+  rural_return_multiplier: number; max_load_kg: number | null; max_volume_litres: number | null; waiting_free_minutes: number; waiting_interval_minutes: number;
   waiting_fee_per_interval: number; waiting_max_fee: number; traffic_free_minutes: number;
   traffic_interval_minutes: number; traffic_fee_per_interval: number; traffic_max_fee: number; is_active: boolean;
 };
@@ -31,7 +31,7 @@ type RuleForm = Omit<Rule, 'id'> & { id: string; reason: string };
 const VEHICLES = ['MOTORBIKE', 'BICYCLE', 'PICKUP', 'VAN', 'LORRY', 'OTHER'];
 const labels: Record<string, string> = { MOTORBIKE: 'Motorcycle', BICYCLE: 'Bicycle', PICKUP: 'Pickup', VAN: 'Van', LORRY: 'Small truck / lorry', OTHER: 'Other vehicle' };
 const emptyRule = (vehicle_type: string): RuleForm => ({
-  id: '', vehicle_type, base_fee: 0, per_km_rate: 0, minimum_fee: 0, rural_return_multiplier: 1.5,
+  id: '', vehicle_type, base_fee: 0, per_km_rate: 0, minimum_fee: 0, rural_return_multiplier: 1.5, max_load_kg: null, max_volume_litres: null,
   waiting_free_minutes: 15, waiting_interval_minutes: 15, waiting_fee_per_interval: 30, waiting_max_fee: 300,
   traffic_free_minutes: 15, traffic_interval_minutes: 15, traffic_fee_per_interval: 30, traffic_max_fee: 300,
   is_active: false, reason: '',
@@ -92,6 +92,8 @@ export default function DriverPricingTab() {
       p_traffic_free_minutes: Number(rule.traffic_free_minutes), p_traffic_interval_minutes: Number(rule.traffic_interval_minutes),
       p_traffic_fee_per_interval: Number(rule.traffic_fee_per_interval), p_traffic_max_fee: Number(rule.traffic_max_fee),
       p_is_active: rule.is_active, p_reason: rule.reason.trim(),
+      p_max_load_kg: rule.max_load_kg == null ? null : Number(rule.max_load_kg),
+      p_max_volume_litres: rule.max_volume_litres == null ? null : Number(rule.max_volume_litres),
     });
     setSaving(null);
     if (error) { toast.error(error.message || 'Could not save pricing.'); return; }
@@ -147,12 +149,13 @@ export default function DriverPricingTab() {
                 {([
                   ['base_fee','Base fee (KES)'],['per_km_rate','Rate per km (KES)'],['minimum_fee','Minimum payout (KES)'],
                   ['rural_return_multiplier','Rural distance multiplier'],
+                  ['max_load_kg','Maximum payload (kg)'],['max_volume_litres','Maximum cargo volume (litres)'],
                   ['waiting_free_minutes','Free waiting (minutes)'],['waiting_interval_minutes','Waiting interval (minutes)'],
                   ['waiting_fee_per_interval','Waiting fee per interval (KES)'],['waiting_max_fee','Waiting cap (KES)'],
                   ['traffic_free_minutes','Free traffic delay (minutes)'],['traffic_interval_minutes','Traffic interval (minutes)'],
                   ['traffic_fee_per_interval','Traffic fee per interval (KES)'],['traffic_max_fee','Traffic cap (KES)'],
                 ] as [keyof RuleForm,string][]).map(([key,label]) => (
-                  <div key={key} className="space-y-1"><Label className="text-xs">{label}</Label><Input type="number" min="0" step={key === 'rural_return_multiplier' ? '0.1' : '1'} value={String(r[key])} onChange={(e) => updateRule(r.vehicle_type, { [key]: Number(e.target.value) } as Partial<RuleForm>)} /></div>
+                  <div key={key} className="space-y-1"><Label className="text-xs">{label}</Label><Input type="number" min="0" step={key === 'rural_return_multiplier' ? '0.1' : '1'} value={r[key] == null ? '' : String(r[key])} onChange={(e) => updateRule(r.vehicle_type, { [key]: e.target.value === '' ? null : Number(e.target.value) } as Partial<RuleForm>)} /></div>
                 ))}
               </div>
               <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
