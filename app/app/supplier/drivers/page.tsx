@@ -451,24 +451,7 @@ export default function SupplierDeliveriesPage() {
                             )}
                             {t('mp.sd.trackTitle')}
                           </Button>
-                          {['DECLINED', 'FAILED', 'CANCELLED'].includes(assignment.status) && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => {
-                                setAssigning(order);
-                                setAssignForm({
-                                  driverId: '',
-                                  notes: '',
-                                  estimatedArrivalAt: '',
-                                  distanceKm: '',
-                                });
-                                setAssignError('');
-                              }}
-                            >
-                              {t('mp.sd.reassign')}
-                            </Button>
-                          )}
+
                         </div>
 
                         {tracking && (
@@ -506,32 +489,16 @@ export default function SupplierDeliveriesPage() {
                         {['ACCEPTED', 'IN_TRANSIT', 'ARRIVED'].includes(assignment.status) && (
                           <DeliveryRouteMap
                             assignmentId={assignment.id}
-                            destinationLat={order.delivery_lat}
-                            destinationLng={order.delivery_lng}
-                            destinationAddress={order.delivery_address}
+                            destinationLat={['OFFERED','TO_SUPPLIER','AT_SUPPLIER'].includes(assignment.journey_stage ?? '') ? supplier?.location_lat : order.delivery_lat}
+                            destinationLng={['OFFERED','TO_SUPPLIER','AT_SUPPLIER'].includes(assignment.journey_stage ?? '') ? supplier?.location_lng : order.delivery_lng}
+                            destinationAddress={['OFFERED','TO_SUPPLIER','AT_SUPPLIER'].includes(assignment.journey_stage ?? '') ? supplier?.physical_address : order.delivery_address}
                           />
                         )}
                       </div>
                     ) : (
-                      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
-                        <span className="text-sm text-muted-foreground">{t('mp.sd.unassigned')}</span>
-                        <Button
-                          size="sm"
-                          disabled={eligibleDrivers.length === 0}
-                          onClick={() => {
-                            setAssigning(order);
-                            setAssignForm({
-                              driverId: '',
-                              notes: '',
-                              estimatedArrivalAt: '',
-                              distanceKm: '',
-                            });
-                            setAssignError('');
-                          }}
-                        >
-                          <Truck className="mr-1.5 h-3.5 w-3.5" />
-                          {t('mp.sd.assign')}
-                        </Button>
+                      <div className="border-t border-border pt-3">
+                        <p className="text-sm font-medium">Driver selection is handled by the buyer at checkout.</p>
+                        <p className="mt-1 text-xs text-muted-foreground">A verified driver receives the request and must accept it. You can prepare the order and mark it ready for collection; you cannot assign or replace the driver.</p>
                       </div>
                     )}
                   </CardContent>
