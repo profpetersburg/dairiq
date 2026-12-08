@@ -47,9 +47,6 @@ export default function CheckoutPage() {
   const [vehicleOptionsLoading, setVehicleOptionsLoading] = useState(false);
   const [vehicleOptionsError, setVehicleOptionsError] = useState('');
   const [selectedVehicleType, setSelectedVehicleType] = useState('');
-  const [driverOptions, setDriverOptions] = useState<{driverId:string;driverName:string;vehicleType:string;vehicleRegistration:string|null;rating:number|null;ratingCount:number;completedDeliveries:number;maxLoadKg:number;deliveryFee:number;availabilityLabel:string}[]>([]);
-  const [selectedDriverId, setSelectedDriverId] = useState('');
-  const [driverOptionsLoading, setDriverOptionsLoading] = useState(false);
   const [loadSummary, setLoadSummary] = useState<{ weightKg: number; volumeLitres: number | null } | null>(null);
   const [collectionAddress, setCollectionAddress] = useState('');
   const [fulfilmentMethod, setFulfilmentMethod] = useState<FulfilmentMethod>('DELIVERY');
@@ -121,8 +118,6 @@ export default function CheckoutPage() {
     if (fulfilmentMethod !== 'DELIVERY' || !supplierId || !routeQuote || !basket) {
       setVehicleOptions([]);
       setSelectedVehicleType('');
-      setSelectedDriverId('');
-      setDriverOptions([]);
       setLoadSummary(null);
       setVehicleOptionsError('');
       setVehicleOptionsLoading(false);
@@ -165,41 +160,6 @@ export default function CheckoutPage() {
   }, [fulfilmentMethod, supplierId, routeQuote?.routeQuoteId, basket]);
 
 
-  useEffect(() => {
-    if (fulfilmentMethod !== 'DELIVERY' || !supplierId || !routeQuote || !basket || !selectedVehicleType) {
-      setDriverOptions([]); setSelectedDriverId(''); setDriverOptionsLoading(false); return;
-    }
-    let cancelled = false;
-    setDriverOptionsLoading(true); setDriverOptions([]); setSelectedDriverId('');
-    const loadDrivers = async () => {
-      try {
-        const { data, error } = await supabase.rpc('marketplace_available_drivers', {
-          p_supplier_id: supplierId,
-          p_items: basket.lines.map((line) => ({ product_id: line.productId, quantity: line.quantity })),
-          p_road_distance_km: routeQuote.roadDistanceKm,
-          p_vehicle_type: selectedVehicleType,
-        });
-        if (cancelled) return;
-        if (error) {
-          setVehicleOptionsError(error.message || 'Could not load available drivers.');
-          setDriverOptions([]);
-        } else {
-          const payload = data as { drivers?: typeof driverOptions } | null;
-          setDriverOptions(payload?.drivers ?? []);
-        }
-      } catch {
-        if (!cancelled) {
-          setDriverOptions([]);
-          setVehicleOptionsError('Could not load available drivers. Please try again.');
-        }
-      } finally {
-        if (!cancelled) setDriverOptionsLoading(false);
-      }
-    };
-    void loadDrivers();
-    return () => { cancelled = true; };
-  }, [fulfilmentMethod, supplierId, routeQuote?.routeQuoteId, basket, selectedVehicleType]);
-
   const selectedVehicle = vehicleOptions.find((v) => v.vehicleType === selectedVehicleType) ?? null;
   const deliveryFee = fulfilmentMethod === 'COLLECTION' ? 0 : selectedVehicle?.deliveryFee ?? null;
   const total = subtotal + (deliveryFee ?? 0);
@@ -214,7 +174,6 @@ export default function CheckoutPage() {
       if (!coords) { setError('Choose a delivery location from the search results or use current location to calculate the road distance and delivery charge.'); return; }
       if (!routeQuote || Date.parse(routeQuote.expiresAt) <= Date.now()) { setError('Your road-distance quote is missing or has expired. Please recalculate the route.'); return; }
       if (!selectedVehicleType || !selectedVehicle) { setError('Select an available vehicle for this delivery.'); return; }
-      if (!selectedDriverId) { setError('Select the individual driver who will receive your delivery request.'); return; }
       if (deliveryFee == null) { setError('The delivery charge is still being calculated. Please wait and try again.'); return; }
     }
     if (method === 'mpesa' && !phone.trim()) {
@@ -243,7 +202,7 @@ export default function CheckoutPage() {
         p_fulfilment_method: fulfilmentMethod,
         p_route_quote_id: fulfilmentMethod === 'DELIVERY' ? routeQuote?.routeQuoteId ?? null : null,
         p_selected_vehicle_type: fulfilmentMethod === 'DELIVERY' ? selectedVehicleType : null,
-        p_selected_driver_id: fulfilmentMethod === 'DELIVERY' ? selectedDriverId : null,
+        p_selected_driver_id: null,
       });
 
       if (rpcErr) {
@@ -683,18 +642,7 @@ export default function CheckoutPage() {
                       ))}
                     </select>
 
-                    {selectedVehicle && (
-                      <div className="space-y-2 rounded-md border border-border p-3">
-                        <Label htmlFor="delivery-driver">Choose the driver</Label>
-                        {driverOptionsLoading ? <p className="text-xs text-muted-foreground">Finding verified drivers near the supplier…</p> : driverOptions.length === 0 ? <p className="text-xs text-amber-800">No individual drivers are currently available for this vehicle. Refresh options or choose another vehicle.</p> : (
-                          <select id="delivery-driver" value={selectedDriverId} onChange={(event) => setSelectedDriverId(event.target.value)} className="h-11 w-full rounded-md border border-input bg-background px-3 text-sm">
-                            <option value="">Select a driver…</option>
-                            {driverOptions.map((driver) => <option key={driver.driverId} value={driver.driverId}>{driver.driverName} · {driver.vehicleRegistration || driver.vehicleType.replaceAll('_',' ')} · {driver.rating != null ? Number(driver.rating).toFixed(1)+'★' : 'New driver'} · {formatMoney(driver.deliveryFee,basket.currency)}</option>)}
-                          </select>
-                        )}
-                        {selectedDriverId && <p className="text-xs text-muted-foreground">The driver will receive a request and must accept it before travelling. The supplier cannot assign or force the driver.</p>}
-                      </div>
-                    )}
+
                     {selectedVehicle && (
                       <div className="rounded-md border border-brand-200 bg-brand-50 px-3 py-3 text-sm">
                         <div className="flex items-center justify-between gap-2">
@@ -708,6 +656,7 @@ export default function CheckoutPage() {
                         <p className="mt-1 text-xs text-brand-900">
                           {selectedVehicle.availableCount} eligible vehicle(s) currently available · {selectedVehicle.availabilityLabel}
                         </p>
+                        <p className="mt-1 text-xs text-brand-900">DairiQ automatically matches the nearest suitable available driver after you place your order. You will be notified when the driver accepts.</p>
                         {selectedVehicle.isRural && <p className="mt-1 text-xs text-brand-900">Rural route pricing applies (over 20 km).</p>}
                       </div>
                     )}
