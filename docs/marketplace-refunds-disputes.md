@@ -9,7 +9,7 @@ This feature is deliberately isolated so it can be promoted independently of mar
 - Supplier response integration: `app/app/supplier/orders/[id]/page.tsx`
 - Super-admin workspace: `app/app/platform/marketplace/refunds/page.tsx`
 - Admin entry point: `app/app/platform/marketplace/page.tsx`
-- Edge Function: `supabase/functions/marketplace-refund/index.ts`
+- Edge Functions: `supabase/functions/marketplace-refund/index.ts` and `supabase/functions/marketplace-refund-notify/index.ts`
 - Regression tests: `supabase/tests/marketplace_refunds.test.sql`
 
 ## Database migrations
@@ -30,7 +30,7 @@ The first migration creates the case and event tables, RLS, participant RPCs, ad
 
 ## Edge Function and secrets
 
-Deploy `marketplace-refund` with JWT verification enabled. It uses the existing `PAYSTACK_SECRET_KEY` secret and Supabase-provided environment variables. Never expose the Paystack secret to the browser.
+Deploy `marketplace-refund` and `marketplace-refund-notify` with JWT verification enabled. The former uses the existing `PAYSTACK_SECRET_KEY` secret; the latter authenticates the case participant and invokes the existing service-role-only `marketplace-notifications` worker. Never expose the Paystack or service-role secrets to the browser. The notification worker requires `RESEND_API_KEY` for email delivery; notification events are written to the existing deduplicated outbox.
 
 - Paystack-collected transactions: the function initiates a refund using the original successful transaction reference, uses a stable DairiQ refund reference to avoid duplicate requests, and checks the Paystack refund status.
 - A Paystack refund is reconciled to the DairiQ ledger only after Paystack reports `processed`.
@@ -49,7 +49,7 @@ Deploy `marketplace-refund` with JWT verification enabled. It uses the existing 
 1. Merge only this feature branch/PR after CI passes.
 2. Apply the three migrations to production in order, checking production migration history first.
 3. Deploy the `marketplace-refund` Edge Function to production with JWT verification enabled.
-4. Confirm `PAYSTACK_SECRET_KEY` is present in the production function secrets.
+4. Confirm `PAYSTACK_SECRET_KEY` and `RESEND_API_KEY` are present in the production function secrets.
 5. Verify the production frontend build includes the three route integrations.
 6. Run a Paystack test-mode refund using a dedicated test transaction; do not test against a real customer payment.
 7. Test direct M-Pesa manual reversal as a separate operational workflow.
