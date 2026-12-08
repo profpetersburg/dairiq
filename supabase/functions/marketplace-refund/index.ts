@@ -52,6 +52,14 @@ Deno.serve(async (req: Request) => {
       .eq("order_id", refundCase.order_id).eq("status", "SUCCEEDED")
       .order("created_at", { ascending: false }).limit(1).maybeSingle();
     if (!payment) return json({ error: "No successful payment was found" }, 409);
+    const expectedAmountMinor = Math.round(Number(refundCase.approved_amount) * 100);
+    if (!Number.isSafeInteger(expectedAmountMinor) || expectedAmountMinor <= 0 ||
+        expectedAmountMinor > Math.round(Number(payment.amount) * 100)) {
+      return json({ error: "Approved refund amount exceeds the successful payment amount or is invalid" }, 409);
+    }
+    if (String(payment.currency).toUpperCase() !== String(refundCase.currency).toUpperCase()) {
+      return json({ error: "Refund currency does not match the original payment currency" }, 409);
+    }
     if (payment.provider !== "paystack") {
       return json({ error: "This payment was not collected through Paystack. Use the controlled manual reversal process for its payment rail." }, 409);
     }
@@ -88,6 +96,11 @@ Deno.serve(async (req: Request) => {
         }
         refundData = result.data;
       }
+      const returnedAmount = Number(refundData.amount);
+      if (!Number.isSafeInteger(returnedAmount) || returnedAmount !== expectedAmountMinor ||
+          (refundData.currency && String(refundData.currency).toUpperCase() !== String(refundCase.currency).toUpperCase())) {
+        return json({ error: "Paystack refund amount or currency does not match the approved DairiQ amount. No ledger reconciliation was made." }, 409);
+      }
       const providerReference = String(refundData.reference || reference);
       await admin.from("marketplace_refund_cases").update({
         status: "PROCESSING",
@@ -114,6 +127,11 @@ Deno.serve(async (req: Request) => {
     });
     const checkResult = await check.json();
     if (!check.ok || !checkResult?.status || !checkResult?.data) return json({ error: checkResult?.message || "Could not verify refund status" }, 502);
+    const verifiedAmount = Number(checkResult.data.amount);
+    if (!Number.isSafeInteger(verifiedAmount) || verifiedAmount !== expectedAmountMinor ||
+        (checkResult.data.currency && String(checkResult.data.currency).toUpperCase() !== String(refundCase.currency).toUpperCase())) {
+      return json({ error: "Paystack's confirmed refund amount or currency does not match the approved DairiQ amount. The ledger remains unchanged." }, 409);
+    }
     const providerStatus = String(checkResult.data.status || "").toLowerCase();
     if (providerStatus === "processed") {
       const { error } = await userClient.rpc("platform_confirm_marketplace_refund", {
