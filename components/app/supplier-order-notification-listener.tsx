@@ -29,7 +29,6 @@ export function SupplierOrderNotificationListener({
       const { data: supplier, error } = await supabase
         .from('suppliers')
         .select('id')
-        .eq('user_id', userId)
         .maybeSingle();
       if (cancelled || error || !supplier?.id) return;
 
