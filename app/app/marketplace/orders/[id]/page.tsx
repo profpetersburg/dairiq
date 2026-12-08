@@ -443,6 +443,7 @@ export default function OrderDetailPage() {
                 </div>
               ) : <p>{order.delivery_address || '—'}</p>}
               {order.fulfilment_method === 'DELIVERY' && order.delivery_distance_km != null && <p className="text-xs text-muted-foreground">Road distance: {Number(order.delivery_distance_km).toFixed(2)} km</p>}
+              {order.fulfilment_method === 'DELIVERY' && order.selected_vehicle_type && <p className="text-xs text-muted-foreground">Selected vehicle: {order.selected_vehicle_type.replaceAll('_', ' ')}{order.delivery_weight_kg != null ? ` · Load: ${Number(order.delivery_weight_kg).toFixed(1)} kg` : ''}{order.delivery_volume_litres != null ? ` · Volume: ${Number(order.delivery_volume_litres).toFixed(1)} litres` : ''}</p>}
               {order.fulfilment_method === 'DELIVERY' && order.delivery_instructions && (
                 <p className="text-xs text-muted-foreground">{order.delivery_instructions}</p>
               )}
