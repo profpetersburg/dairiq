@@ -1,7 +1,7 @@
 -- Standalone marketplace refund and dispute module regression tests.
 BEGIN;
 SET LOCAL search_path = public, extensions;
-SELECT plan(22);
+SELECT plan(24);
 SELECT has_table('public','marketplace_refund_cases','refund cases table exists');
 SELECT has_table('public','marketplace_refund_case_events','refund case audit events table exists');
 SELECT has_column('public','marketplace_refund_cases','provider_reference','provider refund reference is retained');
@@ -12,6 +12,7 @@ SELECT has_function('public','platform_list_marketplace_refund_cases',ARRAY[]::t
 SELECT has_function('public','platform_decide_marketplace_refund_case',ARRAY['uuid','text','numeric','text'],'administrators decide cases');
 SELECT has_function('public','platform_confirm_marketplace_refund',ARRAY['uuid','text','text'],'administrators confirm provider refunds');
 SELECT has_function('public','is_marketplace_refund_admin',ARRAY[]::text[],'refund approvals have a dedicated super-admin guard');
+SELECT has_function('public','enqueue_marketplace_refund_case_notifications',ARRAY[]::text[],'refund case changes queue participant notifications');
 SELECT ok((SELECT relrowsecurity FROM pg_class WHERE oid='public.marketplace_refund_cases'::regclass),'refund case RLS is enabled');
 SELECT ok((SELECT relrowsecurity FROM pg_class WHERE oid='public.marketplace_refund_case_events'::regclass),'refund event RLS is enabled');
 SELECT ok(NOT has_table_privilege('anon','public.marketplace_refund_cases','SELECT'),'anonymous users cannot read refund cases');
@@ -24,5 +25,7 @@ SELECT ok(EXISTS(SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablena
 SELECT ok(position('is_marketplace_refund_admin' in pg_get_functiondef('public.issue_marketplace_refund(uuid,numeric,text)'::regprocedure))>0,'legacy ledger refund RPC requires the refund admin guard');
 SELECT ok(position('is_marketplace_refund_admin' in pg_get_functiondef('public.resolve_order_dispute(uuid,text,text)'::regprocedure))>0,'legacy dispute resolution requires the refund admin guard');
 SELECT ok(EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='trg_guard_marketplace_refund_status_change' AND NOT tgisinternal),'legacy order transitions cannot bypass refund admin controls');
+SELECT ok(EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='trg_marketplace_refund_case_notifications' AND NOT tgisinternal),'refund case events queue participant emails');
+SELECT ok(EXISTS(SELECT 1 FROM pg_indexes WHERE schemaname='public' AND tablename='marketplace_notifications' AND indexname='marketplace_notifications_dedupe_unique'),'refund notifications use the existing deduplicated outbox');
 SELECT * FROM finish();
 ROLLBACK;
