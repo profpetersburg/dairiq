@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
 import { fetchMyDriverProfile } from '@/lib/marketplace';
+import { playNotificationSound, unlockNotificationSound } from '@/lib/notification-sound';
 
 type AssignmentInsert = {
   id: string;
@@ -14,7 +15,6 @@ type AssignmentInsert = {
 
 export function DriverJobRequestListener({ enabled }: { enabled: boolean }) {
   const router = useRouter();
-  const audioContextRef = useRef<AudioContext | null>(null);
 
   useEffect(() => {
     if (!enabled) return;
@@ -24,41 +24,12 @@ export function DriverJobRequestListener({ enabled }: { enabled: boolean }) {
 
     // Browsers require a user gesture before audio can play. Unlock audio on
     // the driver's first interaction with the app, then reuse the context.
-    const unlockAudio = () => {
-      if (!audioContextRef.current && 'AudioContext' in window) {
-        audioContextRef.current = new AudioContext();
-      }
-      if (audioContextRef.current?.state === 'suspended') {
-        void audioContextRef.current.resume().catch(() => undefined);
-      }
-    };
-
-    window.addEventListener('pointerdown', unlockAudio, { once: true });
-    window.addEventListener('keydown', unlockAudio, { once: true });
+    const unlockAudio = () => { void unlockNotificationSound().catch(() => undefined); };
+    window.addEventListener('pointerdown', unlockAudio);
+    window.addEventListener('keydown', unlockAudio);
 
     const alertDriver = () => {
-      if ('vibrate' in navigator) {
-        navigator.vibrate([260, 120, 260, 120, 520]);
-      }
-
-      const audio = audioContextRef.current;
-      if (audio?.state === 'running') {
-        const startAt = audio.currentTime + 0.02;
-        [880, 660, 880].forEach((frequency, index) => {
-          const oscillator = audio.createOscillator();
-          const gain = audio.createGain();
-          const start = startAt + index * 0.24;
-          oscillator.type = 'sine';
-          oscillator.frequency.value = frequency;
-          gain.gain.setValueAtTime(0.0001, start);
-          gain.gain.exponentialRampToValueAtTime(0.16, start + 0.025);
-          gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.18);
-          oscillator.connect(gain);
-          gain.connect(audio.destination);
-          oscillator.start(start);
-          oscillator.stop(start + 0.19);
-        });
-      }
+      playNotificationSound('driver');
 
       window.dispatchEvent(new CustomEvent('dairiq:driver-job-request'));
       toast('New delivery request', {
