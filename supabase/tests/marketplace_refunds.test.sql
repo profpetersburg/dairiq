@@ -1,7 +1,7 @@
 -- Standalone marketplace refund and dispute module regression tests.
 BEGIN;
 SET LOCAL search_path = public, extensions;
-SELECT plan(19);
+SELECT plan(22);
 SELECT has_table('public','marketplace_refund_cases','refund cases table exists');
 SELECT has_table('public','marketplace_refund_case_events','refund case audit events table exists');
 SELECT has_column('public','marketplace_refund_cases','provider_reference','provider refund reference is retained');
@@ -21,5 +21,8 @@ SELECT ok(NOT has_function_privilege('anon','public.platform_decide_marketplace_
 SELECT ok(NOT has_function_privilege('anon','public.is_marketplace_refund_admin()','EXECUTE'),'anonymous users cannot query the refund admin guard');
 SELECT ok(EXISTS(SELECT 1 FROM pg_indexes WHERE schemaname='public' AND indexname='uq_marketplace_refund_case_active_order'),'only one active refund case can exist per order');
 SELECT ok(EXISTS(SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename='marketplace_refund_cases' AND policyname='refund_case_participant_read' AND qual ILIKE '%is_marketplace_refund_admin%'),'case visibility is restricted to participants and super admins');
+SELECT ok(position('is_marketplace_refund_admin' in pg_get_functiondef('public.issue_marketplace_refund(uuid,numeric,text)'::regprocedure))>0,'legacy ledger refund RPC requires the refund admin guard');
+SELECT ok(position('is_marketplace_refund_admin' in pg_get_functiondef('public.resolve_order_dispute(uuid,text,text)'::regprocedure))>0,'legacy dispute resolution requires the refund admin guard');
+SELECT ok(EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='trg_guard_marketplace_refund_status_change' AND NOT tgisinternal),'legacy order transitions cannot bypass refund admin controls');
 SELECT * FROM finish();
 ROLLBACK;
