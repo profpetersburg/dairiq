@@ -1228,7 +1228,7 @@ export async function assignOrderToDriver(params: {
 
 export async function driverRespondToAssignment(
   assignmentId: string,
-  action: 'ACCEPT' | 'DECLINE' | 'START' | 'ARRIVE' | 'COMPLETE' | 'FAIL',
+  action: 'ACCEPT' | 'DECLINE' | 'START' | 'ARRIVE' | 'PICKUP' | 'COMPLETE' | 'FAIL',
   reason?: string
 ): Promise<DeliveryAssignment> {
   const { data, error } = await supabase.rpc('driver_respond_to_assignment', {
