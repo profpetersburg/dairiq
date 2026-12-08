@@ -171,17 +171,32 @@ export default function CheckoutPage() {
     }
     let cancelled = false;
     setDriverOptionsLoading(true); setDriverOptions([]); setSelectedDriverId('');
-    supabase.rpc('marketplace_available_drivers', {
-      p_supplier_id: supplierId,
-      p_items: basket.lines.map((line) => ({ product_id: line.productId, quantity: line.quantity })),
-      p_road_distance_km: routeQuote.roadDistanceKm,
-      p_vehicle_type: selectedVehicleType,
-    }).then(({ data, error }) => {
-      if (cancelled) return;
-      if (error) { setVehicleOptionsError(error.message || 'Could not load available drivers.'); setDriverOptions([]); }
-      else { const payload = data as { drivers?: typeof driverOptions } | null; setDriverOptions(payload?.drivers ?? []); }
-      setDriverOptionsLoading(false);
-    }).catch(() => { if (!cancelled) { setDriverOptions([]); setDriverOptionsLoading(false); } });
+    const loadDrivers = async () => {
+      try {
+        const { data, error } = await supabase.rpc('marketplace_available_drivers', {
+          p_supplier_id: supplierId,
+          p_items: basket.lines.map((line) => ({ product_id: line.productId, quantity: line.quantity })),
+          p_road_distance_km: routeQuote.roadDistanceKm,
+          p_vehicle_type: selectedVehicleType,
+        });
+        if (cancelled) return;
+        if (error) {
+          setVehicleOptionsError(error.message || 'Could not load available drivers.');
+          setDriverOptions([]);
+        } else {
+          const payload = data as { drivers?: typeof driverOptions } | null;
+          setDriverOptions(payload?.drivers ?? []);
+        }
+      } catch {
+        if (!cancelled) {
+          setDriverOptions([]);
+          setVehicleOptionsError('Could not load available drivers. Please try again.');
+        }
+      } finally {
+        if (!cancelled) setDriverOptionsLoading(false);
+      }
+    };
+    void loadDrivers();
     return () => { cancelled = true; };
   }, [fulfilmentMethod, supplierId, routeQuote?.routeQuoteId, basket, selectedVehicleType]);
 
