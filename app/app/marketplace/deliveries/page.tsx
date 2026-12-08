@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from 'sonner';
+import { supabase } from '@/lib/supabase';
 import {
   fetchBuyerActiveDeliveries, fetchBuyerOrderTracking,
   assignmentStatusTone, formatMoney, formatDate,
@@ -49,6 +50,28 @@ export default function DeliveriesPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // Refresh buyer status badges and journey stage when the order or assignment changes.
+  useEffect(() => {
+    const refresh = () => {
+      void load();
+      if (orderId) void loadTracking(orderId);
+    };
+    const channel = supabase
+      .channel(`buyer-live-delivery-status:${orderId ?? 'list'}`)
+      .on('postgres_changes', {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'marketplace_orders',
+      }, refresh)
+      .on('postgres_changes', {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'delivery_assignments',
+      }, refresh)
+      .subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [load, loadTracking, orderId]);
 
   const loadTracking = useCallback(async (id: string) => {
     setTrack((prev) => ({ ...prev, loading: true, error: '' }));
