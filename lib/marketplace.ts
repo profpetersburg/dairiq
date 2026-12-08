@@ -534,7 +534,6 @@ export type MarketplaceRouteQuote = {
 
 export async function quoteMarketplaceRoute(params: {
   supplierId: string;
-  zoneId: string;
   destinationLat: number;
   destinationLng: number;
 }): Promise<MarketplaceRouteQuote> {
