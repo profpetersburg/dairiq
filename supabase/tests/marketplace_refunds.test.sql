@@ -1,7 +1,7 @@
 -- Standalone marketplace refund and dispute module regression tests.
 BEGIN;
 SET LOCAL search_path = public, extensions;
-SELECT plan(25);
+SELECT plan(26);
 SELECT has_table('public','marketplace_refund_cases','refund cases table exists');
 SELECT has_table('public','marketplace_refund_case_events','refund case audit events table exists');
 SELECT has_column('public','marketplace_refund_cases','provider_reference','provider refund reference is retained');
@@ -27,5 +27,6 @@ SELECT ok(position('is_marketplace_refund_admin' in pg_get_functiondef('public.r
 SELECT ok(EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='trg_guard_marketplace_refund_status_change' AND NOT tgisinternal),'legacy order transitions cannot bypass refund admin controls');
 SELECT ok(EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='trg_marketplace_refund_case_notifications' AND NOT tgisinternal),'refund case events queue participant emails');
 SELECT ok(EXISTS(SELECT 1 FROM pg_indexes WHERE schemaname='public' AND tablename='marketplace_notifications' AND indexname='marketplace_notifications_dedupe_unique'),'refund notifications use the existing deduplicated outbox');
+SELECT ok(position('#variable_conflict use_column' in lower(pg_get_functiondef('public.marketplace_reconciliation(timestamptz,timestamptz)'::regprocedure)))>0,'finance reconciliation retains its ambiguous-column fix');
 SELECT * FROM finish();
 ROLLBACK;
