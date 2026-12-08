@@ -200,10 +200,11 @@ export default function SupplierDeliveriesPage() {
     driver: SupplierDriver,
     status: 'ACTIVE' | 'SUSPENDED' | 'ENDED'
   ) => {
-    if (!driver.relationship_id) return;
-    setBusy(driver.relationship_id);
+    const relationshipId = driver.relationship_id;
+    if (!relationshipId) return;
+    setBusy(relationshipId);
     try {
-      await setDriverRelationshipStatus(driver.relationship_id, status);
+      await setDriverRelationshipStatus(relationshipId, status);
       toast.success(t('mp.sd.relationshipUpdated'));
       await load();
     } catch {
