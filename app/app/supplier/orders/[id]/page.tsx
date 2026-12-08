@@ -21,7 +21,7 @@ import { usePreferences } from '@/lib/preferences-context';
 import { useSupplier } from '@/lib/use-supplier';
 import {
   fetchOrderItems, fetchOrderPayments, fetchAssignments, fetchDeliveryProof,
-  fetchDeliveryLocations, fetchNearbySupplierDrivers, assignOrderToDriver,
+  fetchDeliveryLocations, fetchSupplierDrivers, fetchNearbySupplierDrivers, assignOrderToDriver,
   deliveryProofUrl,
   vehicleLabelKey,
   formatMoney, formatQuantity, formatDate,
@@ -62,6 +62,7 @@ export default function SupplierOrderDetailPage() {
   const [proof, setProof] = useState<DeliveryProof | null>(null);
   const [tracking, setTracking] = useState<DriverLocationPoint[] | null>(null);
   const [drivers, setDrivers] = useState<SupplierDriver[]>([]);
+  const [nearbyDrivers, setNearbyDrivers] = useState<SupplierDriver[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [acting, setActing] = useState(false);
@@ -95,15 +96,17 @@ export default function SupplierOrderDetailPage() {
       const record = data as MarketplaceOrder;
       setOrder(record);
 
-      const [lines, pays, driverRows, assignmentRows] = await Promise.all([
+      const [lines, pays, driverRows, nearbyDriverRows, assignmentRows] = await Promise.all([
         fetchOrderItems([record.id]),
         fetchOrderPayments([record.id]),
+        fetchSupplierDrivers(),
         fetchNearbySupplierDrivers(),
         fetchAssignments([record.id]),
       ]);
       setItems(lines);
       setPayments(pays);
       setDrivers(driverRows);
+      setNearbyDrivers(nearbyDriverRows);
       const activeAssignment = assignmentRows.find((a) =>
         ['ASSIGNED', 'ACCEPTED', 'IN_TRANSIT', 'ARRIVED', 'COMPLETED'].includes(a.status)
       ) ?? assignmentRows[0] ?? null;
@@ -135,7 +138,7 @@ export default function SupplierOrderDetailPage() {
   }, [load]);
 
   const eligibleDrivers = useMemo(
-    () => drivers.filter(
+    () => nearbyDrivers.filter(
       (d) => (d.relationship_status === 'ACTIVE' || d.relationship_status === 'MARKETPLACE_POOL') && d.verification_status === 'VERIFIED' && d.availability === 'AVAILABLE' && d.live_assignments === 0 && (!order?.selected_vehicle_type || d.vehicle_type === order.selected_vehicle_type)
     ),
     [drivers]
