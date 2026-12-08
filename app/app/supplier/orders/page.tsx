@@ -12,6 +12,8 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { playNotificationSound } from '@/lib/notification-sound';
 import { supabase } from '@/lib/supabase';
 import { usePreferences } from '@/lib/preferences-context';
 import { useSupplier } from '@/lib/use-supplier';
@@ -35,12 +37,14 @@ export default function SupplierOrdersPage() {
 
   const [orders, setOrders] = useState<MarketplaceOrder[]>([]);
   const [items, setItems] = useState<OrderItem[]>([]);
+  const [journeys, setJourneys] = useState<Record<string, { status: string; journey_stage: string }>>({});
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [acting, setActing] = useState<string | null>(null);
   const actingRef = useRef<string | null>(null);
   const [rejecting, setRejecting] = useState<MarketplaceOrder | null>(null);
   const [rejectReason, setRejectReason] = useState('');
+  const pendingSupplierOrder = orders.find((order) => order.status === 'PAID' && rejecting?.id !== order.id) ?? null;
 
   const load = async () => {
     if (!supplier) return;
@@ -50,6 +54,23 @@ export default function SupplierOrdersPage() {
       const rows = await fetchSupplierOrders(supplier.id);
       setOrders(rows);
       setItems(await fetchOrderItems(rows.map((o) => o.id)));
+      if (rows.length) {
+        const { data: assignments, error: assignmentError } = await supabase
+          .from('delivery_assignments')
+          .select('order_id, status, journey_stage, created_at')
+          .in('order_id', rows.map((order) => order.id))
+          .order('created_at', { ascending: false });
+        if (assignmentError) throw assignmentError;
+        const latest: Record<string, { status: string; journey_stage: string }> = {};
+        for (const assignment of assignments ?? []) {
+          if (!latest[assignment.order_id]) {
+            latest[assignment.order_id] = { status: assignment.status, journey_stage: assignment.journey_stage };
+          }
+        }
+        setJourneys(latest);
+      } else {
+        setJourneys({});
+      }
     } catch {
       setFailed(true);
       setOrders([]);
@@ -62,6 +83,68 @@ export default function SupplierOrdersPage() {
     if (supplier) load();
     else setLoading(false);
   }, [supplier]);
+
+  // Keep the supplier order list current as the buyer payment and driver journey progress.
+  useEffect(() => {
+    if (!supplier?.id) return;
+    const refresh = async () => {
+      try {
+        const rows = await fetchSupplierOrders(supplier.id);
+        setOrders(rows);
+        setItems(await fetchOrderItems(rows.map((order) => order.id)));
+        if (rows.length) {
+          const { data: assignments, error: assignmentError } = await supabase
+            .from('delivery_assignments')
+            .select('order_id, status, journey_stage, created_at')
+            .in('order_id', rows.map((order) => order.id))
+            .order('created_at', { ascending: false });
+          if (assignmentError) throw assignmentError;
+          const latest: Record<string, { status: string; journey_stage: string }> = {};
+          for (const assignment of assignments ?? []) {
+            if (!latest[assignment.order_id]) {
+              latest[assignment.order_id] = { status: assignment.status, journey_stage: assignment.journey_stage };
+            }
+          }
+          setJourneys(latest);
+        } else {
+          setJourneys({});
+        }
+      } catch {
+        setFailed(true);
+      }
+    };
+    const onNewOrder = () => { void refresh(); };
+    window.addEventListener('dairiq:supplier-new-order', onNewOrder);
+    const channel = supabase
+      .channel(`supplier-order-status:${supplier.id}`)
+      .on('postgres_changes', {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'marketplace_orders',
+        filter: `supplier_id=eq.${supplier.id}`,
+      }, () => { void refresh(); })
+      .on('postgres_changes', {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'delivery_assignments',
+        filter: `supplier_id=eq.${supplier.id}`,
+      }, () => { void refresh(); })
+      .subscribe();
+    return () => {
+      window.removeEventListener('dairiq:supplier-new-order', onNewOrder);
+      void supabase.removeChannel(channel);
+    };
+  }, [supplier?.id]);
+
+  // Unlike driver offers, a paid supplier order has no response deadline. Keep the
+  // decision prompt and reminder sound active until the supplier accepts or rejects it.
+  useEffect(() => {
+    if (!pendingSupplierOrder) return;
+    const alert = () => playNotificationSound('supplier');
+    alert();
+    const repeat = window.setInterval(alert, 4000);
+    return () => window.clearInterval(repeat);
+  }, [pendingSupplierOrder?.id]);
 
   const itemsByOrder = useMemo(() => {
     const map = new Map<string, OrderItem[]>();
@@ -128,6 +211,48 @@ export default function SupplierOrdersPage() {
         </Card>
       )}
 
+      <Dialog open={Boolean(pendingSupplierOrder)} onOpenChange={() => { /* Supplier action is required; this prompt is intentionally persistent. */ }}>
+        <DialogContent
+          className="sm:max-w-lg"
+          onEscapeKeyDown={(event) => event.preventDefault()}
+          onPointerDownOutside={(event) => event.preventDefault()}
+          onInteractOutside={(event) => event.preventDefault()}
+        >
+          {pendingSupplierOrder && (
+            <>
+              <DialogHeader>
+                <DialogTitle>New paid marketplace order</DialogTitle>
+                <DialogDescription>
+                  Order {pendingSupplierOrder.order_number} is waiting for your decision. This order does not expire; it will remain here until you accept or reject it.
+                </DialogDescription>
+              </DialogHeader>
+              <div className="rounded-lg border border-border bg-muted/30 p-3 text-sm">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-muted-foreground">Order total</span>
+                  <strong>{formatMoney(pendingSupplierOrder.total_amount, pendingSupplierOrder.currency)}</strong>
+                </div>
+                <div className="mt-2 flex items-center justify-between gap-3">
+                  <span className="text-muted-foreground">Your earnings</span>
+                  <strong>{formatMoney(pendingSupplierOrder.supplier_payable, pendingSupplierOrder.currency)}</strong>
+                </div>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  {pendingSupplierOrder.fulfilment_method === 'COLLECTION' ? 'Buyer will collect the order.' : 'Delivery will be arranged by DairiQ after you prepare the goods.'}
+                </p>
+              </div>
+              <DialogFooter className="gap-2 sm:gap-2">
+                <Button variant="outline" onClick={() => setRejecting(pendingSupplierOrder)}>
+                  Reject order
+                </Button>
+                <Button disabled={acting === pendingSupplierOrder.id} onClick={() => void advance(pendingSupplierOrder, 'ACCEPTED')}>
+                  {acting === pendingSupplierOrder.id && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}
+                  Accept order
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
       {orders.length === 0 && !failed ? (
         <EmptyState
           icon={PackageOpen}
@@ -142,7 +267,7 @@ export default function SupplierOrdersPage() {
             const lines = itemsByOrder.get(order.id) ?? [];
             const next = SUPPLIER_NEXT_STATUS[order.status];
             const isAwaitingPayment = order.status === 'PENDING_PAYMENT';
-            const canReject = ['PAID', 'ACCEPTED', 'PREPARING', 'DISPATCHED'].includes(order.status);
+            const canReject = ['PAID', 'ACCEPTED', 'PREPARING'].includes(order.status);
             return (
               <Card key={order.id}>
                 <CardContent className="space-y-3 p-4">
@@ -153,9 +278,25 @@ export default function SupplierOrdersPage() {
                         {t('mp.orders.placedOn', { date: formatDate(order.created_at) })}
                       </p>
                     </div>
+                    <Badge variant="secondary" className="text-xs">{order.fulfilment_method === 'COLLECTION' ? 'Self-collection' : 'Delivery'}</Badge>
                     <Badge variant="outline" className={cn('text-xs', orderStatusTone(order.status))}>
-                      {t(`mp.status.${order.status}`)}
+                      {order.fulfilment_method === 'COLLECTION' && order.status === 'DISPATCHED' ? 'Ready for collection'
+                        : order.fulfilment_method === 'COLLECTION' && order.status === 'DELIVERED' ? 'Collected'
+                        : order.fulfilment_method === 'DELIVERY' && order.status === 'DISPATCHED' ? 'Ready for driver collection'
+                        : order.fulfilment_method === 'DELIVERY' && order.status === 'OUT_FOR_DELIVERY' ? 'Dispatched'
+                        : t(`mp.status.${order.status}`)}
                     </Badge>
+                    {journeys[order.id]?.journey_stage === 'TO_SUPPLIER' && (
+                      <Badge variant="outline" className="text-xs border-brand-200 bg-brand-50 text-brand-700">
+                        {journeys[order.id]?.status === 'IN_TRANSIT' ? 'Driver heading to collection point' : 'Driver accepted — awaiting departure'}
+                      </Badge>
+                    )}
+                    {journeys[order.id]?.journey_stage === 'AT_SUPPLIER' && (
+                      <Badge variant="outline" className="text-xs border-brand-200 bg-brand-50 text-brand-700">Driver at collection point</Badge>
+                    )}
+                    {journeys[order.id]?.journey_stage === 'TO_BUYER' && (
+                      <Badge variant="outline" className="text-xs border-brand-200 bg-brand-50 text-brand-700">Driver collected order — heading to buyer</Badge>
+                    )}
                   </div>
 
                   <div className="space-y-1.5">
@@ -169,7 +310,9 @@ export default function SupplierOrdersPage() {
                     ))}
                   </div>
 
-                  {order.delivery_address && (
+                  {order.fulfilment_method === 'COLLECTION' ? (
+                    <p className="rounded-md border border-brand-200 bg-brand-50 px-2.5 py-1.5 text-xs text-brand-800">Buyer collection — no driver required</p>
+                  ) : order.delivery_address && (
                     <p className="rounded-md border border-border bg-muted/40 px-2.5 py-1.5 text-xs text-muted-foreground">
                       <Truck className="mr-1 inline h-3 w-3" aria-hidden />
                       {order.delivery_address}
@@ -209,7 +352,7 @@ export default function SupplierOrdersPage() {
                             ) : (
                               <ArrowRight className="mr-1.5 h-3.5 w-3.5" aria-hidden />
                             )}
-                            {t(`mp.sord.${SUPPLIER_ADVANCE_KEY[next]}`)}
+                            {order.fulfilment_method === 'COLLECTION' && next === 'DISPATCHED' ? 'Mark ready for collection' : order.fulfilment_method === 'COLLECTION' && next === 'DELIVERED' ? 'Mark collected' : t(`mp.sord.${SUPPLIER_ADVANCE_KEY[next]}`)}
                           </Button>
                         )}
                       </div>

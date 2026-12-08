@@ -21,7 +21,7 @@ import { usePreferences } from '@/lib/preferences-context';
 import { useSupplier } from '@/lib/use-supplier';
 import {
   fetchOrderItems, fetchOrderPayments, fetchAssignments, fetchDeliveryProof,
-  fetchDeliveryLocations, fetchSupplierDrivers, assignOrderToDriver,
+  fetchDeliveryLocations, fetchSupplierDrivers, fetchNearbySupplierDrivers, assignOrderToDriver,
   deliveryProofUrl,
   vehicleLabelKey,
   formatMoney, formatQuantity, formatDate,
@@ -62,6 +62,7 @@ export default function SupplierOrderDetailPage() {
   const [proof, setProof] = useState<DeliveryProof | null>(null);
   const [tracking, setTracking] = useState<DriverLocationPoint[] | null>(null);
   const [drivers, setDrivers] = useState<SupplierDriver[]>([]);
+  const [nearbyDrivers, setNearbyDrivers] = useState<SupplierDriver[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [acting, setActing] = useState(false);
@@ -70,7 +71,6 @@ export default function SupplierOrderDetailPage() {
   const [cancelReason, setCancelReason] = useState('');
   const [assignOpen, setAssignOpen] = useState(false);
   const [assignDriverId, setAssignDriverId] = useState('');
-  const [assignFee, setAssignFee] = useState('');
   const [assignNotes, setAssignNotes] = useState('');
   const [assignError, setAssignError] = useState('');
 
@@ -96,15 +96,17 @@ export default function SupplierOrderDetailPage() {
       const record = data as MarketplaceOrder;
       setOrder(record);
 
-      const [lines, pays, driverRows, assignmentRows] = await Promise.all([
+      const [lines, pays, driverRows, nearbyDriverRows, assignmentRows] = await Promise.all([
         fetchOrderItems([record.id]),
         fetchOrderPayments([record.id]),
         fetchSupplierDrivers(),
+        fetchNearbySupplierDrivers(),
         fetchAssignments([record.id]),
       ]);
       setItems(lines);
       setPayments(pays);
       setDrivers(driverRows);
+      setNearbyDrivers(nearbyDriverRows);
       const activeAssignment = assignmentRows.find((a) =>
         ['ASSIGNED', 'ACCEPTED', 'IN_TRANSIT', 'ARRIVED', 'COMPLETED'].includes(a.status)
       ) ?? assignmentRows[0] ?? null;
@@ -136,10 +138,10 @@ export default function SupplierOrderDetailPage() {
   }, [load]);
 
   const eligibleDrivers = useMemo(
-    () => drivers.filter(
-      (d) => d.relationship_status === 'ACTIVE' && d.verification_status === 'VERIFIED' && d.availability === 'AVAILABLE' && d.live_assignments === 0
+    () => nearbyDrivers.filter(
+      (d) => (d.relationship_status === 'ACTIVE' || d.relationship_status === 'MARKETPLACE_POOL') && d.verification_status === 'VERIFIED' && d.availability === 'AVAILABLE' && d.live_assignments === 0 && (!order?.selected_vehicle_type || d.vehicle_type === order.selected_vehicle_type)
     ),
-    [drivers]
+    [nearbyDrivers, order?.selected_vehicle_type]
   );
 
   const advance = async (next: MarketplaceOrder['status'], reason?: string) => {
@@ -184,12 +186,11 @@ export default function SupplierOrderDetailPage() {
         driverId: assignDriverId,
         notes: assignNotes.trim() || undefined,
         estimatedArrivalAt: null,
-        feeToDriver: assignFee ? Number(assignFee) : null,
+        distanceKm: order.fulfilment_method === 'DELIVERY' ? order.delivery_distance_km : null,
       });
       toast.success(t('mp.sd.assigned'));
       setAssignOpen(false);
       setAssignDriverId('');
-      setAssignFee('');
       setAssignNotes('');
       await load();
     } catch {
@@ -288,7 +289,7 @@ export default function SupplierOrderDetailPage() {
           </p>
         </div>
         <Badge variant="outline" className={cn('text-sm', orderStatusTone(order.status))}>
-          {t(`mp.status.${order.status}`)}
+          {order.fulfilment_method === 'COLLECTION' && order.status === 'DISPATCHED' ? 'Ready for collection' : order.fulfilment_method === 'COLLECTION' && order.status === 'DELIVERED' ? 'Collected' : t(`mp.status.${order.status}`)}
         </Badge>
       </div>
 
@@ -338,7 +339,7 @@ export default function SupplierOrderDetailPage() {
                     ) : index === timelineIndex ? (
                       <span className="h-1.5 w-1.5 rounded-full bg-primary" />
                     ) : null}
-                    {t(`mp.status.${step}`)}
+                    {order.fulfilment_method === 'COLLECTION' && step === 'DISPATCHED' ? 'Ready for collection' : order.fulfilment_method === 'COLLECTION' && step === 'DELIVERED' ? 'Collected' : t(`mp.status.${step}`)}
                   </div>
                   {index < TIMELINE.length - 1 && (
                     <span className="text-muted-foreground/40">—</span>
@@ -403,11 +404,12 @@ export default function SupplierOrderDetailPage() {
               <div className="flex items-start gap-2 rounded-md border border-border bg-muted/40 px-3 py-2">
                 <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
                 <div className="min-w-0">
-                  <p>{order.delivery_address || '—'}</p>
-                  {order.delivery_instructions && (
+                  <p>{order.fulfilment_method === 'COLLECTION' ? 'Buyer will collect from your supplier location.' : order.delivery_address || '—'}</p>
+                  {order.fulfilment_method === 'COLLECTION' ? <p className="mt-1 text-xs text-muted-foreground">No driver assignment is required. Confirm when the order is ready, then mark it collected after handover.</p> : order.delivery_instructions && (
                     <p className="mt-1 text-xs text-muted-foreground">{order.delivery_instructions}</p>
                   )}
-                  {order.delivery_lat != null && order.delivery_lng != null && (
+                  {order.fulfilment_method === 'DELIVERY' && order.delivery_distance_km != null && <p className="mt-1 text-xs text-muted-foreground">Road distance: {Number(order.delivery_distance_km).toFixed(2)} km</p>}
+                  {order.fulfilment_method !== 'COLLECTION' && order.delivery_lat != null && order.delivery_lng != null && (
                     <p className="mt-1 font-mono text-xs text-muted-foreground">
                       {Number(order.delivery_lat).toFixed(5)}, {Number(order.delivery_lng).toFixed(5)}
                     </p>
@@ -576,8 +578,8 @@ export default function SupplierOrderDetailPage() {
                   </div>
                 )}
                 <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground">{t('mp.basket.delivery')}</span>
-                  <span className="tabular-nums">{formatMoney(order.delivery_fee, order.currency)}</span>
+                  <span className="text-muted-foreground">{order.fulfilment_method === 'COLLECTION' ? 'Collection' : t('mp.basket.delivery')}</span>
+                  <span className="tabular-nums">{order.fulfilment_method === 'COLLECTION' ? 'No charge' : formatMoney(order.delivery_fee, order.currency)}</span>
                 </div>
                 <div className="flex items-center justify-between border-t border-border pt-2">
                   <span className="font-semibold">{t('mp.basket.total')}</span>
@@ -614,11 +616,11 @@ export default function SupplierOrderDetailPage() {
                     ) : (
                       <CheckCircle2 className="mr-1.5 h-4 w-4" />
                     )}
-                    {t(`mp.sord.${SUPPLIER_ADVANCE_KEY[next]}`)}
+                    {order.fulfilment_method === 'COLLECTION' && next === 'DISPATCHED' ? 'Mark ready for collection' : order.fulfilment_method === 'COLLECTION' && next === 'DELIVERED' ? 'Mark collected' : t(`mp.sord.${SUPPLIER_ADVANCE_KEY[next]}`)}
                   </Button>
                 )}
 
-                {!isAwaitingPayment && !assignment && eligibleDrivers.length > 0 &&
+                {order.fulfilment_method !== 'COLLECTION' && !isAwaitingPayment && !assignment && eligibleDrivers.length > 0 &&
                   ['ACCEPTED', 'PREPARING', 'DISPATCHED'].includes(order.status) && (
                   <Button
                     variant="outline"
@@ -728,16 +730,13 @@ export default function SupplierOrderDetailPage() {
                     </div>
                   </div>
 
-                  <div className="space-y-1.5">
-                    <Label htmlFor="assign-fee">{t('mp.sord.feeToDriver')}</Label>
-                    <Input
-                      id="assign-fee"
-                      type="number"
-                      inputMode="decimal"
-                      placeholder="0.00"
-                      value={assignFee}
-                      onChange={(e) => setAssignFee(e.target.value)}
-                    />
+                  <div className="rounded-lg border border-border bg-muted/30 p-3 text-sm">
+                    <p className="font-medium">Automatic driver earnings</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {order.delivery_distance_km != null
+                        ? `Calculated from the buyer's ${Number(order.delivery_distance_km).toFixed(2)} km road route and the selected driver's vehicle pricing.`
+                        : 'A valid road distance is required before assigning a driver.'}
+                    </p>
                   </div>
 
                   <div className="space-y-1.5">

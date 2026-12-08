@@ -11,7 +11,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import { Textarea } from '@/components/ui/textarea';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
@@ -27,6 +26,7 @@ import {
 } from '@/lib/marketplace';
 import { cn } from '@/lib/utils';
 import { KENYA_COUNTIES, townsForCounty } from '@/lib/kenya-locations';
+import { LocationPicker } from '@/components/marketplace/location-picker';
 
 type DetailsForm = {
   supplier_type: 'INDIVIDUAL' | 'BUSINESS';
@@ -36,6 +36,8 @@ type DetailsForm = {
   contact_phone: string;
   contact_email: string;
   physical_address: string;
+  location_lat: number | null;
+  location_lng: number | null;
   country: string;
   county: string;
   town: string;
@@ -61,6 +63,8 @@ const EMPTY_DETAILS: DetailsForm = {
   contact_phone: '',
   contact_email: '',
   physical_address: '',
+  location_lat: null,
+  location_lng: null,
   country: 'Kenya',
   county: '',
   town: '',
@@ -123,6 +127,8 @@ export default function SupplierOnboardingPage() {
       contact_phone: supplier.contact_phone ?? '',
       contact_email: supplier.contact_email ?? '',
       physical_address: supplier.physical_address ?? '',
+      location_lat: supplier.location_lat ?? null,
+      location_lng: supplier.location_lng ?? null,
       country: supplier.country ?? 'Kenya',
       county: supplier.county ?? '',
       town: supplier.town ?? '',
@@ -152,8 +158,14 @@ export default function SupplierOnboardingPage() {
 
   const isBusiness = details.supplier_type === 'BUSINESS';
 
+
+
   const saveDetails = async () => {
     setError('');
+    if (details.location_lat == null || details.location_lng == null) {
+      setError('Please search for and select your exact pickup location, or use current location.');
+      return false;
+    }
     if (!details.legal_name.trim() || !details.country.trim()) {
       setError(t('mp.onb.required'));
       return false;
@@ -175,6 +187,8 @@ export default function SupplierOnboardingPage() {
       contact_phone: details.contact_phone.trim() || null,
       contact_email: details.contact_email.trim() || null,
       physical_address: details.physical_address.trim() || null,
+      location_lat: details.location_lat,
+      location_lng: details.location_lng,
       country: details.country.trim(),
       county: details.county.trim() || null,
       town: details.town.trim() || null,
@@ -520,13 +534,15 @@ export default function SupplierOnboardingPage() {
                 />
               </div>
 
-              <div className="space-y-1.5 sm:col-span-2">
-                <Label htmlFor="d-address">{t('mp.onb.physicalAddress')}</Label>
-                <Textarea
-                  id="d-address"
-                  rows={2}
+              <div className="sm:col-span-2 rounded-lg border border-border p-3">
+                <LocationPicker
+                  label="Supplier pickup location"
                   value={details.physical_address}
-                  onChange={(e) => setDetails({ ...details, physical_address: e.target.value })}
+                  coordinates={details.location_lat != null && details.location_lng != null ? { lat: details.location_lat, lng: details.location_lng } : null}
+                  onTextChange={(value) => setDetails((current) => ({ ...current, physical_address: value, location_lat: null, location_lng: null }))}
+                  onSelect={(place) => setDetails((current) => ({ ...current, physical_address: place.address, location_lat: place.lat, location_lng: place.lng }))}
+                  onCapture={(location) => { setDetails((current) => ({ ...current, location_lat: location.lat, location_lng: location.lng })); toast.success('Supplier pickup location captured.'); }}
+                  helperText="Choose the exact point where drivers collect orders. Search by business name, address, town, village or landmark, or use current location."
                 />
               </div>
 

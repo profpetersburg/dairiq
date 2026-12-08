@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   Truck, Loader2, AlertTriangle, MapPin, PackageSearch, Navigation, RefreshCw,
@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from 'sonner';
+import { supabase } from '@/lib/supabase';
 import {
   fetchBuyerActiveDeliveries, fetchBuyerOrderTracking,
   assignmentStatusTone, formatMoney, formatDate,
@@ -35,6 +36,8 @@ export default function DeliveriesPage() {
   const [deliveries, setDeliveries] = useState<BuyerDeliveryRow[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [track, setTrack] = useState<TrackState>({ tracking: null, loading: false, error: '' });
+  const notifiedAssignments = useRef<Set<string>>(new Set());
+  const notifiedConfirmedAssignments = useRef<Set<string>>(new Set());
   const [orderId, setOrderId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -63,7 +66,7 @@ export default function DeliveriesPage() {
   // Keep polling live assignments even when GPS is temporarily stale, so tracking recovers.
   useEffect(() => {
     if (!orderId || !track.tracking?.assignment_status ||
-        !['ACCEPTED', 'IN_TRANSIT', 'ARRIVED'].includes(track.tracking.assignment_status)) return;
+        !['ASSIGNED', 'ACCEPTED', 'IN_TRANSIT', 'ARRIVED'].includes(track.tracking.assignment_status)) return;
     const interval = setInterval(() => loadTracking(orderId), TRACKING_POLL_MS);
     return () => clearInterval(interval);
   }, [orderId, track.tracking?.assignment_status, loadTracking]);
@@ -72,6 +75,51 @@ export default function DeliveriesPage() {
     setOrderId(id);
     loadTracking(id);
   };
+  // Refresh buyer status badges and journey stage when the order or assignment changes.
+  useEffect(() => {
+    const refresh = () => {
+      void load();
+      if (orderId) void loadTracking(orderId);
+    };
+    const channel = supabase
+      .channel(`buyer-live-delivery-status:${orderId ?? 'list'}`)
+      .on('postgres_changes', {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'marketplace_orders',
+      }, refresh)
+      .on('postgres_changes', {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'delivery_assignments',
+      }, (payload) => {
+        const assignment = payload.new as { id?: string; status?: string };
+        if (assignment.id && assignment.status === 'ACCEPTED' && !notifiedConfirmedAssignments.current.has(assignment.id)) {
+          notifiedConfirmedAssignments.current.add(assignment.id);
+          toast.success('Your driver is confirmed', {
+            description: 'Your driver has accepted the delivery. Open tracking to see their details and journey.',
+          });
+        }
+        refresh();
+      })
+      .on('postgres_changes', {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'delivery_assignments',
+      }, (payload) => {
+        const assignment = payload.new as { id?: string };
+        if (assignment.id && !notifiedAssignments.current.has(assignment.id)) {
+          notifiedAssignments.current.add(assignment.id);
+          toast('DairiQ is finding your driver', {
+            description: 'A nearby suitable driver has been sent the delivery request.',
+          });
+        }
+        refresh();
+      })
+      .subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [load, loadTracking, orderId]);
+
 
   const closeTracking = () => {
     setOrderId(null);
@@ -183,13 +231,30 @@ function DeliveryCard({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {row.journey_stage === 'TO_SUPPLIER' && (
+              <Badge variant="outline" className="text-xs border-brand-200 bg-brand-50 text-brand-700">
+                {row.assignment_status === 'IN_TRANSIT' ? 'Driver heading to collection point' : 'Driver accepted — preparing to head to collection point'}
+              </Badge>
+            )}
+            {row.journey_stage === 'AT_SUPPLIER' && (
+              <Badge variant="outline" className="text-xs border-brand-200 bg-brand-50 text-brand-700">
+                Driver at collection point
+              </Badge>
+            )}
+            {row.journey_stage === 'TO_BUYER' && (
+              <Badge variant="outline" className="text-xs border-brand-200 bg-brand-50 text-brand-700">
+                Dispatched — heading to farm
+              </Badge>
+            )}
             {row.assignment_status && (
               <Badge variant="outline" className={cn('text-xs', assignmentStatusTone(row.assignment_status))}>
                 {t(`mp.drv.status.${row.assignment_status}`)}
               </Badge>
             )}
             <Badge variant="outline" className="text-xs">
-              {t(`mp.status.${row.order_status}`)}
+              {row.order_status === 'DISPATCHED' ? 'Ready for driver collection'
+                : row.order_status === 'OUT_FOR_DELIVERY' ? 'Dispatched'
+                : t(`mp.status.${row.order_status}`)}
             </Badge>
           </div>
         </div>
@@ -273,6 +338,21 @@ function TrackingPanel({ track, row }: { track: TrackState | null; row: BuyerDel
         )}
       </div>
 
+      {tr.journey_stage === 'TO_SUPPLIER' && (
+        <Badge variant="outline" className="w-fit border-brand-200 bg-brand-50 text-brand-700">
+          {tr.assignment_status === 'IN_TRANSIT' ? 'Driver heading to collection point' : 'Driver accepted — preparing to head to collection point'}
+        </Badge>
+      )}
+      {tr.journey_stage === 'AT_SUPPLIER' && (
+        <Badge variant="outline" className="w-fit border-brand-200 bg-brand-50 text-brand-700">
+          Driver at collection point
+        </Badge>
+      )}
+      {tr.journey_stage === 'TO_BUYER' && (
+        <Badge variant="outline" className="w-fit border-brand-200 bg-brand-50 text-brand-700">
+          Dispatched — driver heading to your farm
+        </Badge>
+      )}
       <MapPanel tracking={tr} />
 
       <div className="grid gap-2 text-sm sm:grid-cols-2">
@@ -341,35 +421,39 @@ function TrackingPanel({ track, row }: { track: TrackState | null; row: BuyerDel
 function MapPanel({ tracking }: { tracking: BuyerTracking }) {
   const { t } = usePreferences();
   const [focusDriverSignal, setFocusDriverSignal] = useState(0);
-  const dest = tracking.delivery_lat != null && tracking.delivery_lng != null
-    ? { lat: Number(tracking.delivery_lat), lng: Number(tracking.delivery_lng) } : null;
+  const supplierStop = ['OFFERED', 'TO_SUPPLIER', 'AT_SUPPLIER'].includes(tracking.journey_stage ?? '');
+  const destinationLabel = supplierStop ? 'Supplier collection point' : 'Farm destination';
+  const destinationAddress = supplierStop
+    ? (tracking.supplier_address || tracking.supplier_name)
+    : tracking.delivery_address;
+  const destinationLat = supplierStop ? tracking.supplier_lat : tracking.delivery_lat;
+  const destinationLng = supplierStop ? tracking.supplier_lng : tracking.delivery_lng;
+  const dest = destinationLat != null && destinationLng != null
+    ? { lat: Number(destinationLat), lng: Number(destinationLng) } : null;
   const driver = tracking.last_lat != null && tracking.last_lng != null
     ? { lat: Number(tracking.last_lat), lng: Number(tracking.last_lng) } : null;
 
-  if (!dest && !tracking.delivery_address) {
+  if (!dest && !destinationAddress) {
     return <div className="flex items-center gap-2 rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-muted-foreground"><MapPin className="h-4 w-4 shrink-0" />{t('mp.trk.noDestination')}</div>;
   }
 
-  const destination = dest ? `${dest.lat},${dest.lng}` : tracking.delivery_address ?? '';
+  const destination = dest ? `${dest.lat},${dest.lng}` : destinationAddress ?? '';
   const directionsUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}&travelmode=driving`;
 
   return (
     <div className="space-y-2">
       {dest ? (
-        <BuyerLiveTrackingMap driver={driver} destination={dest} focusDriverSignal={focusDriverSignal} />
+        <BuyerLiveTrackingMap driver={driver} destination={dest} focusDriverSignal={focusDriverSignal} destinationLabel={destinationLabel} />
       ) : (
-        <div className="rounded-lg border border-border bg-background p-3 text-sm text-muted-foreground">{tracking.delivery_address}</div>
+        <div className="rounded-lg border border-border bg-background p-3 text-sm text-muted-foreground">{destinationAddress}</div>
       )}
       <div className="grid gap-2 sm:grid-cols-2">
         <div className="rounded-md border border-border bg-background p-2.5 text-xs">
           <p className="font-semibold text-foreground">Driver location</p>
           {driver ? (
-            <button
-              type="button"
-              onClick={() => setFocusDriverSignal((value) => value + 1)}
+            <button type="button" onClick={() => setFocusDriverSignal((value) => value + 1)}
               className="mt-1 inline-flex items-center gap-1.5 text-left font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-              aria-label="Centre map on driver's latest location"
-            >
+              aria-label="Centre map on driver's latest location">
               <MapPin className="h-3.5 w-3.5 shrink-0" />
               {driver.lat.toFixed(5)}, {driver.lng.toFixed(5)}
               <span className="text-muted-foreground">· View on map</span>
@@ -378,8 +462,8 @@ function MapPanel({ tracking }: { tracking: BuyerTracking }) {
           {tracking.last_ping_at && <p className="mt-1 text-muted-foreground">Updated {new Date(tracking.last_ping_at).toLocaleTimeString()}</p>}
         </div>
         <div className="rounded-md border border-border bg-background p-2.5 text-xs">
-          <p className="font-semibold text-foreground">Farm destination</p>
-          <p className="mt-1 text-muted-foreground">{tracking.delivery_address || destination}</p>
+          <p className="font-semibold text-foreground">Current navigation stop · {destinationLabel}</p>
+          <p className="mt-1 text-muted-foreground">{destinationAddress || destination}</p>
         </div>
       </div>
       <div className="flex justify-end"><a className="text-xs font-semibold text-primary hover:underline" href={directionsUrl} target="_blank" rel="noopener noreferrer">Open route in Google Maps</a></div>

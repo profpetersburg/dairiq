@@ -28,7 +28,7 @@ import {
   driverRespondToAssignment, recordDeliveryLocation,
   submitDeliveryProof, uploadDeliveryProofFile, deliveryProofUrl,
   assignmentStatusTone, driverVerificationTone, vehicleLabelKey,
-  DRIVER_VEHICLE_TYPES, DRIVER_NEXT_ACTION,
+  DRIVER_VEHICLE_TYPES,
   type DeliveryDriver, type DriverQueueItem, type DeliverySettings,
   type DeliveryProof, type DriverVehicleType, type DeliveryProofType,
   type DriverAvailability, type DriverEarningsSummary,
@@ -42,6 +42,8 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { PushNotifications } from '@/components/driver/push-notifications';
 import { DriverPayoutRequest } from '@/components/driver/payout-request';
 import { DeliveryRouteMap } from '@/components/driver/delivery-route-map';
+import { DriverDelayClaim } from '@/components/driver/delay-claim';
+import { playNotificationSound } from '@/lib/notification-sound';
 
 type InviteRow = {
   id: string;
@@ -85,6 +87,8 @@ export default function DriverPortalPage() {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const [offerClock, setOfferClock] = useState(Date.now());
+  const offerSoundActiveRef = useRef(true);
 
   const [form, setForm] = useState(EMPTY_REGISTRATION);
   const [kycFiles, setKycFiles] = useState<{
@@ -95,6 +99,12 @@ export default function DriverPortalPage() {
   const [expanded, setExpanded] = useState<string | null>(null);
   const [proofDraft, setProofDraft] = useState<Record<string, ProofDraft>>({});
   const watchRef = useRef<number | null>(null);
+  const presenceWatchRef = useRef<number | null>(null);
+  const lastPresenceSentAtRef = useRef(0);
+  const [presenceStatus, setPresenceStatus] = useState<'idle' | 'requesting' | 'active' | 'error' | 'ineligible'>('idle');
+  const [presenceMessage, setPresenceMessage] = useState('');
+  const [presenceUpdatedAt, setPresenceUpdatedAt] = useState<string | null>(null);
+  const [presenceRetry, setPresenceRetry] = useState(0);
 
   const [failItem, setFailItem] = useState<DriverQueueItem | null>(null);
   const [failReason, setFailReason] = useState('');
@@ -155,6 +165,53 @@ export default function DriverPortalPage() {
     load();
   }, [load]);
 
+  // A new delivery offer is a blocking, Uber-style decision prompt. Repeat the alert
+  // while it is pending, and stop immediately when the driver responds or it expires.
+  const incomingOffer = useMemo(() => queue.find((item) =>
+    item.assignment_status === 'ASSIGNED' &&
+    item.journey_stage === 'OFFERED' &&
+    (!item.response_expires_at || new Date(item.response_expires_at).getTime() > offerClock)
+  ) ?? null, [queue, offerClock]);
+
+  useEffect(() => {
+    const clock = window.setInterval(() => setOfferClock(Date.now()), 1000);
+    return () => window.clearInterval(clock);
+  }, []);
+
+  useEffect(() => {
+    if (!incomingOffer) {
+      offerSoundActiveRef.current = false;
+      return;
+    }
+    offerSoundActiveRef.current = true;
+    const sound = () => {
+      if (offerSoundActiveRef.current) playNotificationSound('driver');
+    };
+    sound();
+    const repeat = window.setInterval(sound, 3000);
+    return () => {
+      offerSoundActiveRef.current = false;
+      window.clearInterval(repeat);
+    };
+  }, [incomingOffer?.assignment_id]);
+
+  // Keep driver requests fresh and process expired 90-second offers while the portal is open.
+  useEffect(() => {
+    if (!driver?.id) return;
+    const interval = window.setInterval(async () => {
+      try { setQueue(await fetchDriverQueue()); } catch { /* retain the last known queue until the next refresh */ }
+    }, 15000);
+    return () => window.clearInterval(interval);
+  }, [driver?.id]);
+
+  // Refresh the queue immediately when the app-wide realtime listener receives
+  // a new assignment for this driver.
+  useEffect(() => {
+    const handleNewJob = () => { void load(); };
+    window.addEventListener('dairiq:driver-job-request', handleNewJob);
+    return () => window.removeEventListener('dairiq:driver-job-request', handleNewJob);
+  }, [load]);
+
   // Capture consented GPS while the driver portal is foregrounded. The database
   // permits one live assignment per driver; keep the loop defensive in case old
   // data contains more than one underway job.
@@ -200,6 +257,103 @@ export default function DriverPortalPage() {
     };
   }, [queue, driver?.accepts_location_tracking]);
 
+  // Publish a fresh, consented GPS fix for idle-driver discovery. Request a one-off
+  // position immediately (watchPosition alone can appear silent on some browsers),
+  // then keep the position current while the driver portal remains foregrounded.
+  useEffect(() => {
+    if (presenceWatchRef.current !== null && 'geolocation' in navigator) {
+      navigator.geolocation.clearWatch(presenceWatchRef.current);
+      presenceWatchRef.current = null;
+    }
+    lastPresenceSentAtRef.current = 0;
+    setPresenceUpdatedAt(null);
+
+    if (!driver || !driver.is_active || driver.verification_status !== 'VERIFIED' ||
+        driver.availability !== 'AVAILABLE' || !driver.accepts_location_tracking) {
+      setPresenceStatus('ineligible');
+      setPresenceMessage(!driver ? 'Driver profile unavailable.' :
+        !driver.is_active ? 'Your driver profile is inactive.' :
+        driver.verification_status !== 'VERIFIED' ? 'Your driver profile must be verified before appearing as a nearby driver.' :
+        driver.availability !== 'AVAILABLE' ? 'Set your availability to Available to appear to nearby buyers.' :
+        'Enable location tracking consent in your driver profile to appear to nearby buyers.');
+      return;
+    }
+    if (!('geolocation' in navigator)) {
+      setPresenceStatus('error');
+      setPresenceMessage('This browser does not support location services.');
+      return;
+    }
+
+    let disposed = false;
+    setPresenceStatus('requesting');
+    setPresenceMessage('Waiting for your device to provide a GPS location. Allow location access when prompted.');
+
+    const publishPresence = async (position: GeolocationPosition) => {
+      if (disposed) return;
+      const accuracy = position.coords.accuracy;
+      if (accuracy != null && accuracy > 100) {
+        setPresenceStatus('requesting');
+        setPresenceMessage(`GPS accuracy is currently ${Math.round(accuracy)}m. Waiting for a more accurate fix (100m or better).`);
+        return;
+      }
+      // Avoid unnecessary database writes when the browser emits frequent GPS updates.
+      const now = Date.now();
+      if (now - lastPresenceSentAtRef.current < 10000) return;
+      lastPresenceSentAtRef.current = now;
+      const { data, error } = await supabase.rpc('record_driver_presence_location', {
+        p_latitude: position.coords.latitude,
+        p_longitude: position.coords.longitude,
+        p_accuracy_m: accuracy ?? null,
+      });
+      if (disposed) return;
+      if (error) {
+        lastPresenceSentAtRef.current = 0;
+        setPresenceStatus('error');
+        setPresenceMessage(`Could not publish your GPS location: ${error.message}`);
+        console.error('[driver-presence] RPC failed', error);
+        return;
+      }
+      if (data !== true) {
+        setPresenceStatus('ineligible');
+        setPresenceMessage('The server did not accept this GPS fix. Check that you are verified, active, available and have location tracking consent enabled.');
+        return;
+      }
+      setPresenceStatus('active');
+      setPresenceMessage('Your current location is being shared securely with nearby marketplace buyers while you are available.');
+      setPresenceUpdatedAt(new Date(position.timestamp || Date.now()).toLocaleTimeString());
+    };
+
+    const onPositionError = (error: GeolocationPositionError) => {
+      if (disposed) return;
+      setPresenceStatus('error');
+      const reason = error.code === error.PERMISSION_DENIED
+        ? 'Location permission is blocked. Allow location access for this site in your browser settings, then reload the driver portal.'
+        : error.code === error.POSITION_UNAVAILABLE
+          ? 'Your device could not determine its location. Check device location services and try again.'
+          : 'The GPS request timed out. Keep the driver portal open and try again.';
+      setPresenceMessage(reason);
+    };
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => { void publishPresence(position); },
+      onPositionError,
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 }
+    );
+    presenceWatchRef.current = navigator.geolocation.watchPosition(
+      (position) => { void publishPresence(position); },
+      onPositionError,
+      { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 }
+    );
+
+    return () => {
+      disposed = true;
+      if (presenceWatchRef.current !== null) {
+        navigator.geolocation.clearWatch(presenceWatchRef.current);
+        presenceWatchRef.current = null;
+      }
+    };
+  }, [driver?.id, driver?.is_active, driver?.verification_status, driver?.availability, driver?.accepts_location_tracking, presenceRetry]);
+
   const register = async () => {
     setFormError('');
     const digits = form.phone.replace(/\D/g, '');
@@ -222,7 +376,7 @@ export default function DriverPortalPage() {
     if (allFiles.some(file => file.size > 10 * 1024 * 1024)) return setFormError('Each document must be 10 MB or smaller.');
     if (allFiles.some(file => !['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(file.type))) return setFormError('Documents must be JPG, PNG, WebP or PDF files.');
     setBusy('register');
-    const uploadedPaths: string[] = [];
+    const uploadedDocuments: { document_type: string; storage_path: string }[] = [];
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error('Please sign in again before submitting your application.');
@@ -234,14 +388,14 @@ export default function DriverPortalPage() {
           contentType: file.type, upsert: false,
         });
         if (error) throw error;
-        uploadedPaths.push(path);
+        uploadedDocuments.push({ document_type: kind, storage_path: path });
       };
       await uploadDocument('national-id-front', kycFiles.idFront);
       await uploadDocument('national-id-back', kycFiles.idBack);
       await uploadDocument('driving-licence', kycFiles.licence);
       await uploadDocument('vehicle-logbook', kycFiles.logbook);
       await uploadDocument('vehicle-photo', kycFiles.vehiclePhoto);
-      await registerAsDriver({
+      const registeredDriver = await registerAsDriver({
         fullName: form.fullName.trim(),
         phone: `+${normalizedPhone}`,
         email: form.email.trim() || null,
@@ -254,11 +408,22 @@ export default function DriverPortalPage() {
         licenceNumber: isMotorVehicle ? form.licenceNumber.trim().toUpperCase() : null,
         acceptsTracking: form.acceptsTracking,
       });
+      const { data: { user: currentUser } } = await supabase.auth.getUser();
+      if (!currentUser) throw new Error('Your session expired. Please sign in again.');
+      const { error: documentError } = await supabase.from('driver_kyc_documents').insert(
+        uploadedDocuments.map((document) => ({
+          driver_id: registeredDriver.id,
+          uploaded_by: currentUser.id,
+          document_type: document.document_type,
+          storage_path: document.storage_path,
+        }))
+      );
+      if (documentError) throw documentError;
       toast.success('Application submitted. Your documents are private and your driver profile is pending verification.');
       setKycFiles({ idFront: null, idBack: null, licence: null, logbook: null, vehiclePhoto: null });
       await load();
     } catch (error) {
-      if (uploadedPaths.length) await supabase.storage.from('driver-kyc').remove(uploadedPaths);
+      if (uploadedDocuments.length) await supabase.storage.from('driver-kyc').remove(uploadedDocuments.map((document) => document.storage_path));
       setFormError(error instanceof Error ? error.message : t('mp.drv.registerFailed'));
     }
     setBusy(null);
@@ -283,7 +448,7 @@ export default function DriverPortalPage() {
 
   const act = async (
     item: DriverQueueItem,
-    action: 'ACCEPT' | 'DECLINE' | 'START' | 'ARRIVE' | 'COMPLETE' | 'FAIL',
+    action: 'ACCEPT' | 'DECLINE' | 'START' | 'ARRIVE' | 'PICKUP' | 'COMPLETE' | 'FAIL',
     reason?: string
   ) => {
     setBusy(item.assignment_id);
@@ -291,8 +456,8 @@ export default function DriverPortalPage() {
       await driverRespondToAssignment(item.assignment_id, action, reason);
       toast.success(t('mp.drv.actionDone'));
       await load();
-    } catch {
-      toast.error(t('mp.drv.actionFailed'));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t('mp.drv.actionFailed'));
     }
     setBusy(null);
   };
@@ -653,6 +818,23 @@ export default function DriverPortalPage() {
         </div>
       </div>
 
+      <Card className={presenceStatus === 'active' ? 'border-primary/30 bg-primary/5' : presenceStatus === 'error' ? 'border-destructive/30 bg-destructive/5' : ''}>
+        <CardContent className="flex items-start gap-3 p-4">
+          <MapPin className={cn('mt-0.5 h-5 w-5 shrink-0', presenceStatus === 'active' ? 'text-primary' : presenceStatus === 'error' ? 'text-destructive' : 'text-muted-foreground')} />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold">
+              {presenceStatus === 'active' ? 'GPS location sharing is active' :
+                presenceStatus === 'requesting' ? 'Waiting for GPS location' :
+                presenceStatus === 'error' ? 'GPS location unavailable' :
+                presenceStatus === 'ineligible' ? 'Not currently discoverable by nearby buyers' : 'GPS location status'}
+            </p>
+            <p className="mt-0.5 text-sm text-muted-foreground">{presenceMessage || 'Your location is only used to match you with nearby deliveries while you are available.'}</p>
+            {presenceUpdatedAt && <p className="mt-1 text-xs text-muted-foreground">Last location update: {presenceUpdatedAt}</p>}
+          </div>
+          {presenceStatus === 'error' && <Button size="sm" variant="outline" onClick={() => setPresenceRetry((value) => value + 1)}>Retry GPS</Button>}
+        </CardContent>
+      </Card>
+
       {failed && (
         <Card className="border-destructive/30 bg-destructive/5" role="alert">
           <CardContent className="flex items-center gap-3 p-4">
@@ -802,7 +984,7 @@ export default function DriverPortalPage() {
                     {driver.accepts_location_tracking ? t('mp.drv.trackingOn') : t('mp.drv.trackingOff')}
                   </p>
                   <p className="mt-0.5 text-xs text-muted-foreground">
-                    {t('mp.drv.trackingRetention', { days: settings?.location_retention_days ?? 30 })}
+                    {t('mp.drv.trackingRetention', { days: settings?.location_retention_days ?? 30 })}\n                    {driver.accepts_location_tracking && driver.availability === 'AVAILABLE' ? ' Your current location is also shared with nearby marketplace suppliers while you are available; it is removed when you go off duty or withdraw consent.' : ''}
                   </p>
                 </div>
               </div>
@@ -830,11 +1012,17 @@ export default function DriverPortalPage() {
               <div className="space-y-3">
                 {queue.map((item) => {
                   const proof = proofs.get(item.assignment_id);
-                  const next = DRIVER_NEXT_ACTION[item.assignment_status];
+                  const next = item.journey_stage === 'OFFERED' ? { action: 'ACCEPT' as const, label: 'Accept delivery request' }
+                    : item.journey_stage === 'TO_SUPPLIER' && item.assignment_status === 'ACCEPTED' ? { action: 'START' as const, label: 'Start navigation to supplier' }
+                    : item.journey_stage === 'TO_SUPPLIER' && item.assignment_status === 'IN_TRANSIT' ? { action: 'ARRIVE' as const, label: 'Arrived at supplier' }
+                    : item.journey_stage === 'AT_SUPPLIER' && item.order_status === 'DISPATCHED' ? { action: 'PICKUP' as const, label: 'Confirm goods collected' }
+                    : item.journey_stage === 'TO_BUYER' ? { action: 'ARRIVE' as const, label: 'Arrived at buyer farm' }
+                    : item.journey_stage === 'AT_BUYER' ? { action: 'COMPLETE' as const, label: 'Complete delivery' } : null;
                   const isOpen = expanded === item.assignment_id;
                   const draft = draftFor(item.assignment_id);
                   const canReport = ['ACCEPTED', 'IN_TRANSIT', 'ARRIVED'].includes(item.assignment_status);
-                  const canProve = ['IN_TRANSIT', 'ARRIVED'].includes(item.assignment_status);
+                  const canReportDelay = ['ACCEPTED', 'IN_TRANSIT', 'ARRIVED', 'COMPLETED'].includes(item.assignment_status);
+                  const canProve = item.journey_stage === 'AT_BUYER';
 
                   return (
                     <Card key={item.assignment_id}>
@@ -843,6 +1031,13 @@ export default function DriverPortalPage() {
                           <div className="min-w-0">
                             <p className="font-mono text-sm font-semibold">{item.order_number}</p>
                             <p className="text-xs text-muted-foreground">{item.supplier_name}</p>
+                            {item.journey_stage === 'TO_SUPPLIER' && item.assignment_status === 'IN_TRANSIT' ? <p className="mt-1 text-xs font-semibold text-primary">Driver heading to collection point</p>
+                              : item.journey_stage === 'TO_SUPPLIER' ? <p className="mt-1 text-xs font-semibold text-primary">Accepted — start navigation to collection point</p>
+                              : item.journey_stage === 'AT_SUPPLIER' && item.order_status === 'DISPATCHED' ? <p className="mt-1 text-xs font-semibold text-primary">Goods marked ready — confirm collection</p>
+                              : item.journey_stage === 'AT_SUPPLIER' ? <p className="mt-1 text-xs font-semibold text-warning">At collection point — waiting for supplier to mark the order ready</p>
+                              : item.journey_stage === 'TO_BUYER' ? <p className="mt-1 text-xs font-semibold text-primary">Dispatched — heading to buyer’s farm</p>
+                              : item.journey_stage === 'OFFERED' ? <p className="mt-1 text-xs font-semibold text-primary">Delivery request awaiting your response</p>
+                              : item.journey_stage === 'AT_BUYER' ? <p className="mt-1 text-xs font-semibold text-primary">At buyer’s farm</p> : null}
                           </div>
                           <Badge
                             variant="outline"
@@ -855,7 +1050,7 @@ export default function DriverPortalPage() {
                         <div className="space-y-1.5 text-sm">
                           <p className="flex items-start gap-1.5 text-muted-foreground">
                             <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                            <span className="min-w-0">{item.delivery_address ?? '—'}</span>
+                            <span className="min-w-0"><strong className="font-medium text-foreground">Collection:</strong> {item.supplier_address || item.supplier_name}<br /><strong className="font-medium text-foreground">Drop-off:</strong> {item.delivery_address ?? '—'}</span>
                           </p>
                           {item.recipient_phone && (
                             <p className="flex items-center gap-1.5 text-muted-foreground">
@@ -873,6 +1068,12 @@ export default function DriverPortalPage() {
                           )}
                         </div>
 
+                        {item.journey_stage === 'AT_SUPPLIER' && item.order_status !== 'DISPATCHED' && (
+                          <p className="rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning-foreground">
+                            You cannot confirm collection yet. The supplier must first accept the order, prepare the goods and mark it ready for driver collection. This delivery offer has already been accepted and will not expire while you are completing the journey.
+                          </p>
+                        )}
+
                         {item.delivery_instructions && (
                           <p className="rounded-md border border-border bg-muted/40 px-2.5 py-1.5 text-xs text-muted-foreground">
                             {item.delivery_instructions}
@@ -889,18 +1090,35 @@ export default function DriverPortalPage() {
                             </span>
                             {item.fee_to_driver != null && (
                               <span>
-                                <span className="text-muted-foreground">{t('mp.drv.paidToDriver')}: </span>
+                                <span className="text-muted-foreground">{item.assignment_status === 'ASSIGNED' ? 'Expected driver earnings' : 'Driver earnings'}: </span>
                                 <span className="font-medium tabular-nums">
                                   {formatMoney(item.fee_to_driver, item.currency)}
                                 </span>
                               </span>
+                            )}
+                            {item.billable_distance_km != null && (
+                              <span className="text-xs text-muted-foreground">
+                                {Number(item.outbound_distance_km ?? 0).toFixed(1)} km outbound
+                                {Number(item.rural_return_km ?? 0) > 0 ? ` + ${Number(item.rural_return_km).toFixed(1)} km rural return` : ''}
+                              </span>
+                            )}
+                            {item.base_fee != null && item.distance_fee != null && (
+                              <span className="text-xs text-muted-foreground">
+                                Base {formatMoney(item.base_fee, item.currency)} + distance {formatMoney(item.distance_fee, item.currency)}
+                              </span>
+                            )}
+                            {Number(item.traffic_delay_fee ?? 0) > 0 && (
+                              <span className="text-xs text-muted-foreground">Traffic allowance {formatMoney(item.traffic_delay_fee ?? 0, item.currency)}</span>
+                            )}
+                            {Number(item.waiting_fee ?? 0) > 0 && (
+                              <span className="text-xs text-muted-foreground">Waiting allowance {formatMoney(item.waiting_fee ?? 0, item.currency)}</span>
                             )}
                           </div>
 
                           <div className="flex flex-wrap items-center gap-2">
                             {(item.delivery_lat != null && item.delivery_lng != null) || item.delivery_address ? (
                               <a
-                                href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(item.delivery_lat != null && item.delivery_lng != null ? `${item.delivery_lat},${item.delivery_lng}` : item.delivery_address ?? '')}&travelmode=driving`}
+                                href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(['TO_SUPPLIER','AT_SUPPLIER'].includes(item.journey_stage) ? (item.supplier_lat != null && item.supplier_lng != null ? `${item.supplier_lat},${item.supplier_lng}` : item.supplier_address ?? item.supplier_name) : (item.delivery_lat != null && item.delivery_lng != null ? `${item.delivery_lat},${item.delivery_lng}` : item.delivery_address ?? ''))}&travelmode=driving`}
                                 target="_blank"
                                 rel="noopener noreferrer"
                               >
@@ -918,6 +1136,11 @@ export default function DriverPortalPage() {
                               >
                                 <MapPin className="mr-1.5 h-3.5 w-3.5" />
                                 {t('mp.drv.routeMap')}
+                              </Button>
+                            )}
+                            {canReport && (
+                              <Button size="sm" variant="outline" disabled={busy === item.assignment_id} onClick={() => openFailDialog(item)}>
+                                {t('mp.drv.failJob')}
                               </Button>
                             )}
                             {item.assignment_status === 'ASSIGNED' && (
@@ -939,13 +1162,13 @@ export default function DriverPortalPage() {
                                 {busy === item.assignment_id && (
                                   <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
                                 )}
-                                {t(next.labelKey)}
+                                {next.label}
                               </Button>
                             )}
                           </div>
                         </div>
 
-                        {(canProve || canReport) && (
+                        {canProve && (
                           <button
                             type="button"
                             className="flex w-full items-center justify-between rounded-md border border-border px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
@@ -971,10 +1194,20 @@ export default function DriverPortalPage() {
                     {routeItem === item.assignment_id && (
                       <DeliveryRouteMap
                         assignmentId={item.assignment_id}
-                        destinationLat={item.delivery_lat}
-                        destinationLng={item.delivery_lng}
-                        destinationAddress={item.delivery_address}
+                        destinationLat={['OFFERED','TO_SUPPLIER','AT_SUPPLIER'].includes(item.journey_stage) ? item.supplier_lat : item.delivery_lat}
+                        destinationLng={['OFFERED','TO_SUPPLIER','AT_SUPPLIER'].includes(item.journey_stage) ? item.supplier_lng : item.delivery_lng}
+                        destinationAddress={['OFFERED','TO_SUPPLIER','AT_SUPPLIER'].includes(item.journey_stage) ? (item.supplier_address || item.supplier_name) : item.delivery_address}
                       />
+                    )}
+
+                    {canReportDelay && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/20 p-3">
+                        <div>
+                          <p className="text-sm font-medium">Unexpected delay?</p>
+                          <p className="text-xs text-muted-foreground">Report traffic, road closures or waiting time for review.</p>
+                        </div>
+                        <DriverDelayClaim assignmentId={item.assignment_id} />
+                      </div>
                     )}
 
                     {isOpen && (
@@ -1110,16 +1343,6 @@ export default function DriverPortalPage() {
                         </div>
 
                         <div className="flex flex-wrap justify-end gap-2">
-                          {canReport && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={busy === item.assignment_id}
-                              onClick={() => openFailDialog(item)}
-                            >
-                              {t('mp.drv.failJob')}
-                            </Button>
-                          )}
                           <Button
                             size="sm"
                             disabled={busy === `proof-${item.assignment_id}`}
@@ -1274,6 +1497,102 @@ export default function DriverPortalPage() {
           )}
         </TabsContent>
       </Tabs>
+
+      <Dialog
+        open={Boolean(incomingOffer)}
+        onOpenChange={() => { /* The driver must explicitly accept or decline this offer. */ }}
+      >
+        <DialogContent
+          className="max-w-md border-2 border-primary shadow-2xl"
+          onEscapeKeyDown={(event) => event.preventDefault()}
+          onPointerDownOutside={(event) => event.preventDefault()}
+        >
+          {incomingOffer && (
+            <>
+              <DialogHeader>
+                <div className="mx-auto mb-2 flex h-14 w-14 items-center justify-center rounded-full bg-primary/10">
+                  <Truck className="h-7 w-7 text-primary" aria-hidden />
+                </div>
+                <DialogTitle className="text-center text-2xl">New delivery request</DialogTitle>
+                <DialogDescription className="text-center">
+                  Accept this delivery before the countdown expires.
+                </DialogDescription>
+              </DialogHeader>
+              <div className="rounded-xl bg-primary/5 p-4 text-center">
+                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Expected earnings</p>
+                <p className="mt-1 text-3xl font-bold tabular-nums">
+                  {incomingOffer.fee_to_driver != null
+                    ? formatMoney(incomingOffer.fee_to_driver, incomingOffer.currency)
+                    : 'To be confirmed'}
+                </p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {incomingOffer.billable_distance_km != null
+                    ? `${Number(incomingOffer.billable_distance_km).toFixed(1)} km delivery distance`
+                    : 'Delivery distance shown in the route details'}
+                </p>
+              </div>
+              <div className="space-y-3 text-sm">
+                <div className="flex items-start gap-3">
+                  <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                  <div>
+                    <p className="font-semibold">Collect from</p>
+                    <p>{incomingOffer.supplier_name}</p>
+                    {incomingOffer.supplier_address && <p className="text-muted-foreground">{incomingOffer.supplier_address}</p>}
+                  </div>
+                </div>
+                <div className="flex items-start gap-3">
+                  <Navigation className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                  <div>
+                    <p className="font-semibold">Deliver to</p>
+                    <p>{incomingOffer.delivery_address || 'Buyer location provided in route details'}</p>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between border-t border-border pt-3">
+                  <span className="text-muted-foreground">Vehicle</span>
+                  <span className="font-medium">{incomingOffer.vehicle_type?.replaceAll('_', ' ') || driver?.vehicle_type?.replaceAll('_', ' ') || 'Your registered vehicle'}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">Order</span>
+                  <span className="font-mono font-medium">{incomingOffer.order_number}</span>
+                </div>
+              </div>
+              {incomingOffer.response_expires_at && (
+                <div className="rounded-lg border border-amber-500/30 bg-amber-50 px-3 py-2 text-center text-sm text-amber-900">
+                  Request expires in <strong className="tabular-nums">
+                    {Math.max(0, Math.ceil((new Date(incomingOffer.response_expires_at).getTime() - offerClock) / 1000))} seconds
+                  </strong>
+                </div>
+              )}
+              <DialogFooter className="grid grid-cols-2 gap-3 sm:grid-cols-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-12 border-destructive text-destructive hover:bg-destructive/10"
+                  disabled={busy === incomingOffer.assignment_id}
+                  onClick={() => {
+                    offerSoundActiveRef.current = false;
+                    void act(incomingOffer, 'DECLINE', 'Declined by driver');
+                  }}
+                >
+                  Decline
+                </Button>
+                <Button
+                  type="button"
+                  className="h-12"
+                  disabled={busy === incomingOffer.assignment_id}
+                  onClick={() => {
+                    offerSoundActiveRef.current = false;
+                    void act(incomingOffer, 'ACCEPT');
+                  }}
+                >
+                  {busy === incomingOffer.assignment_id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-2 h-4 w-4" />}
+                  Accept delivery
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={Boolean(failItem)} onOpenChange={(open) => !open && setFailItem(null)}>
         <DialogContent>

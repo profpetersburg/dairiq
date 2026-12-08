@@ -107,6 +107,7 @@ export default function OrderDetailPage() {
   const [items, setItems] = useState<OrderItem[]>([]);
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [supplierName, setSupplierName] = useState('');
+  const [supplierPickupAddress, setSupplierPickupAddress] = useState('');
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [acting, setActing] = useState(false);
@@ -147,15 +148,18 @@ export default function OrderDetailPage() {
       const record = data as MarketplaceOrder;
       setOrder(record);
 
-      const [lines, pays, sup] = await Promise.all([
+      const [lines, pays, sup, pickup] = await Promise.all([
         fetchOrderItems([record.id]),
         fetchOrderPayments([record.id]),
         supabase.rpc('marketplace_public_supplier', { p_supplier_id: record.supplier_id }),
+        supabase.rpc('marketplace_public_supplier_pickup', { p_supplier_id: record.supplier_id }),
       ]);
       setItems(lines);
       setPayments(pays);
       const supplierRow = (sup.data as { trading_name: string | null; legal_name: string }[] | null)?.[0];
       setSupplierName(supplierRow?.trading_name || supplierRow?.legal_name || '');
+      const pickupRow = (pickup.data as { physical_address: string | null; county: string | null; town: string | null }[] | null)?.[0];
+      setSupplierPickupAddress([pickupRow?.physical_address, pickupRow?.town, pickupRow?.county].filter(Boolean).join(', '));
 
       // Reviews only exist once the order has arrived, so there is nothing to fetch before then.
       if (record.status === 'DELIVERED') {
@@ -173,6 +177,20 @@ export default function OrderDetailPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    if (!orderId) return;
+    const channel = supabase
+      .channel(`buyer-order-detail:${orderId}`)
+      .on('postgres_changes', {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'marketplace_orders',
+        filter: `id=eq.${orderId}`,
+      }, () => { void load(); })
+      .subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [orderId, load]);
 
   const transition = async (status: MarketplaceOrder['status'], reason?: string) => {
     if (!order) return;
@@ -309,7 +327,11 @@ export default function OrderDetailPage() {
           </p>
         </div>
         <Badge variant="outline" className={cn('text-sm', orderStatusTone(order.status))}>
-          {t(`mp.status.${order.status}`)}
+          {order.fulfilment_method === 'COLLECTION' && order.status === 'DISPATCHED' ? 'Ready for collection'
+            : order.fulfilment_method === 'COLLECTION' && order.status === 'DELIVERED' ? 'Collected'
+            : order.fulfilment_method === 'DELIVERY' && order.status === 'DISPATCHED' ? 'Awaiting driver collection'
+            : order.fulfilment_method === 'DELIVERY' && order.status === 'OUT_FOR_DELIVERY' ? 'Dispatched'
+            : t(`mp.status.${order.status}`)}
         </Badge>
       </div>
 
@@ -377,7 +399,11 @@ export default function OrderDetailPage() {
                     ) : index === timelineIndex ? (
                       <span className="h-1.5 w-1.5 rounded-full bg-primary" />
                     ) : null}
-                    {t(`mp.status.${step}`)}
+                    {order.fulfilment_method === 'COLLECTION' && step === 'DISPATCHED' ? 'Ready for collection'
+                      : order.fulfilment_method === 'COLLECTION' && step === 'DELIVERED' ? 'Collected'
+                      : order.fulfilment_method === 'DELIVERY' && step === 'DISPATCHED' ? 'Ready for driver collection'
+                      : order.fulfilment_method === 'DELIVERY' && step === 'OUT_FOR_DELIVERY' ? 'Dispatched'
+                      : t(`mp.status.${step}`)}
                   </div>
                   {index < TIMELINE.length - 1 && (
                     <span className="text-muted-foreground/40">—</span>
@@ -431,16 +457,24 @@ export default function OrderDetailPage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-2 text-sm">
-              <p>{order.delivery_address || '—'}</p>
-              {order.delivery_instructions && (
+              {order.fulfilment_method === 'COLLECTION' ? (
+                <div className="rounded-tile border border-brand-200 bg-brand-50 px-3 py-3 text-sm text-brand-800">
+                  <p className="font-semibold">Self-collection selected</p>
+                  <p className="mt-1">No delivery fee was charged. The supplier will confirm when your order is ready for collection.</p>
+                  {supplierPickupAddress && <p className="mt-2 font-medium">Collection point: {supplierPickupAddress}</p>}
+                </div>
+              ) : <p>{order.delivery_address || '—'}</p>}
+              {order.fulfilment_method === 'DELIVERY' && order.delivery_distance_km != null && <p className="text-xs text-muted-foreground">Road distance: {Number(order.delivery_distance_km).toFixed(2)} km</p>}
+              {order.fulfilment_method === 'DELIVERY' && order.selected_vehicle_type && <p className="text-xs text-muted-foreground">Selected vehicle: {order.selected_vehicle_type.replaceAll('_', ' ')}{order.delivery_weight_kg != null ? ` · Load: ${Number(order.delivery_weight_kg).toFixed(1)} kg` : ''}{order.delivery_volume_litres != null ? ` · Volume: ${Number(order.delivery_volume_litres).toFixed(1)} litres` : ''}</p>}
+              {order.fulfilment_method === 'DELIVERY' && order.delivery_instructions && (
                 <p className="text-xs text-muted-foreground">{order.delivery_instructions}</p>
               )}
-              {order.delivery_lat != null && order.delivery_lng != null && (
+              {order.fulfilment_method === 'DELIVERY' && order.delivery_lat != null && order.delivery_lng != null && (
                 <p className="font-mono text-xs text-muted-foreground">
                   {Number(order.delivery_lat).toFixed(5)}, {Number(order.delivery_lng).toFixed(5)}
                 </p>
               )}
-              {['DISPATCHED', 'OUT_FOR_DELIVERY'].includes(order.status) && (
+              {order.fulfilment_method === 'DELIVERY' && ['DISPATCHED', 'OUT_FOR_DELIVERY'].includes(order.status) && (
                 <Button asChild size="sm" className="mt-1 w-full sm:w-auto">
                   <Link href="/app/marketplace/deliveries">
                     <Truck className="mr-1.5 h-3.5 w-3.5" aria-hidden />
@@ -506,8 +540,8 @@ export default function OrderDetailPage() {
                   </div>
                 )}
                 <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground">{t('mp.basket.delivery')}</span>
-                  <span className="tabular-nums">{formatMoney(order.delivery_fee, order.currency)}</span>
+                  <span className="text-muted-foreground">{order.fulfilment_method === 'COLLECTION' ? 'Collection' : t('mp.basket.delivery')}</span>
+                  <span className="tabular-nums">{order.fulfilment_method === 'COLLECTION' ? 'No charge' : formatMoney(order.delivery_fee, order.currency)}</span>
                 </div>
                 <div className="flex items-center justify-between border-t border-border pt-2">
                   <span className="font-semibold">{t('mp.basket.total')}</span>

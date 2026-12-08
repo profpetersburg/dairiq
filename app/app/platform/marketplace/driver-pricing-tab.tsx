@@ -1,0 +1,219 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { Clock, Loader2, Save, ShieldCheck, Truck } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { supabase } from '@/lib/supabase';
+import { toast } from 'sonner';
+import { formatMoney, formatDate } from '@/lib/marketplace';
+
+type Rule = {
+  id: string; vehicle_type: string; base_fee: number; per_km_rate: number; minimum_fee: number;
+  rural_return_multiplier: number; max_load_kg: number | null; max_volume_litres: number | null; waiting_free_minutes: number; waiting_interval_minutes: number;
+  waiting_fee_per_interval: number; waiting_max_fee: number; traffic_free_minutes: number;
+  traffic_interval_minutes: number; traffic_fee_per_interval: number; traffic_max_fee: number; is_active: boolean;
+};
+type Claim = {
+  claim_id: string; assignment_id: string; driver_id: string; driver_name: string; driver_phone: string;
+  order_number: string; claim_type: string; delay_minutes: number; notes: string; requested_amount: number;
+  status: string; approved_amount: number; created_at: string; latitude: number | null; longitude: number | null;
+  gps_point_count?: number; first_gps_at?: string | null; last_gps_at?: string | null;
+  latest_latitude?: number | null; latest_longitude?: number | null;
+};
+type RuleForm = Omit<Rule, 'id'> & { id: string; reason: string };
+
+const VEHICLES = ['LORRY', 'MOTORBIKE', 'BICYCLE', 'PICKUP', 'VAN', 'OTHER'];
+const labels: Record<string, string> = { LORRY: 'Lorry / heavy truck', MOTORBIKE: 'Motorcycle', BICYCLE: 'Bicycle', PICKUP: 'Pickup', VAN: 'Van', OTHER: 'Other vehicle' };
+const emptyRule = (vehicle_type: string): RuleForm => ({
+  id: '', vehicle_type, base_fee: 0, per_km_rate: 0, minimum_fee: 0, rural_return_multiplier: 1.5, max_load_kg: null, max_volume_litres: null,
+  waiting_free_minutes: 15, waiting_interval_minutes: 15, waiting_fee_per_interval: 30, waiting_max_fee: 300,
+  traffic_free_minutes: 15, traffic_interval_minutes: 15, traffic_fee_per_interval: 30, traffic_max_fee: 300,
+  is_active: false, reason: '',
+});
+
+export default function DriverPricingTab() {
+  const [rules, setRules] = useState<RuleForm[]>(VEHICLES.map(emptyRule));
+  const [claims, setClaims] = useState<Claim[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState<string | null>(null);
+  const [reviewing, setReviewing] = useState<Claim | null>(null);
+  const [approvedAmount, setApprovedAmount] = useState('');
+  const [reviewNotes, setReviewNotes] = useState('');
+  const [decisionBusy, setDecisionBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    const [rulesRes, claimsRes] = await Promise.all([
+      supabase.from('marketplace_driver_pricing_rules').select('*').order('vehicle_type'),
+      supabase.rpc('admin_delivery_delay_claims', { p_limit: 100 }),
+    ]);
+    if (rulesRes.error || claimsRes.error) {
+      toast.error('Could not load driver pricing or delay claims.');
+    } else {
+      const loadedRules = (rulesRes.data ?? []) as Rule[];
+      setRules(VEHICLES.map((vehicle) => ({ ...emptyRule(vehicle), ...(loadedRules.find((r) => r.vehicle_type === vehicle) ?? {}), reason: '' })));
+      setClaims((claimsRes.data ?? []) as Claim[]);
+    }
+    setLoading(false);
+  }, []);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const updateRule = (vehicle: string, patch: Partial<RuleForm>) => {
+    setRules((current) => current.map((r) => r.vehicle_type === vehicle ? { ...r, ...patch } : r));
+  };
+
+  const saveRule = async (rule: RuleForm) => {
+    if (rule.reason.trim().length < 5) {
+      toast.error('Enter a reason for the pricing change (at least 5 characters).');
+      return;
+    }
+    if (rule.is_active && (!rule.max_load_kg || rule.max_load_kg <= 0)) {
+      toast.error('Set a maximum payload in kg before making this vehicle available.');
+      return;
+    }
+    if (rule.max_load_kg != null && rule.max_load_kg <= 0 || rule.max_volume_litres != null && rule.max_volume_litres <= 0) {
+      toast.error('Vehicle payload and volume capacities must be positive values.');
+      return;
+    }
+    const numeric = [rule.base_fee, rule.per_km_rate, rule.minimum_fee, rule.rural_return_multiplier,
+      rule.waiting_free_minutes, rule.waiting_interval_minutes, rule.waiting_fee_per_interval, rule.waiting_max_fee,
+      rule.traffic_free_minutes, rule.traffic_interval_minutes, rule.traffic_fee_per_interval, rule.traffic_max_fee];
+    if (numeric.some((v) => !Number.isFinite(Number(v)) || Number(v) < 0) ||
+        rule.rural_return_multiplier < 1 || rule.rural_return_multiplier > 3 ||
+        rule.waiting_interval_minutes < 1 || rule.traffic_interval_minutes < 1) {
+      toast.error('Check the pricing values. Multipliers must be 1–3 and intervals must be at least one minute.');
+      return;
+    }
+    setSaving(rule.vehicle_type);
+    const { error } = await supabase.rpc('set_marketplace_driver_pricing_capacity', {
+      p_vehicle_type: rule.vehicle_type, p_base_fee: Number(rule.base_fee), p_per_km_rate: Number(rule.per_km_rate),
+      p_minimum_fee: Number(rule.minimum_fee), p_rural_return_multiplier: Number(rule.rural_return_multiplier),
+      p_waiting_free_minutes: Number(rule.waiting_free_minutes), p_waiting_interval_minutes: Number(rule.waiting_interval_minutes),
+      p_waiting_fee_per_interval: Number(rule.waiting_fee_per_interval), p_waiting_max_fee: Number(rule.waiting_max_fee),
+      p_traffic_free_minutes: Number(rule.traffic_free_minutes), p_traffic_interval_minutes: Number(rule.traffic_interval_minutes),
+      p_traffic_fee_per_interval: Number(rule.traffic_fee_per_interval), p_traffic_max_fee: Number(rule.traffic_max_fee),
+      p_is_active: rule.is_active, p_reason: rule.reason.trim(),
+      p_max_load_kg: rule.max_load_kg == null ? null : Number(rule.max_load_kg),
+      p_max_volume_litres: rule.max_volume_litres == null ? null : Number(rule.max_volume_litres),
+    });
+    setSaving(null);
+    if (error) { toast.error(error.message || 'Could not save pricing.'); return; }
+    toast.success(`${labels[rule.vehicle_type]} pricing saved.`);
+    await load();
+  };
+
+  const openReview = (claim: Claim) => {
+    setReviewing(claim);
+    setApprovedAmount(String(claim.requested_amount));
+    setReviewNotes('');
+  };
+
+  const decide = async (status: 'APPROVED' | 'REJECTED') => {
+    if (!reviewing) return;
+    const amount = status === 'APPROVED' ? Number(approvedAmount) : 0;
+    if (status === 'APPROVED' && (!Number.isFinite(amount) || amount < 0 || amount > reviewing.requested_amount)) {
+      toast.error('Approved amount must be between zero and the requested allowance.');
+      return;
+    }
+    setDecisionBusy(true);
+    const { error } = await supabase.rpc('review_delivery_delay_claim', {
+      p_claim_id: reviewing.claim_id, p_status: status,
+      p_approved_amount: status === 'APPROVED' ? amount : 0,
+      p_review_notes: reviewNotes.trim() || null,
+    });
+    setDecisionBusy(false);
+    if (error) { toast.error(error.message || 'Could not review the claim.'); return; }
+    toast.success(status === 'APPROVED' ? 'Driver compensation approved.' : 'Delay claim rejected.');
+    setReviewing(null);
+    await load();
+  };
+
+  if (loading) return <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h2 className="font-display text-lg font-bold">Driver pricing & delay compensation</h2>
+        <p className="mt-1 text-sm text-muted-foreground">Configure KES earnings by vehicle, rural return distance, waiting allowances and verified traffic delays.</p>
+      </div>
+
+      <Card>
+        <CardHeader><CardTitle className="flex items-center gap-2 text-base"><Truck className="h-4 w-4" />Vehicle rates</CardTitle><CardDescription>These rates are snapshots on each new assignment. Existing accepted jobs are not repriced.</CardDescription></CardHeader>
+        <CardContent className="space-y-4">
+          <p className="text-xs text-muted-foreground">A vehicle type must have a centrally configured maximum payload before it can be offered at checkout. Add cargo volume limits where vehicle space is a constraint.</p>
+          {rules.map((r) => (
+            <div key={r.vehicle_type} className="space-y-3 rounded-lg border border-border p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-semibold">{labels[r.vehicle_type]}</p>
+                <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={r.is_active} onChange={(e) => updateRule(r.vehicle_type, { is_active: e.target.checked })} /> Available for assignments</label>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-3">
+                {([
+                  ['base_fee','Base fee (KES)'],['per_km_rate','Rate per km (KES)'],['minimum_fee','Minimum payout (KES)'],
+                  ['rural_return_multiplier','Rural distance multiplier'],
+                  ['max_load_kg','Maximum payload (kg)'],['max_volume_litres','Maximum cargo volume (litres)'],
+                  ['waiting_free_minutes','Free waiting (minutes)'],['waiting_interval_minutes','Waiting interval (minutes)'],
+                  ['waiting_fee_per_interval','Waiting fee per interval (KES)'],['waiting_max_fee','Waiting cap (KES)'],
+                  ['traffic_free_minutes','Free traffic delay (minutes)'],['traffic_interval_minutes','Traffic interval (minutes)'],
+                  ['traffic_fee_per_interval','Traffic fee per interval (KES)'],['traffic_max_fee','Traffic cap (KES)'],
+                ] as [keyof RuleForm,string][]).map(([key,label]) => (
+                  <div key={key} className="space-y-1"><Label className="text-xs">{label}</Label><Input type="number" min="0" step={key === 'rural_return_multiplier' ? '0.1' : '1'} value={r[key] == null ? '' : String(r[key])} onChange={(e) => updateRule(r.vehicle_type, { [key]: e.target.value === '' ? null : Number(e.target.value) } as Partial<RuleForm>)} /></div>
+                ))}
+              </div>
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+                <div className="flex-1 space-y-1"><Label className="text-xs">Reason for change (audit record)</Label><Input value={r.reason} onChange={(e) => updateRule(r.vehicle_type, { reason: e.target.value })} placeholder="e.g. Initial Kenya pilot rates" /></div>
+                <Button size="sm" disabled={saving === r.vehicle_type} onClick={() => void saveRule(r)}>{saving === r.vehicle_type ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Save rates</Button>
+              </div>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle className="flex items-center gap-2 text-base"><Clock className="h-4 w-4" />Delay claims</CardTitle><CardDescription>GPS alone does not approve compensation. Review the driver's reason and route evidence before approving.</CardDescription></CardHeader>
+        <CardContent className="space-y-3">
+          {claims.length === 0 ? <p className="py-6 text-center text-sm text-muted-foreground">No delay claims have been submitted.</p> : claims.map((claim) => (
+            <div key={claim.claim_id} className="flex flex-col gap-3 rounded-lg border border-border p-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2"><p className="font-medium">{claim.driver_name}</p><Badge variant="outline">{claim.status}</Badge><Badge variant="secondary">{claim.claim_type.replaceAll('_',' ')}</Badge></div>
+                <p className="text-xs text-muted-foreground">Order {claim.order_number} · {claim.delay_minutes} minutes · {formatDate(claim.created_at)}</p>
+                <p className="text-sm">{claim.notes}</p>
+                <p className="text-xs text-muted-foreground">Requested: {formatMoney(claim.requested_amount, 'KES')}{claim.status === 'APPROVED' ? ` · Approved: ${formatMoney(claim.approved_amount,'KES')}` : ''}</p>
+                <p className="text-xs text-muted-foreground">
+                  {claim.gps_point_count ? `Consented GPS history: ${claim.gps_point_count} points · ${claim.first_gps_at ? formatDate(claim.first_gps_at) : '—'} to ${claim.last_gps_at ? formatDate(claim.last_gps_at) : '—'}` : 'No consented GPS route history available for this delivery.'}
+                </p>
+                {claim.latest_latitude != null && claim.latest_longitude != null && (
+                  <a className="text-xs font-medium text-primary hover:underline" href={`https://www.google.com/maps/search/?api=1&query=${claim.latest_latitude},${claim.latest_longitude}`} target="_blank" rel="noopener noreferrer">Open latest recorded location</a>
+                )}
+              </div>
+              {claim.status === 'PENDING' && <Button size="sm" variant="outline" onClick={() => openReview(claim)}>Review claim</Button>}
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+
+      <Dialog open={Boolean(reviewing)} onOpenChange={(open) => !open && setReviewing(null)}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Review driver delay claim</DialogTitle><DialogDescription>{reviewing?.driver_name} · Order {reviewing?.order_number} · {reviewing?.delay_minutes} minutes</DialogDescription></DialogHeader>
+          {reviewing && <div className="space-y-3">
+            <div className="rounded-md bg-muted/40 p-3 text-sm">{reviewing.notes}<p className="mt-1 text-xs text-muted-foreground">Requested allowance: {formatMoney(reviewing.requested_amount,'KES')}</p></div>
+            {reviewing.latitude != null && reviewing.longitude != null && <p className="text-xs text-muted-foreground">Incident coordinates: {reviewing.latitude.toFixed(5)}, {reviewing.longitude.toFixed(5)}</p>}
+            <div className="space-y-1"><Label>Approved amount (KES)</Label><Input type="number" min="0" max={reviewing.requested_amount} value={approvedAmount} onChange={(e) => setApprovedAmount(e.target.value)} /></div>
+            <div className="space-y-1"><Label>Review notes</Label><Textarea value={reviewNotes} onChange={(e) => setReviewNotes(e.target.value)} /></div>
+          </div>}
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button variant="outline" disabled={decisionBusy} onClick={() => void decide('REJECTED')}>Reject</Button>
+            <Button disabled={decisionBusy} onClick={() => void decide('APPROVED')}>{decisionBusy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ShieldCheck className="mr-2 h-4 w-4" />}Approve allowance</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

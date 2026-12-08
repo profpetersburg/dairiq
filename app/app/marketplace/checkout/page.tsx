@@ -1,10 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
-  MapPin, Loader2, CheckCircle2, AlertTriangle, Truck, CreditCard,
+  Loader2, CheckCircle2, AlertTriangle, Truck, CreditCard,
   Smartphone, ShoppingBasket, PackageOpen, ArrowLeft, ExternalLink,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -15,9 +15,6 @@ import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState } from '@/components/ui/empty-state';
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from '@/components/ui/select';
 import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
 import { useFarm } from '@/lib/farm-context';
@@ -25,12 +22,14 @@ import { usePreferences } from '@/lib/preferences-context';
 import { useBasket } from '@/lib/marketplace-basket';
 import {
   formatMoney, formatQuantity, productImageUrl,
-  fetchDeliveryZones, quoteDeliveryFee, type DeliveryZone, type MarketplaceOrder,
+  quoteMarketplaceRoute, type MarketplaceOrder, type MarketplaceRouteQuote,
 } from '@/lib/marketplace';
 import { cn } from '@/lib/utils';
+import { LocationPicker } from '@/components/marketplace/location-picker';
 
 type Stage = 'form' | 'paying' | 'placed';
 type PayMethod = 'mpesa' | 'paystack';
+type FulfilmentMethod = 'DELIVERY' | 'COLLECTION';
 
 declare global {
   interface Window {
@@ -44,14 +43,20 @@ export default function CheckoutPage() {
   const router = useRouter();
   const { basket, subtotal, clearBasket } = useBasket();
 
-  const [zones, setZones] = useState<DeliveryZone[]>([]);
-  const [zonesLoaded, setZonesLoaded] = useState(false);
-  const [zoneId, setZoneId] = useState('');
-  const [quotedFee, setQuotedFee] = useState<number | null>(null);
+  const [vehicleOptions, setVehicleOptions] = useState<{ vehicleType: string; availableCount: number; maxLoadKg: number; maxVolumeLitres: number | null; deliveryFee: number; isRural: boolean; availabilityLabel: string }[]>([]);
+  const [vehicleOptionsLoading, setVehicleOptionsLoading] = useState(false);
+  const [vehicleOptionsError, setVehicleOptionsError] = useState('');
+  const [selectedVehicleType, setSelectedVehicleType] = useState('');
+  const [loadSummary, setLoadSummary] = useState<{ weightKg: number; volumeLitres: number | null } | null>(null);
+  const [collectionAddress, setCollectionAddress] = useState('');
+  const [fulfilmentMethod, setFulfilmentMethod] = useState<FulfilmentMethod>('DELIVERY');
+  const [routeQuote, setRouteQuote] = useState<MarketplaceRouteQuote | null>(null);
+  const [routeLoading, setRouteLoading] = useState(false);
+  const [routeRefresh, setRouteRefresh] = useState(0);
+  const [routeError, setRouteError] = useState('');
   const [address, setAddress] = useState('');
   const [instructions, setInstructions] = useState('');
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
-  const [locating, setLocating] = useState(false);
   const [method, setMethod] = useState<PayMethod>('mpesa');
   const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null);
   const [phone, setPhone] = useState('');
@@ -70,93 +75,106 @@ export default function CheckoutPage() {
   const supplierId = basket?.supplierId ?? null;
 
   useEffect(() => {
-    if (!supplierId) return;
+    if (!supplierId) {
+      setCollectionAddress('');
+      return;
+    }
     let cancelled = false;
-    (async () => {
-      try {
-        const rows = await fetchDeliveryZones(supplierId);
+    supabase.rpc('marketplace_public_supplier_pickup', { p_supplier_id: supplierId })
+      .then(({ data }) => {
         if (cancelled) return;
-        setZones(rows);
-        if (rows.length === 1) setZoneId(rows[0].id);
-      } catch {
-        if (!cancelled) setZones([]);
-      }
-      if (!cancelled) setZonesLoaded(true);
-    })();
-    return () => {
-      cancelled = true;
-    };
+        const row = (data as { physical_address: string | null; county: string | null; town: string | null }[] | null)?.[0];
+        setCollectionAddress([row?.physical_address, row?.town, row?.county].filter(Boolean).join(', '));
+      })
+      .then(undefined, () => { if (!cancelled) setCollectionAddress(''); });
+    return () => { cancelled = true; };
   }, [supplierId]);
 
-  const selectedZone = useMemo(
-    () => zones.find((z) => z.id === zoneId) ?? null,
-    [zones, zoneId]
-  );
-
-  const weightKg = useMemo(
-    () =>
-      (basket?.lines ?? []).reduce(
-        (sum, line) => sum + (line.packSize ?? 0) * line.quantity,
-        0
-      ),
-    [basket]
-  );
-
-  // Ask the server what this delivery costs rather than recomputing the rules here,
-  // so the amount shown is exactly what create_marketplace_order will charge.
   useEffect(() => {
-    if (!zoneId) {
-      setQuotedFee(null);
+    if (fulfilmentMethod !== 'DELIVERY') {
+      setRouteQuote(null);
+      setRouteError('');
+      setRouteLoading(false);
+      return;
+    }
+    if (!supplierId || !coords) {
+      setRouteQuote(null);
+      setRouteError('');
+      setRouteLoading(false);
       return;
     }
     let cancelled = false;
-    (async () => {
-      try {
-        const fee = await quoteDeliveryFee(zoneId, subtotal, weightKg > 0 ? weightKg : null);
-        if (!cancelled) setQuotedFee(fee);
-      } catch {
-        if (!cancelled) setQuotedFee(null);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [zoneId, subtotal, weightKg]);
+    setRouteLoading(true);
+    setRouteError('');
+    setRouteQuote(null);
+    quoteMarketplaceRoute({ supplierId, destinationLat: coords.lat, destinationLng: coords.lng })
+      .then((quote) => { if (!cancelled) setRouteQuote(quote); })
+      .catch((err) => { if (!cancelled) setRouteError(err instanceof Error ? err.message : 'Could not calculate the road route.'); })
+      .finally(() => { if (!cancelled) setRouteLoading(false); });
+    return () => { cancelled = true; };
+  }, [fulfilmentMethod, supplierId, coords?.lat, coords?.lng, routeRefresh]);
 
-  const deliveryFee = selectedZone ? quotedFee : null;
-
-  const total = subtotal + (deliveryFee ?? 0);
-
-  const captureLocation = useCallback(() => {
-    if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      toast.error(t('mp.checkout.locationUnsupported'));
+  useEffect(() => {
+    if (fulfilmentMethod !== 'DELIVERY' || !supplierId || !routeQuote || !basket) {
+      setVehicleOptions([]);
+      setSelectedVehicleType('');
+      setLoadSummary(null);
+      setVehicleOptionsError('');
+      setVehicleOptionsLoading(false);
       return;
     }
-    setLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
-        setLocating(false);
-        toast.success(t('mp.checkout.locationCaptured'));
-      },
-      () => {
-        setLocating(false);
-        toast.error(t('mp.checkout.locationDenied'));
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
-    );
-  }, [t]);
+    let cancelled = false;
+    setVehicleOptionsLoading(true);
+    setVehicleOptionsError('');
+    setVehicleOptions([]);
+    setSelectedVehicleType('');
+    supabase.rpc('marketplace_delivery_vehicle_options', {
+      p_supplier_id: supplierId,
+      p_items: basket.lines.map((line) => ({ product_id: line.productId, quantity: line.quantity })),
+      p_road_distance_km: routeQuote.roadDistanceKm,
+    }).then(({ data, error }) => {
+      if (cancelled) return;
+      if (error) {
+        setVehicleOptionsError(error.message || 'Could not check vehicle availability.');
+        setVehicleOptionsLoading(false);
+        return;
+      }
+      const result = data as { measurementsComplete: boolean; message?: string; weightKg?: number; volumeLitres?: number | null; vehicles?: typeof vehicleOptions } | null;
+      if (!result?.measurementsComplete) {
+        setVehicleOptionsError(result?.message || 'Product weights must be completed before delivery can be quoted.');
+        setVehicleOptionsLoading(false);
+        return;
+      }
+      setLoadSummary({ weightKg: Number(result.weightKg ?? 0), volumeLitres: result.volumeLitres == null ? null : Number(result.volumeLitres) });
+      setVehicleOptions(result.vehicles ?? []);
+      if ((result.vehicles ?? []).length === 0) setVehicleOptionsError('No verified, suitably sized vehicle is currently available near this supplier.');
+      setVehicleOptionsLoading(false);
+    }, () => {
+      if (!cancelled) {
+        setVehicleOptionsError('Could not check vehicle availability. Please try again.');
+        setVehicleOptionsLoading(false);
+      }
+    });
+
+    return () => { cancelled = true; };
+  }, [fulfilmentMethod, supplierId, routeQuote?.routeQuoteId, basket]);
+
+
+  const selectedVehicle = vehicleOptions.find((v) => v.vehicleType === selectedVehicleType) ?? null;
+  const deliveryFee = fulfilmentMethod === 'COLLECTION' ? 0 : selectedVehicle?.deliveryFee ?? null;
+  const total = subtotal + (deliveryFee ?? 0);
+
+
 
   const handlePlaceOrder = async () => {
     if (!basket) return;
     setError('');
-    if (!address.trim()) {
-      setError(t('mp.checkout.missingAddress'));
-      return;
-    }
-    if (zones.length > 0 && !zoneId) {
-      setError(t('mp.checkout.missingZone'));
-      return;
+    if (fulfilmentMethod === 'DELIVERY') {
+      if (!address.trim()) { setError(t('mp.checkout.missingAddress')); return; }
+      if (!coords) { setError('Choose a delivery location from the search results or use current location to calculate the road distance and delivery charge.'); return; }
+      if (!routeQuote || Date.parse(routeQuote.expiresAt) <= Date.now()) { setError('Your road-distance quote is missing or has expired. Please recalculate the route.'); return; }
+      if (!selectedVehicleType || !selectedVehicle) { setError('Select an available vehicle for this delivery.'); return; }
+      if (deliveryFee == null) { setError('The delivery charge is still being calculated. Please wait and try again.'); return; }
     }
     if (method === 'mpesa' && !phone.trim()) {
       setError(t('mp.checkout.missingPhone'));
@@ -175,12 +193,16 @@ export default function CheckoutPage() {
       const { data, error: rpcErr } = await supabase.rpc('create_marketplace_order', {
         p_supplier_id: basket.supplierId,
         p_items: basket.lines.map((l) => ({ product_id: l.productId, quantity: l.quantity })),
-        p_delivery_address: address.trim(),
-        p_delivery_zone_id: zoneId || null,
-        p_delivery_lat: coords?.lat ?? null,
-        p_delivery_lng: coords?.lng ?? null,
-        p_delivery_instructions: instructions.trim() || null,
+        p_delivery_address: fulfilmentMethod === 'DELIVERY' ? address.trim() : null,
+        p_delivery_zone_id: null,
+        p_delivery_lat: fulfilmentMethod === 'DELIVERY' ? coords?.lat ?? null : null,
+        p_delivery_lng: fulfilmentMethod === 'DELIVERY' ? coords?.lng ?? null : null,
+        p_delivery_instructions: fulfilmentMethod === 'DELIVERY' ? instructions.trim() || null : null,
         p_farm_id: farm?.id ?? null,
+        p_fulfilment_method: fulfilmentMethod,
+        p_route_quote_id: fulfilmentMethod === 'DELIVERY' ? routeQuote?.routeQuoteId ?? null : null,
+        p_selected_vehicle_type: fulfilmentMethod === 'DELIVERY' ? selectedVehicleType : null,
+        p_selected_driver_id: null,
       });
 
       if (rpcErr) {
@@ -538,16 +560,35 @@ export default function CheckoutPage() {
               <CardDescription>{basket.supplierName}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="address">{t('mp.checkout.address')}</Label>
-                <Textarea
-                  id="address"
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  placeholder={t('mp.checkout.addressPlaceholder')}
-                  rows={2}
-                />
+              <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="How would you like to receive your order?">
+                <button type="button" role="radio" aria-checked={fulfilmentMethod === 'DELIVERY'} onClick={() => setFulfilmentMethod('DELIVERY')}
+                  className={cn('rounded-tile border px-3 py-3 text-left text-sm transition-colors', fulfilmentMethod === 'DELIVERY' ? 'border-brand-300 bg-brand-50 text-brand-800' : 'border-border hover:bg-muted')}>
+                  <span className="block font-semibold">Deliver to me</span>
+                  <span className="mt-0.5 block text-xs opacity-80">Road distance and delivery fee calculated before payment</span>
+                </button>
+                <button type="button" role="radio" aria-checked={fulfilmentMethod === 'COLLECTION'} onClick={() => setFulfilmentMethod('COLLECTION')}
+                  disabled={!collectionAddress}
+                  className={cn('rounded-tile border px-3 py-3 text-left text-sm transition-colors', fulfilmentMethod === 'COLLECTION' ? 'border-brand-300 bg-brand-50 text-brand-800' : 'border-border hover:bg-muted', !collectionAddress && 'cursor-not-allowed opacity-50')}>
+                  <span className="block font-semibold">I’ll collect</span>
+                  <span className="mt-0.5 block text-xs opacity-80">{collectionAddress ? 'Collect directly from the supplier at no delivery charge' : 'Supplier pickup address not yet available'}</span>
+                </button>
               </div>
+              {fulfilmentMethod === 'COLLECTION' ? (
+                <div className="rounded-tile border border-brand-200 bg-brand-50 px-3 py-3 text-sm text-brand-800">
+                  You have selected self-collection. No driver will be assigned and no delivery fee will be added. The supplier will confirm when your order is ready for collection.
+                  <p className="mt-2 font-medium">Collection point: {collectionAddress}</p>
+                </div>
+              ) : (
+                <>
+              <LocationPicker
+                label="Delivery destination"
+                value={address}
+                coordinates={coords}
+                onTextChange={(value) => { setAddress(value); setCoords(null); }}
+                onSelect={(place) => { setAddress(place.address); setCoords({ lat: place.lat, lng: place.lng }); }}
+                onCapture={(location) => { setCoords(location); toast.success('Delivery location captured.'); }}
+                helperText="Search for an address, town, village, landmark or business and select a result. You can also use your device's current location."
+              />
 
               <div className="space-y-1.5">
                 <Label htmlFor="instructions">{t('mp.checkout.instructions')}</Label>
@@ -560,64 +601,80 @@ export default function CheckoutPage() {
                 />
               </div>
 
-              <div className="space-y-1.5">
-                <Label>{t('mp.checkout.zone')}</Label>
-                {zonesLoaded && zones.length === 0 ? (
-                  <p className="rounded-tile border border-gold-500/30 bg-gold-50 px-3 py-2 text-xs text-gold-700">
-                    {t('mp.checkout.noZones')}
+              <div className="space-y-3 rounded-tile border border-border p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="delivery-vehicle">Choose your delivery vehicle</Label>
+                  {loadSummary && <span className="text-xs text-muted-foreground">{loadSummary.weightKg.toFixed(1)} kg load</span>}
+                </div>
+                {!coords && (
+                  <p className="rounded-md border border-sky-500/25 bg-sky-50 px-3 py-2 text-xs text-sky-800">
+                    Search for your drop-off location or use current location above. We need its map coordinates to calculate the delivery fee and check nearby vehicles.
                   </p>
-                ) : (
-                  <Select value={zoneId} onValueChange={setZoneId}>
-                    <SelectTrigger>
-                      <SelectValue placeholder={t('mp.checkout.zonePlaceholder')} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {zones.map((z) => (
-                        <SelectItem key={z.id} value={z.id}>
-                          {z.name}
-                          {z.flat_fee != null ? ` — ${formatMoney(Number(z.flat_fee), basket.currency)}` : ''}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
                 )}
-                {selectedZone && (
-                  <p className="text-xs text-muted-foreground">
-                    {t('mp.checkout.eta')}:{' '}
-                    {selectedZone.estimated_days_min != null && selectedZone.estimated_days_max != null
-                      ? t('mp.checkout.etaDays', {
-                          min: selectedZone.estimated_days_min,
-                          max: selectedZone.estimated_days_max,
-                        })
-                      : t('mp.checkout.etaOneDay')}
-                  </p>
+                {coords && !routeQuote && routeLoading && (
+                  <p className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" />Calculating your route before checking vehicles…</p>
+                )}
+                {coords && !routeQuote && !routeLoading && routeError && (
+                  <p className="rounded-md border border-amber-500/30 bg-amber-50 px-3 py-2 text-xs text-amber-800">We could not calculate the road route, so vehicle options and delivery prices are not available yet. {routeError}</p>
+                )}
+                {vehicleOptionsLoading && <p className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" />Checking vehicle capacity and nearby availability…</p>}
+                {vehicleOptionsError && (
+                  <div className="rounded-md border border-amber-500/30 bg-amber-50 px-3 py-2 text-xs text-amber-900" role="status">
+                    <p className="font-semibold">Delivery vehicle options are unavailable</p>
+                    <p className="mt-1">{vehicleOptionsError}</p>
+                    <p className="mt-1">This can happen when the basket exceeds configured vehicle capacity, a product is missing weight or volume details, or no verified driver with a matching vehicle is currently available near the supplier. You can try again later or choose self-collection if the supplier offers it.</p>
+                  </div>
+                )}
+                {vehicleOptions.length > 0 && (
+                  <>
+                    <select
+                      id="delivery-vehicle"
+                      value={selectedVehicleType}
+                      onChange={(event) => setSelectedVehicleType(event.target.value)}
+                      disabled={vehicleOptionsLoading}
+                      className="h-11 w-full rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      <option value="">Select an available vehicle…</option>
+                      {vehicleOptions.map((vehicle) => (
+                        <option key={vehicle.vehicleType} value={vehicle.vehicleType}>
+                          {vehicle.vehicleType.replaceAll('_', ' ')} · up to {Number(vehicle.maxLoadKg).toLocaleString()} kg · {vehicle.availableCount} available · {formatMoney(vehicle.deliveryFee, basket.currency)}
+                        </option>
+                      ))}
+                    </select>
+
+
+                    {selectedVehicle && (
+                      <div className="rounded-md border border-brand-200 bg-brand-50 px-3 py-3 text-sm">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold">{selectedVehicle.vehicleType.replaceAll('_', ' ')}</span>
+                          <span className="font-semibold">{formatMoney(selectedVehicle.deliveryFee, basket.currency)}</span>
+                        </div>
+                        <p className="mt-1 text-xs text-brand-900">
+                          Load capacity: up to {Number(selectedVehicle.maxLoadKg).toLocaleString()} kg
+                          {selectedVehicle.maxVolumeLitres != null ? ` · Cargo volume: up to ${Number(selectedVehicle.maxVolumeLitres).toLocaleString()} litres` : ''}
+                        </p>
+                        <p className="mt-1 text-xs text-brand-900">
+                          {selectedVehicle.availableCount} eligible vehicle(s) currently available · {selectedVehicle.availabilityLabel}
+                        </p>
+                        <p className="mt-1 text-xs text-brand-900">DairiQ automatically matches the nearest suitable available driver after you place your order. You will be notified when the driver accepts.</p>
+                        {selectedVehicle.isRural && <p className="mt-1 text-xs text-brand-900">Rural route pricing applies (over 20 km).</p>}
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
 
-              <div className="rounded-tile border border-border p-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="flex items-center gap-1.5 text-sm font-medium">
-                      <MapPin className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
-                      {coords ? t('mp.checkout.locationCaptured') : t('mp.checkout.useLocation')}
-                    </p>
-                    {coords && (
-                      <p className="mt-0.5 font-mono text-xs text-muted-foreground">
-                        {coords.lat.toFixed(5)}, {coords.lng.toFixed(5)}
-                      </p>
-                    )}
-                  </div>
-                  {coords ? (
-                    <Button variant="ghost" size="sm" onClick={() => setCoords(null)}>
-                      {t('mp.checkout.clearLocation')}
-                    </Button>
-                  ) : (
-                    <Button variant="outline" size="sm" onClick={captureLocation} disabled={locating}>
-                      {locating ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : t('mp.checkout.useLocation')}
-                    </Button>
-                  )}
-                </div>
-              </div>
+              {routeLoading && <p className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Calculating road route…</p>}
+              {routeError && <p className="rounded-md border border-amber-500/30 bg-amber-50 px-3 py-2 text-xs text-amber-800">{routeError}</p>}
+              {routeQuote && <p className="text-xs text-muted-foreground">Road route: <strong>{routeQuote.roadDistanceKm.toFixed(2)} km</strong>{routeQuote.durationSeconds != null ? ` · approx. ${Math.max(1, Math.round(routeQuote.durationSeconds / 60))} min` : ''} · quote valid for 15 minutes</p>}
+              {coords && (
+                <Button type="button" variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={() => setRouteRefresh((value) => value + 1)} disabled={routeLoading}>
+                  {routeLoading ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
+                  Recalculate road route
+                </Button>
+              )}
+                </>
+              )}
             </CardContent>
           </Card>
 
@@ -716,9 +773,9 @@ export default function CheckoutPage() {
                   <span className="tabular-nums">{formatMoney(subtotal, basket.currency)}</span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground">{t('mp.basket.delivery')}</span>
+                  <span className="text-muted-foreground">{fulfilmentMethod === 'COLLECTION' ? 'Collection' : t('mp.basket.delivery')}</span>
                   <span className="tabular-nums">
-                    {deliveryFee == null ? (
+                    {fulfilmentMethod === 'COLLECTION' ? 'No charge' : deliveryFee == null ? (
                       <span className="text-xs text-muted-foreground">{t('mp.checkout.feePending')}</span>
                     ) : (
                       formatMoney(deliveryFee, basket.currency)
@@ -741,7 +798,7 @@ export default function CheckoutPage() {
               <Button
                 className="w-full"
                 onClick={handlePlaceOrder}
-                disabled={submitting}
+                disabled={submitting || (fulfilmentMethod === 'DELIVERY' && (!selectedVehicle || vehicleOptionsLoading || !routeQuote))}
               >
                 {submitting ? (
                   <>

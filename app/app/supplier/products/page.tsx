@@ -33,6 +33,8 @@ const EMPTY_FORM = {
   unit: '',
   pack_size: '',
   pack_size_unit: '',
+  unit_weight_kg: '',
+  unit_volume_litres: '',
   unit_price: '',
   stock_on_hand: '',
   low_stock_threshold: '',
@@ -96,6 +98,8 @@ export default function SupplierProductsPage() {
       unit: p.unit,
       pack_size: p.pack_size != null ? String(p.pack_size) : '',
       pack_size_unit: p.pack_size_unit ?? '',
+      unit_weight_kg: p.unit_weight_kg != null ? String(p.unit_weight_kg) : '',
+      unit_volume_litres: p.unit_volume_litres != null ? String(p.unit_volume_litres) : '',
       unit_price: String(p.unit_price),
       stock_on_hand: String(p.stock_on_hand),
       low_stock_threshold: p.low_stock_threshold != null ? String(p.low_stock_threshold) : '',
@@ -152,6 +156,10 @@ export default function SupplierProductsPage() {
       return;
     }
     const price = Number(form.unit_price);
+    if ((form.unit_weight_kg && (!Number.isFinite(Number(form.unit_weight_kg)) || Number(form.unit_weight_kg) <= 0)) || (form.unit_volume_litres && (!Number.isFinite(Number(form.unit_volume_litres)) || Number(form.unit_volume_litres) <= 0))) {
+      setFormError('Enter a positive weight in kg and/or occupied volume in litres.');
+      return;
+    }
     if (!Number.isFinite(price) || price <= 0) {
       setFormError(t('mp.prod.validationPrice'));
       return;
@@ -167,6 +175,8 @@ export default function SupplierProductsPage() {
       unit: form.unit.trim(),
       pack_size: form.pack_size ? Number(form.pack_size) : null,
       pack_size_unit: form.pack_size_unit.trim() || null,
+      unit_weight_kg: form.unit_weight_kg ? Number(form.unit_weight_kg) : null,
+      unit_volume_litres: form.unit_volume_litres ? Number(form.unit_volume_litres) : null,
       unit_price: price,
       low_stock_threshold: form.low_stock_threshold ? Number(form.low_stock_threshold) : null,
       min_order_qty: form.min_order_qty ? Number(form.min_order_qty) : 1,
@@ -525,6 +535,15 @@ export default function SupplierProductsPage() {
                   />
                 </div>
 
+                <div className="space-y-1.5">
+                  <Label htmlFor="p-weight">Weight per sellable unit (kg)</Label>
+                  <Input id="p-weight" type="number" min="0.001" step="0.001" value={form.unit_weight_kg} onChange={(e) => setForm({ ...form, unit_weight_kg: e.target.value })} placeholder="e.g. 25" />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="p-volume">Occupied volume per unit (litres)</Label>
+                  <Input id="p-volume" type="number" min="0.001" step="0.001" value={form.unit_volume_litres} onChange={(e) => setForm({ ...form, unit_volume_litres: e.target.value })} placeholder="For bulky products" />
+                </div>
+                <div className="sm:col-span-2 rounded-md bg-muted/40 p-3 text-xs text-muted-foreground">Enter the actual weight of one item or pack, not the pack-size number unless it represents kilograms. Delivery vehicle selection will be blocked when required measurements are missing.</div>
                 <div className="space-y-1.5">
                   <Label htmlFor="p-sku">{t('mp.prod.sku')}</Label>
                   <Input

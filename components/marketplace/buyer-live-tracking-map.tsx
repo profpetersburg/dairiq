@@ -70,10 +70,12 @@ export function BuyerLiveTrackingMap({
   driver,
   destination,
   focusDriverSignal,
+  destinationLabel = 'Farm destination',
 }: {
   driver: Point | null;
   destination: Point | null;
   focusDriverSignal: number;
+  destinationLabel?: string;
 }) {
   const elementRef = useRef<HTMLDivElement>(null);
   const [mapError, setMapError] = useState(false);
@@ -143,7 +145,7 @@ export function BuyerLiveTrackingMap({
       if (!destinationMarkerRef.current) {
         destinationMarkerRef.current = L.marker(point, {
           icon: L.divIcon({ className: '', html: '<div style="width:30px;height:30px;border-radius:50%;background:#16a34a;border:3px solid white;box-shadow:0 1px 8px #0005;display:flex;align-items:center;justify-content:center;color:white;font-size:16px">⌂</div>', iconSize: [30, 30], iconAnchor: [15, 15] }),
-        }).addTo(map).bindPopup('Farm delivery destination');
+        }).addTo(map).bindPopup(destinationLabel);
       } else destinationMarkerRef.current.setLatLng(point);
     }
 
@@ -195,7 +197,7 @@ export function BuyerLiveTrackingMap({
       <div ref={elementRef} className="h-72 w-full overflow-hidden rounded-lg bg-muted" role="img" aria-label="Live delivery map showing the driver's latest location and the farm destination" />
       <div className="mt-2 flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
         <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-blue-600" /> Driver — live GPS</span>
-        <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-green-600" /> Farm destination</span>
+        <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-green-600" /> {destinationLabel}</span>
         <span className="text-muted-foreground">{routeError ? "Road route unavailable; showing a direct-line preview." : "Blue line shows the driving route when available."}</span>
       </div>
       {mapError && <p className="mt-1 text-xs text-destructive">The live map could not load. You can still open the delivery destination in Google Maps below.</p>}

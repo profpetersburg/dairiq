@@ -34,11 +34,12 @@ import MarketplaceSupportHoursTab from './support-hours-tab';
 import MarketplaceKnowledgeBaseTab from './knowledge-base-tab';
 import { MarketplacePayoutsTab } from './payouts-tab';
 import { MarketplaceSupplierPayoutsTab } from './supplier-payouts-tab';
+import DriverPricingTab from './driver-pricing-tab';
 
 type Tab =
   | 'commission' | 'suppliers' | 'drivers' | 'finance'
   | 'disputes' | 'support' | 'support-hours' | 'support-kb'
-  | 'reports' | 'payouts' | 'supplier-payouts';
+  | 'reports' | 'payouts' | 'supplier-payouts' | 'driver-pricing';
 
 type ConfigForm = {
   commission_pct: string;
@@ -297,7 +298,7 @@ export default function MarketplaceAdminPage() {
       </div>
 
       <div className="flex flex-wrap gap-1 rounded-lg border border-border p-1">
-        {(['commission', 'suppliers', 'drivers', 'finance', 'disputes', 'support', 'support-hours', 'support-kb', 'payouts', 'supplier-payouts', 'reports'] as Tab[]).map((key) => (
+        {(['commission', 'suppliers', 'drivers', 'driver-pricing', 'finance', 'disputes', 'support', 'support-hours', 'support-kb', 'payouts', 'supplier-payouts', 'reports'] as Tab[]).map((key) => (
           <button
             key={key}
             type="button"
@@ -315,6 +316,8 @@ export default function MarketplaceAdminPage() {
               <Users className="h-3.5 w-3.5" />
             ) : key === 'drivers' ? (
               <Truck className="h-3.5 w-3.5" />
+            ) : key === 'driver-pricing' ? (
+              <Wallet className="h-3.5 w-3.5" />
             ) : key === 'finance' ? (
               <RotateCcw className="h-3.5 w-3.5" />
             ) : key === 'disputes' ? (
@@ -332,7 +335,7 @@ export default function MarketplaceAdminPage() {
             ) : (
               <BarChart3 className="h-3.5 w-3.5" />
             )}
-            {t(
+            {key === 'driver-pricing' ? 'Driver pricing' : t(
               key === 'commission'
                 ? 'mp.admin.tabCommission'
                 : key === 'suppliers'
@@ -584,6 +587,7 @@ export default function MarketplaceAdminPage() {
       )}
 
       {tab === 'drivers' && <MarketplaceDriversTab />}
+      {tab === 'driver-pricing' && <DriverPricingTab />}
 
       {tab === 'payouts' && <MarketplacePayoutsTab />}
       {tab === 'supplier-payouts' && <MarketplaceSupplierPayoutsTab />}

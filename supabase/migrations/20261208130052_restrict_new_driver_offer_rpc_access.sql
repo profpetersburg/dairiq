@@ -1,0 +1,10 @@
+REVOKE ALL ON FUNCTION public.marketplace_available_drivers(uuid,jsonb,numeric,text) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.marketplace_available_drivers(uuid,jsonb,numeric,text) TO authenticated;
+REVOKE ALL ON FUNCTION public.create_marketplace_order(uuid,jsonb,text,uuid,double precision,double precision,text,uuid,text,uuid,text,uuid) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.create_marketplace_order(uuid,jsonb,text,uuid,double precision,double precision,text,uuid,text,uuid,text,uuid) TO authenticated;
+REVOKE ALL ON FUNCTION public.reoffer_expired_marketplace_driver_offers() FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.reoffer_expired_marketplace_driver_offers() TO authenticated;
+REVOKE ALL ON FUNCTION public.driver_delivery_queue() FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.driver_delivery_queue() TO authenticated;
+REVOKE ALL ON FUNCTION public.driver_respond_to_assignment(uuid,text,text) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.driver_respond_to_assignment(uuid,text,text) TO authenticated;

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Loader2, AlertTriangle, Truck, Search, IdCard, Phone, Mail, MapPin,
-  ShieldCheck, XCircle, Ban, RotateCcw, CalendarClock, Users,
+  ShieldCheck, XCircle, Ban, RotateCcw, CalendarClock, Users, ExternalLink,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -14,9 +14,9 @@ import { Textarea } from '@/components/ui/textarea';
 import { toast } from 'sonner';
 import { usePreferences } from '@/lib/preferences-context';
 import {
-  fetchDriverReviewQueue, reviewDriverVerification,
+  fetchDriverReviewQueue, fetchDriverKycDocuments, driverKycDocumentUrl, reviewDriverVerification,
   formatDate, driverVerificationTone, vehicleLabelKey,
-  type DriverReviewRow, type DriverVerificationStatus,
+  type DriverReviewRow, type DriverVerificationStatus, type DriverKycDocument,
 } from '@/lib/marketplace';
 import { cn } from '@/lib/utils';
 
@@ -41,6 +41,8 @@ export default function MarketplaceDriversTab() {
   const [reviewing, setReviewing] = useState<DriverReviewRow | null>(null);
   const [notes, setNotes] = useState('');
   const [expiry, setExpiry] = useState('');
+  const [reviewDocuments, setReviewDocuments] = useState<(DriverKycDocument & { signedUrl: string | null })[]>([]);
+  const [documentsLoading, setDocumentsLoading] = useState(false);
   const [busy, setBusy] = useState<DriverVerificationStatus | null>(null);
 
   const load = useCallback(async () => {
@@ -78,10 +80,24 @@ export default function MarketplaceDriversTab() {
     });
   }, [rows, filter, search]);
 
-  const openReview = (row: DriverReviewRow) => {
+  const openReview = async (row: DriverReviewRow) => {
     setReviewing(row);
     setNotes(row.verification_notes ?? '');
     setExpiry('');
+    setReviewDocuments([]);
+    setDocumentsLoading(true);
+    try {
+      const docs = await fetchDriverKycDocuments(row.driver_id);
+      const withUrls = await Promise.all(docs.map(async (doc) => ({
+        ...doc,
+        signedUrl: await driverKycDocumentUrl(doc.storage_path),
+      })));
+      setReviewDocuments(withUrls);
+    } catch {
+      toast.error('Could not load driver verification documents.');
+    } finally {
+      setDocumentsLoading(false);
+    }
   };
 
   const decide = async (status: DriverVerificationStatus) => {
@@ -337,6 +353,28 @@ export default function MarketplaceDriversTab() {
                     ? `${t('mp.dvr.identity')} · ${reviewing.licence_number}`
                     : t('mp.dvr.noLicence')}
                 </div>
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-sm font-medium">Uploaded verification documents</p>
+                {documentsLoading ? (
+                  <div className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" />Loading documents…</div>
+                ) : reviewDocuments.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">No documents have been linked to this driver application.</p>
+                ) : (
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {reviewDocuments.map((doc) => (
+                      <div key={doc.id} className="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
+                        <span className="min-w-0 truncate text-xs">{doc.document_type.replace(/-/g, ' ')}</span>
+                        {doc.signedUrl ? (
+                          <a href={doc.signedUrl} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-primary hover:underline">
+                            View <ExternalLink className="h-3 w-3" />
+                          </a>
+                        ) : <span className="text-xs text-muted-foreground">Unavailable</span>}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div className="space-y-1.5">

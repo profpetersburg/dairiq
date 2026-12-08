@@ -43,6 +43,9 @@ export type Supplier = {
   contact_phone: string | null;
   contact_email: string | null;
   physical_address: string | null;
+  location_lat: number | null;
+  location_lng: number | null;
+  marketplace_delivery_enabled: boolean;
   country: string | null;
   county: string | null;
   town: string | null;
@@ -67,6 +70,8 @@ export type CatalogueProduct = {
   unit: string;
   pack_size: number | null;
   pack_size_unit: string | null;
+  unit_weight_kg: number | null;
+  unit_volume_litres: number | null;
   currency: string;
   unit_price: number;
   effective_price: number;
@@ -92,6 +97,8 @@ export type SupplierProduct = {
   unit: string;
   pack_size: number | null;
   pack_size_unit: string | null;
+  unit_weight_kg: number | null;
+  unit_volume_litres: number | null;
   currency: string;
   unit_price: number;
   effective_price: number;
@@ -118,6 +125,12 @@ export type MarketplaceOrder = {
   subtotal: number;
   discount_total: number;
   delivery_fee: number;
+  fulfilment_method: 'DELIVERY' | 'COLLECTION';
+  selected_vehicle_type: string | null;
+  selected_driver_id?: string | null;
+  delivery_weight_kg: number | null;
+  delivery_volume_litres: number | null;
+  delivery_distance_km: number | null;
   tax_total: number;
   total_amount: number;
   commission_amount: number;
@@ -171,6 +184,7 @@ export type DeliveryZone = {
   estimated_days_min: number | null;
   estimated_days_max: number | null;
   is_active: boolean;
+  is_rural?: boolean;
   order_value_rules?: { min_value?: number; fee?: number }[] | null;
   weight_bands?: { max_kg?: number; fee?: number }[] | null;
   distance_bands?: { max_km?: number; fee?: number }[] | null;
@@ -322,8 +336,6 @@ export const SUPPLIER_NEXT_STATUS: Partial<Record<OrderStatus, OrderStatus>> = {
   PAID: 'ACCEPTED',
   ACCEPTED: 'PREPARING',
   PREPARING: 'DISPATCHED',
-  DISPATCHED: 'OUT_FOR_DELIVERY',
-  OUT_FOR_DELIVERY: 'DELIVERED',
 };
 
 /** The statuses a buyer may cancel from, matching transition_order_status. */
@@ -423,6 +435,30 @@ export function productImageUrl(imagePath: string | null): string | null {
   return supabase.storage.from('marketplace-products').getPublicUrl(imagePath).data.publicUrl;
 }
 
+export type DriverKycDocument = {
+  id: string;
+  driver_id: string;
+  document_type: 'national-id-front' | 'national-id-back' | 'driving-licence' | 'vehicle-logbook' | 'vehicle-photo';
+  storage_path: string;
+  created_at: string;
+};
+
+export async function fetchDriverKycDocuments(driverId: string): Promise<DriverKycDocument[]> {
+  const { data, error } = await supabase
+    .from('driver_kyc_documents')
+    .select('id, driver_id, document_type, storage_path, created_at')
+    .eq('driver_id', driverId)
+    .order('created_at', { ascending: true });
+  if (error) throw error;
+  return (data ?? []) as DriverKycDocument[];
+}
+
+export async function driverKycDocumentUrl(storagePath: string): Promise<string | null> {
+  const { data, error } = await supabase.storage.from('driver-kyc').createSignedUrl(storagePath, 120);
+  if (error) return null;
+  return data?.signedUrl ?? null;
+}
+
 /** Short-lived signed URL for a private KYC document. */
 export async function kycDocumentUrl(storagePath: string): Promise<string | null> {
   const { data, error } = await supabase.storage
@@ -457,7 +493,7 @@ export async function browseProducts(params: BrowseParams = {}): Promise<Catalog
 }
 
 export async function fetchSupplierCatalogue(): Promise<SupplierProduct[]> {
-  const { data, error } = await supabase.rpc('supplier_catalogue');
+  const { data, error } = await supabase.rpc('supplier_catalogue_with_dimensions');
   if (error) throw error;
   return (data ?? []) as SupplierProduct[];
 }
@@ -516,15 +552,48 @@ export async function fetchDeliveryZones(supplierId: string): Promise<DeliveryZo
  * Server-computed delivery fee for a zone. Uses the same function the order uses,
  * so the quote the buyer sees is the amount they are charged.
  */
+export type MarketplaceRouteQuote = {
+  routeQuoteId: string;
+  roadDistanceKm: number;
+  durationSeconds: number | null;
+  expiresAt: string;
+};
+
+export async function quoteMarketplaceRoute(params: {
+  supplierId: string;
+  destinationLat: number;
+  destinationLng: number;
+}): Promise<MarketplaceRouteQuote> {
+  const { data, error } = await supabase.functions.invoke('marketplace-route-quote', {
+    body: params,
+  });
+  if (error) {
+    let message = error.message;
+    try {
+      const response = (error as { context?: Response }).context;
+      const payload = response ? await response.clone().json() as { error?: string } : null;
+      if (payload?.error) message = payload.error;
+    } catch {
+      // Keep the SDK error message when no structured function response is available.
+    }
+    throw new Error(message);
+  }
+  if (!data?.routeQuoteId || !Number.isFinite(Number(data.roadDistanceKm))) {
+    throw new Error(data?.error || 'Could not calculate the road route.');
+  }
+  return data as MarketplaceRouteQuote;
+}
+
 export async function quoteDeliveryFee(
   zoneId: string,
   subtotal: number,
-  weightKg: number | null
+  weightKg: number | null,
+  distanceKm: number | null = null
 ): Promise<number> {
   const { data, error } = await supabase.rpc('resolve_delivery_fee', {
     p_zone_id: zoneId,
     p_subtotal: subtotal,
-    p_distance_km: null,
+    p_distance_km: distanceKm,
     p_weight_kg: weightKg,
   });
   if (error) throw error;
@@ -656,12 +725,12 @@ export type DeliveryDriver = {
   updated_at: string;
 };
 
-export type DriverRelationshipStatus = 'INVITED' | 'ACTIVE' | 'DECLINED' | 'SUSPENDED' | 'ENDED';
+export type DriverRelationshipStatus = 'INVITED' | 'ACTIVE' | 'DECLINED' | 'SUSPENDED' | 'ENDED' | 'MARKETPLACE_POOL';
 
 /** A driver as the supplier sees them, from `supplier_drivers()`. */
 export type SupplierDriver = {
   driver_id: string;
-  relationship_id: string;
+  relationship_id: string | null;
   full_name: string;
   phone: string;
   email: string | null;
@@ -691,6 +760,7 @@ export type DeliveryAssignment = {
   supplier_id: string;
   driver_id: string;
   status: AssignmentStatus;
+  journey_stage?: 'OFFERED' | 'TO_SUPPLIER' | 'AT_SUPPLIER' | 'TO_BUYER' | 'AT_BUYER' | 'COMPLETED' | 'FAILED' | 'DECLINED';
   assignment_notes: string | null;
   decline_reason: string | null;
   failure_reason: string | null;
@@ -745,6 +815,19 @@ export type DriverQueueItem = {
   fee_to_driver: number | null;
   has_proof: boolean;
   assigned_at: string;
+  vehicle_type?: DriverVehicleType | null;
+  outbound_distance_km?: number | null;
+  billable_distance_km?: number | null;
+  rural_return_km?: number | null;
+  base_fee?: number | null;
+  distance_fee?: number | null;
+  traffic_delay_fee?: number | null;
+  waiting_fee?: number | null;
+  journey_stage: 'OFFERED' | 'TO_SUPPLIER' | 'AT_SUPPLIER' | 'TO_BUYER' | 'AT_BUYER' | 'COMPLETED' | 'FAILED' | 'DECLINED';
+  supplier_address: string | null;
+  supplier_lat: number | null;
+  supplier_lng: number | null;
+  response_expires_at: string | null;
 };
 
 export type DeliverySettings = {
@@ -783,7 +866,7 @@ export const DELIVERY_PROOF_TYPES: DeliveryProofType[] = [
 
 /** What a driver may do next, and the action name the server expects. */
 export const DRIVER_NEXT_ACTION: Partial<
-  Record<AssignmentStatus, { action: 'ACCEPT' | 'START' | 'ARRIVE' | 'COMPLETE'; labelKey: string }>
+  Record<AssignmentStatus, { action: 'ACCEPT' | 'START' | 'ARRIVE' | 'PICKUP' | 'COMPLETE'; labelKey: string }>
 > = {
   ASSIGNED: { action: 'ACCEPT', labelKey: 'mp.drv.acceptJob' },
   ACCEPTED: { action: 'START', labelKey: 'mp.drv.startTrip' },
@@ -877,6 +960,11 @@ export type BuyerTracking = {
   last_ping_at: string | null;
   last_ping_age_seconds: number | null;
   tracking_active: boolean;
+  journey_stage: 'OFFERED' | 'TO_SUPPLIER' | 'AT_SUPPLIER' | 'TO_BUYER' | 'AT_BUYER' | 'COMPLETED' | 'FAILED' | 'DECLINED' | null;
+  supplier_name: string | null;
+  supplier_address: string | null;
+  supplier_lat: number | null;
+  supplier_lng: number | null;
 };
 
 /** Rows of `buyer_active_deliveries()` — the buyer's orders currently being delivered. */
@@ -892,6 +980,7 @@ export type BuyerDeliveryRow = {
   assignment_status: AssignmentStatus | null;
   driver_name: string | null;
   updated_at: string;
+  journey_stage: 'OFFERED' | 'TO_SUPPLIER' | 'AT_SUPPLIER' | 'TO_BUYER' | 'AT_BUYER' | 'COMPLETED' | 'FAILED' | 'DECLINED' | null;
 };
 
 export async function fetchBuyerActiveDeliveries(): Promise<BuyerDeliveryRow[]> {
@@ -908,6 +997,8 @@ export async function fetchBuyerOrderTracking(orderId: string): Promise<BuyerTra
 }
 
 export async function fetchDriverQueue(): Promise<DriverQueueItem[]> {
+  const { error: expiryError } = await supabase.rpc('reoffer_expired_marketplace_driver_offers');
+  if (expiryError) throw expiryError;
   const { data, error } = await supabase.rpc('driver_delivery_queue');
   if (error) throw error;
   return (data ?? []) as DriverQueueItem[];
@@ -915,6 +1006,12 @@ export async function fetchDriverQueue(): Promise<DriverQueueItem[]> {
 
 export async function fetchSupplierDrivers(): Promise<SupplierDriver[]> {
   const { data, error } = await supabase.rpc('supplier_drivers');
+  if (error) throw error;
+  return (data ?? []) as SupplierDriver[];
+}
+
+export async function fetchNearbySupplierDrivers(): Promise<SupplierDriver[]> {
+  const { data, error } = await supabase.rpc('supplier_nearby_drivers');
   if (error) throw error;
   return (data ?? []) as SupplierDriver[];
 }
@@ -1146,6 +1243,7 @@ export async function assignOrderToDriver(params: {
   notes?: string;
   estimatedArrivalAt?: string | null;
   feeToDriver?: number | null;
+  distanceKm?: number | null;
 }): Promise<DeliveryAssignment> {
   const { data, error } = await supabase.rpc('assign_order_to_driver', {
     p_order_id: params.orderId,
@@ -1153,6 +1251,7 @@ export async function assignOrderToDriver(params: {
     p_notes: params.notes ?? null,
     p_estimated_arrival_at: params.estimatedArrivalAt ?? null,
     p_fee_to_driver: params.feeToDriver ?? null,
+    p_distance_km: params.distanceKm ?? null,
   });
   if (error) throw error;
   return data as DeliveryAssignment;
@@ -1160,7 +1259,7 @@ export async function assignOrderToDriver(params: {
 
 export async function driverRespondToAssignment(
   assignmentId: string,
-  action: 'ACCEPT' | 'DECLINE' | 'START' | 'ARRIVE' | 'COMPLETE' | 'FAIL',
+  action: 'ACCEPT' | 'DECLINE' | 'START' | 'ARRIVE' | 'PICKUP' | 'COMPLETE' | 'FAIL',
   reason?: string
 ): Promise<DeliveryAssignment> {
   const { data, error } = await supabase.rpc('driver_respond_to_assignment', {
