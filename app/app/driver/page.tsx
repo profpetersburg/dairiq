@@ -43,6 +43,7 @@ import { PushNotifications } from '@/components/driver/push-notifications';
 import { DriverPayoutRequest } from '@/components/driver/payout-request';
 import { DeliveryRouteMap } from '@/components/driver/delivery-route-map';
 import { DriverDelayClaim } from '@/components/driver/delay-claim';
+import { playNotificationSound } from '@/lib/notification-sound';
 
 type InviteRow = {
   id: string;
@@ -86,6 +87,8 @@ export default function DriverPortalPage() {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const [offerClock, setOfferClock] = useState(Date.now());
+  const offerSoundActiveRef = useRef(true);
 
   const [form, setForm] = useState(EMPTY_REGISTRATION);
   const [kycFiles, setKycFiles] = useState<{
@@ -161,6 +164,36 @@ export default function DriverPortalPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // A new delivery offer is a blocking, Uber-style decision prompt. Repeat the alert
+  // while it is pending, and stop immediately when the driver responds or it expires.
+  const incomingOffer = useMemo(() => queue.find((item) =>
+    item.assignment_status === 'ASSIGNED' &&
+    item.journey_stage === 'OFFERED' &&
+    (!item.response_expires_at || new Date(item.response_expires_at).getTime() > offerClock)
+  ) ?? null, [queue, offerClock]);
+
+  useEffect(() => {
+    const clock = window.setInterval(() => setOfferClock(Date.now()), 1000);
+    return () => window.clearInterval(clock);
+  }, []);
+
+  useEffect(() => {
+    if (!incomingOffer) {
+      offerSoundActiveRef.current = false;
+      return;
+    }
+    offerSoundActiveRef.current = true;
+    const sound = () => {
+      if (offerSoundActiveRef.current) playNotificationSound('driver');
+    };
+    sound();
+    const repeat = window.setInterval(sound, 3000);
+    return () => {
+      offerSoundActiveRef.current = false;
+      window.clearInterval(repeat);
+    };
+  }, [incomingOffer?.assignment_id]);
 
   // Keep driver requests fresh and process expired 90-second offers while the portal is open.
   useEffect(() => {
@@ -1446,6 +1479,102 @@ export default function DriverPortalPage() {
           )}
         </TabsContent>
       </Tabs>
+
+      <Dialog
+        open={Boolean(incomingOffer)}
+        onOpenChange={() => { /* The driver must explicitly accept or decline this offer. */ }}
+      >
+        <DialogContent
+          className="max-w-md border-2 border-primary shadow-2xl"
+          onEscapeKeyDown={(event) => event.preventDefault()}
+          onPointerDownOutside={(event) => event.preventDefault()}
+        >
+          {incomingOffer && (
+            <>
+              <DialogHeader>
+                <div className="mx-auto mb-2 flex h-14 w-14 items-center justify-center rounded-full bg-primary/10">
+                  <Truck className="h-7 w-7 text-primary" aria-hidden />
+                </div>
+                <DialogTitle className="text-center text-2xl">New delivery request</DialogTitle>
+                <DialogDescription className="text-center">
+                  Accept this delivery before the countdown expires.
+                </DialogDescription>
+              </DialogHeader>
+              <div className="rounded-xl bg-primary/5 p-4 text-center">
+                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Expected earnings</p>
+                <p className="mt-1 text-3xl font-bold tabular-nums">
+                  {incomingOffer.fee_to_driver != null
+                    ? formatMoney(incomingOffer.fee_to_driver, incomingOffer.currency)
+                    : 'To be confirmed'}
+                </p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {incomingOffer.billable_distance_km != null
+                    ? `${Number(incomingOffer.billable_distance_km).toFixed(1)} km delivery distance`
+                    : 'Delivery distance shown in the route details'}
+                </p>
+              </div>
+              <div className="space-y-3 text-sm">
+                <div className="flex items-start gap-3">
+                  <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                  <div>
+                    <p className="font-semibold">Collect from</p>
+                    <p>{incomingOffer.supplier_name}</p>
+                    {incomingOffer.supplier_address && <p className="text-muted-foreground">{incomingOffer.supplier_address}</p>}
+                  </div>
+                </div>
+                <div className="flex items-start gap-3">
+                  <Navigation className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                  <div>
+                    <p className="font-semibold">Deliver to</p>
+                    <p>{incomingOffer.delivery_address || 'Buyer location provided in route details'}</p>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between border-t border-border pt-3">
+                  <span className="text-muted-foreground">Vehicle</span>
+                  <span className="font-medium">{incomingOffer.vehicle_type?.replaceAll('_', ' ') || driver?.vehicle_type?.replaceAll('_', ' ') || 'Your registered vehicle'}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">Order</span>
+                  <span className="font-mono font-medium">{incomingOffer.order_number}</span>
+                </div>
+              </div>
+              {incomingOffer.response_expires_at && (
+                <div className="rounded-lg border border-amber-500/30 bg-amber-50 px-3 py-2 text-center text-sm text-amber-900">
+                  Request expires in <strong className="tabular-nums">
+                    {Math.max(0, Math.ceil((new Date(incomingOffer.response_expires_at).getTime() - offerClock) / 1000))} seconds
+                  </strong>
+                </div>
+              )}
+              <DialogFooter className="grid grid-cols-2 gap-3 sm:grid-cols-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-12 border-destructive text-destructive hover:bg-destructive/10"
+                  disabled={busy === incomingOffer.assignment_id}
+                  onClick={() => {
+                    offerSoundActiveRef.current = false;
+                    void act(incomingOffer, 'DECLINE', 'Declined by driver');
+                  }}
+                >
+                  Decline
+                </Button>
+                <Button
+                  type="button"
+                  className="h-12"
+                  disabled={busy === incomingOffer.assignment_id}
+                  onClick={() => {
+                    offerSoundActiveRef.current = false;
+                    void act(incomingOffer, 'ACCEPT');
+                  }}
+                >
+                  {busy === incomingOffer.assignment_id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-2 h-4 w-4" />}
+                  Accept delivery
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={Boolean(failItem)} onOpenChange={(open) => !open && setFailItem(null)}>
         <DialogContent>
