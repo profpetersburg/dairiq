@@ -63,7 +63,7 @@ export default function DeliveriesPage() {
   // Keep polling live assignments even when GPS is temporarily stale, so tracking recovers.
   useEffect(() => {
     if (!orderId || !track.tracking?.assignment_status ||
-        !['ACCEPTED', 'IN_TRANSIT', 'ARRIVED'].includes(track.tracking.assignment_status)) return;
+        !['ASSIGNED', 'ACCEPTED', 'IN_TRANSIT', 'ARRIVED'].includes(track.tracking.assignment_status)) return;
     const interval = setInterval(() => loadTracking(orderId), TRACKING_POLL_MS);
     return () => clearInterval(interval);
   }, [orderId, track.tracking?.assignment_status, loadTracking]);
