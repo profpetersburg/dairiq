@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   Truck, Loader2, AlertTriangle, MapPin, PackageSearch, Navigation, RefreshCw,
@@ -36,6 +36,7 @@ export default function DeliveriesPage() {
   const [deliveries, setDeliveries] = useState<BuyerDeliveryRow[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [track, setTrack] = useState<TrackState>({ tracking: null, loading: false, error: '' });
+  const notifiedAssignments = useRef<Set<string>>(new Set());
   const [orderId, setOrderId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -91,6 +92,20 @@ export default function DeliveriesPage() {
         schema: 'public',
         table: 'delivery_assignments',
       }, refresh)
+      .on('postgres_changes', {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'delivery_assignments',
+      }, (payload) => {
+        const assignment = payload.new as { id?: string };
+        if (assignment.id && !notifiedAssignments.current.has(assignment.id)) {
+          notifiedAssignments.current.add(assignment.id);
+          toast.success('Your driver has been matched', {
+            description: 'Open your delivery to see the driver details and follow the journey.',
+          });
+        }
+        refresh();
+      })
       .subscribe();
     return () => { void supabase.removeChannel(channel); };
   }, [load, loadTracking, orderId]);
