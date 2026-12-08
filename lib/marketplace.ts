@@ -336,8 +336,6 @@ export const SUPPLIER_NEXT_STATUS: Partial<Record<OrderStatus, OrderStatus>> = {
   PAID: 'ACCEPTED',
   ACCEPTED: 'PREPARING',
   PREPARING: 'DISPATCHED',
-  DISPATCHED: 'OUT_FOR_DELIVERY',
-  OUT_FOR_DELIVERY: 'DELIVERED',
 };
 
 /** The statuses a buyer may cancel from, matching transition_order_status. */
