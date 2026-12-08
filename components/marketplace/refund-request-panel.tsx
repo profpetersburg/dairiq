@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { AlertCircle, Clock3, Loader2, MessageSquare, RotateCcw } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth-context';
-import { useSupplier } from '@/lib/use-supplier';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
@@ -31,7 +30,6 @@ export function RefundRequestPanel({ orderId, orderStatus, totalAmount, currency
   orderId: string; orderStatus: string; totalAmount: number; currency: string; mode: 'buyer' | 'supplier';
 }) {
   const { user } = useAuth();
-  const { supplier } = useSupplier();
   const [record,setRecord] = useState<RefundCase|null>(null);
   const [loading,setLoading] = useState(true);
   const [busy,setBusy] = useState(false);
