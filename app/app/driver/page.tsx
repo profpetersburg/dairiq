@@ -101,6 +101,7 @@ export default function DriverPortalPage() {
   const [presenceStatus, setPresenceStatus] = useState<'idle' | 'requesting' | 'active' | 'error' | 'ineligible'>('idle');
   const [presenceMessage, setPresenceMessage] = useState('');
   const [presenceUpdatedAt, setPresenceUpdatedAt] = useState<string | null>(null);
+  const [presenceRetry, setPresenceRetry] = useState(0);
 
   const [failItem, setFailItem] = useState<DriverQueueItem | null>(null);
   const [failReason, setFailReason] = useState('');
@@ -309,7 +310,7 @@ export default function DriverPortalPage() {
         presenceWatchRef.current = null;
       }
     };
-  }, [driver?.id, driver?.is_active, driver?.verification_status, driver?.availability, driver?.accepts_location_tracking]);
+  }, [driver?.id, driver?.is_active, driver?.verification_status, driver?.availability, driver?.accepts_location_tracking, presenceRetry]);
 
   const register = async () => {
     setFormError('');
@@ -777,7 +778,7 @@ export default function DriverPortalPage() {
             <p className="mt-0.5 text-sm text-muted-foreground">{presenceMessage || 'Your location is only used to match you with nearby deliveries while you are available.'}</p>
             {presenceUpdatedAt && <p className="mt-1 text-xs text-muted-foreground">Last location update: {presenceUpdatedAt}</p>}
           </div>
-          {presenceStatus === 'error' && <Button size="sm" variant="outline" onClick={() => { void load(); }}>Refresh</Button>}
+          {presenceStatus === 'error' && <Button size="sm" variant="outline" onClick={() => setPresenceRetry((value) => value + 1)}>Retry GPS</Button>}
         </CardContent>
       </Card>
 
