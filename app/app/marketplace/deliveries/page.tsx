@@ -51,28 +51,6 @@ export default function DeliveriesPage() {
     load();
   }, [load]);
 
-  // Refresh buyer status badges and journey stage when the order or assignment changes.
-  useEffect(() => {
-    const refresh = () => {
-      void load();
-      if (orderId) void loadTracking(orderId);
-    };
-    const channel = supabase
-      .channel(`buyer-live-delivery-status:${orderId ?? 'list'}`)
-      .on('postgres_changes', {
-        event: 'UPDATE',
-        schema: 'public',
-        table: 'marketplace_orders',
-      }, refresh)
-      .on('postgres_changes', {
-        event: 'UPDATE',
-        schema: 'public',
-        table: 'delivery_assignments',
-      }, refresh)
-      .subscribe();
-    return () => { void supabase.removeChannel(channel); };
-  }, [load, loadTracking, orderId]);
-
   const loadTracking = useCallback(async (id: string) => {
     setTrack((prev) => ({ ...prev, loading: true, error: '' }));
     try {
@@ -95,6 +73,28 @@ export default function DeliveriesPage() {
     setOrderId(id);
     loadTracking(id);
   };
+  // Refresh buyer status badges and journey stage when the order or assignment changes.
+  useEffect(() => {
+    const refresh = () => {
+      void load();
+      if (orderId) void loadTracking(orderId);
+    };
+    const channel = supabase
+      .channel(`buyer-live-delivery-status:${orderId ?? 'list'}`)
+      .on('postgres_changes', {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'marketplace_orders',
+      }, refresh)
+      .on('postgres_changes', {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'delivery_assignments',
+      }, refresh)
+      .subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [load, loadTracking, orderId]);
+
 
   const closeTracking = () => {
     setOrderId(null);
