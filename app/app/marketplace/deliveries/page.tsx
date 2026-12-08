@@ -37,6 +37,7 @@ export default function DeliveriesPage() {
   const [failed, setFailed] = useState(false);
   const [track, setTrack] = useState<TrackState>({ tracking: null, loading: false, error: '' });
   const notifiedAssignments = useRef<Set<string>>(new Set());
+  const notifiedConfirmedAssignments = useRef<Set<string>>(new Set());
   const [orderId, setOrderId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -91,7 +92,16 @@ export default function DeliveriesPage() {
         event: 'UPDATE',
         schema: 'public',
         table: 'delivery_assignments',
-      }, refresh)
+      }, (payload) => {
+        const assignment = payload.new as { id?: string; status?: string };
+        if (assignment.id && assignment.status === 'ACCEPTED' && !notifiedConfirmedAssignments.current.has(assignment.id)) {
+          notifiedConfirmedAssignments.current.add(assignment.id);
+          toast.success('Your driver is confirmed', {
+            description: 'Your driver has accepted the delivery. Open tracking to see their details and journey.',
+          });
+        }
+        refresh();
+      })
       .on('postgres_changes', {
         event: 'INSERT',
         schema: 'public',
@@ -100,8 +110,8 @@ export default function DeliveriesPage() {
         const assignment = payload.new as { id?: string };
         if (assignment.id && !notifiedAssignments.current.has(assignment.id)) {
           notifiedAssignments.current.add(assignment.id);
-          toast.success('Your driver has been matched', {
-            description: 'Open your delivery to see the driver details and follow the journey.',
+          toast('DairiQ is finding your driver', {
+            description: 'A nearby suitable driver has been sent the delivery request.',
           });
         }
         refresh();
