@@ -1,5 +1,9 @@
 name: Veterinary enhancement checks
 
+concurrency:
+  group: dairiq-shared-local-supabase-ci
+  cancel-in-progress: false
+
 on:
   push:
     branches:

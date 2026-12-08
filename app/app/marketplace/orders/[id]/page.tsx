@@ -29,6 +29,7 @@ import {
 } from '@/lib/marketplace';
 import { cn } from '@/lib/utils';
 import { OrderChat } from '@/components/order/order-chat';
+import { RefundRequestPanel } from '@/components/marketplace/refund-request-panel';
 
 const TIMELINE: MarketplaceOrder['status'][] = [
   'PENDING_PAYMENT', 'PAID', 'ACCEPTED', 'PREPARING', 'DISPATCHED',
@@ -373,6 +374,8 @@ export default function OrderDetailPage() {
           </CardContent>
         </Card>
       )}
+
+      <RefundRequestPanel orderId={order.id} orderStatus={order.status} totalAmount={Number(order.total_amount)} currency={order.currency} mode="buyer" />
 
       {timelineIndex >= 0 && order.status !== 'CANCELLED' && (
         <Card>
