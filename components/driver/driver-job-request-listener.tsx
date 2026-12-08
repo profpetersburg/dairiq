@@ -18,11 +18,17 @@ export function DriverJobRequestListener({ enabled }: { enabled: boolean }) {
     let cancelled = false;
     let channel: ReturnType<typeof supabase.channel> | null = null;
 
-    // Browsers require a user gesture before audio can play. Unlock audio on
-    // the driver's first interaction with the app, then reuse the context.
+    // A user gesture unlocks Web Audio on Chrome, Firefox and Safari.
+    // touchend is retained for older iOS Safari/WebViews.
     const unlockAudio = () => { void unlockNotificationSound().catch(() => undefined); };
+    const resumeAudio = () => {
+      if (document.visibilityState === 'visible') unlockAudio();
+    };
     window.addEventListener('pointerdown', unlockAudio);
+    window.addEventListener('touchend', unlockAudio, { passive: true });
     window.addEventListener('keydown', unlockAudio);
+    window.addEventListener('pageshow', resumeAudio);
+    document.addEventListener('visibilitychange', resumeAudio);
 
     const alertDriver = () => {
       // The driver portal owns the persistent offer dialog and repeating alert tone.
@@ -61,7 +67,10 @@ export function DriverJobRequestListener({ enabled }: { enabled: boolean }) {
     return () => {
       cancelled = true;
       window.removeEventListener('pointerdown', unlockAudio);
+      window.removeEventListener('touchend', unlockAudio);
       window.removeEventListener('keydown', unlockAudio);
+      window.removeEventListener('pageshow', resumeAudio);
+      document.removeEventListener('visibilitychange', resumeAudio);
       if (channel) void supabase.removeChannel(channel);
     };
   }, [enabled]);
