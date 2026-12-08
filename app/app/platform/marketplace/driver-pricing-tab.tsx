@@ -28,8 +28,8 @@ type Claim = {
 };
 type RuleForm = Omit<Rule, 'id'> & { id: string; reason: string };
 
-const VEHICLES = ['MOTORBIKE', 'BICYCLE', 'PICKUP', 'VAN', 'LORRY', 'OTHER'];
-const labels: Record<string, string> = { MOTORBIKE: 'Motorcycle', BICYCLE: 'Bicycle', PICKUP: 'Pickup', VAN: 'Van', LORRY: 'Small truck / lorry', OTHER: 'Other vehicle' };
+const VEHICLES = ['LORRY', 'MOTORBIKE', 'BICYCLE', 'PICKUP', 'VAN', 'OTHER'];
+const labels: Record<string, string> = { LORRY: 'Lorry / heavy truck', MOTORBIKE: 'Motorcycle', BICYCLE: 'Bicycle', PICKUP: 'Pickup', VAN: 'Van', OTHER: 'Other vehicle' };
 const emptyRule = (vehicle_type: string): RuleForm => ({
   id: '', vehicle_type, base_fee: 0, per_km_rate: 0, minimum_fee: 0, rural_return_multiplier: 1.5, max_load_kg: null, max_volume_litres: null,
   waiting_free_minutes: 15, waiting_interval_minutes: 15, waiting_fee_per_interval: 30, waiting_max_fee: 300,
