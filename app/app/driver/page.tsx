@@ -1107,7 +1107,7 @@ export default function DriverPortalPage() {
                           </div>
                         </div>
 
-                        {(canProve || canReport) && (
+                        {canProve && (
                           <button
                             type="button"
                             className="flex w-full items-center justify-between rounded-md border border-border px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
@@ -1282,16 +1282,6 @@ export default function DriverPortalPage() {
                         </div>
 
                         <div className="flex flex-wrap justify-end gap-2">
-                          {canReport && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={busy === item.assignment_id}
-                              onClick={() => openFailDialog(item)}
-                            >
-                              {t('mp.drv.failJob')}
-                            </Button>
-                          )}
                           <Button
                             size="sm"
                             disabled={busy === `proof-${item.assignment_id}`}
