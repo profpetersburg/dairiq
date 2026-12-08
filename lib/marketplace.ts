@@ -127,6 +127,7 @@ export type MarketplaceOrder = {
   delivery_fee: number;
   fulfilment_method: 'DELIVERY' | 'COLLECTION';
   selected_vehicle_type: string | null;
+  selected_driver_id?: string | null;
   delivery_weight_kg: number | null;
   delivery_volume_litres: number | null;
   delivery_distance_km: number | null;
@@ -799,6 +800,11 @@ export type DriverQueueItem = {
   distance_fee?: number | null;
   traffic_delay_fee?: number | null;
   waiting_fee?: number | null;
+  journey_stage: 'OFFERED' | 'TO_SUPPLIER' | 'AT_SUPPLIER' | 'TO_BUYER' | 'AT_BUYER' | 'COMPLETED' | 'FAILED' | 'DECLINED';
+  supplier_address: string | null;
+  supplier_lat: number | null;
+  supplier_lng: number | null;
+  response_expires_at: string | null;
 };
 
 export type DeliverySettings = {
@@ -837,7 +843,7 @@ export const DELIVERY_PROOF_TYPES: DeliveryProofType[] = [
 
 /** What a driver may do next, and the action name the server expects. */
 export const DRIVER_NEXT_ACTION: Partial<
-  Record<AssignmentStatus, { action: 'ACCEPT' | 'START' | 'ARRIVE' | 'COMPLETE'; labelKey: string }>
+  Record<AssignmentStatus, { action: 'ACCEPT' | 'START' | 'ARRIVE' | 'PICKUP' | 'COMPLETE'; labelKey: string }>
 > = {
   ASSIGNED: { action: 'ACCEPT', labelKey: 'mp.drv.acceptJob' },
   ACCEPTED: { action: 'START', labelKey: 'mp.drv.startTrip' },
