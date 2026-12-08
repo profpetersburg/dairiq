@@ -1,0 +1,43 @@
+name: Standalone refunds and disputes checks
+
+on:
+  push:
+    branches:
+      - feat/standalone-refunds-disputes
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  refunds-static-and-app-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: TypeScript typecheck
+        run: npm run typecheck
+      - name: ESLint on refund feature
+        run: npx eslint app/app/platform/marketplace/refunds/page.tsx components/marketplace/refund-request-panel.tsx app/app/marketplace/orders/\[id\]/page.tsx app/app/supplier/orders/\[id\]/page.tsx app/app/platform/marketplace/page.tsx
+      - name: Production build
+        run: npm run build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-anon-key-not-for-deployment
+
+  refunds-database-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.5.0
+      - name: Start disposable local Supabase
+        run: supabase start -x studio,edge-runtime,logflare,vector
+      - name: Rebuild local database from migrations
+        run: supabase db reset
+      - name: Run refund module database assertions
+        run: supabase test db
