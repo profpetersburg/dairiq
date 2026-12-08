@@ -987,7 +987,11 @@ export default function DriverPortalPage() {
                           <div className="min-w-0">
                             <p className="font-mono text-sm font-semibold">{item.order_number}</p>
                             <p className="text-xs text-muted-foreground">{item.supplier_name}</p>
-                            {['OFFERED','TO_SUPPLIER','AT_SUPPLIER'].includes(item.journey_stage) ? <p className="mt-1 text-xs font-semibold text-primary">Next stop: Supplier collection</p> : ['TO_BUYER','AT_BUYER'].includes(item.journey_stage) ? <p className="mt-1 text-xs font-semibold text-primary">Next stop: Buyer’s farm</p> : null}
+                            {item.journey_stage === 'TO_SUPPLIER' ? <p className="mt-1 text-xs font-semibold text-primary">Driver heading to collection point</p>
+                              : item.journey_stage === 'AT_SUPPLIER' ? <p className="mt-1 text-xs font-semibold text-primary">At collection point — confirm goods collected</p>
+                              : item.journey_stage === 'TO_BUYER' ? <p className="mt-1 text-xs font-semibold text-primary">Dispatched — heading to buyer’s farm</p>
+                              : item.journey_stage === 'OFFERED' ? <p className="mt-1 text-xs font-semibold text-primary">Delivery request awaiting your response</p>
+                              : item.journey_stage === 'AT_BUYER' ? <p className="mt-1 text-xs font-semibold text-primary">At buyer’s farm</p> : null}
                           </div>
                           <Badge
                             variant="outline"
