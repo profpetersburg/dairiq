@@ -63,6 +63,35 @@ export default function SupplierOrdersPage() {
     else setLoading(false);
   }, [supplier]);
 
+  // Keep the supplier order list current as the buyer payment and driver journey progress.
+  useEffect(() => {
+    if (!supplier?.id) return;
+    const refresh = async () => {
+      try {
+        const rows = await fetchSupplierOrders(supplier.id);
+        setOrders(rows);
+        setItems(await fetchOrderItems(rows.map((order) => order.id)));
+      } catch {
+        setFailed(true);
+      }
+    };
+    const onNewOrder = () => { void refresh(); };
+    window.addEventListener('dairiq:supplier-new-order', onNewOrder);
+    const channel = supabase
+      .channel(`supplier-order-status:${supplier.id}`)
+      .on('postgres_changes', {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'marketplace_orders',
+        filter: `supplier_id=eq.${supplier.id}`,
+      }, () => { void refresh(); })
+      .subscribe();
+    return () => {
+      window.removeEventListener('dairiq:supplier-new-order', onNewOrder);
+      void supabase.removeChannel(channel);
+    };
+  }, [supplier?.id]);
+
   const itemsByOrder = useMemo(() => {
     const map = new Map<string, OrderItem[]>();
     for (const item of items) {
