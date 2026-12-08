@@ -28,7 +28,7 @@ import {
   driverRespondToAssignment, recordDeliveryLocation,
   submitDeliveryProof, uploadDeliveryProofFile, deliveryProofUrl,
   assignmentStatusTone, driverVerificationTone, vehicleLabelKey,
-  DRIVER_VEHICLE_TYPES, DRIVER_NEXT_ACTION,
+  DRIVER_VEHICLE_TYPES,
   type DeliveryDriver, type DriverQueueItem, type DeliverySettings,
   type DeliveryProof, type DriverVehicleType, type DeliveryProofType,
   type DriverAvailability, type DriverEarningsSummary,
