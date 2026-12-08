@@ -44,7 +44,7 @@ Deno.serve(async (req: Request) => {
     if (body.action === "details") {
       const placeId = String(body.placeId ?? "").trim();
       if (!placeId || placeId.length > 300) return Response.json({ error: "A valid place selection is required." }, { status: 400, headers: corsHeaders });
-      const response = await fetch(`https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}?fields=id,formattedAddress,location`, {
+      const response = await fetch(`https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`, {
         headers: { "X-Goog-Api-Key": apiKey, "X-Goog-FieldMask": "id,formattedAddress,location" },
       });
       const result = await response.json();
