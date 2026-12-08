@@ -139,19 +139,26 @@ export default function CheckoutPage() {
       if (cancelled) return;
       if (error) {
         setVehicleOptionsError(error.message || 'Could not check vehicle availability.');
+        setVehicleOptionsLoading(false);
         return;
       }
       const result = data as { measurementsComplete: boolean; message?: string; weightKg?: number; volumeLitres?: number | null; vehicles?: typeof vehicleOptions } | null;
       if (!result?.measurementsComplete) {
         setVehicleOptionsError(result?.message || 'Product weights must be completed before delivery can be quoted.');
+        setVehicleOptionsLoading(false);
         return;
       }
       setLoadSummary({ weightKg: Number(result.weightKg ?? 0), volumeLitres: result.volumeLitres == null ? null : Number(result.volumeLitres) });
       setVehicleOptions(result.vehicles ?? []);
       if ((result.vehicles ?? []).length === 0) setVehicleOptionsError('No verified, suitably sized vehicle is currently available near this supplier.');
-    }).then(undefined, () => {
-      if (!cancelled) setVehicleOptionsError('Could not check vehicle availability. Please try again.');
-    }).finally(() => { if (!cancelled) setVehicleOptionsLoading(false); });
+      setVehicleOptionsLoading(false);
+    }, () => {
+      if (!cancelled) {
+        setVehicleOptionsError('Could not check vehicle availability. Please try again.');
+        setVehicleOptionsLoading(false);
+      }
+    });
+
     return () => { cancelled = true; };
   }, [fulfilmentMethod, supplierId, routeQuote?.routeQuoteId, basket]);
 
