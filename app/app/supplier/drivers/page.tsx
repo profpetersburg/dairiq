@@ -200,6 +200,7 @@ export default function SupplierDeliveriesPage() {
     driver: SupplierDriver,
     status: 'ACTIVE' | 'SUSPENDED' | 'ENDED'
   ) => {
+    if (!driver.relationship_id) return;
     setBusy(driver.relationship_id);
     try {
       await setDriverRelationshipStatus(driver.relationship_id, status);
