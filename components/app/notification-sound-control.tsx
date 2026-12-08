@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Volume2, VolumeX } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
-import { unlockNotificationSound } from '@/lib/notification-sound';
+import { playNotificationSound, unlockNotificationSound } from '@/lib/notification-sound';
 
 export function NotificationSoundControl({ enabled }: { enabled: boolean }) {
   const [ready, setReady] = useState(false);
@@ -15,6 +15,7 @@ export function NotificationSoundControl({ enabled }: { enabled: boolean }) {
       const unlocked = await unlockNotificationSound();
       setReady(unlocked);
       if (unlocked) {
+        playNotificationSound('supplier');
         toast.success('Sound alerts enabled', { description: 'You will hear an alert for new delivery requests and supplier orders while DairiQ is open.' });
       } else {
         toast.error('Sound is unavailable in this browser.');
