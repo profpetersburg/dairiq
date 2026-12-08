@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
-import { playNotificationSound } from '@/lib/notification-sound';
+import { playNotificationSound, unlockNotificationSound } from '@/lib/notification-sound';
 
 type NewOrder = { id: string; supplier_id: string; order_number: string; status: string };
 
@@ -21,6 +21,9 @@ export function SupplierOrderNotificationListener({
     if (!enabled || !userId) return;
     let cancelled = false;
     let channel: ReturnType<typeof supabase.channel> | null = null;
+    const unlockAudio = () => { void unlockNotificationSound().catch(() => undefined); };
+    window.addEventListener('pointerdown', unlockAudio);
+    window.addEventListener('keydown', unlockAudio);
 
     const subscribe = async () => {
       const { data: supplier, error } = await supabase
@@ -74,6 +77,8 @@ export function SupplierOrderNotificationListener({
     void subscribe();
     return () => {
       cancelled = true;
+      window.removeEventListener('pointerdown', unlockAudio);
+      window.removeEventListener('keydown', unlockAudio);
       if (channel) void supabase.removeChannel(channel);
     };
   }, [enabled, userId, router]);
