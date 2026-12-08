@@ -74,6 +74,14 @@ export default function DriverPricingTab() {
       toast.error('Enter a reason for the pricing change (at least 5 characters).');
       return;
     }
+    if (rule.is_active && (!rule.max_load_kg || rule.max_load_kg <= 0)) {
+      toast.error('Set a maximum payload in kg before making this vehicle available.');
+      return;
+    }
+    if (rule.max_load_kg != null && rule.max_load_kg <= 0 || rule.max_volume_litres != null && rule.max_volume_litres <= 0) {
+      toast.error('Vehicle payload and volume capacities must be positive values.');
+      return;
+    }
     const numeric = [rule.base_fee, rule.per_km_rate, rule.minimum_fee, rule.rural_return_multiplier,
       rule.waiting_free_minutes, rule.waiting_interval_minutes, rule.waiting_fee_per_interval, rule.waiting_max_fee,
       rule.traffic_free_minutes, rule.traffic_interval_minutes, rule.traffic_fee_per_interval, rule.traffic_max_fee];
@@ -139,6 +147,7 @@ export default function DriverPricingTab() {
       <Card>
         <CardHeader><CardTitle className="flex items-center gap-2 text-base"><Truck className="h-4 w-4" />Vehicle rates</CardTitle><CardDescription>These rates are snapshots on each new assignment. Existing accepted jobs are not repriced.</CardDescription></CardHeader>
         <CardContent className="space-y-4">
+          <p className="text-xs text-muted-foreground">A vehicle type must have a centrally configured maximum payload before it can be offered at checkout. Add cargo volume limits where vehicle space is a constraint.</p>
           {rules.map((r) => (
             <div key={r.vehicle_type} className="space-y-3 rounded-lg border border-border p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
