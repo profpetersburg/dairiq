@@ -35,6 +35,7 @@ export default function SupplierOrdersPage() {
 
   const [orders, setOrders] = useState<MarketplaceOrder[]>([]);
   const [items, setItems] = useState<OrderItem[]>([]);
+  const [journeys, setJourneys] = useState<Record<string, { status: string; journey_stage: string }>>({});
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [acting, setActing] = useState<string | null>(null);
@@ -50,6 +51,23 @@ export default function SupplierOrdersPage() {
       const rows = await fetchSupplierOrders(supplier.id);
       setOrders(rows);
       setItems(await fetchOrderItems(rows.map((o) => o.id)));
+      if (rows.length) {
+        const { data: assignments, error: assignmentError } = await supabase
+          .from('delivery_assignments')
+          .select('order_id, status, journey_stage, created_at')
+          .in('order_id', rows.map((order) => order.id))
+          .order('created_at', { ascending: false });
+        if (assignmentError) throw assignmentError;
+        const latest: Record<string, { status: string; journey_stage: string }> = {};
+        for (const assignment of assignments ?? []) {
+          if (!latest[assignment.order_id]) {
+            latest[assignment.order_id] = { status: assignment.status, journey_stage: assignment.journey_stage };
+          }
+        }
+        setJourneys(latest);
+      } else {
+        setJourneys({});
+      }
     } catch {
       setFailed(true);
       setOrders([]);
@@ -71,6 +89,23 @@ export default function SupplierOrdersPage() {
         const rows = await fetchSupplierOrders(supplier.id);
         setOrders(rows);
         setItems(await fetchOrderItems(rows.map((order) => order.id)));
+        if (rows.length) {
+          const { data: assignments, error: assignmentError } = await supabase
+            .from('delivery_assignments')
+            .select('order_id, status, journey_stage, created_at')
+            .in('order_id', rows.map((order) => order.id))
+            .order('created_at', { ascending: false });
+          if (assignmentError) throw assignmentError;
+          const latest: Record<string, { status: string; journey_stage: string }> = {};
+          for (const assignment of assignments ?? []) {
+            if (!latest[assignment.order_id]) {
+              latest[assignment.order_id] = { status: assignment.status, journey_stage: assignment.journey_stage };
+            }
+          }
+          setJourneys(latest);
+        } else {
+          setJourneys({});
+        }
       } catch {
         setFailed(true);
       }
@@ -83,6 +118,12 @@ export default function SupplierOrdersPage() {
         event: 'UPDATE',
         schema: 'public',
         table: 'marketplace_orders',
+        filter: `supplier_id=eq.${supplier.id}`,
+      }, () => { void refresh(); })
+      .on('postgres_changes', {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'delivery_assignments',
         filter: `supplier_id=eq.${supplier.id}`,
       }, () => { void refresh(); })
       .subscribe();
@@ -190,6 +231,17 @@ export default function SupplierOrdersPage() {
                         : order.fulfilment_method === 'DELIVERY' && order.status === 'OUT_FOR_DELIVERY' ? 'Dispatched'
                         : t(`mp.status.${order.status}`)}
                     </Badge>
+                    {journeys[order.id]?.journey_stage === 'TO_SUPPLIER' && (
+                      <Badge variant="outline" className="text-xs border-brand-200 bg-brand-50 text-brand-700">
+                        {journeys[order.id]?.status === 'IN_TRANSIT' ? 'Driver heading to collection point' : 'Driver accepted — awaiting departure'}
+                      </Badge>
+                    )}
+                    {journeys[order.id]?.journey_stage === 'AT_SUPPLIER' && (
+                      <Badge variant="outline" className="text-xs border-brand-200 bg-brand-50 text-brand-700">Driver at collection point</Badge>
+                    )}
+                    {journeys[order.id]?.journey_stage === 'TO_BUYER' && (
+                      <Badge variant="outline" className="text-xs border-brand-200 bg-brand-50 text-brand-700">Driver collected order — heading to buyer</Badge>
+                    )}
                   </div>
 
                   <div className="space-y-1.5">
