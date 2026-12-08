@@ -738,6 +738,7 @@ export type DeliveryAssignment = {
   supplier_id: string;
   driver_id: string;
   status: AssignmentStatus;
+  journey_stage?: 'OFFERED' | 'TO_SUPPLIER' | 'AT_SUPPLIER' | 'TO_BUYER' | 'AT_BUYER' | 'COMPLETED' | 'FAILED' | 'DECLINED';
   assignment_notes: string | null;
   decline_reason: string | null;
   failure_reason: string | null;
