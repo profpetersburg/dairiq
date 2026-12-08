@@ -76,7 +76,7 @@ export function DeliveryRouteMap({ assignmentId, destinationLat, destinationLng,
           {directionsUrl && <a className="flex items-center gap-1 font-semibold text-primary hover:underline" href={directionsUrl} target="_blank" rel="noopener noreferrer"><Navigation className="h-3 w-3" />Start navigation</a>}
         </div>
       </div>
-      {destinationAddress && <p className="rounded-md border border-border bg-muted/30 p-2.5 text-xs"><span className="font-medium">Delivery destination</span><span className="block text-muted-foreground">{destinationAddress}</span></p>}
+      {destinationAddress && <p className="rounded-md border border-border bg-muted/30 p-2.5 text-xs"><span className="font-medium">Current navigation stop</span><span className="block text-muted-foreground">{destinationAddress}</span></p>}
       {points.length > 0 && <p className="text-xs text-muted-foreground">{points.length} recorded GPS updates · refreshed automatically every 20 seconds</p>}
     </div>
   );
