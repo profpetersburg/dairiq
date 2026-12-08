@@ -34,6 +34,8 @@ import { navGroups, isNavItemVisible } from '@/lib/app-nav';
 import { canEditVetProfile } from '@/lib/vet';
 import { cn } from '@/lib/utils';
 import { DriverJobRequestListener } from '@/components/driver/driver-job-request-listener';
+import { SupplierOrderNotificationListener } from '@/components/app/supplier-order-notification-listener';
+import { NotificationSoundControl } from '@/components/app/notification-sound-control';
 
 const roleBadgeConfig: Record<FarmRole, { labelKey: string; color: string }> = {
   FARM_OWNER: { labelKey: 'role.owner', color: 'bg-warning/10 text-warning border-warning/20' },
@@ -381,6 +383,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {!isDriverOnlyAccount && <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />}
       <Toaster richColors position="top-center" />
       <DriverJobRequestListener enabled={isDriver} />
+      <SupplierOrderNotificationListener enabled={isSupplier} userId={user.id} />
       <GuidedTour />
 
       <aside className="fixed inset-y-0 left-0 hidden w-[17rem] flex-col border-r border-border/80 bg-card lg:flex">
@@ -491,6 +494,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </span>
 
             {!isDriverOnlyAccount && <LanguageSwitcher />}
+            <NotificationSoundControl enabled={isSupplier || isDriver} />
 
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
