@@ -395,7 +395,7 @@ export default function DriverPortalPage() {
 
   const act = async (
     item: DriverQueueItem,
-    action: 'ACCEPT' | 'DECLINE' | 'START' | 'ARRIVE' | 'COMPLETE' | 'FAIL',
+    action: 'ACCEPT' | 'DECLINE' | 'START' | 'ARRIVE' | 'PICKUP' | 'COMPLETE' | 'FAIL',
     reason?: string
   ) => {
     setBusy(item.assignment_id);
@@ -959,12 +959,17 @@ export default function DriverPortalPage() {
               <div className="space-y-3">
                 {queue.map((item) => {
                   const proof = proofs.get(item.assignment_id);
-                  const next = DRIVER_NEXT_ACTION[item.assignment_status];
+                  const next = item.journey_stage === 'OFFERED' ? { action: 'ACCEPT' as const, label: 'Accept delivery request' }
+                    : item.journey_stage === 'TO_SUPPLIER' && item.assignment_status === 'ACCEPTED' ? { action: 'START' as const, label: 'Start navigation to supplier' }
+                    : item.journey_stage === 'TO_SUPPLIER' && item.assignment_status === 'IN_TRANSIT' ? { action: 'ARRIVE' as const, label: 'Arrived at supplier' }
+                    : item.journey_stage === 'AT_SUPPLIER' ? { action: 'PICKUP' as const, label: 'Confirm goods collected' }
+                    : item.journey_stage === 'TO_BUYER' ? { action: 'ARRIVE' as const, label: 'Arrived at buyer farm' }
+                    : item.journey_stage === 'AT_BUYER' ? { action: 'COMPLETE' as const, label: 'Complete delivery' } : null;
                   const isOpen = expanded === item.assignment_id;
                   const draft = draftFor(item.assignment_id);
                   const canReport = ['ACCEPTED', 'IN_TRANSIT', 'ARRIVED'].includes(item.assignment_status);
                   const canReportDelay = ['ACCEPTED', 'IN_TRANSIT', 'ARRIVED', 'COMPLETED'].includes(item.assignment_status);
-                  const canProve = ['IN_TRANSIT', 'ARRIVED'].includes(item.assignment_status);
+                  const canProve = item.journey_stage === 'AT_BUYER';
 
                   return (
                     <Card key={item.assignment_id}>
@@ -973,6 +978,7 @@ export default function DriverPortalPage() {
                           <div className="min-w-0">
                             <p className="font-mono text-sm font-semibold">{item.order_number}</p>
                             <p className="text-xs text-muted-foreground">{item.supplier_name}</p>
+                            {['TO_SUPPLIER','AT_SUPPLIER'].includes(item.journey_stage) ? <p className="mt-1 text-xs font-semibold text-primary">Next stop: Supplier collection</p> : ['TO_BUYER','AT_BUYER'].includes(item.journey_stage) ? <p className="mt-1 text-xs font-semibold text-primary">Next stop: Buyer’s farm</p> : null}
                           </div>
                           <Badge
                             variant="outline"
@@ -985,7 +991,7 @@ export default function DriverPortalPage() {
                         <div className="space-y-1.5 text-sm">
                           <p className="flex items-start gap-1.5 text-muted-foreground">
                             <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                            <span className="min-w-0">{item.delivery_address ?? '—'}</span>
+                            <span className="min-w-0"><strong className="font-medium text-foreground">Collection:</strong> {item.supplier_address || item.supplier_name}<br /><strong className="font-medium text-foreground">Drop-off:</strong> {item.delivery_address ?? '—'}</span>
                           </p>
                           {item.recipient_phone && (
                             <p className="flex items-center gap-1.5 text-muted-foreground">
@@ -1047,7 +1053,7 @@ export default function DriverPortalPage() {
                           <div className="flex flex-wrap items-center gap-2">
                             {(item.delivery_lat != null && item.delivery_lng != null) || item.delivery_address ? (
                               <a
-                                href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(item.delivery_lat != null && item.delivery_lng != null ? `${item.delivery_lat},${item.delivery_lng}` : item.delivery_address ?? '')}&travelmode=driving`}
+                                href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(['TO_SUPPLIER','AT_SUPPLIER'].includes(item.journey_stage) ? (item.supplier_lat != null && item.supplier_lng != null ? `${item.supplier_lat},${item.supplier_lng}` : item.supplier_address ?? item.supplier_name) : (item.delivery_lat != null && item.delivery_lng != null ? `${item.delivery_lat},${item.delivery_lng}` : item.delivery_address ?? ''))}&travelmode=driving`}
                                 target="_blank"
                                 rel="noopener noreferrer"
                               >
@@ -1086,7 +1092,7 @@ export default function DriverPortalPage() {
                                 {busy === item.assignment_id && (
                                   <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
                                 )}
-                                {t(next.labelKey)}
+                                {next.label}
                               </Button>
                             )}
                           </div>
@@ -1118,9 +1124,9 @@ export default function DriverPortalPage() {
                     {routeItem === item.assignment_id && (
                       <DeliveryRouteMap
                         assignmentId={item.assignment_id}
-                        destinationLat={item.delivery_lat}
-                        destinationLng={item.delivery_lng}
-                        destinationAddress={item.delivery_address}
+                        destinationLat={['TO_SUPPLIER','AT_SUPPLIER'].includes(item.journey_stage) ? item.supplier_lat : item.delivery_lat}
+                        destinationLng={['TO_SUPPLIER','AT_SUPPLIER'].includes(item.journey_stage) ? item.supplier_lng : item.delivery_lng}
+                        destinationAddress={['TO_SUPPLIER','AT_SUPPLIER'].includes(item.journey_stage) ? (item.supplier_address || item.supplier_name) : item.delivery_address}
                       />
                     )}
 
