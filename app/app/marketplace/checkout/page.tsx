@@ -25,7 +25,7 @@ import { usePreferences } from '@/lib/preferences-context';
 import { useBasket } from '@/lib/marketplace-basket';
 import {
   formatMoney, formatQuantity, productImageUrl,
-  fetchDeliveryZones, quoteDeliveryFee, quoteMarketplaceRoute, type DeliveryZone, type MarketplaceOrder, type MarketplaceRouteQuote,
+  quoteMarketplaceRoute, type MarketplaceOrder, type MarketplaceRouteQuote,
 } from '@/lib/marketplace';
 import { cn } from '@/lib/utils';
 
@@ -45,9 +45,11 @@ export default function CheckoutPage() {
   const router = useRouter();
   const { basket, subtotal, clearBasket } = useBasket();
 
-  const [zones, setZones] = useState<DeliveryZone[]>([]);
-  const [zonesLoaded, setZonesLoaded] = useState(false);
-  const [zoneId, setZoneId] = useState('');
+  const [vehicleOptions, setVehicleOptions] = useState<{ vehicleType: string; availableCount: number; maxLoadKg: number; maxVolumeLitres: number | null; deliveryFee: number; isRural: boolean; availabilityLabel: string }[]>([]);
+  const [vehicleOptionsLoading, setVehicleOptionsLoading] = useState(false);
+  const [vehicleOptionsError, setVehicleOptionsError] = useState('');
+  const [selectedVehicleType, setSelectedVehicleType] = useState('');
+  const [loadSummary, setLoadSummary] = useState<{ weightKg: number; volumeLitres: number | null } | null>(null);
   const [collectionAddress, setCollectionAddress] = useState('');
   const [fulfilmentMethod, setFulfilmentMethod] = useState<FulfilmentMethod>('DELIVERY');
   const [routeQuote, setRouteQuote] = useState<MarketplaceRouteQuote | null>(null);
@@ -77,30 +79,6 @@ export default function CheckoutPage() {
   const supplierId = basket?.supplierId ?? null;
 
   useEffect(() => {
-    if (!supplierId) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const rows = await fetchDeliveryZones(supplierId);
-        if (cancelled) return;
-        setZones(rows);
-        if (rows.length === 1) setZoneId(rows[0].id);
-      } catch {
-        if (!cancelled) setZones([]);
-      }
-      if (!cancelled) setZonesLoaded(true);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [supplierId]);
-
-  const selectedZone = useMemo(
-    () => zones.find((z) => z.id === zoneId) ?? null,
-    [zones, zoneId]
-  );
-
-  useEffect(() => {
     if (!supplierId) {
       setCollectionAddress('');
       return;
@@ -112,18 +90,9 @@ export default function CheckoutPage() {
         const row = (data as { physical_address: string | null; county: string | null; town: string | null }[] | null)?.[0];
         setCollectionAddress([row?.physical_address, row?.town, row?.county].filter(Boolean).join(', '));
       })
-      .catch(() => { if (!cancelled) setCollectionAddress(''); });
+      .then(undefined, () => { if (!cancelled) setCollectionAddress(''); });
     return () => { cancelled = true; };
   }, [supplierId]);
-
-  const weightKg = useMemo(
-    () =>
-      (basket?.lines ?? []).reduce(
-        (sum, line) => sum + (line.packSize ?? 0) * line.quantity,
-        0
-      ),
-    [basket]
-  );
 
   useEffect(() => {
     if (fulfilmentMethod !== 'DELIVERY') {
@@ -132,7 +101,7 @@ export default function CheckoutPage() {
       setRouteLoading(false);
       return;
     }
-    if (!supplierId || !zoneId || !coords) {
+    if (!supplierId || !coords) {
       setRouteQuote(null);
       setRouteError('');
       setRouteLoading(false);
@@ -143,30 +112,53 @@ export default function CheckoutPage() {
     setRouteError('');
     setRouteQuote(null);
     setQuotedFee(null);
-    quoteMarketplaceRoute({ supplierId, zoneId, destinationLat: coords.lat, destinationLng: coords.lng })
+    quoteMarketplaceRoute({ supplierId, destinationLat: coords.lat, destinationLng: coords.lng })
       .then((quote) => { if (!cancelled) setRouteQuote(quote); })
       .catch((err) => { if (!cancelled) setRouteError(err instanceof Error ? err.message : 'Could not calculate the road route.'); })
       .finally(() => { if (!cancelled) setRouteLoading(false); });
     return () => { cancelled = true; };
-  }, [fulfilmentMethod, supplierId, zoneId, coords?.lat, coords?.lng, routeRefresh]);
+  }, [fulfilmentMethod, supplierId, coords?.lat, coords?.lng, routeRefresh]);
 
   useEffect(() => {
-    if (fulfilmentMethod === 'COLLECTION') {
-      setQuotedFee(0);
-      return;
-    }
-    if (!zoneId || !routeQuote) {
-      setQuotedFee(null);
+    if (fulfilmentMethod !== 'DELIVERY' || !supplierId || !routeQuote || !basket) {
+      setVehicleOptions([]);
+      setSelectedVehicleType('');
+      setLoadSummary(null);
+      setVehicleOptionsError('');
+      setVehicleOptionsLoading(false);
       return;
     }
     let cancelled = false;
-    quoteDeliveryFee(zoneId, subtotal, weightKg > 0 ? weightKg : null, routeQuote.roadDistanceKm)
-      .then((fee) => { if (!cancelled) setQuotedFee(fee); })
-      .catch(() => { if (!cancelled) setQuotedFee(null); });
+    setVehicleOptionsLoading(true);
+    setVehicleOptionsError('');
+    setVehicleOptions([]);
+    setSelectedVehicleType('');
+    supabase.rpc('marketplace_delivery_vehicle_options', {
+      p_supplier_id: supplierId,
+      p_items: basket.lines.map((line) => ({ product_id: line.productId, quantity: line.quantity })),
+      p_road_distance_km: routeQuote.roadDistanceKm,
+    }).then(({ data, error }) => {
+      if (cancelled) return;
+      if (error) {
+        setVehicleOptionsError(error.message || 'Could not check vehicle availability.');
+        return;
+      }
+      const result = data as { measurementsComplete: boolean; message?: string; weightKg?: number; volumeLitres?: number | null; vehicles?: typeof vehicleOptions } | null;
+      if (!result?.measurementsComplete) {
+        setVehicleOptionsError(result?.message || 'Product weights must be completed before delivery can be quoted.');
+        return;
+      }
+      setLoadSummary({ weightKg: Number(result.weightKg ?? 0), volumeLitres: result.volumeLitres == null ? null : Number(result.volumeLitres) });
+      setVehicleOptions(result.vehicles ?? []);
+      if ((result.vehicles ?? []).length === 0) setVehicleOptionsError('No verified, suitably sized vehicle is currently available near this supplier.');
+    }).then(undefined, () => {
+      if (!cancelled) setVehicleOptionsError('Could not check vehicle availability. Please try again.');
+    }).finally(() => { if (!cancelled) setVehicleOptionsLoading(false); });
     return () => { cancelled = true; };
-  }, [fulfilmentMethod, zoneId, subtotal, weightKg, routeQuote?.routeQuoteId, routeQuote?.roadDistanceKm]);
+  }, [fulfilmentMethod, supplierId, routeQuote?.routeQuoteId, basket]);
 
-  const deliveryFee = fulfilmentMethod === 'COLLECTION' ? 0 : selectedZone ? quotedFee : null;
+  const selectedVehicle = vehicleOptions.find((v) => v.vehicleType === selectedVehicleType) ?? null;
+  const deliveryFee = fulfilmentMethod === 'COLLECTION' ? 0 : selectedVehicle?.deliveryFee ?? null;
   const total = subtotal + (deliveryFee ?? 0);
 
   const captureLocation = useCallback(() => {
@@ -194,9 +186,9 @@ export default function CheckoutPage() {
     setError('');
     if (fulfilmentMethod === 'DELIVERY') {
       if (!address.trim()) { setError(t('mp.checkout.missingAddress')); return; }
-      if (!zoneId) { setError(t('mp.checkout.missingZone')); return; }
       if (!coords) { setError('Capture your delivery location to calculate the road distance and delivery charge.'); return; }
       if (!routeQuote || Date.parse(routeQuote.expiresAt) <= Date.now()) { setError('Your road-distance quote is missing or has expired. Please recalculate the route.'); return; }
+      if (!selectedVehicleType || !selectedVehicle) { setError('Select an available vehicle for this delivery.'); return; }
       if (deliveryFee == null) { setError('The delivery charge is still being calculated. Please wait and try again.'); return; }
     }
     if (method === 'mpesa' && !phone.trim()) {
@@ -217,13 +209,14 @@ export default function CheckoutPage() {
         p_supplier_id: basket.supplierId,
         p_items: basket.lines.map((l) => ({ product_id: l.productId, quantity: l.quantity })),
         p_delivery_address: fulfilmentMethod === 'DELIVERY' ? address.trim() : null,
-        p_delivery_zone_id: fulfilmentMethod === 'DELIVERY' ? zoneId : null,
+        p_delivery_zone_id: null,
         p_delivery_lat: fulfilmentMethod === 'DELIVERY' ? coords?.lat ?? null : null,
         p_delivery_lng: fulfilmentMethod === 'DELIVERY' ? coords?.lng ?? null : null,
         p_delivery_instructions: fulfilmentMethod === 'DELIVERY' ? instructions.trim() || null : null,
         p_farm_id: farm?.id ?? null,
         p_fulfilment_method: fulfilmentMethod,
         p_route_quote_id: fulfilmentMethod === 'DELIVERY' ? routeQuote?.routeQuoteId ?? null : null,
+        p_selected_vehicle_type: fulfilmentMethod === 'DELIVERY' ? selectedVehicleType : null,
       });
 
       if (rpcErr) {
@@ -623,40 +616,17 @@ export default function CheckoutPage() {
                 />
               </div>
 
-              <div className="space-y-1.5">
-                <Label>{t('mp.checkout.zone')}</Label>
-                {zonesLoaded && zones.length === 0 ? (
-                  <p className="rounded-tile border border-gold-500/30 bg-gold-50 px-3 py-2 text-xs text-gold-700">
-                    {t('mp.checkout.noZones')}
-                  </p>
-                ) : (
-                  <Select value={zoneId} onValueChange={setZoneId}>
-                    <SelectTrigger>
-                      <SelectValue placeholder={t('mp.checkout.zonePlaceholder')} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {zones.map((z) => (
-                        <SelectItem key={z.id} value={z.id}>
-                          {z.name}
-                          {z.flat_fee != null ? ` — ${formatMoney(Number(z.flat_fee), basket.currency)}` : ''}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-                {selectedZone && (
-                  <p className="text-xs text-muted-foreground">
-                    {t('mp.checkout.eta')}:{' '}
-                    {selectedZone.estimated_days_min != null && selectedZone.estimated_days_max != null
-                      ? t('mp.checkout.etaDays', {
-                          min: selectedZone.estimated_days_min,
-                          max: selectedZone.estimated_days_max,
-                        })
-                      : t('mp.checkout.etaOneDay')}
-                  </p>
-                )}
+              <div className="space-y-2 rounded-tile border border-border p-3">
+                <div className="flex items-center justify-between gap-2"><Label>Choose your delivery vehicle</Label>{loadSummary && <span className="text-xs text-muted-foreground">{loadSummary.weightKg.toFixed(1)} kg load</span>}</div>
+                {vehicleOptionsLoading && <p className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin"/>Checking vehicle capacity and nearby availability…</p>}
+                {vehicleOptionsError && <p className="rounded-md border border-amber-500/30 bg-amber-50 px-3 py-2 text-xs text-amber-800">{vehicleOptionsError}</p>}
+                {vehicleOptions.map((vehicle) => <button key={vehicle.vehicleType} type="button" onClick={() => setSelectedVehicleType(vehicle.vehicleType)} className={cn('w-full rounded-lg border p-3 text-left',selectedVehicleType===vehicle.vehicleType?'border-brand-300 bg-brand-50':'border-border hover:bg-muted')}>
+                  <div className="flex items-center justify-between gap-2"><span className="font-medium text-sm">{vehicle.vehicleType.replaceAll('_',' ')}</span><span className="font-semibold text-sm">{formatMoney(vehicle.deliveryFee,basket.currency)}</span></div>
+                  <p className="mt-1 text-xs text-muted-foreground">Capacity up to {Number(vehicle.maxLoadKg).toLocaleString()} kg · {vehicle.availableCount} eligible vehicle(s) · {vehicle.availabilityLabel}</p>
+                  {vehicle.maxVolumeLitres != null && <p className="text-xs text-muted-foreground">Cargo volume up to {Number(vehicle.maxVolumeLitres).toLocaleString()} litres</p>}
+                  {vehicle.isRural && <p className="mt-1 text-xs text-muted-foreground">Rural route pricing applies (over 20 km)</p>}
+                </button>)}
               </div>
-
               <div className="rounded-tile border border-border p-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -684,7 +654,7 @@ export default function CheckoutPage() {
               {routeLoading && <p className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Calculating road route…</p>}
               {routeError && <p className="rounded-md border border-amber-500/30 bg-amber-50 px-3 py-2 text-xs text-amber-800">{routeError}</p>}
               {routeQuote && <p className="text-xs text-muted-foreground">Road route: <strong>{routeQuote.roadDistanceKm.toFixed(2)} km</strong>{routeQuote.durationSeconds != null ? ` · approx. ${Math.max(1, Math.round(routeQuote.durationSeconds / 60))} min` : ''} · quote valid for 15 minutes</p>}
-              {coords && zoneId && (
+              {coords && (
                 <Button type="button" variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={() => setRouteRefresh((value) => value + 1)} disabled={routeLoading}>
                   {routeLoading ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
                   Recalculate road route
@@ -815,7 +785,7 @@ export default function CheckoutPage() {
               <Button
                 className="w-full"
                 onClick={handlePlaceOrder}
-                disabled={submitting}
+                disabled={submitting || (fulfilmentMethod === 'DELIVERY' && (!selectedVehicle || vehicleOptionsLoading || !routeQuote))}
               >
                 {submitting ? (
                   <>
