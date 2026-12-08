@@ -1,11 +1,9 @@
 'use client';
 
 import { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
-import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
 import { fetchMyDriverProfile } from '@/lib/marketplace';
-import { playNotificationSound, unlockNotificationSound } from '@/lib/notification-sound';
+import { unlockNotificationSound } from '@/lib/notification-sound';
 
 type AssignmentInsert = {
   id: string;
@@ -14,8 +12,6 @@ type AssignmentInsert = {
 };
 
 export function DriverJobRequestListener({ enabled }: { enabled: boolean }) {
-  const router = useRouter();
-
   useEffect(() => {
     if (!enabled) return;
 
@@ -29,17 +25,8 @@ export function DriverJobRequestListener({ enabled }: { enabled: boolean }) {
     window.addEventListener('keydown', unlockAudio);
 
     const alertDriver = () => {
-      playNotificationSound('driver');
-
+      // The driver portal owns the persistent offer dialog and repeating alert tone.
       window.dispatchEvent(new CustomEvent('dairiq:driver-job-request'));
-      toast('New delivery request', {
-        description: 'A supplier has offered you a delivery. Review the details and accept or decline in your driver portal.',
-        duration: 12000,
-        action: {
-          label: 'Review request',
-          onClick: () => router.push('/app/driver'),
-        },
-      });
     };
 
     const subscribe = async () => {
@@ -77,7 +64,7 @@ export function DriverJobRequestListener({ enabled }: { enabled: boolean }) {
       window.removeEventListener('keydown', unlockAudio);
       if (channel) void supabase.removeChannel(channel);
     };
-  }, [enabled, router]);
+  }, [enabled]);
 
   return null;
 }
