@@ -1082,6 +1082,11 @@ export default function DriverPortalPage() {
                                 {t('mp.drv.routeMap')}
                               </Button>
                             )}
+                            {canReport && (
+                              <Button size="sm" variant="outline" disabled={busy === item.assignment_id} onClick={() => openFailDialog(item)}>
+                                {t('mp.drv.failJob')}
+                              </Button>
+                            )}
                             {item.assignment_status === 'ASSIGNED' && (
                               <Button
                                 size="sm"
