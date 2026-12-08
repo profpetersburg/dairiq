@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -56,7 +56,6 @@ export default function CheckoutPage() {
   const [routeLoading, setRouteLoading] = useState(false);
   const [routeRefresh, setRouteRefresh] = useState(0);
   const [routeError, setRouteError] = useState('');
-  const [quotedFee, setQuotedFee] = useState<number | null>(null);
   const [address, setAddress] = useState('');
   const [instructions, setInstructions] = useState('');
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
@@ -111,7 +110,6 @@ export default function CheckoutPage() {
     setRouteLoading(true);
     setRouteError('');
     setRouteQuote(null);
-    setQuotedFee(null);
     quoteMarketplaceRoute({ supplierId, destinationLat: coords.lat, destinationLng: coords.lng })
       .then((quote) => { if (!cancelled) setRouteQuote(quote); })
       .catch((err) => { if (!cancelled) setRouteError(err instanceof Error ? err.message : 'Could not calculate the road route.'); })
