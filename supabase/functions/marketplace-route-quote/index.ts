@@ -58,7 +58,7 @@ Deno.serve(async (req: Request) => {
 
     const [{ data: supplier, error: supplierError }, { data: zone, error: zoneError }] = await Promise.all([
       admin.from("suppliers")
-        .select("id,status,location_lat,location_lng")
+        .select("id,status,marketplace_delivery_enabled,location_lat,location_lng")
         .eq("id", supplierId)
         .maybeSingle(),
       admin.from("supplier_delivery_zones")
@@ -67,7 +67,7 @@ Deno.serve(async (req: Request) => {
         .maybeSingle(),
     ]);
 
-    if (supplierError || !supplier || supplier.status !== "APPROVED") {
+    if (supplierError || !supplier || supplier.status !== "APPROVED" || supplier.marketplace_delivery_enabled !== true) {
       return json({ error: "This supplier is not currently approved for marketplace orders." }, 404);
     }
     if (zoneError || !zone || zone.supplier_id !== supplierId || !zone.is_active) {
