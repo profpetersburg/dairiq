@@ -51,8 +51,7 @@ BEGIN
  RETURN jsonb_build_object('measurementsComplete',true,'weightKg',round(v_weight,3),
    'volumeLitres',CASE WHEN v_missing_volume=0 THEN round(v_volume,3) ELSE null END,
    'volumeMeasurementsComplete',v_missing_volume=0,'vehicles',v_options);
-END; $function$
-
+END; $function$;
 REVOKE ALL ON FUNCTION public.marketplace_delivery_vehicle_options(uuid,jsonb,numeric) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.marketplace_delivery_vehicle_options(uuid,jsonb,numeric) TO authenticated;
 
@@ -129,8 +128,7 @@ BEGIN
   delivery_zone_id=NULL,updated_at=now() WHERE id=v_order.id RETURNING * INTO v_order;
  UPDATE public.marketplace_route_quotes SET used_at=now() WHERE id=v_quote.id;
  RETURN v_order;
-END; $function$
-
+END; $function$;
 REVOKE ALL ON FUNCTION public.create_marketplace_order(uuid,jsonb,text,uuid,double precision,double precision,text,uuid,text,uuid,text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.create_marketplace_order(uuid,jsonb,text,uuid,double precision,double precision,text,uuid,text,uuid,text) TO authenticated;
 
