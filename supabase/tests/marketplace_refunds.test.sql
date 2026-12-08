@@ -1,7 +1,7 @@
 -- Standalone marketplace refund and dispute module regression tests.
 BEGIN;
 SET LOCAL search_path = public, extensions;
-SELECT plan(24);
+SELECT plan(25);
 SELECT has_table('public','marketplace_refund_cases','refund cases table exists');
 SELECT has_table('public','marketplace_refund_case_events','refund case audit events table exists');
 SELECT has_column('public','marketplace_refund_cases','provider_reference','provider refund reference is retained');
