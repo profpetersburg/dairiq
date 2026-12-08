@@ -968,6 +968,8 @@ export async function fetchBuyerOrderTracking(orderId: string): Promise<BuyerTra
 }
 
 export async function fetchDriverQueue(): Promise<DriverQueueItem[]> {
+  const { error: expiryError } = await supabase.rpc('reoffer_expired_marketplace_driver_offers');
+  if (expiryError) throw expiryError;
   const { data, error } = await supabase.rpc('driver_delivery_queue');
   if (error) throw error;
   return (data ?? []) as DriverQueueItem[];
