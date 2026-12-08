@@ -56,7 +56,7 @@ jobs:
         if: env.SUPABASE_ACCESS_TOKEN != '' && env.SUPABASE_DB_PASSWORD != ''
         uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.5.0
 
       - name: Link the staging project
         if: env.SUPABASE_ACCESS_TOKEN != '' && env.SUPABASE_DB_PASSWORD != ''
