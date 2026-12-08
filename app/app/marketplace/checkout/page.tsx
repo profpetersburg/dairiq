@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
-  MapPin, Loader2, CheckCircle2, AlertTriangle, Truck, CreditCard,
+  Loader2, CheckCircle2, AlertTriangle, Truck, CreditCard,
   Smartphone, ShoppingBasket, PackageOpen, ArrowLeft, ExternalLink,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -57,7 +57,6 @@ export default function CheckoutPage() {
   const [address, setAddress] = useState('');
   const [instructions, setInstructions] = useState('');
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
-  const [locating, setLocating] = useState(false);
   const [method, setMethod] = useState<PayMethod>('mpesa');
   const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null);
   const [phone, setPhone] = useState('');
