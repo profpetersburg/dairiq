@@ -11,6 +11,7 @@ import { Badge } from '@/components/ui/badge';
 import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState } from '@/components/ui/empty-state';
 import { toast } from 'sonner';
+import { supabase } from '@/lib/supabase';
 import { usePreferences } from '@/lib/preferences-context';
 import { useAuth } from '@/lib/auth-context';
 import { useBasket, type BasketLine } from '@/lib/marketplace-basket';
@@ -49,6 +50,20 @@ export default function MyOrdersPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    const channel = supabase
+      .channel(`buyer-order-status:${user.id}`)
+      .on('postgres_changes', {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'marketplace_orders',
+        filter: `buyer_user_id=eq.${user.id}`,
+      }, () => { void load(); })
+      .subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [user?.id, load]);
 
   const itemsByOrder = useMemo(() => {
     const map = new Map<string, OrderItem[]>();
