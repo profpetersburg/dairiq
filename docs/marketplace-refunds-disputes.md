@@ -19,8 +19,9 @@ Apply these migrations in timestamp order:
 1. `20261208220000_standalone_marketplace_refunds_disputes.sql`
 2. `20261208223000_restrict_refund_approvals_to_super_admins.sql`
 3. `20261208224000_allow_reopened_and_cancelled_order_refund_requests.sql`
+4. `20261208225000_scope_refund_case_read_access.sql`
 
-The first migration creates the case and event tables, RLS, participant RPCs, admin queue, decision and confirmation functions. The second restricts admin actions to SUPER_ADMIN and SYSTEM_ADMIN. The third supports paid orders cancelled by a supplier and allows a new request after a prior request is rejected, while keeping only one active case per order.
+The first migration creates the case and event tables, RLS, participant RPCs, admin queue, decision and confirmation functions. The second restricts admin actions to SUPER_ADMIN and SYSTEM_ADMIN. The third supports paid orders cancelled by a supplier and allows a new request after a prior request is rejected, while keeping only one active case per order. The fourth narrows case and event visibility to the buyer, the supplier and super/system administrators.
 
 ## Edge Function and secrets
 
