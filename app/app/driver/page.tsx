@@ -987,7 +987,8 @@ export default function DriverPortalPage() {
                           <div className="min-w-0">
                             <p className="font-mono text-sm font-semibold">{item.order_number}</p>
                             <p className="text-xs text-muted-foreground">{item.supplier_name}</p>
-                            {item.journey_stage === 'TO_SUPPLIER' ? <p className="mt-1 text-xs font-semibold text-primary">Driver heading to collection point</p>
+                            {item.journey_stage === 'TO_SUPPLIER' && item.assignment_status === 'IN_TRANSIT' ? <p className="mt-1 text-xs font-semibold text-primary">Driver heading to collection point</p>
+                              : item.journey_stage === 'TO_SUPPLIER' ? <p className="mt-1 text-xs font-semibold text-primary">Accepted — start navigation to collection point</p>
                               : item.journey_stage === 'AT_SUPPLIER' ? <p className="mt-1 text-xs font-semibold text-primary">At collection point — confirm goods collected</p>
                               : item.journey_stage === 'TO_BUYER' ? <p className="mt-1 text-xs font-semibold text-primary">Dispatched — heading to buyer’s farm</p>
                               : item.journey_stage === 'OFFERED' ? <p className="mt-1 text-xs font-semibold text-primary">Delivery request awaiting your response</p>
