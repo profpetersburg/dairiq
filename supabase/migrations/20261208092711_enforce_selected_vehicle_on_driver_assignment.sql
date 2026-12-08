@@ -76,6 +76,4 @@ BEGIN
   jsonb_build_object('order_id',p_order_id,'driver_id',p_driver_id,'fee_to_driver',v_quote,
    'billable_distance_km',v_billable,'vehicle_type',v_driver.vehicle_type),p_notes);
  RETURN v_assignment;
-END; $function$
-
-
+END; $function$;
