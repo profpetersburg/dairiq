@@ -435,6 +435,30 @@ export function productImageUrl(imagePath: string | null): string | null {
   return supabase.storage.from('marketplace-products').getPublicUrl(imagePath).data.publicUrl;
 }
 
+export type DriverKycDocument = {
+  id: string;
+  driver_id: string;
+  document_type: 'national-id-front' | 'national-id-back' | 'driving-licence' | 'vehicle-logbook' | 'vehicle-photo';
+  storage_path: string;
+  created_at: string;
+};
+
+export async function fetchDriverKycDocuments(driverId: string): Promise<DriverKycDocument[]> {
+  const { data, error } = await supabase
+    .from('driver_kyc_documents')
+    .select('id, driver_id, document_type, storage_path, created_at')
+    .eq('driver_id', driverId)
+    .order('created_at', { ascending: true });
+  if (error) throw error;
+  return (data ?? []) as DriverKycDocument[];
+}
+
+export async function driverKycDocumentUrl(storagePath: string): Promise<string | null> {
+  const { data, error } = await supabase.storage.from('driver-kyc').createSignedUrl(storagePath, 120);
+  if (error) return null;
+  return data?.signedUrl ?? null;
+}
+
 /** Short-lived signed URL for a private KYC document. */
 export async function kycDocumentUrl(storagePath: string): Promise<string | null> {
   const { data, error } = await supabase.storage
