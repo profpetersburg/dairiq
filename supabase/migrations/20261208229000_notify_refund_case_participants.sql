@@ -21,7 +21,7 @@ BEGIN
     '. Reason: ' || NEW.reason_code || '. Requested amount: ' || NEW.requested_amount || ' ' || NEW.currency ||
     '. Please open your supplier order in DairiQ and respond within 48 hours.';
   INSERT INTO public.marketplace_notifications(event_type,channel,recipient_user_id,recipient_address,subject,body,entity_type,entity_id,order_id,supplier_id,dedupe_key)
-  VALUES('MARKETPLACE_REFUND_REQUESTED','EMAIL',NULLIF(NEW.supplier_id::text,'')::uuid,v_supplier_email,v_subject,v_body,
+  VALUES('MARKETPLACE_REFUND_REQUESTED','EMAIL',NULL,v_supplier_email,v_subject,v_body,
     'marketplace_refund_case',NEW.id,NEW.order_id,NEW.supplier_id,'refund:'||NEW.id||':requested:supplier')
   ON CONFLICT(dedupe_key) DO NOTHING;
  ELSIF NEW.supplier_response IS DISTINCT FROM OLD.supplier_response AND NEW.supplier_response IS NOT NULL THEN
