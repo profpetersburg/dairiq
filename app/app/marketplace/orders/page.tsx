@@ -178,7 +178,11 @@ export default function MyOrdersPage() {
                   variant="outline"
                   className={orderStatusTone(order.status)}
                 >
-                  {order.fulfilment_method === 'COLLECTION' && order.status === 'DISPATCHED' ? 'Ready for collection' : order.fulfilment_method === 'COLLECTION' && order.status === 'DELIVERED' ? 'Collected' : t(`mp.status.${order.status}`)}
+                  {order.fulfilment_method === 'COLLECTION' && order.status === 'DISPATCHED' ? 'Ready for collection'
+                    : order.fulfilment_method === 'COLLECTION' && order.status === 'DELIVERED' ? 'Collected'
+                    : order.fulfilment_method === 'DELIVERY' && order.status === 'DISPATCHED' ? 'Awaiting driver collection'
+                    : order.fulfilment_method === 'DELIVERY' && order.status === 'OUT_FOR_DELIVERY' ? 'Dispatched'
+                    : t(`mp.status.${order.status}`)}
                 </Badge>
               </div>
 
