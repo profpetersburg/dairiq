@@ -1,7 +1,7 @@
 -- Standalone marketplace refund and dispute module regression tests.
 BEGIN;
 SET LOCAL search_path = public, extensions;
-SELECT plan(18);
+SELECT plan(19);
 SELECT has_table('public','marketplace_refund_cases','refund cases table exists');
 SELECT has_table('public','marketplace_refund_case_events','refund case audit events table exists');
 SELECT has_column('public','marketplace_refund_cases','provider_reference','provider refund reference is retained');
@@ -20,5 +20,6 @@ SELECT ok(NOT has_function_privilege('anon','public.create_marketplace_refund_ca
 SELECT ok(NOT has_function_privilege('anon','public.platform_decide_marketplace_refund_case(uuid,text,numeric,text)','EXECUTE'),'anonymous users cannot decide refunds');
 SELECT ok(NOT has_function_privilege('anon','public.is_marketplace_refund_admin()','EXECUTE'),'anonymous users cannot query the refund admin guard');
 SELECT ok(EXISTS(SELECT 1 FROM pg_indexes WHERE schemaname='public' AND indexname='uq_marketplace_refund_case_active_order'),'only one active refund case can exist per order');
+SELECT ok(EXISTS(SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename='marketplace_refund_cases' AND policyname='refund_case_participant_read' AND qual ILIKE '%is_marketplace_refund_admin%'),'case visibility is restricted to participants and super admins');
 SELECT * FROM finish();
 ROLLBACK;
