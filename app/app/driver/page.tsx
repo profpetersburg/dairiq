@@ -987,7 +987,7 @@ export default function DriverPortalPage() {
                           <div className="min-w-0">
                             <p className="font-mono text-sm font-semibold">{item.order_number}</p>
                             <p className="text-xs text-muted-foreground">{item.supplier_name}</p>
-                            {['TO_SUPPLIER','AT_SUPPLIER'].includes(item.journey_stage) ? <p className="mt-1 text-xs font-semibold text-primary">Next stop: Supplier collection</p> : ['TO_BUYER','AT_BUYER'].includes(item.journey_stage) ? <p className="mt-1 text-xs font-semibold text-primary">Next stop: Buyer’s farm</p> : null}
+                            {['OFFERED','TO_SUPPLIER','AT_SUPPLIER'].includes(item.journey_stage) ? <p className="mt-1 text-xs font-semibold text-primary">Next stop: Supplier collection</p> : ['TO_BUYER','AT_BUYER'].includes(item.journey_stage) ? <p className="mt-1 text-xs font-semibold text-primary">Next stop: Buyer’s farm</p> : null}
                           </div>
                           <Badge
                             variant="outline"
@@ -1133,9 +1133,9 @@ export default function DriverPortalPage() {
                     {routeItem === item.assignment_id && (
                       <DeliveryRouteMap
                         assignmentId={item.assignment_id}
-                        destinationLat={['TO_SUPPLIER','AT_SUPPLIER'].includes(item.journey_stage) ? item.supplier_lat : item.delivery_lat}
-                        destinationLng={['TO_SUPPLIER','AT_SUPPLIER'].includes(item.journey_stage) ? item.supplier_lng : item.delivery_lng}
-                        destinationAddress={['TO_SUPPLIER','AT_SUPPLIER'].includes(item.journey_stage) ? (item.supplier_address || item.supplier_name) : item.delivery_address}
+                        destinationLat={['OFFERED','TO_SUPPLIER','AT_SUPPLIER'].includes(item.journey_stage) ? item.supplier_lat : item.delivery_lat}
+                        destinationLng={['OFFERED','TO_SUPPLIER','AT_SUPPLIER'].includes(item.journey_stage) ? item.supplier_lng : item.delivery_lng}
+                        destinationAddress={['OFFERED','TO_SUPPLIER','AT_SUPPLIER'].includes(item.journey_stage) ? (item.supplier_address || item.supplier_name) : item.delivery_address}
                       />
                     )}
 
