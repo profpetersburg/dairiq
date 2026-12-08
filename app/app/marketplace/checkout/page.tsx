@@ -637,7 +637,7 @@ export default function CheckoutPage() {
                 {vehicleOptionsLoading && <p className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" />Checking vehicle capacity and nearby availability…</p>}
                 {vehicleOptionsError && (
                   <div className="rounded-md border border-amber-500/30 bg-amber-50 px-3 py-2 text-xs text-amber-900" role="status">
-                    <p className="font-semibold">No suitable delivery vehicle found</p>
+                    <p className="font-semibold">Delivery vehicle options are unavailable</p>
                     <p className="mt-1">{vehicleOptionsError}</p>
                     <p className="mt-1">This can happen when the basket exceeds configured vehicle capacity, a product is missing weight or volume details, or no verified driver with a matching vehicle is currently available near the supplier. You can try again later or choose self-collection if the supplier offers it.</p>
                   </div>
