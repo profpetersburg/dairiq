@@ -25,8 +25,9 @@ Apply these migrations in timestamp order:
 7. `20261208228000_keep_platform_finance_reconciliation_access.sql`
 8. `20261208229000_notify_refund_case_participants.sql`
 9. `20261208229100_fix_supplier_refund_notification_recipient.sql`
+10. `20261208229200_restore_finance_reconciliation_column_resolution.sql`
 
-The first migration creates the case and event tables, RLS, participant RPCs, admin queue, decision and confirmation functions. The second restricts admin actions to SUPER_ADMIN and SYSTEM_ADMIN. The third supports paid orders cancelled by a supplier and allows a new request after a prior request is rejected, while keeping only one active case per order. The fourth narrows case and event visibility to the buyer, the supplier and super/system administrators. The fifth closes older refund/dispute RPC paths to non-super admins. The sixth prevents non-super admins from moving orders into refund statuses through legacy status-transition functions. The seventh preserves the existing platform finance reconciliation read access while keeping refund issuance restricted. The eighth queues email notifications for supplier requests, supplier responses and buyer decisions; the ninth corrects the supplier recipient identity in that notification queue.
+The first migration creates the case and event tables, RLS, participant RPCs, admin queue, decision and confirmation functions. The second restricts admin actions to SUPER_ADMIN and SYSTEM_ADMIN. The third supports paid orders cancelled by a supplier and allows a new request after a prior request is rejected, while keeping only one active case per order. The fourth narrows case and event visibility to the buyer, the supplier and super/system administrators. The fifth closes older refund/dispute RPC paths to non-super admins. The sixth prevents non-super admins from moving orders into refund statuses through legacy status-transition functions. The seventh preserves the existing platform finance reconciliation read access while keeping refund issuance restricted. The eighth queues email notifications for supplier requests, supplier responses and buyer decisions; the ninth corrects the supplier recipient identity in that notification queue. The tenth reapplies the existing ambiguous-column fix for finance reconciliation after preserving its original platform-admin access rules.
 
 ## Edge Function and secrets
 
@@ -47,7 +48,7 @@ Deploy `marketplace-refund` with JWT verification enabled. It uses the existing 
 ## Promotion checklist
 
 1. Merge only this feature branch/PR after CI passes.
-2. Apply all nine migrations to production in order, checking production migration history first.
+2. Apply all ten migrations to production in order, checking production migration history first.
 3. Deploy the `marketplace-refund` Edge Function to production with JWT verification enabled.
 4. Confirm `PAYSTACK_SECRET_KEY` and `RESEND_API_KEY` are present in the production function secrets.
 5. Verify the production frontend build includes the three route integrations.
