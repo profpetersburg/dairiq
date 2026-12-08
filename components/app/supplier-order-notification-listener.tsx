@@ -30,6 +30,22 @@ export function SupplierOrderNotificationListener({
         .maybeSingle();
       if (cancelled || error || !supplier?.id) return;
 
+      const alertedOrderIds = new Set<string>();
+      const notifyPaidOrder = (record: NewOrder) => {
+        if (record.supplier_id !== supplier.id || record.status !== 'PAID' || alertedOrderIds.has(record.id)) return;
+        alertedOrderIds.add(record.id);
+        playNotificationSound('supplier');
+        window.dispatchEvent(new CustomEvent('dairiq:supplier-new-order', { detail: { orderId: record.id } }));
+        toast('New marketplace order received', {
+          description: record.order_number ? `Order ${record.order_number} is awaiting your attention.` : 'A buyer has placed an order with your store.',
+          duration: 14000,
+          action: {
+            label: 'View order',
+            onClick: () => router.push('/app/supplier/orders'),
+          },
+        });
+      };
+
       channel = supabase
         .channel(`supplier-new-orders:${supplier.id}`)
         .on(
@@ -40,20 +56,17 @@ export function SupplierOrderNotificationListener({
             table: 'marketplace_orders',
             filter: `supplier_id=eq.${supplier.id}`,
           },
-          (payload) => {
-            const order = payload.new as NewOrder;
-            if (order.supplier_id !== supplier.id) return;
-            playNotificationSound('supplier');
-            window.dispatchEvent(new CustomEvent('dairiq:supplier-new-order', { detail: { orderId: order.id } }));
-            toast('New marketplace order received', {
-              description: order.order_number ? `Order ${order.order_number} is awaiting your attention.` : 'A buyer has placed an order with your store.',
-              duration: 14000,
-              action: {
-                label: 'View order',
-                onClick: () => router.push('/app/supplier/orders'),
-              },
-            });
-          }
+          (payload) => notifyPaidOrder(payload.new as NewOrder)
+        )
+        .on(
+          'postgres_changes',
+          {
+            event: 'UPDATE',
+            schema: 'public',
+            table: 'marketplace_orders',
+            filter: `supplier_id=eq.${supplier.id}`,
+          },
+          (payload) => notifyPaidOrder(payload.new as NewOrder)
         )
         .subscribe();
     };
