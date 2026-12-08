@@ -60,7 +60,6 @@ export function RefundRequestPanel({ orderId, orderStatus, totalAmount, currency
     });
     setBusy(false);
     if(error){toast.error(error.message || 'Could not submit refund request');return;}
-    if(created?.id){const notification=await supabase.functions.invoke('marketplace-refund-notify',{body:{caseId:created.id}});if(notification.error||notification.data?.error)toast.warning('Request submitted, but the supplier email notification could not be sent.');}
     toast.success('Refund request submitted to DairiQ');
     setNewRequest(false);
     setDescription('');
@@ -73,8 +72,6 @@ export function RefundRequestPanel({ orderId, orderStatus, totalAmount, currency
     const {error}=await supabase.rpc('supplier_respond_marketplace_refund_case',{p_case_id:record.id,p_response:response.trim()});
     setBusy(false);
     if(error){toast.error(error.message || 'Could not submit supplier response');return;}
-    const notification=await supabase.functions.invoke('marketplace-refund-notify',{body:{caseId:record.id}});
-    if(notification.error||notification.data?.error)toast.warning('Response submitted, but the buyer email notification could not be sent.');
     toast.success('Response sent to DairiQ for review');
     setResponse('');
     await load();
