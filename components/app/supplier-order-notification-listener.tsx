@@ -22,8 +22,14 @@ export function SupplierOrderNotificationListener({
     let cancelled = false;
     let channel: ReturnType<typeof supabase.channel> | null = null;
     const unlockAudio = () => { void unlockNotificationSound().catch(() => undefined); };
+    const resumeAudio = () => {
+      if (document.visibilityState === 'visible') unlockAudio();
+    };
     window.addEventListener('pointerdown', unlockAudio);
+    window.addEventListener('touchend', unlockAudio, { passive: true });
     window.addEventListener('keydown', unlockAudio);
+    window.addEventListener('pageshow', resumeAudio);
+    document.addEventListener('visibilitychange', resumeAudio);
 
     const subscribe = async () => {
       const { data: supplier, error } = await supabase
@@ -77,7 +83,10 @@ export function SupplierOrderNotificationListener({
     return () => {
       cancelled = true;
       window.removeEventListener('pointerdown', unlockAudio);
+      window.removeEventListener('touchend', unlockAudio);
       window.removeEventListener('keydown', unlockAudio);
+      window.removeEventListener('pageshow', resumeAudio);
+      document.removeEventListener('visibilitychange', resumeAudio);
       if (channel) void supabase.removeChannel(channel);
     };
   }, [enabled, userId, router]);
