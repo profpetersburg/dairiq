@@ -12,6 +12,8 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { playNotificationSound } from '@/lib/notification-sound';
 import { supabase } from '@/lib/supabase';
 import { usePreferences } from '@/lib/preferences-context';
 import { useSupplier } from '@/lib/use-supplier';
@@ -42,6 +44,7 @@ export default function SupplierOrdersPage() {
   const actingRef = useRef<string | null>(null);
   const [rejecting, setRejecting] = useState<MarketplaceOrder | null>(null);
   const [rejectReason, setRejectReason] = useState('');
+  const pendingSupplierOrder = orders.find((order) => order.status === 'PAID' && rejecting?.id !== order.id) ?? null;
 
   const load = async () => {
     if (!supplier) return;
@@ -133,6 +136,16 @@ export default function SupplierOrdersPage() {
     };
   }, [supplier?.id]);
 
+  // Unlike driver offers, a paid supplier order has no response deadline. Keep the
+  // decision prompt and reminder sound active until the supplier accepts or rejects it.
+  useEffect(() => {
+    if (!pendingSupplierOrder) return;
+    const alert = () => playNotificationSound('supplier');
+    alert();
+    const repeat = window.setInterval(alert, 4000);
+    return () => window.clearInterval(repeat);
+  }, [pendingSupplierOrder?.id]);
+
   const itemsByOrder = useMemo(() => {
     const map = new Map<string, OrderItem[]>();
     for (const item of items) {
@@ -197,6 +210,48 @@ export default function SupplierOrdersPage() {
           </CardContent>
         </Card>
       )}
+
+      <Dialog open={Boolean(pendingSupplierOrder)} onOpenChange={() => { /* Supplier action is required; this prompt is intentionally persistent. */ }}>
+        <DialogContent
+          className="sm:max-w-lg"
+          onEscapeKeyDown={(event) => event.preventDefault()}
+          onPointerDownOutside={(event) => event.preventDefault()}
+          onInteractOutside={(event) => event.preventDefault()}
+        >
+          {pendingSupplierOrder && (
+            <>
+              <DialogHeader>
+                <DialogTitle>New paid marketplace order</DialogTitle>
+                <DialogDescription>
+                  Order {pendingSupplierOrder.order_number} is waiting for your decision. This order does not expire; it will remain here until you accept or reject it.
+                </DialogDescription>
+              </DialogHeader>
+              <div className="rounded-lg border border-border bg-muted/30 p-3 text-sm">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-muted-foreground">Order total</span>
+                  <strong>{formatMoney(pendingSupplierOrder.total_amount, pendingSupplierOrder.currency)}</strong>
+                </div>
+                <div className="mt-2 flex items-center justify-between gap-3">
+                  <span className="text-muted-foreground">Your earnings</span>
+                  <strong>{formatMoney(pendingSupplierOrder.supplier_payable, pendingSupplierOrder.currency)}</strong>
+                </div>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  {pendingSupplierOrder.fulfilment_method === 'COLLECTION' ? 'Buyer will collect the order.' : 'Delivery will be arranged by DairiQ after you prepare the goods.'}
+                </p>
+              </div>
+              <DialogFooter className="gap-2 sm:gap-2">
+                <Button variant="outline" onClick={() => setRejecting(pendingSupplierOrder)}>
+                  Reject order
+                </Button>
+                <Button disabled={acting === pendingSupplierOrder.id} onClick={() => void advance(pendingSupplierOrder, 'ACCEPTED')}>
+                  {acting === pendingSupplierOrder.id && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}
+                  Accept order
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {orders.length === 0 && !failed ? (
         <EmptyState
