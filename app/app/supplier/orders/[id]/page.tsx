@@ -141,7 +141,7 @@ export default function SupplierOrderDetailPage() {
     () => nearbyDrivers.filter(
       (d) => (d.relationship_status === 'ACTIVE' || d.relationship_status === 'MARKETPLACE_POOL') && d.verification_status === 'VERIFIED' && d.availability === 'AVAILABLE' && d.live_assignments === 0 && (!order?.selected_vehicle_type || d.vehicle_type === order.selected_vehicle_type)
     ),
-    [drivers]
+    [nearbyDrivers, order?.selected_vehicle_type]
   );
 
   const advance = async (next: MarketplaceOrder['status'], reason?: string) => {
