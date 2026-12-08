@@ -27,6 +27,7 @@ import {
 } from '@/lib/marketplace';
 import { cn } from '@/lib/utils';
 import { KENYA_COUNTIES, townsForCounty } from '@/lib/kenya-locations';
+import { LocationPicker } from '@/components/marketplace/location-picker';
 
 type DetailsForm = {
   supplier_type: 'INDIVIDUAL' | 'BUSINESS';
@@ -158,23 +159,14 @@ export default function SupplierOnboardingPage() {
 
   const isBusiness = details.supplier_type === 'BUSINESS';
 
-  const capturePickupLocation = () => {
-    if (!navigator.geolocation) {
-      toast.error('This device does not support location capture.');
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        setDetails((current) => ({ ...current, location_lat: position.coords.latitude, location_lng: position.coords.longitude }));
-        toast.success('Supplier pickup location captured.');
-      },
-      () => toast.error('Could not access your location. Allow location access and try again.'),
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
-    );
-  };
+
 
   const saveDetails = async () => {
     setError('');
+    if (details.location_lat == null || details.location_lng == null) {
+      setError('Please search for and select your exact pickup location, or use current location.');
+      return false;
+    }
     if (!details.legal_name.trim() || !details.country.trim()) {
       setError(t('mp.onb.required'));
       return false;
@@ -543,30 +535,16 @@ export default function SupplierOnboardingPage() {
                 />
               </div>
 
-              <div className="space-y-1.5 sm:col-span-2">
-                <Label htmlFor="d-address">{t('mp.onb.physicalAddress')}</Label>
-                <Textarea
-                  id="d-address"
-                  rows={2}
+              <div className="sm:col-span-2 rounded-lg border border-border p-3">
+                <LocationPicker
+                  label="Supplier pickup location"
                   value={details.physical_address}
-                  onChange={(e) => setDetails({ ...details, physical_address: e.target.value })}
+                  coordinates={details.location_lat != null && details.location_lng != null ? { lat: details.location_lat, lng: details.location_lng } : null}
+                  onTextChange={(value) => setDetails((current) => ({ ...current, physical_address: value, location_lat: null, location_lng: null }))}
+                  onSelect={(place) => setDetails((current) => ({ ...current, physical_address: place.address, location_lat: place.lat, location_lng: place.lng }))}
+                  onCapture={(location) => { setDetails((current) => ({ ...current, location_lat: location.lat, location_lng: location.lng })); toast.success('Supplier pickup location captured.'); }}
+                  helperText="Choose the exact point where drivers collect orders. Search by business name, address, town, village or landmark, or use current location."
                 />
-              </div>
-              <div className="space-y-2 sm:col-span-2 rounded-lg border border-border p-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p className="text-sm font-medium">Pickup GPS location</p>
-                    <p className="text-xs text-muted-foreground">Capture the exact place where drivers collect orders. This is used to calculate road distance for buyers.</p>
-                  </div>
-                  <Button type="button" size="sm" variant="outline" onClick={capturePickupLocation}>
-                    <MapPin className="mr-1.5 h-3.5 w-3.5" /> Capture location
-                  </Button>
-                </div>
-                {details.location_lat != null && details.location_lng != null ? (
-                  <p className="font-mono text-xs text-muted-foreground">{details.location_lat.toFixed(5)}, {details.location_lng.toFixed(5)}</p>
-                ) : (
-                  <p className="text-xs text-amber-700">Required to calculate automatic delivery routes.</p>
-                )}
               </div>
 
               <div className="space-y-1.5">
