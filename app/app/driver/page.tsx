@@ -445,8 +445,8 @@ export default function DriverPortalPage() {
       await driverRespondToAssignment(item.assignment_id, action, reason);
       toast.success(t('mp.drv.actionDone'));
       await load();
-    } catch {
-      toast.error(t('mp.drv.actionFailed'));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t('mp.drv.actionFailed'));
     }
     setBusy(null);
   };
@@ -1004,7 +1004,7 @@ export default function DriverPortalPage() {
                   const next = item.journey_stage === 'OFFERED' ? { action: 'ACCEPT' as const, label: 'Accept delivery request' }
                     : item.journey_stage === 'TO_SUPPLIER' && item.assignment_status === 'ACCEPTED' ? { action: 'START' as const, label: 'Start navigation to supplier' }
                     : item.journey_stage === 'TO_SUPPLIER' && item.assignment_status === 'IN_TRANSIT' ? { action: 'ARRIVE' as const, label: 'Arrived at supplier' }
-                    : item.journey_stage === 'AT_SUPPLIER' ? { action: 'PICKUP' as const, label: 'Confirm goods collected' }
+                    : item.journey_stage === 'AT_SUPPLIER' && item.order_status === 'DISPATCHED' ? { action: 'PICKUP' as const, label: 'Confirm goods collected' }
                     : item.journey_stage === 'TO_BUYER' ? { action: 'ARRIVE' as const, label: 'Arrived at buyer farm' }
                     : item.journey_stage === 'AT_BUYER' ? { action: 'COMPLETE' as const, label: 'Complete delivery' } : null;
                   const isOpen = expanded === item.assignment_id;
@@ -1022,7 +1022,8 @@ export default function DriverPortalPage() {
                             <p className="text-xs text-muted-foreground">{item.supplier_name}</p>
                             {item.journey_stage === 'TO_SUPPLIER' && item.assignment_status === 'IN_TRANSIT' ? <p className="mt-1 text-xs font-semibold text-primary">Driver heading to collection point</p>
                               : item.journey_stage === 'TO_SUPPLIER' ? <p className="mt-1 text-xs font-semibold text-primary">Accepted — start navigation to collection point</p>
-                              : item.journey_stage === 'AT_SUPPLIER' ? <p className="mt-1 text-xs font-semibold text-primary">At collection point — confirm goods collected</p>
+                              : item.journey_stage === 'AT_SUPPLIER' && item.order_status === 'DISPATCHED' ? <p className="mt-1 text-xs font-semibold text-primary">Goods marked ready — confirm collection</p>
+                              : item.journey_stage === 'AT_SUPPLIER' ? <p className="mt-1 text-xs font-semibold text-warning">At collection point — waiting for supplier to mark the order ready</p>
                               : item.journey_stage === 'TO_BUYER' ? <p className="mt-1 text-xs font-semibold text-primary">Dispatched — heading to buyer’s farm</p>
                               : item.journey_stage === 'OFFERED' ? <p className="mt-1 text-xs font-semibold text-primary">Delivery request awaiting your response</p>
                               : item.journey_stage === 'AT_BUYER' ? <p className="mt-1 text-xs font-semibold text-primary">At buyer’s farm</p> : null}
@@ -1055,6 +1056,12 @@ export default function DriverPortalPage() {
                             </p>
                           )}
                         </div>
+
+                        {item.journey_stage === 'AT_SUPPLIER' && item.order_status !== 'DISPATCHED' && (
+                          <p className="rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning-foreground">
+                            You cannot confirm collection yet. The supplier must first accept the order, prepare the goods and mark it ready for driver collection. This delivery offer has already been accepted and will not expire while you are completing the journey.
+                          </p>
+                        )}
 
                         {item.delivery_instructions && (
                           <p className="rounded-md border border-border bg-muted/40 px-2.5 py-1.5 text-xs text-muted-foreground">
