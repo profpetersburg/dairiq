@@ -1,0 +1,21 @@
+-- Standalone marketplace refund and dispute module regression tests.
+BEGIN;
+SET LOCAL search_path = public, extensions;
+SELECT plan(15);
+SELECT has_table('public','marketplace_refund_cases','refund cases table exists');
+SELECT has_table('public','marketplace_refund_case_events','refund case audit events table exists');
+SELECT has_column('public','marketplace_refund_cases','provider_reference','provider refund reference is retained');
+SELECT has_column('public','marketplace_refund_cases','supplier_response_due_at','supplier response deadline is retained');
+SELECT has_function('public','create_marketplace_refund_case',ARRAY['uuid','text','text','numeric'],'buyers can submit refund requests');
+SELECT has_function('public','supplier_respond_marketplace_refund_case',ARRAY['uuid','text'],'suppliers can respond to claims');
+SELECT has_function('public','platform_list_marketplace_refund_cases',ARRAY[]::text[],'administrators have a dedicated queue');
+SELECT has_function('public','platform_decide_marketplace_refund_case',ARRAY['uuid','text','numeric','text'],'administrators decide cases');
+SELECT has_function('public','platform_confirm_marketplace_refund',ARRAY['uuid','text','text'],'administrators confirm provider refunds');
+SELECT ok((SELECT relrowsecurity FROM pg_class WHERE oid='public.marketplace_refund_cases'::regclass),'refund case RLS is enabled');
+SELECT ok((SELECT relrowsecurity FROM pg_class WHERE oid='public.marketplace_refund_case_events'::regclass),'refund event RLS is enabled');
+SELECT ok(NOT has_table_privilege('anon','public.marketplace_refund_cases','SELECT'),'anonymous users cannot read refund cases');
+SELECT ok(NOT has_table_privilege('authenticated','public.marketplace_refund_cases','INSERT'),'clients cannot insert cases directly');
+SELECT ok(NOT has_function_privilege('anon','public.create_marketplace_refund_case(uuid,text,text,numeric)','EXECUTE'),'anonymous users cannot submit refund cases');
+SELECT ok(NOT has_function_privilege('anon','public.platform_decide_marketplace_refund_case(uuid,text,numeric,text)','EXECUTE'),'anonymous users cannot decide refunds');
+SELECT * FROM finish();
+ROLLBACK;
