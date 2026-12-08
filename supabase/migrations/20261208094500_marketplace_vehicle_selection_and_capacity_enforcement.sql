@@ -232,21 +232,4 @@ $function$
 REVOKE ALL ON FUNCTION public.supplier_catalogue_with_dimensions() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.supplier_catalogue_with_dimensions() TO authenticated;
 
-CREATE OR REPLACE FUNCTION public.guard_marketplace_supplier_delivery_enabled()
- RETURNS trigger
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-BEGIN
- IF NEW.fulfilment_method='DELIVERY' AND NOT EXISTS(
-   SELECT 1 FROM public.suppliers s WHERE s.id=NEW.supplier_id AND s.marketplace_delivery_enabled=true AND s.status='APPROVED'
- ) THEN
-   RAISE EXCEPTION 'This supplier is not currently offering marketplace delivery' USING ERRCODE='22023';
- END IF;
- RETURN NEW;
-END; $function$
-
-DROP TRIGGER IF EXISTS trg_guard_marketplace_supplier_delivery_enabled ON public.marketplace_orders;
-CREATE TRIGGER trg_guard_marketplace_supplier_delivery_enabled BEFORE INSERT OR UPDATE OF fulfilment_method ON public.marketplace_orders FOR EACH ROW EXECUTE FUNCTION public.guard_marketplace_supplier_delivery_enabled();
 NOTIFY pgrst,'reload schema';
