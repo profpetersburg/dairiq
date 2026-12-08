@@ -69,6 +69,8 @@ export type CatalogueProduct = {
   unit: string;
   pack_size: number | null;
   pack_size_unit: string | null;
+  unit_weight_kg: number | null;
+  unit_volume_litres: number | null;
   currency: string;
   unit_price: number;
   effective_price: number;
@@ -94,6 +96,8 @@ export type SupplierProduct = {
   unit: string;
   pack_size: number | null;
   pack_size_unit: string | null;
+  unit_weight_kg: number | null;
+  unit_volume_litres: number | null;
   currency: string;
   unit_price: number;
   effective_price: number;
