@@ -702,12 +702,12 @@ export type DeliveryDriver = {
   updated_at: string;
 };
 
-export type DriverRelationshipStatus = 'INVITED' | 'ACTIVE' | 'DECLINED' | 'SUSPENDED' | 'ENDED';
+export type DriverRelationshipStatus = 'INVITED' | 'ACTIVE' | 'DECLINED' | 'SUSPENDED' | 'ENDED' | 'MARKETPLACE_POOL';
 
 /** A driver as the supplier sees them, from `supplier_drivers()`. */
 export type SupplierDriver = {
   driver_id: string;
-  relationship_id: string;
+  relationship_id: string | null;
   full_name: string;
   phone: string;
   email: string | null;
