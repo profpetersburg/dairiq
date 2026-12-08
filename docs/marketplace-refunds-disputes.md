@@ -9,7 +9,7 @@ This feature is deliberately isolated so it can be promoted independently of mar
 - Supplier response integration: `app/app/supplier/orders/[id]/page.tsx`
 - Super-admin workspace: `app/app/platform/marketplace/refunds/page.tsx`
 - Admin entry point: `app/app/platform/marketplace/page.tsx`
-- Edge Functions: `supabase/functions/marketplace-refund/index.ts` and `supabase/functions/marketplace-refund-notify/index.ts`
+- Edge Function: `supabase/functions/marketplace-refund/index.ts`
 - Regression tests: `supabase/tests/marketplace_refunds.test.sql`
 
 ## Database migrations
@@ -30,7 +30,7 @@ The first migration creates the case and event tables, RLS, participant RPCs, ad
 
 ## Edge Function and secrets
 
-Deploy `marketplace-refund` and `marketplace-refund-notify` with JWT verification enabled. The former uses the existing `PAYSTACK_SECRET_KEY` secret; the latter authenticates the case participant and invokes the existing service-role-only `marketplace-notifications` worker. Never expose the Paystack or service-role secrets to the browser. The notification worker requires `RESEND_API_KEY` for email delivery; notification events are written to the existing deduplicated outbox.
+Deploy `marketplace-refund` with JWT verification enabled. It uses the existing `PAYSTACK_SECRET_KEY` secret. Never expose the Paystack or service-role secrets to the browser. Refund events enter the existing deduplicated marketplace notification outbox and are delivered by the established once-per-minute scheduled worker; the worker requires `RESEND_API_KEY` for email delivery.
 
 - Paystack-collected transactions: the function initiates a refund using the original successful transaction reference, uses a stable DairiQ refund reference to avoid duplicate requests, and checks the Paystack refund status.
 - A Paystack refund is reconciled to the DairiQ ledger only after Paystack reports `processed`.
