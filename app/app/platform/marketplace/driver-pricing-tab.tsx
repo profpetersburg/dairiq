@@ -84,7 +84,7 @@ export default function DriverPricingTab() {
       return;
     }
     setSaving(rule.vehicle_type);
-    const { error } = await supabase.rpc('set_marketplace_driver_pricing', {
+    const { error } = await supabase.rpc('set_marketplace_driver_pricing_capacity', {
       p_vehicle_type: rule.vehicle_type, p_base_fee: Number(rule.base_fee), p_per_km_rate: Number(rule.per_km_rate),
       p_minimum_fee: Number(rule.minimum_fee), p_rural_return_multiplier: Number(rule.rural_return_multiplier),
       p_waiting_free_minutes: Number(rule.waiting_free_minutes), p_waiting_interval_minutes: Number(rule.waiting_interval_minutes),
