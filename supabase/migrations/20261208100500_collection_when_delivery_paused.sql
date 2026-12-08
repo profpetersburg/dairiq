@@ -1,4 +1,0 @@
-DROP TRIGGER IF EXISTS trg_guard_marketplace_supplier_delivery_enabled ON public.marketplace_orders;
-CREATE TRIGGER trg_guard_marketplace_supplier_delivery_enabled
-BEFORE UPDATE OF fulfilment_method ON public.marketplace_orders
-FOR EACH ROW EXECUTE FUNCTION public.guard_marketplace_supplier_delivery_enabled();
