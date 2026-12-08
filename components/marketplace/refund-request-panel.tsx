@@ -76,7 +76,7 @@ export function RefundRequestPanel({ orderId, orderStatus, totalAmount, currency
   };
 
   if(loading) return <div className="flex justify-center py-4"><Loader2 className="h-5 w-5 animate-spin"/></div>;
-  if(mode==='buyer' && !record && ['PAID','ACCEPTED','PREPARING','DISPATCHED','OUT_FOR_DELIVERY','DELIVERED','DISPUTED'].includes(orderStatus)) return (
+  if(mode==='buyer' && !record && ['PAID','ACCEPTED','PREPARING','DISPATCHED','OUT_FOR_DELIVERY','DELIVERED','DISPUTED','CANCELLED'].includes(orderStatus)) return (
     <Card><CardHeader className="pb-2"><CardTitle className="flex items-center gap-2 text-base"><RotateCcw className="h-4 w-4"/>Request a refund</CardTitle></CardHeader>
       <CardContent className="space-y-3">
         <p className="text-sm text-muted-foreground">Tell DairiQ what went wrong. Your request will be reviewed by the supplier and a DairiQ administrator. Suppliers cannot approve or issue refunds.</p>
