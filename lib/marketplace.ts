@@ -956,6 +956,7 @@ export type BuyerDeliveryRow = {
   assignment_status: AssignmentStatus | null;
   driver_name: string | null;
   updated_at: string;
+  journey_stage: 'OFFERED' | 'TO_SUPPLIER' | 'AT_SUPPLIER' | 'TO_BUYER' | 'AT_BUYER' | 'COMPLETED' | 'FAILED' | 'DECLINED' | null;
 };
 
 export async function fetchBuyerActiveDeliveries(): Promise<BuyerDeliveryRow[]> {
