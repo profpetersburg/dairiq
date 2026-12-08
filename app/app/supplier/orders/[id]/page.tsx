@@ -21,7 +21,7 @@ import { usePreferences } from '@/lib/preferences-context';
 import { useSupplier } from '@/lib/use-supplier';
 import {
   fetchOrderItems, fetchOrderPayments, fetchAssignments, fetchDeliveryProof,
-  fetchDeliveryLocations, fetchSupplierDrivers, assignOrderToDriver,
+  fetchDeliveryLocations, fetchNearbySupplierDrivers, assignOrderToDriver,
   deliveryProofUrl,
   vehicleLabelKey,
   formatMoney, formatQuantity, formatDate,
@@ -98,7 +98,7 @@ export default function SupplierOrderDetailPage() {
       const [lines, pays, driverRows, assignmentRows] = await Promise.all([
         fetchOrderItems([record.id]),
         fetchOrderPayments([record.id]),
-        fetchSupplierDrivers(),
+        fetchNearbySupplierDrivers(),
         fetchAssignments([record.id]),
       ]);
       setItems(lines);
@@ -136,7 +136,7 @@ export default function SupplierOrderDetailPage() {
 
   const eligibleDrivers = useMemo(
     () => drivers.filter(
-      (d) => d.relationship_status === 'ACTIVE' && d.verification_status === 'VERIFIED' && d.availability === 'AVAILABLE' && d.live_assignments === 0
+      (d) => d.relationship_status === 'ACTIVE' && d.verification_status === 'VERIFIED' && d.availability === 'AVAILABLE' && d.live_assignments === 0 && (!order?.selected_vehicle_type || d.vehicle_type === order.selected_vehicle_type)
     ),
     [drivers]
   );
