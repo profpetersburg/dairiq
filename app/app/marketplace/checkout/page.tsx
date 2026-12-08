@@ -25,6 +25,7 @@ import {
   quoteMarketplaceRoute, type MarketplaceOrder, type MarketplaceRouteQuote,
 } from '@/lib/marketplace';
 import { cn } from '@/lib/utils';
+import { LocationPicker } from '@/components/marketplace/location-picker';
 
 type Stage = 'form' | 'paying' | 'placed';
 type PayMethod = 'mpesa' | 'paystack';
@@ -163,32 +164,14 @@ export default function CheckoutPage() {
   const deliveryFee = fulfilmentMethod === 'COLLECTION' ? 0 : selectedVehicle?.deliveryFee ?? null;
   const total = subtotal + (deliveryFee ?? 0);
 
-  const captureLocation = useCallback(() => {
-    if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      toast.error(t('mp.checkout.locationUnsupported'));
-      return;
-    }
-    setLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
-        setLocating(false);
-        toast.success(t('mp.checkout.locationCaptured'));
-      },
-      () => {
-        setLocating(false);
-        toast.error(t('mp.checkout.locationDenied'));
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
-    );
-  }, [t]);
+
 
   const handlePlaceOrder = async () => {
     if (!basket) return;
     setError('');
     if (fulfilmentMethod === 'DELIVERY') {
       if (!address.trim()) { setError(t('mp.checkout.missingAddress')); return; }
-      if (!coords) { setError('Capture your delivery location to calculate the road distance and delivery charge.'); return; }
+      if (!coords) { setError('Choose a delivery location from the search results or use current location to calculate the road distance and delivery charge.'); return; }
       if (!routeQuote || Date.parse(routeQuote.expiresAt) <= Date.now()) { setError('Your road-distance quote is missing or has expired. Please recalculate the route.'); return; }
       if (!selectedVehicleType || !selectedVehicle) { setError('Select an available vehicle for this delivery.'); return; }
       if (deliveryFee == null) { setError('The delivery charge is still being calculated. Please wait and try again.'); return; }
@@ -596,16 +579,15 @@ export default function CheckoutPage() {
                 </div>
               ) : (
                 <>
-              <div className="space-y-1.5">
-                <Label htmlFor="address">{t('mp.checkout.address')}</Label>
-                <Textarea
-                  id="address"
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  placeholder={t('mp.checkout.addressPlaceholder')}
-                  rows={2}
-                />
-              </div>
+              <LocationPicker
+                label="Delivery destination"
+                value={address}
+                coordinates={coords}
+                onTextChange={(value) => { setAddress(value); setCoords(null); }}
+                onSelect={(place) => { setAddress(place.address); setCoords({ lat: place.lat, lng: place.lng }); }}
+                onCapture={(location) => { setCoords(location); toast.success('Delivery location captured.'); }}
+                helperText="Search for an address, town, village, landmark or business and select a result. You can also use your device's current location."
+              />
 
               <div className="space-y-1.5">
                 <Label htmlFor="instructions">{t('mp.checkout.instructions')}</Label>
@@ -625,7 +607,7 @@ export default function CheckoutPage() {
                 </div>
                 {!coords && (
                   <p className="rounded-md border border-sky-500/25 bg-sky-50 px-3 py-2 text-xs text-sky-800">
-                    Capture your drop-off location below first. We need the road distance to calculate the delivery fee and check nearby vehicles.
+                    Search for your drop-off location or use current location above. We need its map coordinates to calculate the delivery fee and check nearby vehicles.
                   </p>
                 )}
                 {coords && !routeQuote && routeLoading && (
@@ -677,30 +659,7 @@ export default function CheckoutPage() {
                   </>
                 )}
               </div>
-              <div className="rounded-tile border border-border p-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="flex items-center gap-1.5 text-sm font-medium">
-                      <MapPin className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
-                      {coords ? 'Delivery location captured' : 'Capture your drop-off location'}
-                    </p>
-                    {coords && (
-                      <p className="mt-0.5 font-mono text-xs text-muted-foreground">
-                        {coords.lat.toFixed(5)}, {coords.lng.toFixed(5)}
-                      </p>
-                    )}
-                  </div>
-                  {coords ? (
-                    <Button variant="ghost" size="sm" onClick={() => setCoords(null)}>
-                      {t('mp.checkout.clearLocation')}
-                    </Button>
-                  ) : (
-                    <Button variant="outline" size="sm" onClick={captureLocation} disabled={locating}>
-                      {locating ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : 'Capture drop-off location'}
-                    </Button>
-                  )}
-                </div>
-              </div>
+
               {routeLoading && <p className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Calculating road route…</p>}
               {routeError && <p className="rounded-md border border-amber-500/30 bg-amber-50 px-3 py-2 text-xs text-amber-800">{routeError}</p>}
               {routeQuote && <p className="text-xs text-muted-foreground">Road route: <strong>{routeQuote.roadDistanceKm.toFixed(2)} km</strong>{routeQuote.durationSeconds != null ? ` · approx. ${Math.max(1, Math.round(routeQuote.durationSeconds / 60))} min` : ''} · quote valid for 15 minutes</p>}
