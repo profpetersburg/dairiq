@@ -96,6 +96,7 @@ export default function DriverPortalPage() {
   const [expanded, setExpanded] = useState<string | null>(null);
   const [proofDraft, setProofDraft] = useState<Record<string, ProofDraft>>({});
   const watchRef = useRef<number | null>(null);
+  const presenceWatchRef = useRef<number | null>(null);
 
   const [failItem, setFailItem] = useState<DriverQueueItem | null>(null);
   const [failReason, setFailReason] = useState('');
@@ -208,6 +209,37 @@ export default function DriverPortalPage() {
       }
     };
   }, [queue, driver?.accepts_location_tracking]);
+
+  // When a verified driver is on duty and has explicitly consented to location tracking,
+  // keep only a short-lived current GPS fix so nearby marketplace orders can find idle drivers.
+  useEffect(() => {
+    if (presenceWatchRef.current !== null && 'geolocation' in navigator) {
+      navigator.geolocation.clearWatch(presenceWatchRef.current);
+      presenceWatchRef.current = null;
+    }
+    if (!driver || !driver.is_active || driver.verification_status !== 'VERIFIED' ||
+        driver.availability !== 'AVAILABLE' || !driver.accepts_location_tracking ||
+        !('geolocation' in navigator)) return;
+
+    presenceWatchRef.current = navigator.geolocation.watchPosition(
+      (position) => {
+        if (position.coords.accuracy != null && position.coords.accuracy > 100) return;
+        void supabase.rpc('record_driver_presence_location', {
+          p_latitude: position.coords.latitude,
+          p_longitude: position.coords.longitude,
+          p_accuracy_m: position.coords.accuracy ?? null,
+        });
+      },
+      () => { /* location is optional; the driver can still work from supplier-linked jobs */ },
+      { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 }
+    );
+    return () => {
+      if (presenceWatchRef.current !== null) {
+        navigator.geolocation.clearWatch(presenceWatchRef.current);
+        presenceWatchRef.current = null;
+      }
+    };
+  }, [driver?.id, driver?.is_active, driver?.verification_status, driver?.availability, driver?.accepts_location_tracking]);
 
   const register = async () => {
     setFormError('');
@@ -811,7 +843,7 @@ export default function DriverPortalPage() {
                     {driver.accepts_location_tracking ? t('mp.drv.trackingOn') : t('mp.drv.trackingOff')}
                   </p>
                   <p className="mt-0.5 text-xs text-muted-foreground">
-                    {t('mp.drv.trackingRetention', { days: settings?.location_retention_days ?? 30 })}
+                    {t('mp.drv.trackingRetention', { days: settings?.location_retention_days ?? 30 })}\n                    {driver.accepts_location_tracking && driver.availability === 'AVAILABLE' ? ' Your current location is also shared with nearby marketplace suppliers while you are available; it is removed when you go off duty or withdraw consent.' : ''}
                   </p>
                 </div>
               </div>
