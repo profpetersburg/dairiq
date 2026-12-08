@@ -136,7 +136,7 @@ export default function SupplierOrderDetailPage() {
 
   const eligibleDrivers = useMemo(
     () => drivers.filter(
-      (d) => d.relationship_status === 'ACTIVE' && d.verification_status === 'VERIFIED' && d.availability === 'AVAILABLE' && d.live_assignments === 0 && (!order?.selected_vehicle_type || d.vehicle_type === order.selected_vehicle_type)
+      (d) => (d.relationship_status === 'ACTIVE' || d.relationship_status === 'MARKETPLACE_POOL') && d.verification_status === 'VERIFIED' && d.availability === 'AVAILABLE' && d.live_assignments === 0 && (!order?.selected_vehicle_type || d.vehicle_type === order.selected_vehicle_type)
     ),
     [drivers]
   );
