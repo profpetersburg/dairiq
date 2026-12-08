@@ -1,7 +1,7 @@
 -- Standalone marketplace refund and dispute module regression tests.
 BEGIN;
 SET LOCAL search_path = public, extensions;
-SELECT plan(15);
+SELECT plan(17);
 SELECT has_table('public','marketplace_refund_cases','refund cases table exists');
 SELECT has_table('public','marketplace_refund_case_events','refund case audit events table exists');
 SELECT has_column('public','marketplace_refund_cases','provider_reference','provider refund reference is retained');
@@ -11,11 +11,14 @@ SELECT has_function('public','supplier_respond_marketplace_refund_case',ARRAY['u
 SELECT has_function('public','platform_list_marketplace_refund_cases',ARRAY[]::text[],'administrators have a dedicated queue');
 SELECT has_function('public','platform_decide_marketplace_refund_case',ARRAY['uuid','text','numeric','text'],'administrators decide cases');
 SELECT has_function('public','platform_confirm_marketplace_refund',ARRAY['uuid','text','text'],'administrators confirm provider refunds');
+SELECT has_function('public','is_marketplace_refund_admin',ARRAY[]::text[],'refund approvals have a dedicated super-admin guard');
 SELECT ok((SELECT relrowsecurity FROM pg_class WHERE oid='public.marketplace_refund_cases'::regclass),'refund case RLS is enabled');
 SELECT ok((SELECT relrowsecurity FROM pg_class WHERE oid='public.marketplace_refund_case_events'::regclass),'refund event RLS is enabled');
 SELECT ok(NOT has_table_privilege('anon','public.marketplace_refund_cases','SELECT'),'anonymous users cannot read refund cases');
 SELECT ok(NOT has_table_privilege('authenticated','public.marketplace_refund_cases','INSERT'),'clients cannot insert cases directly');
 SELECT ok(NOT has_function_privilege('anon','public.create_marketplace_refund_case(uuid,text,text,numeric)','EXECUTE'),'anonymous users cannot submit refund cases');
 SELECT ok(NOT has_function_privilege('anon','public.platform_decide_marketplace_refund_case(uuid,text,numeric,text)','EXECUTE'),'anonymous users cannot decide refunds');
+SELECT ok(NOT has_function_privilege('anon','public.is_marketplace_refund_admin()','EXECUTE'),'anonymous users cannot query the refund admin guard');
+SELECT ok(EXISTS(SELECT 1 FROM pg_indexes WHERE schemaname='public' AND indexname='uq_marketplace_refund_case_active_order'),'only one active refund case can exist per order');
 SELECT * FROM finish();
 ROLLBACK;
