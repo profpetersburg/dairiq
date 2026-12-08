@@ -208,7 +208,7 @@ function DeliveryCard({
           <div className="flex flex-wrap items-center gap-2">
             {row.journey_stage === 'TO_SUPPLIER' && (
               <Badge variant="outline" className="text-xs border-brand-200 bg-brand-50 text-brand-700">
-                Driver heading to collection point
+                {row.assignment_status === 'IN_TRANSIT' ? 'Driver heading to collection point' : 'Driver accepted — preparing to head to collection point'}
               </Badge>
             )}
             {row.journey_stage === 'AT_SUPPLIER' && (
@@ -315,7 +315,7 @@ function TrackingPanel({ track, row }: { track: TrackState | null; row: BuyerDel
 
       {tr.journey_stage === 'TO_SUPPLIER' && (
         <Badge variant="outline" className="w-fit border-brand-200 bg-brand-50 text-brand-700">
-          Driver heading to collection point
+          {tr.assignment_status === 'IN_TRANSIT' ? 'Driver heading to collection point' : 'Driver accepted — preparing to head to collection point'}
         </Badge>
       )}
       {tr.journey_stage === 'AT_SUPPLIER' && (
