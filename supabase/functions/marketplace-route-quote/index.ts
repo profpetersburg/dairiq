@@ -45,33 +45,23 @@ Deno.serve(async (req: Request) => {
 
     const body = await req.json().catch(() => ({}));
     const supplierId = typeof body.supplierId === "string" ? body.supplierId : "";
-    const zoneId = typeof body.zoneId === "string" ? body.zoneId : "";
     const destinationLat = body.destinationLat;
     const destinationLng = body.destinationLng;
-    if (!supplierId || !zoneId || !validCoordinate(destinationLat, destinationLng)) {
-      return json({ error: "Select a delivery zone and capture a valid delivery location." }, 400);
+    if (!supplierId || !validCoordinate(destinationLat, destinationLng)) {
+      return json({ error: "Select a supplier and capture a valid delivery location." }, 400);
     }
 
     const admin = createClient(supabaseUrl, serviceKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
 
-    const [{ data: supplier, error: supplierError }, { data: zone, error: zoneError }] = await Promise.all([
-      admin.from("suppliers")
-        .select("id,status,marketplace_delivery_enabled,location_lat,location_lng")
-        .eq("id", supplierId)
-        .maybeSingle(),
-      admin.from("supplier_delivery_zones")
-        .select("id,supplier_id,is_active")
-        .eq("id", zoneId)
-        .maybeSingle(),
-    ]);
+    const { data: supplier, error: supplierError } = await admin.from("suppliers")
+      .select("id,status,marketplace_delivery_enabled,location_lat,location_lng")
+      .eq("id", supplierId)
+      .maybeSingle();
 
     if (supplierError || !supplier || supplier.status !== "APPROVED" || supplier.marketplace_delivery_enabled !== true) {
       return json({ error: "This supplier is not currently approved for marketplace orders." }, 404);
-    }
-    if (zoneError || !zone || zone.supplier_id !== supplierId || !zone.is_active) {
-      return json({ error: "Choose an active delivery zone for this supplier." }, 400);
     }
     if (!validCoordinate(supplier.location_lat, supplier.location_lng)) {
       return json({
