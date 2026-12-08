@@ -45,6 +45,7 @@ export type Supplier = {
   physical_address: string | null;
   location_lat: number | null;
   location_lng: number | null;
+  marketplace_delivery_enabled: boolean;
   country: string | null;
   county: string | null;
   town: string | null;
@@ -125,6 +126,9 @@ export type MarketplaceOrder = {
   discount_total: number;
   delivery_fee: number;
   fulfilment_method: 'DELIVERY' | 'COLLECTION';
+  selected_vehicle_type: string | null;
+  delivery_weight_kg: number | null;
+  delivery_volume_litres: number | null;
   delivery_distance_km: number | null;
   tax_total: number;
   total_amount: number;
