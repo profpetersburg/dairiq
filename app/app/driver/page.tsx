@@ -97,6 +97,10 @@ export default function DriverPortalPage() {
   const [proofDraft, setProofDraft] = useState<Record<string, ProofDraft>>({});
   const watchRef = useRef<number | null>(null);
   const presenceWatchRef = useRef<number | null>(null);
+  const lastPresenceSentAtRef = useRef(0);
+  const [presenceStatus, setPresenceStatus] = useState<'idle' | 'requesting' | 'active' | 'error' | 'ineligible'>('idle');
+  const [presenceMessage, setPresenceMessage] = useState('');
+  const [presenceUpdatedAt, setPresenceUpdatedAt] = useState<string | null>(null);
 
   const [failItem, setFailItem] = useState<DriverQueueItem | null>(null);
   const [failReason, setFailReason] = useState('');
@@ -210,30 +214,96 @@ export default function DriverPortalPage() {
     };
   }, [queue, driver?.accepts_location_tracking]);
 
-  // When a verified driver is on duty and has explicitly consented to location tracking,
-  // keep only a short-lived current GPS fix so nearby marketplace orders can find idle drivers.
+  // Publish a fresh, consented GPS fix for idle-driver discovery. Request a one-off
+  // position immediately (watchPosition alone can appear silent on some browsers),
+  // then keep the position current while the driver portal remains foregrounded.
   useEffect(() => {
     if (presenceWatchRef.current !== null && 'geolocation' in navigator) {
       navigator.geolocation.clearWatch(presenceWatchRef.current);
       presenceWatchRef.current = null;
     }
-    if (!driver || !driver.is_active || driver.verification_status !== 'VERIFIED' ||
-        driver.availability !== 'AVAILABLE' || !driver.accepts_location_tracking ||
-        !('geolocation' in navigator)) return;
+    lastPresenceSentAtRef.current = 0;
+    setPresenceUpdatedAt(null);
 
-    presenceWatchRef.current = navigator.geolocation.watchPosition(
-      (position) => {
-        if (position.coords.accuracy != null && position.coords.accuracy > 100) return;
-        void supabase.rpc('record_driver_presence_location', {
-          p_latitude: position.coords.latitude,
-          p_longitude: position.coords.longitude,
-          p_accuracy_m: position.coords.accuracy ?? null,
-        });
-      },
-      () => { /* location is optional; the driver can still work from supplier-linked jobs */ },
-      { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 }
+    if (!driver || !driver.is_active || driver.verification_status !== 'VERIFIED' ||
+        driver.availability !== 'AVAILABLE' || !driver.accepts_location_tracking) {
+      setPresenceStatus('ineligible');
+      setPresenceMessage(!driver ? 'Driver profile unavailable.' :
+        !driver.is_active ? 'Your driver profile is inactive.' :
+        driver.verification_status !== 'VERIFIED' ? 'Your driver profile must be verified before appearing as a nearby driver.' :
+        driver.availability !== 'AVAILABLE' ? 'Set your availability to Available to appear to nearby buyers.' :
+        'Enable location tracking consent in your driver profile to appear to nearby buyers.');
+      return;
+    }
+    if (!('geolocation' in navigator)) {
+      setPresenceStatus('error');
+      setPresenceMessage('This browser does not support location services.');
+      return;
+    }
+
+    let disposed = false;
+    setPresenceStatus('requesting');
+    setPresenceMessage('Waiting for your device to provide a GPS location. Allow location access when prompted.');
+
+    const publishPresence = async (position: GeolocationPosition) => {
+      if (disposed) return;
+      const accuracy = position.coords.accuracy;
+      if (accuracy != null && accuracy > 100) {
+        setPresenceStatus('requesting');
+        setPresenceMessage(`GPS accuracy is currently ${Math.round(accuracy)}m. Waiting for a more accurate fix (100m or better).`);
+        return;
+      }
+      // Avoid unnecessary database writes when the browser emits frequent GPS updates.
+      const now = Date.now();
+      if (now - lastPresenceSentAtRef.current < 10000) return;
+      lastPresenceSentAtRef.current = now;
+      const { data, error } = await supabase.rpc('record_driver_presence_location', {
+        p_latitude: position.coords.latitude,
+        p_longitude: position.coords.longitude,
+        p_accuracy_m: accuracy ?? null,
+      });
+      if (disposed) return;
+      if (error) {
+        lastPresenceSentAtRef.current = 0;
+        setPresenceStatus('error');
+        setPresenceMessage(`Could not publish your GPS location: ${error.message}`);
+        console.error('[driver-presence] RPC failed', error);
+        return;
+      }
+      if (data !== true) {
+        setPresenceStatus('ineligible');
+        setPresenceMessage('The server did not accept this GPS fix. Check that you are verified, active, available and have location tracking consent enabled.');
+        return;
+      }
+      setPresenceStatus('active');
+      setPresenceMessage('Your current location is being shared securely with nearby marketplace buyers while you are available.');
+      setPresenceUpdatedAt(new Date(position.timestamp || Date.now()).toLocaleTimeString());
+    };
+
+    const onPositionError = (error: GeolocationPositionError) => {
+      if (disposed) return;
+      setPresenceStatus('error');
+      const reason = error.code === error.PERMISSION_DENIED
+        ? 'Location permission is blocked. Allow location access for this site in your browser settings, then reload the driver portal.'
+        : error.code === error.POSITION_UNAVAILABLE
+          ? 'Your device could not determine its location. Check device location services and try again.'
+          : 'The GPS request timed out. Keep the driver portal open and try again.';
+      setPresenceMessage(reason);
+    };
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => { void publishPresence(position); },
+      onPositionError,
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 }
     );
+    presenceWatchRef.current = navigator.geolocation.watchPosition(
+      (position) => { void publishPresence(position); },
+      onPositionError,
+      { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 }
+    );
+
     return () => {
+      disposed = true;
       if (presenceWatchRef.current !== null) {
         navigator.geolocation.clearWatch(presenceWatchRef.current);
         presenceWatchRef.current = null;
@@ -693,6 +763,23 @@ export default function DriverPortalPage() {
           </Badge>
         </div>
       </div>
+
+      <Card className={presenceStatus === 'active' ? 'border-primary/30 bg-primary/5' : presenceStatus === 'error' ? 'border-destructive/30 bg-destructive/5' : ''}>
+        <CardContent className="flex items-start gap-3 p-4">
+          <MapPin className={cn('mt-0.5 h-5 w-5 shrink-0', presenceStatus === 'active' ? 'text-primary' : presenceStatus === 'error' ? 'text-destructive' : 'text-muted-foreground')} />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold">
+              {presenceStatus === 'active' ? 'GPS location sharing is active' :
+                presenceStatus === 'requesting' ? 'Waiting for GPS location' :
+                presenceStatus === 'error' ? 'GPS location unavailable' :
+                presenceStatus === 'ineligible' ? 'Not currently discoverable by nearby buyers' : 'GPS location status'}
+            </p>
+            <p className="mt-0.5 text-sm text-muted-foreground">{presenceMessage || 'Your location is only used to match you with nearby deliveries while you are available.'}</p>
+            {presenceUpdatedAt && <p className="mt-1 text-xs text-muted-foreground">Last location update: {presenceUpdatedAt}</p>}
+          </div>
+          {presenceStatus === 'error' && <Button size="sm" variant="outline" onClick={() => { void load(); }}>Refresh</Button>}
+        </CardContent>
+      </Card>
 
       {failed && (
         <Card className="border-destructive/30 bg-destructive/5" role="alert">
