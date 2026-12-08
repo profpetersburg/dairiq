@@ -42,7 +42,7 @@ export function RefundRequestPanel({ orderId, orderStatus, totalAmount, currency
   const load = useCallback(async () => {
     if (!user) return;
     setLoading(true);
-    const {data,error}=await supabase.from('marketplace_refund_cases').select('*').eq('order_id',orderId).maybeSingle();
+    const {data,error}=await supabase.from('marketplace_refund_cases').select('*').eq('order_id',orderId).order('created_at',{ascending:false}).limit(1).maybeSingle();
     if (error) { toast.error('Unable to load refund case'); }
     setRecord((data as RefundCase|null) ?? null);
     setLoading(false);
