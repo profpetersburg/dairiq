@@ -178,6 +178,20 @@ export default function OrderDetailPage() {
     load();
   }, [load]);
 
+  useEffect(() => {
+    if (!orderId) return;
+    const channel = supabase
+      .channel(`buyer-order-detail:${orderId}`)
+      .on('postgres_changes', {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'marketplace_orders',
+        filter: `id=eq.${orderId}`,
+      }, () => { void load(); })
+      .subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [orderId, load]);
+
   const transition = async (status: MarketplaceOrder['status'], reason?: string) => {
     if (!order) return;
     if (actingRef.current) return;
@@ -313,7 +327,11 @@ export default function OrderDetailPage() {
           </p>
         </div>
         <Badge variant="outline" className={cn('text-sm', orderStatusTone(order.status))}>
-          {order.fulfilment_method === 'COLLECTION' && order.status === 'DISPATCHED' ? 'Ready for collection' : order.fulfilment_method === 'COLLECTION' && order.status === 'DELIVERED' ? 'Collected' : t(`mp.status.${order.status}`)}
+          {order.fulfilment_method === 'COLLECTION' && order.status === 'DISPATCHED' ? 'Ready for collection'
+            : order.fulfilment_method === 'COLLECTION' && order.status === 'DELIVERED' ? 'Collected'
+            : order.fulfilment_method === 'DELIVERY' && order.status === 'DISPATCHED' ? 'Awaiting driver collection'
+            : order.fulfilment_method === 'DELIVERY' && order.status === 'OUT_FOR_DELIVERY' ? 'Dispatched'
+            : t(`mp.status.${order.status}`)}
         </Badge>
       </div>
 
@@ -381,7 +399,11 @@ export default function OrderDetailPage() {
                     ) : index === timelineIndex ? (
                       <span className="h-1.5 w-1.5 rounded-full bg-primary" />
                     ) : null}
-                    {order.fulfilment_method === 'COLLECTION' && step === 'DISPATCHED' ? 'Ready for collection' : order.fulfilment_method === 'COLLECTION' && step === 'DELIVERED' ? 'Collected' : t(`mp.status.${step}`)}
+                    {order.fulfilment_method === 'COLLECTION' && step === 'DISPATCHED' ? 'Ready for collection'
+                      : order.fulfilment_method === 'COLLECTION' && step === 'DELIVERED' ? 'Collected'
+                      : order.fulfilment_method === 'DELIVERY' && step === 'DISPATCHED' ? 'Ready for driver collection'
+                      : order.fulfilment_method === 'DELIVERY' && step === 'OUT_FOR_DELIVERY' ? 'Dispatched'
+                      : t(`mp.status.${step}`)}
                   </div>
                   {index < TIMELINE.length - 1 && (
                     <span className="text-muted-foreground/40">—</span>
