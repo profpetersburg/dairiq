@@ -376,7 +376,7 @@ export default function DriverPortalPage() {
     if (allFiles.some(file => file.size > 10 * 1024 * 1024)) return setFormError('Each document must be 10 MB or smaller.');
     if (allFiles.some(file => !['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(file.type))) return setFormError('Documents must be JPG, PNG, WebP or PDF files.');
     setBusy('register');
-    const uploadedPaths: string[] = [];
+    const uploadedDocuments: { document_type: string; storage_path: string }[] = [];
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error('Please sign in again before submitting your application.');
@@ -388,14 +388,14 @@ export default function DriverPortalPage() {
           contentType: file.type, upsert: false,
         });
         if (error) throw error;
-        uploadedPaths.push(path);
+        uploadedDocuments.push({ document_type: kind, storage_path: path });
       };
       await uploadDocument('national-id-front', kycFiles.idFront);
       await uploadDocument('national-id-back', kycFiles.idBack);
       await uploadDocument('driving-licence', kycFiles.licence);
       await uploadDocument('vehicle-logbook', kycFiles.logbook);
       await uploadDocument('vehicle-photo', kycFiles.vehiclePhoto);
-      await registerAsDriver({
+      const registeredDriver = await registerAsDriver({
         fullName: form.fullName.trim(),
         phone: `+${normalizedPhone}`,
         email: form.email.trim() || null,
@@ -408,11 +408,22 @@ export default function DriverPortalPage() {
         licenceNumber: isMotorVehicle ? form.licenceNumber.trim().toUpperCase() : null,
         acceptsTracking: form.acceptsTracking,
       });
+      const { data: { user: currentUser } } = await supabase.auth.getUser();
+      if (!currentUser) throw new Error('Your session expired. Please sign in again.');
+      const { error: documentError } = await supabase.from('driver_kyc_documents').insert(
+        uploadedDocuments.map((document) => ({
+          driver_id: registeredDriver.id,
+          uploaded_by: currentUser.id,
+          document_type: document.document_type,
+          storage_path: document.storage_path,
+        }))
+      );
+      if (documentError) throw documentError;
       toast.success('Application submitted. Your documents are private and your driver profile is pending verification.');
       setKycFiles({ idFront: null, idBack: null, licence: null, logbook: null, vehiclePhoto: null });
       await load();
     } catch (error) {
-      if (uploadedPaths.length) await supabase.storage.from('driver-kyc').remove(uploadedPaths);
+      if (uploadedDocuments.length) await supabase.storage.from('driver-kyc').remove(uploadedDocuments.map((document) => document.storage_path));
       setFormError(error instanceof Error ? error.message : t('mp.drv.registerFailed'));
     }
     setBusy(null);
