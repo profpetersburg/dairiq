@@ -64,3 +64,11 @@ Deploy `marketplace-refund` with JWT verification enabled. It uses the existing 
 - Do not create test refunds against real payments.
 - The existing ledger refund function supports one refund ledger event per order; this module permits one active case and one final refund event per order. Partial refunds are supported as the final approved amount for that case.
 - Partial refunds use the existing pro-rata supplier-payable reduction and configured commission-refund policy. Driver earnings are not automatically clawed back; any recovery from a driver must be handled separately under an agreed delivery-failure policy. Refunds of delivery-fee components are not separately allocated by this module.
+
+## Production release record
+
+- Released to production on 2026-12-08 in commit `deacf4c1d9b22dd078ea597ad27130a38940ff2b` (PR #14).
+- All ten feature migrations were applied to the production Supabase project.
+- `marketplace-refund` Edge Function is active with JWT verification enabled.
+- Production smoke checks confirmed the refund tables, status guard, notification outbox trigger, scheduled notification worker and finance reconciliation fix.
+- No real customer refund was initiated during deployment.
