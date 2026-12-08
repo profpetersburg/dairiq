@@ -938,6 +938,11 @@ export type BuyerTracking = {
   last_ping_at: string | null;
   last_ping_age_seconds: number | null;
   tracking_active: boolean;
+  journey_stage: 'OFFERED' | 'TO_SUPPLIER' | 'AT_SUPPLIER' | 'TO_BUYER' | 'AT_BUYER' | 'COMPLETED' | 'FAILED' | 'DECLINED' | null;
+  supplier_name: string | null;
+  supplier_address: string | null;
+  supplier_lat: number | null;
+  supplier_lng: number | null;
 };
 
 /** Rows of `buyer_active_deliveries()` — the buyer's orders currently being delivered. */
