@@ -618,16 +618,64 @@ export default function CheckoutPage() {
                 />
               </div>
 
-              <div className="space-y-2 rounded-tile border border-border p-3">
-                <div className="flex items-center justify-between gap-2"><Label>Choose your delivery vehicle</Label>{loadSummary && <span className="text-xs text-muted-foreground">{loadSummary.weightKg.toFixed(1)} kg load</span>}</div>
-                {vehicleOptionsLoading && <p className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin"/>Checking vehicle capacity and nearby availability…</p>}
-                {vehicleOptionsError && <p className="rounded-md border border-amber-500/30 bg-amber-50 px-3 py-2 text-xs text-amber-800">{vehicleOptionsError}</p>}
-                {vehicleOptions.map((vehicle) => <button key={vehicle.vehicleType} type="button" onClick={() => setSelectedVehicleType(vehicle.vehicleType)} className={cn('w-full rounded-lg border p-3 text-left',selectedVehicleType===vehicle.vehicleType?'border-brand-300 bg-brand-50':'border-border hover:bg-muted')}>
-                  <div className="flex items-center justify-between gap-2"><span className="font-medium text-sm">{vehicle.vehicleType.replaceAll('_',' ')}</span><span className="font-semibold text-sm">{formatMoney(vehicle.deliveryFee,basket.currency)}</span></div>
-                  <p className="mt-1 text-xs text-muted-foreground">Capacity up to {Number(vehicle.maxLoadKg).toLocaleString()} kg · {vehicle.availableCount} eligible vehicle(s) · {vehicle.availabilityLabel}</p>
-                  {vehicle.maxVolumeLitres != null && <p className="text-xs text-muted-foreground">Cargo volume up to {Number(vehicle.maxVolumeLitres).toLocaleString()} litres</p>}
-                  {vehicle.isRural && <p className="mt-1 text-xs text-muted-foreground">Rural route pricing applies (over 20 km)</p>}
-                </button>)}
+              <div className="space-y-3 rounded-tile border border-border p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="delivery-vehicle">Choose your delivery vehicle</Label>
+                  {loadSummary && <span className="text-xs text-muted-foreground">{loadSummary.weightKg.toFixed(1)} kg load</span>}
+                </div>
+                {!coords && (
+                  <p className="rounded-md border border-sky-500/25 bg-sky-50 px-3 py-2 text-xs text-sky-800">
+                    Capture your drop-off location below first. We need the road distance to calculate the delivery fee and check nearby vehicles.
+                  </p>
+                )}
+                {coords && !routeQuote && routeLoading && (
+                  <p className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" />Calculating your route before checking vehicles…</p>
+                )}
+                {coords && !routeQuote && !routeLoading && routeError && (
+                  <p className="rounded-md border border-amber-500/30 bg-amber-50 px-3 py-2 text-xs text-amber-800">We could not calculate the road route, so vehicle options and delivery prices are not available yet. {routeError}</p>
+                )}
+                {vehicleOptionsLoading && <p className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" />Checking vehicle capacity and nearby availability…</p>}
+                {vehicleOptionsError && (
+                  <div className="rounded-md border border-amber-500/30 bg-amber-50 px-3 py-2 text-xs text-amber-900" role="status">
+                    <p className="font-semibold">No suitable delivery vehicle found</p>
+                    <p className="mt-1">{vehicleOptionsError}</p>
+                    <p className="mt-1">This can happen when the basket exceeds configured vehicle capacity, a product is missing weight or volume details, or no verified driver with a matching vehicle is currently available near the supplier. You can try again later or choose self-collection if the supplier offers it.</p>
+                  </div>
+                )}
+                {vehicleOptions.length > 0 && (
+                  <>
+                    <select
+                      id="delivery-vehicle"
+                      value={selectedVehicleType}
+                      onChange={(event) => setSelectedVehicleType(event.target.value)}
+                      disabled={vehicleOptionsLoading}
+                      className="h-11 w-full rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      <option value="">Select an available vehicle…</option>
+                      {vehicleOptions.map((vehicle) => (
+                        <option key={vehicle.vehicleType} value={vehicle.vehicleType}>
+                          {vehicle.vehicleType.replaceAll('_', ' ')} · up to {Number(vehicle.maxLoadKg).toLocaleString()} kg · {vehicle.availableCount} available · {formatMoney(vehicle.deliveryFee, basket.currency)}
+                        </option>
+                      ))}
+                    </select>
+                    {selectedVehicle && (
+                      <div className="rounded-md border border-brand-200 bg-brand-50 px-3 py-3 text-sm">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold">{selectedVehicle.vehicleType.replaceAll('_', ' ')}</span>
+                          <span className="font-semibold">{formatMoney(selectedVehicle.deliveryFee, basket.currency)}</span>
+                        </div>
+                        <p className="mt-1 text-xs text-brand-900">
+                          Load capacity: up to {Number(selectedVehicle.maxLoadKg).toLocaleString()} kg
+                          {selectedVehicle.maxVolumeLitres != null ? ` · Cargo volume: up to ${Number(selectedVehicle.maxVolumeLitres).toLocaleString()} litres` : ''}
+                        </p>
+                        <p className="mt-1 text-xs text-brand-900">
+                          {selectedVehicle.availableCount} eligible vehicle(s) currently available · {selectedVehicle.availabilityLabel}
+                        </p>
+                        {selectedVehicle.isRural && <p className="mt-1 text-xs text-brand-900">Rural route pricing applies (over 20 km).</p>}
+                      </div>
+                    )}
+                  </>
+                )}
               </div>
               <div className="rounded-tile border border-border p-3">
                 <div className="flex items-start justify-between gap-2">
