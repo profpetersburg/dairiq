@@ -47,7 +47,7 @@ Deploy `marketplace-refund` with JWT verification enabled. It uses the existing 
 ## Promotion checklist
 
 1. Merge only this feature branch/PR after CI passes.
-2. Apply the three migrations to production in order, checking production migration history first.
+2. Apply all nine migrations to production in order, checking production migration history first.
 3. Deploy the `marketplace-refund` Edge Function to production with JWT verification enabled.
 4. Confirm `PAYSTACK_SECRET_KEY` and `RESEND_API_KEY` are present in the production function secrets.
 5. Verify the production frontend build includes the three route integrations.
@@ -62,3 +62,4 @@ Deploy `marketplace-refund` with JWT verification enabled. It uses the existing 
 - A provider response of pending/processing is not a completed refund.
 - Do not create test refunds against real payments.
 - The existing ledger refund function supports one refund ledger event per order; this module permits one active case and one final refund event per order. Partial refunds are supported as the final approved amount for that case.
+- Partial refunds use the existing pro-rata supplier-payable reduction and configured commission-refund policy. Driver earnings are not automatically clawed back; any recovery from a driver must be handled separately under an agreed delivery-failure policy. Refunds of delivery-fee components are not separately allocated by this module.
