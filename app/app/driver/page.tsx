@@ -162,6 +162,15 @@ export default function DriverPortalPage() {
     load();
   }, [load]);
 
+  // Keep driver requests fresh and process expired 90-second offers while the portal is open.
+  useEffect(() => {
+    if (!driver?.id) return;
+    const interval = window.setInterval(async () => {
+      try { setQueue(await fetchDriverQueue()); } catch { /* retain the last known queue until the next refresh */ }
+    }, 15000);
+    return () => window.clearInterval(interval);
+  }, [driver?.id]);
+
   // Refresh the queue immediately when the app-wide realtime listener receives
   // a new assignment for this driver.
   useEffect(() => {
