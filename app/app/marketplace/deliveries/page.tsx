@@ -183,6 +183,21 @@ function DeliveryCard({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {row.journey_stage === 'TO_SUPPLIER' && (
+              <Badge variant="outline" className="text-xs border-brand-200 bg-brand-50 text-brand-700">
+                Driver heading to collection point
+              </Badge>
+            )}
+            {row.journey_stage === 'AT_SUPPLIER' && (
+              <Badge variant="outline" className="text-xs border-brand-200 bg-brand-50 text-brand-700">
+                Driver at collection point
+              </Badge>
+            )}
+            {row.journey_stage === 'TO_BUYER' && (
+              <Badge variant="outline" className="text-xs border-brand-200 bg-brand-50 text-brand-700">
+                Dispatched — heading to farm
+              </Badge>
+            )}
             {row.assignment_status && (
               <Badge variant="outline" className={cn('text-xs', assignmentStatusTone(row.assignment_status))}>
                 {t(`mp.drv.status.${row.assignment_status}`)}
