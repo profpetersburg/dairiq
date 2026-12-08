@@ -973,6 +973,12 @@ export async function fetchSupplierDrivers(): Promise<SupplierDriver[]> {
   return (data ?? []) as SupplierDriver[];
 }
 
+export async function fetchNearbySupplierDrivers(): Promise<SupplierDriver[]> {
+  const { data, error } = await supabase.rpc('supplier_nearby_drivers');
+  if (error) throw error;
+  return (data ?? []) as SupplierDriver[];
+}
+
 /** A driver as the platform review screen sees them, from `marketplace_driver_review_queue()`. */
 export type DriverReviewRow = {
   driver_id: string;
