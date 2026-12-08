@@ -1,3 +1,7 @@
+-- Fix: marketplace_reconciliation's OUT parameters share names with the columns it
+-- selects (supplier_id, net_payable, ...), so bare references inside the query were
+-- ambiguous. Tell PL/pgSQL to resolve those names to the column, which is what the
+-- query means, while the RETURNS TABLE column names stay as the client expects them.
 CREATE OR REPLACE FUNCTION public.marketplace_reconciliation(
   p_from timestamptz DEFAULT NULL,
   p_to timestamptz DEFAULT NULL
@@ -21,6 +25,7 @@ STABLE
 SECURITY DEFINER
 SET search_path TO 'public'
 AS $function$
+#variable_conflict use_column
 DECLARE
   v_from timestamptz := COALESCE(p_from, now() - interval '90 days');
   v_to timestamptz := COALESCE(p_to, now());
@@ -39,8 +44,7 @@ BEGIN
   money AS (
     SELECT
       p.supplier_id,
-      SUM(CASE WHEN p.status = 'SUCCEEDED' THEN p.amount ELSE 0 END) AS collected,
-      SUM(CASE WHEN p.status = 'SUCCEEDED' THEN 1 ELSE 0 END) AS payments_count
+      SUM(CASE WHEN p.status = 'SUCCEEDED' THEN p.amount ELSE 0 END) AS collected
     FROM marketplace_payments p
     WHERE p.created_at >= v_from AND p.created_at < v_to
     GROUP BY p.supplier_id
@@ -54,63 +58,67 @@ BEGIN
     WHERE l.created_at >= v_from AND l.created_at < v_to
     GROUP BY l.supplier_id
   ),
-  settlements AS (
+  settled AS (
     SELECT
       s.supplier_id,
-      SUM(CASE WHEN s.status IN ('AVAILABLE', 'PROCESSING', 'PAID') THEN s.net_payable ELSE 0 END) AS settled
+      SUM(CASE WHEN s.status IN ('AVAILABLE', 'PROCESSING', 'PAID') THEN s.net_payable ELSE 0 END) AS settled_amount
     FROM supplier_settlements s
     WHERE s.created_at >= v_from AND s.created_at < v_to
     GROUP BY s.supplier_id
   ),
-  payouts AS (
+  paid AS (
     SELECT
       po.supplier_id,
-      SUM(CASE WHEN po.status = 'PAID' THEN po.amount ELSE 0 END) AS paid_out
+      SUM(CASE WHEN po.status = 'PAID' THEN po.amount ELSE 0 END) AS paid_out_amount
     FROM supplier_payouts po
     WHERE po.created_at >= v_from AND po.created_at < v_to
     GROUP BY po.supplier_id
   ),
+  order_roll AS (
+    SELECT
+      wo.supplier_id,
+      COUNT(*) FILTER (
+        WHERE wo.status <> 'PENDING_PAYMENT' AND wo.status <> 'CANCELLED'
+      )::integer AS orders_count,
+      SUM(CASE WHEN wo.status <> 'PENDING_PAYMENT' AND wo.status <> 'CANCELLED'
+               THEN wo.commission_amount ELSE 0 END) AS commission_earned,
+      SUM(CASE WHEN wo.status = 'DELIVERED' THEN wo.supplier_payable ELSE 0 END) AS net_payable_amount,
+      MAX(wo.currency) AS currency_code
+    FROM windowed_orders wo
+    GROUP BY wo.supplier_id
+  ),
   supplier_ids AS (
     SELECT supplier_id FROM money
     UNION SELECT supplier_id FROM ledger
-    UNION SELECT supplier_id FROM settlements
-    UNION SELECT supplier_id FROM payouts
-    UNION SELECT supplier_id FROM windowed_orders
+    UNION SELECT supplier_id FROM settled
+    UNION SELECT supplier_id FROM paid
+    UNION SELECT supplier_id FROM order_roll
   )
   SELECT
     si.supplier_id,
     COALESCE(s.trading_name, s.legal_name, 'Unknown supplier'),
-    COALESCE(o.orders_count, 0),
+    COALESCE(orl.orders_count, 0),
     COALESCE(m.collected, 0),
-    COALESCE(o.commission_earned, 0),
+    COALESCE(orl.commission_earned, 0),
     COALESCE(l.refunded, 0),
     COALESCE(l.commission_reversed, 0),
-    COALESCE(o.net_payable, 0),
-    COALESCE(st.settled, 0),
-    COALESCE(pa.paid_out, 0),
-    COALESCE(o.net_payable, 0) - COALESCE(pa.paid_out, 0),
-    COALESCE(o.currency, 'KES')
+    COALESCE(orl.net_payable_amount, 0),
+    COALESCE(st.settled_amount, 0),
+    COALESCE(pa.paid_out_amount, 0),
+    COALESCE(orl.net_payable_amount, 0) - COALESCE(pa.paid_out_amount, 0),
+    COALESCE(orl.currency_code, 'KES')
   FROM supplier_ids si
   LEFT JOIN suppliers s ON s.id = si.supplier_id
   LEFT JOIN money m ON m.supplier_id = si.supplier_id
   LEFT JOIN ledger l ON l.supplier_id = si.supplier_id
-  LEFT JOIN settlements st ON st.supplier_id = si.supplier_id
-  LEFT JOIN payouts pa ON pa.supplier_id = si.supplier_id
-  LEFT JOIN (
-    SELECT
-      wo.supplier_id,
-      COUNT(*) FILTER (WHERE wo.status <> 'PENDING_PAYMENT' AND wo.status <> 'CANCELLED')::integer AS orders_count,
-      SUM(CASE WHEN wo.status <> 'PENDING_PAYMENT' AND wo.status <> 'CANCELLED'
-               THEN wo.commission_amount ELSE 0 END) AS commission_earned,
-      SUM(CASE WHEN wo.status = 'DELIVERED' THEN wo.supplier_payable ELSE 0 END) AS net_payable,
-      MAX(wo.currency) AS currency
-    FROM windowed_orders wo
-    GROUP BY wo.supplier_id
-  ) o ON o.supplier_id = si.supplier_id
-  ORDER BY COALESCE(o.net_payable, 0) - COALESCE(pa.paid_out, 0) DESC;
+  LEFT JOIN settled st ON st.supplier_id = si.supplier_id
+  LEFT JOIN paid pa ON pa.supplier_id = si.supplier_id
+  LEFT JOIN order_roll orl ON orl.supplier_id = si.supplier_id
+  ORDER BY
+    COALESCE(orl.net_payable_amount, 0) - COALESCE(pa.paid_out_amount, 0) DESC,
+    si.supplier_id;
 END;
 $function$;
 
-REVOKE ALL ON FUNCTION public.marketplace_reconciliation(timestamptz, timestamptz) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.marketplace_reconciliation(timestamptz, timestamptz) TO service_role;
-GRANT EXECUTE ON FUNCTION public.marketplace_reconciliation(timestamptz,timestamptz) TO authenticated,service_role;
+REVOKE ALL ON FUNCTION public.marketplace_reconciliation(timestamptz,timestamptz) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.marketplace_reconciliation(timestamptz,timestamptz) TO authenticated, service_role;
