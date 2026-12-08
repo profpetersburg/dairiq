@@ -123,7 +123,7 @@ Deno.serve(async (req: Request) => {
       .insert({
         buyer_user_id: user.id,
         supplier_id: supplierId,
-        delivery_zone_id: zoneId,
+        delivery_zone_id: null,
         origin_lat: supplier.location_lat,
         origin_lng: supplier.location_lng,
         destination_lat: destinationLat,
