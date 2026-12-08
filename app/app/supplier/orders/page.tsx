@@ -142,7 +142,7 @@ export default function SupplierOrdersPage() {
             const lines = itemsByOrder.get(order.id) ?? [];
             const next = SUPPLIER_NEXT_STATUS[order.status];
             const isAwaitingPayment = order.status === 'PENDING_PAYMENT';
-            const canReject = ['PAID', 'ACCEPTED', 'PREPARING', 'DISPATCHED'].includes(order.status);
+            const canReject = ['PAID', 'ACCEPTED', 'PREPARING'].includes(order.status);
             return (
               <Card key={order.id}>
                 <CardContent className="space-y-3 p-4">
