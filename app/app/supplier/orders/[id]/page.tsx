@@ -32,6 +32,7 @@ import {
   type SupplierDriver,
 } from '@/lib/marketplace';
 import { OrderChat } from '@/components/order/order-chat';
+import { RefundRequestPanel } from '@/components/marketplace/refund-request-panel';
 import { DeliveryRouteMap } from '@/components/driver/delivery-route-map';
 import { cn } from '@/lib/utils';
 
@@ -350,6 +351,8 @@ export default function SupplierOrderDetailPage() {
           </CardContent>
         </Card>
       )}
+
+      <RefundRequestPanel orderId={order.id} orderStatus={order.status} totalAmount={Number(order.total_amount)} currency={order.currency} mode="supplier" />
 
       <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
         <div className="space-y-4">
