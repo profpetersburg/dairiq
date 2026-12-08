@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import {
   Loader2, AlertTriangle, Percent, Users, History, ShieldCheck, FileText,
   CreditCard, Check, X, Ban, RotateCcw, BarChart3, Truck, Wallet, Headset,
@@ -295,6 +296,7 @@ export default function MarketplaceAdminPage() {
       <div>
         <h1 className="font-display text-2xl font-bold">{t('mp.admin.title')}</h1>
         <p className="mt-0.5 text-sm text-muted-foreground">{t('mp.admin.subtitle')}</p>
+        <div className="mt-3"><Link href="/app/platform/marketplace/refunds" className="inline-flex items-center rounded-md border border-border px-3 py-2 text-sm font-medium hover:bg-muted">Refunds &amp; Disputes</Link></div>
       </div>
 
       <div className="flex flex-wrap gap-1 rounded-lg border border-border p-1">
