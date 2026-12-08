@@ -466,7 +466,7 @@ export async function browseProducts(params: BrowseParams = {}): Promise<Catalog
 }
 
 export async function fetchSupplierCatalogue(): Promise<SupplierProduct[]> {
-  const { data, error } = await supabase.rpc('supplier_catalogue');
+  const { data, error } = await supabase.rpc('supplier_catalogue_with_dimensions');
   if (error) throw error;
   return (data ?? []) as SupplierProduct[];
 }
