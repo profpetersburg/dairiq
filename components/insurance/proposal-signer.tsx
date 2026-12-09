@@ -27,11 +27,13 @@ export function ProposalSigner({
   farmName,
   existingDoc,
   onSigned,
+  onGenerated,
 }: {
   application: InsuranceApplication;
   farmName: string;
   existingDoc?: InsuranceDocument | undefined;
   onSigned: () => void;
+  onGenerated: () => void;
 }) {
   const { user } = useAuth();
   const [stage, setStage] = useState<Stage>('idle');
@@ -68,6 +70,16 @@ export function ProposalSigner({
         toast.warning(`Proposal has ${issues.length} incomplete mandatory field(s). The PDF will be generated but cannot be submitted until these are resolved.`);
       }
       const blob = generateProposalPdf({ application, animals, farmName });
+      if (!user) throw new Error('You must be signed in to save the generated proposal.');
+      const unsignedPath = `${user.id}/${application.id}/proposal-unsigned-${Date.now()}.pdf`;
+      const unsignedFile = await blobToFile(blob, `proposal-unsigned-${application.application_reference}.pdf`);
+      const { error: storeErr } = await supabase.storage.from('insurance-documents')
+        .upload(unsignedPath, unsignedFile, { contentType: 'application/pdf', upsert: false });
+      if (storeErr) throw new Error(`Could not save generated proposal: ${storeErr.message}`);
+      const { error: pathErr } = await supabase.from('insurance_applications')
+        .update({ unsigned_proposal_path: unsignedPath }).eq('id', application.id);
+      if (pathErr) throw new Error(`Could not record generated proposal: ${pathErr.message}`);
+      onGenerated();
       setUnsignedBlob(blob);
       const url = URL.createObjectURL(blob);
       setPreviewUrl(url);

@@ -32,6 +32,7 @@ export function DocumentsSection({ applicationId, application, farmName, onAllCo
   application: InsuranceApplication;
   farmName: string;
   onAllConfirmed: (allConfirmed: boolean) => void;
+  onApplicationUpdated: () => void;
 }) {
   const { t } = usePreferences();
   const { user } = useAuth();
@@ -172,7 +173,8 @@ export function DocumentsSection({ applicationId, application, farmName, onAllCo
         application={application}
         farmName={farmName}
         existingDoc={signedProposalDoc}
-        onSigned={loadDocuments}
+        onSigned={async () => { await loadDocuments(); onApplicationUpdated(); }}
+        onGenerated={onApplicationUpdated}
       />
 
       <Card>

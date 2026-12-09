@@ -341,7 +341,11 @@ Deno.serve(async (req: Request) => {
 
             // Cache products — non-blocking, don't fail the test if caching has issues
             try {
-              for (const p of products) {
+              if (auth.sandbox) {
+        // Staging must expose only the synthetic sandbox product; retain real products but hide them.
+        await admin.from("insurance_products").update({ is_active: false }).neq("modela_product_id", "SYNTHETIC-LIVESTOCK");
+      }
+      for (const p of products) {
                 const prod = p as Record<string, unknown>;
                 await admin.from("insurance_products").upsert({
                   modela_product_id: String(prod.code || prod.id || prod.product_id),
@@ -350,7 +354,7 @@ Deno.serve(async (req: Request) => {
                   cover_options: Array.isArray(prod.requirements) ? prod.requirements.filter((r: Record<string, unknown>) => String(r.path || "").startsWith("cover.")) : [],
                   required_fields: Array.isArray(prod.requirements) ? prod.requirements : [],
                   required_documents: Array.isArray(prod.document_kinds) ? prod.document_kinds.map((d: string) => ({ type: d, label: d, required: true })) : [],
-                  is_active: true,
+                  is_active: auth.sandbox ? String(prod.code || prod.id || prod.product_id) === "SYNTHETIC-LIVESTOCK" : true,
                   raw: prod,
                   cached_at: new Date().toISOString(),
                 }, { onConflict: "modela_product_id" });
@@ -398,6 +402,10 @@ Deno.serve(async (req: Request) => {
 
       const data = await res.json();
       const products = Array.isArray(data) ? data : (Array.isArray(data.products) ? data.products : []);
+      if (auth.sandbox) {
+        // Staging must expose only the synthetic sandbox product; retain real products but hide them.
+        await admin.from("insurance_products").update({ is_active: false }).neq("modela_product_id", "SYNTHETIC-LIVESTOCK");
+      }
       for (const p of products) {
         const prod = p as Record<string, unknown>;
         await admin.from("insurance_products").upsert({
@@ -407,7 +415,7 @@ Deno.serve(async (req: Request) => {
           cover_options: Array.isArray(prod.requirements) ? prod.requirements.filter((r: Record<string, unknown>) => String(r.path || "").startsWith("cover.")) : [],
           required_fields: Array.isArray(prod.requirements) ? prod.requirements : [],
           required_documents: Array.isArray(prod.document_kinds) ? prod.document_kinds.map((d: string) => ({ type: d, label: d, required: true })) : [],
-          is_active: true,
+          is_active: auth.sandbox ? String(prod.code || prod.id || prod.product_id) === "SYNTHETIC-LIVESTOCK" : true,
           raw: prod,
           cached_at: new Date().toISOString(),
         }, { onConflict: "modela_product_id" });
@@ -695,16 +703,55 @@ Deno.serve(async (req: Request) => {
         return json(mock);
       }
 
-      // Upload to Modela as multipart form data. The "kind" field tells
-      // Modela which kind of document this is — confirmed by testing against
-      // the live API (the product schema uses "document_kinds" but the
-      // multipart upload field is singular "kind"). The Idempotency-Key
-      // header is required by Modela for document uploads — it deduplicates
-      // retries. Content-Type is intentionally omitted so fetch sets the
-      // multipart boundary automatically.
-      console.log("[modela-proxy] Upload kind:", docType, "file_name:", docRow.file_name, "order_id:", appRow.modela_order_id);
+      // Sandbox accepts only Modela's fixed synthetic PDF fixture. Keep the
+      // farmer's original document in its existing storage path, but fetch
+      // and retain the exact Modela fixture separately for the sandbox upload.
+      // Production continues to upload the farmer-provided PDF unchanged.
+      let modelaFile: Blob = fileData;
+      let modelaFileName = docRow.file_name;
+      let fixtureStoragePath: string | null = null;
+
+      if (auth.sandbox) {
+        const fixtureStartedAt = Date.now();
+        const fixtureRes = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/document-fixture`);
+        if (!fixtureRes.ok) {
+          const fixtureError = await fixtureRes.text();
+          await admin.from("insurance_documents").update({ upload_status: "pending" }).eq("id", document_id);
+          await logRequest(admin, "GET /orders/document-fixture", "GET", applicationId, appRow.modela_order_id, fixtureRes.status, fixtureError.slice(0, 500), 0, "FAILED", Date.now() - fixtureStartedAt);
+          return json({ error: "Could not retrieve Modela's synthetic document fixture", status: fixtureRes.status }, 502);
+        }
+
+        const fixtureBytes = await fixtureRes.arrayBuffer();
+        const fixtureHeader = new Uint8Array(fixtureBytes.slice(0, 5));
+        const fixtureSignature = new TextDecoder().decode(fixtureHeader);
+        if (fixtureSignature !== "%PDF-" || fixtureBytes.byteLength === 0 || fixtureBytes.byteLength > 1024 * 1024) {
+          await admin.from("insurance_documents").update({ upload_status: "pending" }).eq("id", document_id);
+          await logRequest(admin, "GET /orders/document-fixture", "GET", applicationId, appRow.modela_order_id, fixtureRes.status, "Fixture response was not a valid PDF within 1 MiB", 0, "FAILED", Date.now() - fixtureStartedAt);
+          return json({ error: "Modela returned an invalid or oversized synthetic PDF fixture" }, 502);
+        }
+
+        fixtureStoragePath = `sandbox-fixtures/${applicationId}/${document_id}.pdf`;
+        const fixtureBlob = new Blob([fixtureBytes], { type: "application/pdf" });
+        const { error: fixtureStoreError } = await admin.storage.from("insurance-documents").upload(
+          fixtureStoragePath,
+          fixtureBlob,
+          { contentType: "application/pdf", upsert: true },
+        );
+        if (fixtureStoreError) {
+          await admin.from("insurance_documents").update({ upload_status: "pending" }).eq("id", document_id);
+          return json({ error: "Could not securely retain Modela's synthetic fixture in staging storage" }, 500);
+        }
+
+        await logRequest(admin, "GET /orders/document-fixture", "GET", applicationId, appRow.modela_order_id, fixtureRes.status, null, 0, "COMPLETED", Date.now() - fixtureStartedAt);
+        modelaFile = fixtureBlob;
+        modelaFileName = `modela-synthetic-${docType}.pdf`;
+      }
+
+      // Upload multipart form data with the document kind and persisted
+      // idempotency key. Content-Type is omitted so fetch sets the boundary.
+      console.log("[modela-proxy] Upload kind:", docType, "file_name:", modelaFileName, "order_id:", appRow.modela_order_id, "sandbox:", auth.sandbox);
       const formData = new FormData();
-      formData.append("file", new Blob([fileData], { type: "application/pdf" }), docRow.file_name);
+      formData.append("file", modelaFile, modelaFileName);
       formData.append("kind", docType);
 
       const res = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/documents/`, {
@@ -742,7 +789,7 @@ Deno.serve(async (req: Request) => {
         rejection_reason: null,
       }).eq("id", document_id);
 
-      return json({ ...resData, sandbox: false, document_type: docType });
+      return json({ ...resData, sandbox: auth.sandbox, synthetic: auth.sandbox, cover_in_force: false, document_type: docType, source_document_retained: true, fixture_stored: !!fixtureStoragePath });
     }
 
     // --- Request quote ---
@@ -751,7 +798,7 @@ Deno.serve(async (req: Request) => {
       if (!auth) return json({ error: "Modela authentication failed" }, 502);
 
       const { data: appRow } = await admin.from("insurance_applications")
-        .select("modela_order_id, quote_idempotency_key, status")
+        .select("modela_order_id, quote_idempotency_key, status, unsigned_proposal_path, proposal_signed")
         .eq("id", applicationId)
         .maybeSingle();
       if (!appRow?.modela_order_id) return json({ error: "Application must be submitted first" }, 400);
@@ -773,9 +820,9 @@ Deno.serve(async (req: Request) => {
         .eq("upload_status", "confirmed");
       const confirmedTypes = new Set((confirmedDocs || []).map((d) => d.document_type));
       const missingDocs = requiredDocTypes.filter((t) => !confirmedTypes.has(t));
-      if (missingDocs.length > 0 && !auth.sandbox) {
+      if (missingDocs.length > 0 || !appRow.proposal_signed || !appRow.unsigned_proposal_path) {
         return json({
-          error: "All five mandatory documents must be uploaded and confirmed before requesting a quote.",
+          error: "Generate and save the unsigned proposal, upload the signed proposal and all four supporting documents, and wait for all five to be confirmed before requesting a quote.",
           missing_documents: missingDocs,
         }, 400);
       }
@@ -848,6 +895,7 @@ Deno.serve(async (req: Request) => {
         // so a retry sends the same key — Modela deduplicates.
         await admin.from("insurance_applications").update({
           status: "SUBMITTED",
+          quote_requested_at: null,
         }).eq("id", applicationId);
         const missingDocs = resData.missing_documents as string[] | undefined;
         return json({ error: "Quote request failed", detail: resText.slice(0, 1000), status: res.status, field_errors: resData, missing_documents: missingDocs }, 502);
@@ -1027,8 +1075,19 @@ Deno.serve(async (req: Request) => {
       const auth = await getModelaToken(admin);
       if (!auth) return json({ error: "Modela authentication failed" }, 502);
 
-      const { data: appRow } = await admin.from("insurance_applications").select("modela_order_id").eq("id", applicationId).maybeSingle();
+      const { data: appRow } = await admin.from("insurance_applications")
+        .select("modela_order_id, quote_requested_at, unsigned_proposal_path, proposal_signed")
+        .eq("id", applicationId).maybeSingle();
       if (!appRow?.modela_order_id) return json({ error: "Application has not been submitted" }, 400);
+      if (!appRow.quote_requested_at || !appRow.unsigned_proposal_path || !appRow.proposal_signed) {
+        return json({ error: "Polling is available only after proposal generation, signed proposal upload, and quote request." }, 409);
+      }
+      const { data: confirmedDocs } = await admin.from("insurance_documents")
+        .select("document_type").eq("application_id", applicationId).eq("upload_status", "confirmed");
+      const confirmedTypes = new Set((confirmedDocs || []).map((d) => d.document_type));
+      const requiredTypes = ["identity", "kra_pin", "veterinary_health", "signed_proposal", "vaccination"];
+      const missingTypes = requiredTypes.filter((type) => !confirmedTypes.has(type));
+      if (missingTypes.length) return json({ error: "Polling is blocked until all required documents are confirmed.", missing_documents: missingTypes }, 409);
 
       if (auth.mock) {
         const mock = sandboxResponse("status", appRow.modela_order_id);

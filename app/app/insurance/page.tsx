@@ -64,7 +64,12 @@ export default function InsurancePage() {
         farmName={farm.name}
         farmLocation={farm.location || ''}
         onBack={() => setView('list')}
-        onSubmitted={(id) => { setSelectedApp(null); setView('detail'); loadApplications(); }}
+        onSubmitted={async (id) => {
+          const { data } = await supabase.from('insurance_applications').select('*').eq('id', id).maybeSingle();
+          if (data) setSelectedApp(data as InsuranceApplication);
+          await loadApplications();
+          setView(data ? 'detail' : 'list');
+        }}
       />
     );
   }
@@ -77,7 +82,12 @@ export default function InsurancePage() {
         farmLocation={farm.location || ''}
         existingApplication={selectedApp}
         onBack={() => { setView('list'); loadApplications(); }}
-        onSubmitted={(id) => { setSelectedApp(null); setView('detail'); loadApplications(); }}
+        onSubmitted={async (id) => {
+          const { data } = await supabase.from('insurance_applications').select('*').eq('id', id).maybeSingle();
+          if (data) setSelectedApp(data as InsuranceApplication);
+          await loadApplications();
+          setView(data ? 'detail' : 'list');
+        }}
       />
     );
   }
@@ -204,11 +214,17 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
 
   useEffect(() => { loadDetail(); }, [loadDetail]);
 
-  // Automatic polling: while underwriting (SUBMITTED with carrier request sent,
-  // or UNDERWRITING), poll the Modela order periodically. Stop when a quote
-  // becomes available, is declined, or the order reaches a terminal state.
+  // Refresh without unmounting the proposal preview during generation/signing.
+  const refreshApplication = useCallback(async () => {
+    const { data } = await supabase.from('insurance_applications').select('*').eq('id', application.id).maybeSingle();
+    if (data) setApp(data as InsuranceApplication);
+  }, [application.id]);
+
+  // Automatic polling starts only after the farmer explicitly requests a quote.
+  // A newly submitted application must remain still while the farmer generates
+  // the proposal and uploads the supporting documents.
   const doPoll = useCallback(async () => {
-    if (!app.modela_order_id || cancelledRef.current) return;
+    if (!app.modela_order_id || !app.quote_requested_at || !app.proposal_signed || !app.unsigned_proposal_path || cancelledRef.current) return;
     setPolling(true);
     try {
       const result = await pollOrder(app.id);
@@ -230,26 +246,30 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
         (result.carrier_request_status === 'queued' || result.carrier_request_status === 'sent');
 
       if (shouldContinue && result.poll_interval_ms > 0 && !cancelledRef.current) {
-        pollTimerRef.current = setTimeout(() => { doPoll(); }, result.poll_interval_ms);
+        pollTimerRef.current = setTimeout(() => { pollTimerRef.current = null; doPoll(); }, result.poll_interval_ms);
       } else {
         setPolling(false);
       }
     } catch (err) {
       if (cancelledRef.current) return;
-      pollTimerRef.current = setTimeout(() => { doPoll(); }, 60000);
+      pollTimerRef.current = setTimeout(() => { pollTimerRef.current = null; doPoll(); }, 60000);
     }
   }, [app.id, app.modela_order_id, loadDetail]);
 
-  // Start polling automatically when the application is in underwriting.
+  // Start polling only after a quote request has been recorded.
   // Cleans up on unmount or navigation: cancels the cancelled flag so
   // in-flight fetches and scheduled retries stop, and clears the timer.
   useEffect(() => {
     cancelledRef.current = false;
-    const isUnderwriting =
+    const isQuoteProcessing =
       app.modela_order_id &&
+      !!app.quote_requested_at &&
+      !!app.unsigned_proposal_path &&
+      app.proposal_signed &&
       (app.status === 'SUBMITTED' || app.status === 'UNDERWRITING');
+    const isUnderwriting = app.status === 'SUBMITTED' || app.status === 'UNDERWRITING';
 
-    if (isUnderwriting && !polling && !pollTimerRef.current) {
+    if (isQuoteProcessing && !pollTimerRef.current) {
       doPoll();
     }
 
@@ -260,17 +280,13 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
         pollTimerRef.current = null;
       }
     };
-  }, [app.status, app.modela_order_id, polling, doPoll]);
+  }, [app.modela_order_id, app.quote_requested_at, doPoll]);
 
   const handleRequestQuote = async () => {
     setActionLoading('quote');
     try {
       await requestQuote(app.id);
       await loadDetail();
-      // Start polling after requesting a quote — tracked so cleanup cancels it
-      if (!cancelledRef.current) {
-        pollTimerRef.current = setTimeout(() => { doPoll(); }, 2000);
-      }
       toast.success(t('insurance.quoteRequested'));
     } catch (err) {
       toast.error((err as Error).message);
@@ -309,9 +325,9 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
     );
   }
 
-  const canRequestQuote = (app.status === 'SUBMITTED' || app.status === 'UNDERWRITING' || app.status === 'ADDITIONAL_INFO_REQUIRED' || app.status === 'REJECTED' || app.status === 'FAILED') && allDocsConfirmed;
+  const canRequestQuote = (app.status === 'SUBMITTED' || app.status === 'UNDERWRITING' || app.status === 'ADDITIONAL_INFO_REQUIRED' || app.status === 'REJECTED' || app.status === 'FAILED') && allDocsConfirmed && app.proposal_signed && !!app.unsigned_proposal_path;
   const canAcceptQuote = app.status === 'QUOTATION_AVAILABLE' && quote;
-  const canCheckStatus = app.modela_order_id !== null;
+  const canCheckStatus = !!app.modela_order_id && !!app.quote_requested_at && app.proposal_signed && !!app.unsigned_proposal_path && allDocsConfirmed;
   const showDocuments = app.status !== 'DRAFT' && app.modela_order_id !== null;
   const isUnderwriting = app.status === 'SUBMITTED' || app.status === 'UNDERWRITING';
 
@@ -389,7 +405,7 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
 
       {/* Supporting documents — shown after submission, before quote request */}
       {showDocuments && (
-        <DocumentsSection applicationId={app.id} application={app} farmName={farmName} onAllConfirmed={setAllDocsConfirmed} />
+        <DocumentsSection applicationId={app.id} application={app} farmName={farmName} onAllConfirmed={setAllDocsConfirmed} onApplicationUpdated={refreshApplication} />
       )}
 
       {/* Request quote — disabled until all 5 documents are confirmed */}
