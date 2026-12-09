@@ -241,7 +241,6 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
         'PAYMENT_UNCERTAIN', 'REFUND_PENDING',
       ];
       const shouldContinue =
-        !result.quote_available &&
         pendingLifecycleStatuses.includes(String(result.application_status || '').toUpperCase());
 
       if (shouldContinue && result.poll_interval_ms > 0 && !cancelledRef.current) {
