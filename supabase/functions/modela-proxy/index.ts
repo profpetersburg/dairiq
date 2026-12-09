@@ -1036,8 +1036,19 @@ Deno.serve(async (req: Request) => {
       const auth = await getModelaToken(admin);
       if (!auth) return json({ error: "Modela authentication failed" }, 502);
 
-      const { data: appRow } = await admin.from("insurance_applications").select("modela_order_id").eq("id", applicationId).maybeSingle();
+      const { data: appRow } = await admin.from("insurance_applications")
+        .select("modela_order_id, quote_requested_at, unsigned_proposal_path, proposal_signed")
+        .eq("id", applicationId).maybeSingle();
       if (!appRow?.modela_order_id) return json({ error: "Application has not been submitted" }, 400);
+      if (!appRow.quote_requested_at || !appRow.unsigned_proposal_path || !appRow.proposal_signed) {
+        return json({ error: "Polling is available only after proposal generation, signed proposal upload, and quote request." }, 409);
+      }
+      const { data: confirmedDocs } = await admin.from("insurance_documents")
+        .select("document_type").eq("application_id", applicationId).eq("upload_status", "confirmed");
+      const confirmedTypes = new Set((confirmedDocs || []).map((d) => d.document_type));
+      const requiredTypes = ["identity", "kra_pin", "veterinary_health", "signed_proposal", "vaccination"];
+      const missingTypes = requiredTypes.filter((type) => !confirmedTypes.has(type));
+      if (missingTypes.length) return json({ error: "Polling is blocked until all required documents are confirmed.", missing_documents: missingTypes }, 409);
 
       if (auth.mock) {
         const mock = sandboxResponse("status", appRow.modela_order_id);
