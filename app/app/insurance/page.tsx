@@ -200,6 +200,11 @@ function StatusBadge({ status, t }: { status: string; t: (k: string) => string }
 function DetailView({ application, farmName, onBack }: { application: InsuranceApplication; farmName: string; onBack: () => void }) {
   const { t } = usePreferences();
   const [app, setApp] = useState(application);
+  const sandboxResponse = (app as InsuranceApplication & { modela_response?: Record<string, unknown> }).modela_response;
+  const isSyntheticSandboxOrder =
+    sandboxResponse?.environment === 'sandbox' &&
+    sandboxResponse?.synthetic === true &&
+    !!app.modela_order_id;
   const [quote, setQuote] = useState<InsuranceQuote | null>(null);
   const [events, setEvents] = useState<InsuranceEvent[]>([]);
   const [loading, setLoading] = useState(true);
@@ -253,19 +258,25 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
         'SETTLEMENT_PENDING', 'POLICY_ISSUANCE_PENDING', 'POLICY_ISSUED',
         'PAYMENT_UNCERTAIN', 'REFUND_PENDING',
       ];
+      const isSyntheticPaymentWaiting =
+        isSyntheticSandboxOrder &&
+        String(result.modela_status || '').toLowerCase() === 'payment_pending';
       const shouldContinue =
-        pendingLifecycleStatuses.includes(String(result.application_status || '').toUpperCase());
+        pendingLifecycleStatuses.includes(String(result.application_status || '').toUpperCase()) &&
+        !isSyntheticPaymentWaiting;
 
       if (shouldContinue && result.poll_interval_ms > 0 && !cancelledRef.current) {
         pollTimerRef.current = setTimeout(() => { pollTimerRef.current = null; doPoll(); }, result.poll_interval_ms);
-      } else {
-        setPolling(false);
       }
     } catch (err) {
       if (cancelledRef.current) return;
       pollTimerRef.current = setTimeout(() => { pollTimerRef.current = null; doPoll(); }, 60000);
+    } finally {
+      // polling means an HTTP poll is in flight, not that a future timer exists.
+      // Leaving it true between scheduled polls disables the sandbox advance action forever.
+      setPolling(false);
     }
-  }, [app.id, app.modela_order_id, loadDetail]);
+  }, [app.id, app.modela_order_id, isSyntheticSandboxOrder, loadDetail]);
 
   // Start polling only after a quote request has been recorded.
   // Cleans up on unmount or navigation: cancels the cancelled flag so
@@ -357,11 +368,6 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
     );
   }
 
-  const sandboxResponse = (app as InsuranceApplication & { modela_response?: Record<string, unknown> }).modela_response;
-  const isSyntheticSandboxOrder =
-    sandboxResponse?.environment === 'sandbox' &&
-    sandboxResponse?.synthetic === true &&
-    !!app.modela_order_id;
   const canRequestQuote = (app.status === 'SUBMITTED' || app.status === 'UNDERWRITING' || app.status === 'ADDITIONAL_INFO_REQUIRED' || app.status === 'REJECTED' || app.status === 'FAILED') && allDocsConfirmed && app.proposal_signed && !!app.unsigned_proposal_path;
   const canAcceptQuote = app.status === 'QUOTATION_AVAILABLE' && quote;
   const canCheckStatus = !!app.modela_order_id && !!app.quote_requested_at && app.proposal_signed && !!app.unsigned_proposal_path && allDocsConfirmed;
@@ -442,7 +448,7 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
             </div>
             <Button
               onClick={handleSandboxPaymentAdvance}
-              disabled={!!actionLoading || polling}
+              disabled={!!actionLoading}
               className="w-full"
             >
               {actionLoading === 'sandbox-payment' ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : <CheckCircle2 className="h-4 w-4 mr-1.5" />}
