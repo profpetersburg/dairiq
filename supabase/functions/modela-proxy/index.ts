@@ -1156,8 +1156,8 @@ Deno.serve(async (req: Request) => {
         payment_received: "PAYMENT_CONFIRMED",
         settlement_pending: "SETTLEMENT_PENDING",
         issuance_pending: "POLICY_ISSUANCE_PENDING",
-        issued: "POLICY_ISSUED",
-        active: "POLICY_ISSUED",
+        issued: "POLICY_ISSUANCE_PENDING",
+        active: "POLICY_ISSUANCE_PENDING",
         information_required: "ADDITIONAL_INFO_REQUIRED",
         referred: "REFERRED",
         declined: "REJECTED",
@@ -1176,13 +1176,8 @@ Deno.serve(async (req: Request) => {
       if (["payment_received", "settlement_pending", "issuance_pending", "issued", "active"].includes(nextState)) {
         update.payment_confirmed_at = new Date().toISOString();
       }
-      if (["issued", "active"].includes(nextState)) {
-        update.policy_issued_at = verified.issued_at || verified.policy_issued_at || new Date().toISOString();
-        update.policy_number = verified.policy_reference || verified.policy_number || null;
-      }
-      if (verified.policy_start_date || verified.cover_start) update.policy_start_date = verified.policy_start_date || verified.cover_start;
-      if (verified.policy_end_date || verified.cover_end) update.policy_end_date = verified.policy_end_date || verified.cover_end;
-      if (verified.policy_document_url) update.policy_document_url = verified.policy_document_url;
+      // Synthetic sandbox orders never create policy records or cover dates.
+      // Keep the provider response for audit, but do not persist policy-shaped fixtures.
       const { error: persistError } = await admin.from("insurance_applications").update(update).eq("id", applicationId);
       if (persistError) return json({ error: "Modela state was verified but DairiQ could not persist it", accepted: true, detail: persistError.message }, 500);
 
@@ -1313,17 +1308,24 @@ Deno.serve(async (req: Request) => {
         const { data: latestQuote } = await admin.from("insurance_quotes").select("id").eq("application_id", applicationId).order("created_at", { ascending: false }).limit(1).maybeSingle();
         if (latestQuote?.id) await admin.from("insurance_quotes").update({ partner_fee: Number(partnerFee) }).eq("id", latestQuote.id);
       }
-      const mappedStatus = modelaStatus.toLowerCase() === "active" && orderData.cover_in_force !== true ? "POLICY_ISSUED" : lifecycle[modelaStatus.toLowerCase()];
+      const providerState = modelaStatus.toLowerCase();
+      const mappedStatus = auth.sandbox
+        ? (["issued", "active"].includes(providerState) ? "POLICY_ISSUANCE_PENDING" : lifecycle[providerState])
+        : (providerState === "active"
+          ? (orderData.cover_in_force === true ? "ACTIVE" : "POLICY_ISSUANCE_PENDING")
+          : lifecycle[providerState]);
       if (mappedStatus) {
-        const update: Record<string, unknown> = { status: mappedStatus, modela_status: modelaStatus.toLowerCase(), modela_response: orderData };
-        if (["payment_received", "settlement_pending", "issuance_pending", "issued", "active"].includes(modelaStatus.toLowerCase())) update.payment_confirmed_at = new Date().toISOString();
-        if (["issued", "active"].includes(modelaStatus.toLowerCase())) {
-          update.policy_issued_at = orderData.issued_at || orderData.policy_issued_at || new Date().toISOString();
-          update.policy_number = orderData.policy_reference || orderData.policy_number || null;
+        const update: Record<string, unknown> = { status: mappedStatus, modela_status: providerState, modela_response: orderData };
+        if (providerState === "payment_received") update.payment_confirmed_at = new Date().toISOString();
+        if (!auth.sandbox && ["issued", "active"].includes(providerState)) {
+          const issuedAt = orderData.issued_at || orderData.policy_issued_at;
+          const policyNumber = orderData.policy_reference || orderData.policy_number;
+          if (issuedAt) update.policy_issued_at = issuedAt;
+          if (policyNumber) update.policy_number = policyNumber;
+          if (orderData.policy_start_date || orderData.cover_start) update.policy_start_date = orderData.policy_start_date || orderData.cover_start;
+          if (orderData.policy_end_date || orderData.cover_end) update.policy_end_date = orderData.policy_end_date || orderData.cover_end;
+          if (orderData.policy_document_url) update.policy_document_url = orderData.policy_document_url;
         }
-        if (orderData.policy_start_date || orderData.cover_start) update.policy_start_date = orderData.policy_start_date || orderData.cover_start;
-        if (orderData.policy_end_date || orderData.cover_end) update.policy_end_date = orderData.policy_end_date || orderData.cover_end;
-        if (orderData.policy_document_url) update.policy_document_url = orderData.policy_document_url;
         await admin.from("insurance_applications").update(update).eq("id", applicationId);
       }
 
