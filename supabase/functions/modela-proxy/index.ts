@@ -1064,6 +1064,14 @@ Deno.serve(async (req: Request) => {
       // Sync the application status from the real Modela order response.
       // The DB function handles the carrier_request_status → UNDERWRITING
       // and insurer_premium → QUOTATION_AVAILABLE mapping.
+      if (auth.sandbox && orderData.quote_reference) {
+        const pricing = (orderData.pricing || {}) as Record<string, unknown>;
+        orderData.carrier_quote_ref = orderData.quote_reference;
+        orderData.insurer_premium = pricing.insurer_premium ?? orderData.insurer_premium;
+        orderData.modela_fee = pricing.modela_fee ?? orderData.modela_fee;
+        orderData.partner_fee = pricing.partner_fee ?? orderData.partner_fee;
+        orderData.total = pricing.total ?? orderData.total;
+      }
       const modelaStatus = orderData.status as string || "unknown";
       await admin.rpc("sync_insurance_application_status", {
         p_application_id: applicationId,
@@ -1114,7 +1122,9 @@ Deno.serve(async (req: Request) => {
       const quoteAvailable = insurerPremium != null && !!carrierQuoteRef && carrierQuoteRef !== "";
 
       return json({
-        sandbox: false,
+        sandbox: auth.sandbox,
+        synthetic: auth.sandbox,
+        cover_in_force: false,
         order: orderData,
         events: events,
         application_status: syncedApp?.status || "SUBMITTED",
@@ -1182,7 +1192,7 @@ Deno.serve(async (req: Request) => {
         });
       }
 
-      return json({ events, sandbox: false });
+      return json({ events, sandbox: auth.sandbox, synthetic: auth.sandbox, cover_in_force: false });
     }
 
     return json({ error: `Unknown action: ${action}`, debug: { rawPath, segments, bodyKeys: Object.keys(body) } }, 404);
