@@ -64,7 +64,12 @@ export default function InsurancePage() {
         farmName={farm.name}
         farmLocation={farm.location || ''}
         onBack={() => setView('list')}
-        onSubmitted={(id) => { setSelectedApp(null); setView('detail'); loadApplications(); }}
+        onSubmitted={async (id) => {
+          const { data } = await supabase.from('insurance_applications').select('*').eq('id', id).maybeSingle();
+          if (data) setSelectedApp(data as InsuranceApplication);
+          await loadApplications();
+          setView(data ? 'detail' : 'list');
+        }}
       />
     );
   }
@@ -204,9 +209,9 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
 
   useEffect(() => { loadDetail(); }, [loadDetail]);
 
-  // Automatic polling: while underwriting (SUBMITTED with carrier request sent,
-  // or UNDERWRITING), poll the Modela order periodically. Stop when a quote
-  // becomes available, is declined, or the order reaches a terminal state.
+  // Automatic polling starts only after the farmer explicitly requests a quote.
+  // A newly submitted application must remain still while the farmer generates
+  // the proposal and uploads the supporting documents.
   const doPoll = useCallback(async () => {
     if (!app.modela_order_id || cancelledRef.current) return;
     setPolling(true);
@@ -245,11 +250,12 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
   // in-flight fetches and scheduled retries stop, and clears the timer.
   useEffect(() => {
     cancelledRef.current = false;
-    const isUnderwriting =
+    const isQuoteProcessing =
       app.modela_order_id &&
+      !!app.quote_requested_at &&
       (app.status === 'SUBMITTED' || app.status === 'UNDERWRITING');
 
-    if (isUnderwriting && !polling && !pollTimerRef.current) {
+    if (isQuoteProcessing && !polling && !pollTimerRef.current) {
       doPoll();
     }
 
@@ -260,7 +266,7 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
         pollTimerRef.current = null;
       }
     };
-  }, [app.status, app.modela_order_id, polling, doPoll]);
+  }, [app.status, app.modela_order_id, app.quote_requested_at, polling, doPoll]);
 
   const handleRequestQuote = async () => {
     setActionLoading('quote');
