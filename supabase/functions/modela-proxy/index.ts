@@ -7,18 +7,22 @@ const corsHeaders = {
 };
 
 const MODELA_BASE = Deno.env.get("MODELA_API_BASE_URL") || "https://www.modelainsurance.com/api/v1";
+const MODELA_SANDBOX_BASE = (Deno.env.get("MODELA_SANDBOX_BASE_URL") || "https://www.modelainsurance.com/api/v1/sandbox").replace(/\/+$/, "");
+const MODELA_SANDBOX_PARTNER = "dairiq";
 
 // ---------------------------------------------------------------------------
 // Token management: Modela uses bearer-token auth. The token is fetched on
 // demand and cached in the database (module-level state is NOT shared across
 // invocations). The cache row is a singleton keyed by a boolean PK.
 // ---------------------------------------------------------------------------
-async function getModelaToken(supabase: ReturnType<typeof createClient>): Promise<{ token: string; sandbox: boolean; error?: string } | null> {
+async function getModelaToken(supabase: ReturnType<typeof createClient>): Promise<{ token: string; sandbox: boolean; mock: boolean; error?: string }> {
+  const sandboxKey = Deno.env.get("MODELA_SANDBOX_KEY");
+  if (sandboxKey) return { token: sandboxKey, sandbox: true, mock: false };
   const username = Deno.env.get("MODELA_USERNAME");
   const password = Deno.env.get("MODELA_PASSWORD");
 
   if (!username || !password) {
-    return { token: "", sandbox: true };
+    return { token: "", sandbox: true, mock: true };
   }
 
   // Check cache first
@@ -29,7 +33,7 @@ async function getModelaToken(supabase: ReturnType<typeof createClient>): Promis
     .maybeSingle();
 
   if (cached && cached.token && new Date(cached.expires_at) > new Date(Date.now() + 60000)) {
-    return { token: cached.token, sandbox: false };
+    return { token: cached.token, sandbox: false, mock: false };
   }
 
   let res: Response;
@@ -40,13 +44,13 @@ async function getModelaToken(supabase: ReturnType<typeof createClient>): Promis
       body: JSON.stringify({ username, password }),
     });
   } catch (e) {
-    return { token: "", sandbox: false, error: `Network error contacting Modela: ${(e as Error).message}` };
+    return { token: "", sandbox: false, mock: false, error: `Network error contacting Modela: ${(e as Error).message}` };
   }
 
   if (!res.ok) {
     const errText = await res.text();
     console.error("[modela-proxy] Auth failed:", res.status, errText);
-    return { token: "", sandbox: false, error: `Modela auth HTTP ${res.status}: ${errText.slice(0, 300)}` };
+    return { token: "", sandbox: false, mock: false, error: `Modela auth HTTP ${res.status}: ${errText.slice(0, 300)}` };
   }
 
   const data = await res.json();
@@ -68,7 +72,7 @@ async function getModelaToken(supabase: ReturnType<typeof createClient>): Promis
     console.error("[modela-proxy] Token cache write failed:", (e as Error).message);
   }
 
-  return { token, sandbox: false };
+  return { token, sandbox: false, mock: false };
 }
 
 // ---------------------------------------------------------------------------
@@ -130,6 +134,20 @@ function sandboxResponse(action: string, body?: unknown) {
   }
 }
 
+async function modelaFetch(auth: { token: string; sandbox: boolean; mock?: boolean }, input: string, init: RequestInit = {}): Promise<Response> {
+  if (!auth.sandbox) return fetch(input, init);
+  const parsed = new URL(input);
+  let path = parsed.pathname.replace(/^\/api\/v1/, "").replace(/^\/insurance\/orders/, "/orders");
+  path = path.replace(/\/+$/, "") || "/";
+  const headers = new Headers(init.headers || {});
+  headers.delete("Authorization");
+  headers.set("X-Modela-Sandbox-Partner", MODELA_SANDBOX_PARTNER);
+  headers.set("X-Modela-Sandbox-Key", auth.token);
+  if (init.method?.toUpperCase() === "POST" && !headers.has("Idempotency-Key")) headers.set("Idempotency-Key", "dairiq-" + crypto.randomUUID());
+  if (init.body && !headers.has("Content-Type") && !(init.body instanceof FormData)) headers.set("Content-Type", "application/json");
+  return fetch(MODELA_SANDBOX_BASE + path, { ...init, headers });
+}
+
 // ---------------------------------------------------------------------------
 // Partner UUID resolution: Modela's identity endpoint returns a partners
 // array. We find the DairiQ partner and extract its UUID for use in order
@@ -137,9 +155,9 @@ function sandboxResponse(action: string, body?: unknown) {
 // ---------------------------------------------------------------------------
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-async function resolvePartnerUuid(token: string): Promise<string> {
-  const res = await fetch(`${MODELA_BASE}/insurance/orders/identity`, {
-    headers: { Authorization: `Bearer ${token}` },
+async function resolvePartnerUuid(auth: { token: string; sandbox: boolean; mock: boolean }): Promise<string> {
+  const res = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/identity`, {
+    headers: { Authorization: `Bearer ${auth.token}` },
   });
   if (!res.ok) {
     const text = await res.text();
@@ -252,7 +270,7 @@ Deno.serve(async (req: Request) => {
         sandbox: false,
         timestamp: new Date().toISOString(),
         total_ms: 0,
-        debug: { rawPath, action, credentialsConfigured: !!(Deno.env.get("MODELA_USERNAME") && Deno.env.get("MODELA_PASSWORD")) },
+        debug: { rawPath, action, credentialsConfigured: !!(Deno.env.get("MODELA_SANDBOX_KEY") || (Deno.env.get("MODELA_USERNAME") && Deno.env.get("MODELA_PASSWORD"))), sandboxKeyConfigured: !!Deno.env.get("MODELA_SANDBOX_KEY") },
       };
 
       try {
@@ -272,7 +290,7 @@ Deno.serve(async (req: Request) => {
           return json({ ...report, connected: false }, 200);
         }
 
-        if (auth.sandbox) {
+        if (auth.mock) {
           report.authentication = { success: false, detail: "Sandbox mode — MODELA_USERNAME/MODELA_PASSWORD not configured" };
           report.identity = { success: false, detail: "Skipped (sandbox)" };
           report.products = { success: false, detail: "Skipped (sandbox)" };
@@ -281,12 +299,13 @@ Deno.serve(async (req: Request) => {
           return json(report);
         }
 
-        report.authentication = { success: true, detail: "Authenticated successfully" };
+        report.authentication = { success: true, detail: auth.sandbox ? "Modela sandbox key configured; using server-side sandbox headers" : "Authenticated successfully" };
+        report.sandbox = auth.sandbox;
 
         // Step 2: Identity
         try {
           const idStart = Date.now();
-          const idRes = await fetch(`${MODELA_BASE}/insurance/orders/identity`, {
+          const idRes = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/identity`, {
             headers: { Authorization: `Bearer ${auth.token}` },
           });
           const idElapsed = Date.now() - idStart;
@@ -307,7 +326,7 @@ Deno.serve(async (req: Request) => {
         // Step 3: Products
         try {
           const prodStart = Date.now();
-          const prodRes = await fetch(`${MODELA_BASE}/insurance/orders/products`, {
+          const prodRes = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/products`, {
             headers: { Authorization: `Bearer ${auth.token}` },
           });
           const prodElapsed = Date.now() - prodStart;
@@ -361,12 +380,12 @@ Deno.serve(async (req: Request) => {
       const auth = await getModelaToken(admin);
       if (!auth) return json({ error: "Modela authentication failed" }, 502);
 
-      if (auth.sandbox) {
+      if (auth.mock) {
         const mock = sandboxResponse("products");
         return json(mock);
       }
 
-      const res = await fetch(`${MODELA_BASE}/insurance/orders/products`, {
+      const res = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/products`, {
         headers: { Authorization: `Bearer ${auth.token}` },
       });
       const elapsed = Date.now() - startTime;
@@ -394,16 +413,16 @@ Deno.serve(async (req: Request) => {
         }, { onConflict: "modela_product_id" });
       }
 
-      return json({ products, sandbox: false });
+      return json({ products, sandbox: auth.sandbox, synthetic: auth.sandbox, cover_in_force: false });
     }
 
     // --- Identity verification (admin connection test) ---
     if (action === "identity") {
       const auth = await getModelaToken(admin);
       if (!auth) return json({ error: "Modela authentication failed", connected: false }, 502);
-      if (auth.sandbox) return json({ ...sandboxResponse("identity"), connected: false, sandbox: true });
+      if (auth.mock) return json({ ...sandboxResponse("identity"), connected: false, sandbox: true });
 
-      const res = await fetch(`${MODELA_BASE}/insurance/orders/identity`, {
+      const res = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/identity`, {
         headers: { Authorization: `Bearer ${auth.token}` },
       });
       const elapsed = Date.now() - startTime;
@@ -415,12 +434,12 @@ Deno.serve(async (req: Request) => {
       }
 
       const data = await res.json();
-      return json({ ...data, connected: true, sandbox: false });
+      return json({ ...data, connected: true, sandbox: auth.sandbox, synthetic: auth.sandbox, cover_in_force: false });
     }
 
     // --- All other actions require an application_id ---
     const applicationId = body.application_id || segments[1] || null;
-    if (!applicationId && ["submit", "upload", "request-quote", "pay", "status", "events"].includes(action)) {
+    if (!applicationId && ["submit", "upload", "request-quote", "pay", "status", "events", "advance"].includes(action)) {
       return json({ error: "application_id is required" }, 400);
     }
 
@@ -453,7 +472,7 @@ Deno.serve(async (req: Request) => {
         .eq("application_id", applicationId)
         .order("sequence");
 
-      if (auth.sandbox) {
+      if (auth.mock) {
         const mock = sandboxResponse("submit", applicationId) as Record<string, unknown>;
         const mockOrderId = mock.order_id as string;
         await admin.from("insurance_applications").update({
@@ -476,7 +495,7 @@ Deno.serve(async (req: Request) => {
       // Modela requires a UUID here — the display name is not accepted.
       let partnerUuid = "";
       try {
-        partnerUuid = await resolvePartnerUuid(auth.token);
+        partnerUuid = await resolvePartnerUuid(auth);
       } catch (e) {
         console.error("[modela-proxy] Partner UUID resolution failed:", (e as Error).message);
         return json({ error: `Could not resolve partner UUID: ${(e as Error).message}` }, 502);
@@ -528,9 +547,9 @@ Deno.serve(async (req: Request) => {
         capacity: declarations.capacity || "",
       };
 
-      const payload = {
+      let payload: Record<string, unknown> = {
         partner: partnerUuid,
-        product: appRow.modela_product_id,
+        product: auth.sandbox ? "SYNTHETIC-LIVESTOCK" : appRow.modela_product_id,
         application: {
           proposer: {
             name: proposer.name || "",
@@ -571,7 +590,12 @@ Deno.serve(async (req: Request) => {
         },
       };
 
-      const res = await fetch(`${MODELA_BASE}/insurance/orders/`, {
+      if (auth.sandbox) {
+        const syntheticRef = String(applicationId).replace(/[^a-zA-Z0-9-]/g, "").slice(0, 32);
+        payload = { partner_reference: "SYN-FARMER-" + syntheticRef, animal_reference: "SYN-COW-" + syntheticRef, insurer_premium: "10000.00" };
+      }
+
+      const res = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${auth.token}`,
@@ -611,7 +635,7 @@ Deno.serve(async (req: Request) => {
         p_event_data: resData,
       });
 
-      return json({ ...resData, sandbox: false });
+      return json({ ...resData, sandbox: auth.sandbox, synthetic: auth.sandbox, cover_in_force: false });
     }
 
     // --- Upload document ---
@@ -660,7 +684,7 @@ Deno.serve(async (req: Request) => {
         return json({ error: "Could not read the stored document" }, 500);
       }
 
-      if (auth.sandbox) {
+      if (auth.mock) {
         const mock = sandboxResponse("upload");
         await admin.from("insurance_documents").update({
           modela_document_id: "mock-doc-" + Date.now(),
@@ -683,7 +707,7 @@ Deno.serve(async (req: Request) => {
       formData.append("file", new Blob([fileData], { type: "application/pdf" }), docRow.file_name);
       formData.append("kind", docType);
 
-      const res = await fetch(`${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/documents/`, {
+      const res = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/documents/`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${auth.token}`,
@@ -749,7 +773,7 @@ Deno.serve(async (req: Request) => {
         .eq("upload_status", "confirmed");
       const confirmedTypes = new Set((confirmedDocs || []).map((d) => d.document_type));
       const missingDocs = requiredDocTypes.filter((t) => !confirmedTypes.has(t));
-      if (missingDocs.length > 0) {
+      if (missingDocs.length > 0 && !auth.sandbox) {
         return json({
           error: "All five mandatory documents must be uploaded and confirmed before requesting a quote.",
           missing_documents: missingDocs,
@@ -767,7 +791,7 @@ Deno.serve(async (req: Request) => {
           .eq("id", applicationId);
       }
 
-      if (auth.sandbox) {
+      if (auth.mock) {
         const mock = sandboxResponse("request-quote") as Record<string, unknown>;
         const q = mock.quote as Record<string, unknown>;
         await admin.from("insurance_quotes").insert({
@@ -802,7 +826,7 @@ Deno.serve(async (req: Request) => {
         quote_requested_at: new Date().toISOString(),
       }).eq("id", applicationId);
 
-      const res = await fetch(`${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/request-quote/`, {
+      const res = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/request-quote/`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${auth.token}`,
@@ -896,7 +920,7 @@ Deno.serve(async (req: Request) => {
       const auth = await getModelaToken(admin);
       if (!auth) return json({ error: "Modela authentication failed" }, 502);
 
-      const { accepted_total, fee_accepted, terms_accepted, accepted_quote_ref } = body;
+      const { accepted_total, fee_accepted, partner_fee_accepted = true, terms_accepted, accepted_quote_ref } = body;
       if (accepted_total == null || fee_accepted == null || terms_accepted == null || !accepted_quote_ref) {
         return json({ error: "Missing required payment fields: accepted_total, fee_accepted, terms_accepted, accepted_quote_ref" }, 400);
       }
@@ -904,7 +928,7 @@ Deno.serve(async (req: Request) => {
       const { data: appRow } = await admin.from("insurance_applications").select("modela_order_id").eq("id", applicationId).maybeSingle();
       if (!appRow?.modela_order_id) return json({ error: "Application must be submitted first" }, 400);
 
-      if (auth.sandbox) {
+      if (auth.mock) {
         const mock = sandboxResponse("pay") as Record<string, unknown>;
         const payment = mock.payment as Record<string, unknown>;
         await admin.from("insurance_applications").update({
@@ -917,6 +941,7 @@ Deno.serve(async (req: Request) => {
           status: "ACCEPTED",
           accepted_total,
           fee_accepted,
+          partner_fee_accepted,
           terms_accepted,
           accepted_quote_ref,
           accepted_at: new Date().toISOString(),
@@ -931,10 +956,10 @@ Deno.serve(async (req: Request) => {
         return json(mock);
       }
 
-      const res = await fetch(`${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/pay/`, {
+      const res = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/pay/`, {
         method: "POST",
         headers: { Authorization: `Bearer ${auth.token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ accepted_total, fee_accepted, terms_accepted, accepted_quote_ref }),
+        body: JSON.stringify({ accepted_total, accepted_quote_ref, fee_accepted, partner_fee_accepted, terms_accepted }),
       });
 
       const elapsed = Date.now() - startTime;
@@ -959,6 +984,7 @@ Deno.serve(async (req: Request) => {
         status: "ACCEPTED",
         accepted_total,
         fee_accepted,
+        partner_fee_accepted,
         terms_accepted,
         accepted_quote_ref,
         accepted_at: new Date().toISOString(),
@@ -975,6 +1001,24 @@ Deno.serve(async (req: Request) => {
       return json({ ...resData, sandbox: false });
     }
 
+    if (action === "advance") {
+      const auth = await getModelaToken(admin);
+      if (!auth || auth.mock || !auth.sandbox) return json({ error: "Advance is available only with configured Modela sandbox credentials" }, 400);
+      const { data: appRow } = await admin.from("insurance_applications").select("modela_order_id").eq("id", applicationId).maybeSingle();
+      if (!appRow?.modela_order_id) return json({ error: "Application must be submitted first" }, 400);
+      const nextState = String(body.next_state || "payment_received");
+      const allowed = ["payment_received", "settlement_pending", "issuance_pending", "issued", "active", "information_required", "referred", "declined", "quote_expired", "payment_failed", "payment_uncertain", "cancelled", "refund_pending", "refunded"];
+      if (!allowed.includes(nextState)) return json({ error: "Unsupported sandbox state", allowed_states: allowed }, 400);
+      const res = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/advance/`, { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": "dairiq-advance-" + applicationId + "-" + nextState + "-" + crypto.randomUUID() }, body: JSON.stringify({ next_state: nextState }) });
+      const raw = await res.text();
+      let data: Record<string, unknown> = {};
+      try { data = JSON.parse(raw); } catch { data = { raw }; }
+      await logRequest(admin, `POST /orders/${appRow.modela_order_id}/advance`, "POST", applicationId, appRow.modela_order_id, res.status, res.ok ? null : raw.slice(0, 1000), 0, res.ok ? "COMPLETED" : "FAILED", Date.now() - startTime);
+      if (!res.ok) return json({ error: "Sandbox state advance failed", detail: data }, 502);
+      await admin.rpc("record_insurance_event", { p_application_id: applicationId, p_event_type: nextState, p_event_description: "Modela sandbox state advanced to " + nextState, p_modela_status: nextState, p_event_data: data });
+      return json({ ...data, sandbox: true, synthetic: true, cover_in_force: false });
+    }
+
     // --- Combined poll (status + events in one call) ---
     // This is the primary action for the frontend polling loop. It fetches
     // both the order and its events in parallel, syncs status to the DB,
@@ -986,17 +1030,17 @@ Deno.serve(async (req: Request) => {
       const { data: appRow } = await admin.from("insurance_applications").select("modela_order_id").eq("id", applicationId).maybeSingle();
       if (!appRow?.modela_order_id) return json({ error: "Application has not been submitted" }, 400);
 
-      if (auth.sandbox) {
+      if (auth.mock) {
         const mock = sandboxResponse("status", appRow.modela_order_id);
         return json(mock);
       }
 
       // Fetch order and events in parallel
       const [orderRes, eventsRes] = await Promise.all([
-        fetch(`${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/`, {
+        modelaFetch(auth, `${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/`, {
           headers: { Authorization: `Bearer ${auth.token}` },
         }),
-        fetch(`${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/events/`, {
+        modelaFetch(auth, `${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/events/`, {
           headers: { Authorization: `Bearer ${auth.token}` },
         }),
       ]);
@@ -1091,12 +1135,12 @@ Deno.serve(async (req: Request) => {
       const { data: appRow } = await admin.from("insurance_applications").select("modela_order_id").eq("id", applicationId).maybeSingle();
       if (!appRow?.modela_order_id) return json({ error: "Application has not been submitted" }, 400);
 
-      if (auth.sandbox) {
+      if (auth.mock) {
         const mock = sandboxResponse("events");
         return json(mock);
       }
 
-      const res = await fetch(`${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/events/`, {
+      const res = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/events/`, {
         headers: { Authorization: `Bearer ${auth.token}` },
       });
 
