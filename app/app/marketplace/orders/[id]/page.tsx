@@ -582,18 +582,18 @@ export default function OrderDetailPage() {
                   <span className="text-muted-foreground">{order.fulfilment_method === 'COLLECTION' ? 'Collection' : t('mp.basket.delivery')}</span>
                   <span className="tabular-nums">{order.fulfilment_method === 'COLLECTION' ? 'No charge' : formatMoney(order.delivery_fee, order.currency)}</span>
                 </div>
-                {Number((order as MarketplaceOrder & { wallet_applied_amount?: number }).wallet_applied_amount ?? 0) > 0 && (
-                  <div className="flex items-center justify-between text-leaf-700">
-                    <span>DairiQ wallet applied</span>
-                    <span className="tabular-nums">−{formatMoney(Number((order as MarketplaceOrder & { wallet_applied_amount?: number }).wallet_applied_amount), order.currency)}</span>
-                  </div>
-                )}
                 <div className="flex items-center justify-between border-t border-border pt-2">
                   <span className="font-semibold">{t('mp.basket.total')}</span>
                   <span className="font-display text-lg font-bold tabular-nums" data-numeric>
                     {formatMoney(order.total_amount, order.currency)}
                   </span>
                 </div>
+                                {Number((order as MarketplaceOrder & { wallet_applied_amount?: number }).wallet_applied_amount ?? 0) > 0 && (
+                  <div className="flex items-center justify-between text-leaf-700">
+                    <span>DairiQ wallet applied</span>
+                    <span className="tabular-nums">−{formatMoney(Number((order as MarketplaceOrder & { wallet_applied_amount?: number }).wallet_applied_amount), order.currency)}</span>
+                  </div>
+                )}
               </div>
 
               {supplierName && (
