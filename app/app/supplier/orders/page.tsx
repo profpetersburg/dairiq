@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import {
   Loader2, AlertTriangle, ShoppingCart, ArrowRight, Truck, PackageOpen,
 } from 'lucide-react';
@@ -23,6 +24,23 @@ import {
 } from '@/lib/marketplace';
 import { cn } from '@/lib/utils';
 
+type SupplierRefundSummary = { id: string; order_id: string; status: string; requested_amount: number; currency: string };
+
+async function fetchSupplierRefundSummaries(orderIds: string[]): Promise<Record<string, SupplierRefundSummary>> {
+  if (!orderIds.length) return {};
+  const { data, error } = await supabase
+    .from('marketplace_refund_cases')
+    .select('id, order_id, status, requested_amount, currency, created_at')
+    .in('order_id', orderIds)
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  const latest: Record<string, SupplierRefundSummary> = {};
+  for (const row of data ?? []) {
+    if (!latest[row.order_id]) latest[row.order_id] = row as SupplierRefundSummary;
+  }
+  return latest;
+}
+
 const SUPPLIER_ADVANCE_KEY: Record<string, string> = {
   ACCEPTED: 'accept',
   PREPARING: 'prepare',
@@ -37,6 +55,7 @@ export default function SupplierOrdersPage() {
 
   const [orders, setOrders] = useState<MarketplaceOrder[]>([]);
   const [items, setItems] = useState<OrderItem[]>([]);
+  const [refundCases, setRefundCases] = useState<Record<string, SupplierRefundSummary>>({});
   const [journeys, setJourneys] = useState<Record<string, { status: string; journey_stage: string }>>({});
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -54,6 +73,7 @@ export default function SupplierOrdersPage() {
       const rows = await fetchSupplierOrders(supplier.id);
       setOrders(rows);
       setItems(await fetchOrderItems(rows.map((o) => o.id)));
+      setRefundCases(await fetchSupplierRefundSummaries(rows.map((o) => o.id)));
       if (rows.length) {
         const { data: assignments, error: assignmentError } = await supabase
           .from('delivery_assignments')
@@ -70,11 +90,13 @@ export default function SupplierOrdersPage() {
         setJourneys(latest);
       } else {
         setJourneys({});
+        setRefundCases({});
       }
     } catch {
       setFailed(true);
       setOrders([]);
       setItems([]);
+      setRefundCases({});
     }
     setLoading(false);
   };
@@ -92,6 +114,7 @@ export default function SupplierOrdersPage() {
         const rows = await fetchSupplierOrders(supplier.id);
         setOrders(rows);
         setItems(await fetchOrderItems(rows.map((order) => order.id)));
+        setRefundCases(await fetchSupplierRefundSummaries(rows.map((order) => order.id)));
         if (rows.length) {
           const { data: assignments, error: assignmentError } = await supabase
             .from('delivery_assignments')
@@ -108,11 +131,13 @@ export default function SupplierOrdersPage() {
           setJourneys(latest);
         } else {
           setJourneys({});
+          setRefundCases({});
         }
       } catch {
         setFailed(true);
       }
     };
+    const refreshTimer = window.setInterval(() => { void refresh(); }, 15000);
     const onNewOrder = () => { void refresh(); };
     window.addEventListener('dairiq:supplier-new-order', onNewOrder);
     const channel = supabase
@@ -132,6 +157,7 @@ export default function SupplierOrdersPage() {
       .subscribe();
     return () => {
       window.removeEventListener('dairiq:supplier-new-order', onNewOrder);
+      window.clearInterval(refreshTimer);
       void supabase.removeChannel(channel);
     };
   }, [supplier?.id]);
@@ -296,6 +322,17 @@ export default function SupplierOrdersPage() {
                     )}
                     {journeys[order.id]?.journey_stage === 'TO_BUYER' && (
                       <Badge variant="outline" className="text-xs border-brand-200 bg-brand-50 text-brand-700">Driver collected order — heading to buyer</Badge>
+                    )}
+                    {refundCases[order.id] && (
+                      <div className="flex w-full flex-wrap items-center justify-between gap-2 rounded-md border border-amber-300/60 bg-amber-50 px-3 py-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge variant="outline" className="border-amber-400 text-amber-800">Refund {refundCases[order.id].status.replaceAll('_', ' ')}</Badge>
+                          <span className="text-xs text-amber-900">{formatMoney(refundCases[order.id].requested_amount, refundCases[order.id].currency)} requested</span>
+                        </div>
+                        <Link href={`/app/supplier/orders/${order.id}`}>
+                          <Button size="sm" variant="outline">Review refund</Button>
+                        </Link>
+                      </div>
                     )}
                   </div>
 
