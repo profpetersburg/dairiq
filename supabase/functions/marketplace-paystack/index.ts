@@ -56,7 +56,7 @@ Deno.serve(async (req: Request) => {
 
     const { data: order } = await admin
       .from("marketplace_orders")
-      .select("id, order_number, buyer_user_id, total_amount, currency, status, supplier_id")
+      .select("id, order_number, buyer_user_id, total_amount, balance_due_amount, wallet_applied_amount, currency, status, supplier_id")
       .eq("id", orderId)
       .maybeSingle();
     if (!order) return json({ error: "Order not found" }, 404);
@@ -70,7 +70,7 @@ Deno.serve(async (req: Request) => {
       return json({ error: "This order is not awaiting payment.", status: order.status }, 409);
     }
 
-    const amount = Number(order.total_amount);
+    const amount = Number(order.balance_due_amount ?? Math.max(Number(order.total_amount) - Number(order.wallet_applied_amount ?? 0), 0));
     if (!Number.isFinite(amount) || amount <= 0) {
       return json({ error: "This order has no payable amount" }, 400);
     }
@@ -155,7 +155,7 @@ Deno.serve(async (req: Request) => {
 async function verifyOrderPayment(
   admin: SupabaseClient,
   paystackSecret: string,
-  order: { id: string; status: string; total_amount: number; currency: string },
+  order: { id: string; status: string; total_amount: number; balance_due_amount?: number | null; wallet_applied_amount?: number | null; currency: string },
 ) {
   if (order.status !== "PENDING_PAYMENT") return { status: "PAID" };
 
@@ -179,12 +179,12 @@ async function verifyOrderPayment(
   if (!result?.status || !tx) return { status: "PENDING" };
 
   if (tx.status === "success") {
-    const paidOk = Number(tx.amount) === Math.round(Number(order.total_amount) * 100) &&
+    const paidOk = Number(tx.amount) === Math.round(Number(order.balance_due_amount ?? Math.max(Number(order.total_amount) - Number(order.wallet_applied_amount ?? 0), 0)) * 100) &&
       String(tx.currency).toUpperCase() === String(order.currency).toUpperCase();
     if (!paidOk) {
       await admin.rpc("fail_marketplace_payment", {
         p_payment_id: payment.id,
-        p_reason: `Amount mismatch: expected ${order.total_amount} ${order.currency}, received ${Number(tx.amount) / 100} ${tx.currency}`,
+        p_reason: `Amount mismatch: expected ${order.balance_due_amount ?? (Number(order.total_amount) - Number(order.wallet_applied_amount ?? 0))} ${order.currency}, received ${Number(tx.amount) / 100} ${tx.currency}`,
         p_raw_callback: tx,
       });
       return { status: "FAILED" };
