@@ -174,9 +174,22 @@ function StatusBadge({ status, t }: { status: string; t: (k: string) => string }
     return 'outline';
   }, [status]);
 
+  const lifecycleLabels: Record<string, string> = {
+    PAYMENT_INITIATED: "Payment collection in progress",
+    PAYMENT_CONFIRMED: "Payment confirmed",
+    SETTLEMENT_PENDING: "Settlement pending",
+    POLICY_ISSUANCE_PENDING: "Policy issuance pending",
+    POLICY_ISSUED: "Policy issued",
+    PAYMENT_UNCERTAIN: "Payment status being checked",
+    PAYMENT_FAILED: "Payment failed",
+    REFUND_PENDING: "Refund pending",
+    REFUNDED: "Refunded",
+    REFERRED: "Referred for review",
+  };
+
   return (
     <Badge variant={tone as 'default' | 'destructive' | 'secondary' | 'outline'} className="text-xs">
-      {t(`insurance.status.${status}`)}
+      {lifecycleLabels[status] || t(`insurance.status.${status}`)}
     </Badge>
   );
 }
