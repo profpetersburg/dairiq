@@ -703,16 +703,56 @@ Deno.serve(async (req: Request) => {
         return json(mock);
       }
 
-      // Upload to Modela as multipart form data. The "kind" field tells
-      // Modela which kind of document this is — confirmed by testing against
-      // the live API (the product schema uses "document_kinds" but the
-      // multipart upload field is singular "kind"). The Idempotency-Key
-      // header is required by Modela for document uploads — it deduplicates
-      // retries. Content-Type is intentionally omitted so fetch sets the
-      // multipart boundary automatically.
-      console.log("[modela-proxy] Upload kind:", docType, "file_name:", docRow.file_name, "order_id:", appRow.modela_order_id);
+      // Sandbox accepts only Modela's fixed synthetic PDF fixture. Keep the
+      // farmer's original document in its existing storage path, but fetch
+      // and retain the exact Modela fixture separately for the sandbox upload.
+      // Production continues to upload the farmer-provided PDF unchanged.
+      let modelaFile: Blob = fileData;
+      let modelaFileName = docRow.file_name;
+      let fixtureStoragePath: string | null = null;
+
+      if (auth.sandbox) {
+        const fixtureUrl = `${MODELA_SANDBOX_BASE}/orders/document-fixture`;
+        const fixtureStartedAt = Date.now();
+        const fixtureRes = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/document-fixture`);
+        if (!fixtureRes.ok) {
+          const fixtureError = await fixtureRes.text();
+          await admin.from("insurance_documents").update({ upload_status: "pending" }).eq("id", document_id);
+          await logRequest(admin, "GET /orders/document-fixture", "GET", applicationId, appRow.modela_order_id, fixtureRes.status, fixtureError.slice(0, 500), 0, "FAILED", Date.now() - fixtureStartedAt);
+          return json({ error: "Could not retrieve Modela's synthetic document fixture", status: fixtureRes.status }, 502);
+        }
+
+        const fixtureBytes = await fixtureRes.arrayBuffer();
+        const fixtureHeader = new Uint8Array(fixtureBytes.slice(0, 5));
+        const fixtureSignature = new TextDecoder().decode(fixtureHeader);
+        if (fixtureSignature !== "%PDF-" || fixtureBytes.byteLength === 0 || fixtureBytes.byteLength > 1024 * 1024) {
+          await admin.from("insurance_documents").update({ upload_status: "pending" }).eq("id", document_id);
+          await logRequest(admin, "GET /orders/document-fixture", "GET", applicationId, appRow.modela_order_id, fixtureRes.status, "Fixture response was not a valid PDF within 1 MiB", 0, "FAILED", Date.now() - fixtureStartedAt);
+          return json({ error: "Modela returned an invalid or oversized synthetic PDF fixture" }, 502);
+        }
+
+        fixtureStoragePath = `sandbox-fixtures/${applicationId}/${document_id}.pdf`;
+        const fixtureBlob = new Blob([fixtureBytes], { type: "application/pdf" });
+        const { error: fixtureStoreError } = await admin.storage.from("insurance-documents").upload(
+          fixtureStoragePath,
+          fixtureBlob,
+          { contentType: "application/pdf", upsert: true },
+        );
+        if (fixtureStoreError) {
+          await admin.from("insurance_documents").update({ upload_status: "pending" }).eq("id", document_id);
+          return json({ error: "Could not securely retain Modela's synthetic fixture in staging storage" }, 500);
+        }
+
+        await logRequest(admin, "GET /orders/document-fixture", "GET", applicationId, appRow.modela_order_id, fixtureRes.status, null, 0, "COMPLETED", Date.now() - fixtureStartedAt);
+        modelaFile = fixtureBlob;
+        modelaFileName = `modela-synthetic-${docType}.pdf`;
+      }
+
+      // Upload multipart form data with the document kind and persisted
+      // idempotency key. Content-Type is omitted so fetch sets the boundary.
+      console.log("[modela-proxy] Upload kind:", docType, "file_name:", modelaFileName, "order_id:", appRow.modela_order_id, "sandbox:", auth.sandbox);
       const formData = new FormData();
-      formData.append("file", new Blob([fileData], { type: "application/pdf" }), docRow.file_name);
+      formData.append("file", modelaFile, modelaFileName);
       formData.append("kind", docType);
 
       const res = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/documents/`, {
@@ -750,7 +790,7 @@ Deno.serve(async (req: Request) => {
         rejection_reason: null,
       }).eq("id", document_id);
 
-      return json({ ...resData, sandbox: false, document_type: docType });
+      return json({ ...resData, sandbox: auth.sandbox, synthetic: auth.sandbox, cover_in_force: false, document_type: docType, source_document_retained: true, fixture_stored: !!fixtureStoragePath });
     }
 
     // --- Request quote ---
