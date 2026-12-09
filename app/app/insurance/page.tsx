@@ -250,7 +250,7 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
     }
   }, [app.id, app.modela_order_id, loadDetail]);
 
-  // Start polling automatically when the application is in underwriting.
+  // Start polling only after a quote request has been recorded.
   // Cleans up on unmount or navigation: cancels the cancelled flag so
   // in-flight fetches and scheduled retries stop, and clears the timer.
   useEffect(() => {
@@ -259,7 +259,7 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
       app.modela_order_id &&
       !!app.quote_requested_at &&
       (app.status === 'SUBMITTED' || app.status === 'UNDERWRITING');
-  const isUnderwriting = app.status === 'SUBMITTED' || app.status === 'UNDERWRITING';
+    const isUnderwriting = app.status === 'SUBMITTED' || app.status === 'UNDERWRITING';
 
     if (isQuoteProcessing && !polling && !pollTimerRef.current) {
       doPoll();
@@ -279,10 +279,6 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
     try {
       await requestQuote(app.id);
       await loadDetail();
-      // Start polling after requesting a quote — tracked so cleanup cancels it
-      if (!cancelledRef.current) {
-        pollTimerRef.current = setTimeout(() => { doPoll(); }, 2000);
-      }
       toast.success(t('insurance.quoteRequested'));
     } catch (err) {
       toast.error((err as Error).message);
