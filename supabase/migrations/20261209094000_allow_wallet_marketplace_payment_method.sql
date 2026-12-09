@@ -1,0 +1,2 @@
+ALTER TABLE public.marketplace_payments DROP CONSTRAINT IF EXISTS marketplace_payments_method_check;
+ALTER TABLE public.marketplace_payments ADD CONSTRAINT marketplace_payments_method_check CHECK(method IN ('MPESA','CARD','BANK_TRANSFER','WALLET'));
