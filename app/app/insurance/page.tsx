@@ -82,7 +82,12 @@ export default function InsurancePage() {
         farmLocation={farm.location || ''}
         existingApplication={selectedApp}
         onBack={() => { setView('list'); loadApplications(); }}
-        onSubmitted={(id) => { setSelectedApp(null); setView('detail'); loadApplications(); }}
+        onSubmitted={async (id) => {
+          const { data } = await supabase.from('insurance_applications').select('*').eq('id', id).maybeSingle();
+          if (data) setSelectedApp(data as InsuranceApplication);
+          await loadApplications();
+          setView(data ? 'detail' : 'list');
+        }}
       />
     );
   }
