@@ -329,8 +329,8 @@ export default function SupplierOrdersPage() {
                           <Badge variant="outline" className="border-amber-400 text-amber-800">Refund {refundCases[order.id].status.replaceAll('_', ' ')}</Badge>
                           <span className="text-xs text-amber-900">{formatMoney(refundCases[order.id].requested_amount, refundCases[order.id].currency)} requested</span>
                         </div>
-                        <Link href={`/app/supplier/orders/${order.id}`}>
-                          <Button size="sm" variant="outline">Review refund</Button>
+                        <Link href={`/app/supplier/orders/${order.id}`} className="inline-flex h-9 items-center rounded-md border border-border bg-background px-3 text-sm font-medium hover:bg-muted">
+                          Review refund
                         </Link>
                       </div>
                     )}
