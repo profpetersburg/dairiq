@@ -240,13 +240,15 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
         (result.carrier_request_status === 'queued' || result.carrier_request_status === 'sent');
 
       if (shouldContinue && result.poll_interval_ms > 0 && !cancelledRef.current) {
-        pollTimerRef.current = setTimeout(() => { doPoll(); }, result.poll_interval_ms);
+        setPolling(false);
+        pollTimerRef.current = setTimeout(() => { pollTimerRef.current = null; doPoll(); }, result.poll_interval_ms);
       } else {
         setPolling(false);
       }
     } catch (err) {
       if (cancelledRef.current) return;
-      pollTimerRef.current = setTimeout(() => { doPoll(); }, 60000);
+      setPolling(false);
+      pollTimerRef.current = setTimeout(() => { pollTimerRef.current = null; doPoll(); }, 60000);
     }
   }, [app.id, app.modela_order_id, loadDetail]);
 
@@ -258,6 +260,8 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
     const isQuoteProcessing =
       app.modela_order_id &&
       !!app.quote_requested_at &&
+      !!app.unsigned_proposal_path &&
+      app.proposal_signed &&
       (app.status === 'SUBMITTED' || app.status === 'UNDERWRITING');
     const isUnderwriting = app.status === 'SUBMITTED' || app.status === 'UNDERWRITING';
 
@@ -317,7 +321,7 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
     );
   }
 
-  const canRequestQuote = (app.status === 'SUBMITTED' || app.status === 'UNDERWRITING' || app.status === 'ADDITIONAL_INFO_REQUIRED' || app.status === 'REJECTED' || app.status === 'FAILED') && allDocsConfirmed;
+  const canRequestQuote = (app.status === 'SUBMITTED' || app.status === 'UNDERWRITING' || app.status === 'ADDITIONAL_INFO_REQUIRED' || app.status === 'REJECTED' || app.status === 'FAILED') && allDocsConfirmed && app.proposal_signed && !!app.unsigned_proposal_path;
   const canAcceptQuote = app.status === 'QUOTATION_AVAILABLE' && quote;
   const canCheckStatus = app.modela_order_id !== null;
   const showDocuments = app.status !== 'DRAFT' && app.modela_order_id !== null;
@@ -397,7 +401,7 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
 
       {/* Supporting documents — shown after submission, before quote request */}
       {showDocuments && (
-        <DocumentsSection applicationId={app.id} application={app} farmName={farmName} onAllConfirmed={setAllDocsConfirmed} />
+        <DocumentsSection applicationId={app.id} application={app} farmName={farmName} onAllConfirmed={setAllDocsConfirmed} onApplicationUpdated={loadDetail} />
       )}
 
       {/* Request quote — disabled until all 5 documents are confirmed */}
