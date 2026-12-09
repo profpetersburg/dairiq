@@ -798,7 +798,7 @@ Deno.serve(async (req: Request) => {
       if (!auth) return json({ error: "Modela authentication failed" }, 502);
 
       const { data: appRow } = await admin.from("insurance_applications")
-        .select("modela_order_id, quote_idempotency_key, status, unsigned_proposal_path, proposal_signed")
+        .select("modela_order_id, quote_idempotency_key, status, quote_requested_at, unsigned_proposal_path, proposal_signed")
         .eq("id", applicationId)
         .maybeSingle();
       if (!appRow?.modela_order_id) return json({ error: "Application must be submitted first" }, 400);
@@ -971,9 +971,6 @@ Deno.serve(async (req: Request) => {
       const { error: lifecycleUpdateError } = await admin.from("insurance_applications").update({
         status: newStatus,
         modela_status: modelaStatus || newStatus.toLowerCase(),
-        quote_requested_at: newStatus === "UNDERWRITING" || newStatus === "QUOTATION_AVAILABLE"
-          ? (new Date().toISOString())
-          : undefined,
       }).eq("id", applicationId);
       if (lifecycleUpdateError) {
         console.error("[modela-proxy] Quote lifecycle persistence failed:", lifecycleUpdateError.message);
