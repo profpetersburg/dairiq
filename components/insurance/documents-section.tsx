@@ -27,7 +27,7 @@ type UploadState = {
   [key: string]: 'idle' | 'uploading' | 'done' | 'error';
 };
 
-export function DocumentsSection({ applicationId, application, farmName, onAllConfirmed }: {
+export function DocumentsSection({ applicationId, application, farmName, onAllConfirmed, onApplicationUpdated }: {
   applicationId: string;
   application: InsuranceApplication;
   farmName: string;
