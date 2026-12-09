@@ -181,7 +181,7 @@ FROM public.marketplace_orders o
 JOIN LATERAL(SELECT sum(amount) paid_amount FROM public.marketplace_payments WHERE order_id=o.id AND status='SUCCEEDED') p ON true
 WHERE o.status='CANCELLED' AND COALESCE(p.paid_amount,0)+COALESCE(o.wallet_applied_amount,0)>0
  AND NOT EXISTS(SELECT 1 FROM public.marketplace_refund_cases c WHERE c.order_id=o.id)
-ON CONFLICT(order_id) DO NOTHING;
+;
 
 -- Keep wallet transaction writes server-side only.
 REVOKE ALL ON FUNCTION public.marketplace_wallet_balance(text) FROM PUBLIC,anon;
