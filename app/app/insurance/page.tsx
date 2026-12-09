@@ -224,7 +224,7 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
   // A newly submitted application must remain still while the farmer generates
   // the proposal and uploads the supporting documents.
   const doPoll = useCallback(async () => {
-    if (!app.modela_order_id || cancelledRef.current) return;
+    if (!app.modela_order_id || !app.quote_requested_at || !app.proposal_signed || !app.unsigned_proposal_path || cancelledRef.current) return;
     setPolling(true);
     try {
       const result = await pollOrder(app.id);
@@ -327,7 +327,7 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
 
   const canRequestQuote = (app.status === 'SUBMITTED' || app.status === 'UNDERWRITING' || app.status === 'ADDITIONAL_INFO_REQUIRED' || app.status === 'REJECTED' || app.status === 'FAILED') && allDocsConfirmed && app.proposal_signed && !!app.unsigned_proposal_path;
   const canAcceptQuote = app.status === 'QUOTATION_AVAILABLE' && quote;
-  const canCheckStatus = app.modela_order_id !== null;
+  const canCheckStatus = !!app.modela_order_id && !!app.quote_requested_at && app.proposal_signed && !!app.unsigned_proposal_path && allDocsConfirmed;
   const showDocuments = app.status !== 'DRAFT' && app.modela_order_id !== null;
   const isUnderwriting = app.status === 'SUBMITTED' || app.status === 'UNDERWRITING';
 
