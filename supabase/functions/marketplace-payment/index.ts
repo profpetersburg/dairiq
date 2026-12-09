@@ -69,7 +69,7 @@ Deno.serve(async (req: Request) => {
     // The buyer must own the order. Checked server-side; the order id alone is not proof.
     const { data: order, error: orderErr } = await admin
       .from("marketplace_orders")
-      .select("id, order_number, buyer_user_id, total_amount, currency, status, supplier_id")
+      .select("id, order_number, buyer_user_id, total_amount, balance_due_amount, wallet_applied_amount, currency, status, supplier_id")
       .eq("id", orderId)
       .maybeSingle();
 
@@ -87,7 +87,7 @@ Deno.serve(async (req: Request) => {
     }
 
     // Re-read the amount from the frozen order total — never from the request body.
-    const amount = Number(order.total_amount);
+    const amount = Number(order.balance_due_amount ?? Math.max(Number(order.total_amount) - Number(order.wallet_applied_amount ?? 0), 0));
     if (!Number.isFinite(amount) || amount <= 0) {
       return json({ error: "This order has no payable amount" }, 400);
     }
