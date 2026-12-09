@@ -254,6 +254,7 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
       app.modela_order_id &&
       !!app.quote_requested_at &&
       (app.status === 'SUBMITTED' || app.status === 'UNDERWRITING');
+  const isUnderwriting = app.status === 'SUBMITTED' || app.status === 'UNDERWRITING';
 
     if (isQuoteProcessing && !polling && !pollTimerRef.current) {
       doPoll();
