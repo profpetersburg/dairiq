@@ -154,7 +154,7 @@ BEGIN
   IF v_amount>0 AND NOT EXISTS(SELECT 1 FROM public.marketplace_refund_cases WHERE order_id=NEW.id) THEN
    INSERT INTO public.marketplace_refund_cases(order_id,buyer_user_id,supplier_id,reason_code,buyer_description,requested_amount,currency)
    VALUES(NEW.id,NEW.buyer_user_id,NEW.supplier_id,'SUPPLIER_CANCELLED',
-    COALESCE(NULLIF(NEW.cancellation_reason,''),'Order cancelled after payment; automatic refund review'),v_amount,NEW.currency)
+    CASE WHEN length(btrim(COALESCE(NEW.cancellation_reason,'')))>=10 THEN btrim(NEW.cancellation_reason) ELSE 'Paid order cancelled; automatic refund review. Reason: '||COALESCE(NULLIF(NEW.cancellation_reason,''),'not supplied') END,v_amount,NEW.currency)
    RETURNING * INTO v_case;
    INSERT INTO public.marketplace_refund_case_events(case_id,actor_user_id,actor_role,event_type,to_status,details)
    VALUES(v_case.id,NULL,'SYSTEM','AUTO_CASE_CREATED',v_case.status,jsonb_build_object('order_number',NEW.order_number,'amount',v_amount,'source','PAID_ORDER_CANCELLATION'));
@@ -175,7 +175,7 @@ FOR EACH ROW EXECUTE FUNCTION public.create_refund_case_for_cancelled_paid_order
 -- Backfill only already-cancelled orders with confirmed money collected; failed/unpaid orders remain untouched.
 INSERT INTO public.marketplace_refund_cases(order_id,buyer_user_id,supplier_id,reason_code,buyer_description,requested_amount,currency)
 SELECT o.id,o.buyer_user_id,o.supplier_id,'SUPPLIER_CANCELLED',
- COALESCE(NULLIF(o.cancellation_reason,''),'Cancelled after successful payment; automatic refund review'),
+ CASE WHEN length(btrim(COALESCE(o.cancellation_reason,'')))>=10 THEN btrim(o.cancellation_reason) ELSE 'Paid order cancelled; automatic refund review. Reason: '||COALESCE(NULLIF(o.cancellation_reason,''),'not supplied') END,
  LEAST(o.total_amount,COALESCE(p.paid_amount,0)+COALESCE(o.wallet_applied_amount,0)),o.currency
 FROM public.marketplace_orders o
 JOIN LATERAL(SELECT sum(amount) paid_amount FROM public.marketplace_payments WHERE order_id=o.id AND status='SUCCEEDED') p ON true
