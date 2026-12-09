@@ -712,7 +712,6 @@ Deno.serve(async (req: Request) => {
       let fixtureStoragePath: string | null = null;
 
       if (auth.sandbox) {
-        const fixtureUrl = `${MODELA_SANDBOX_BASE}/orders/document-fixture`;
         const fixtureStartedAt = Date.now();
         const fixtureRes = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/document-fixture`);
         if (!fixtureRes.ok) {
