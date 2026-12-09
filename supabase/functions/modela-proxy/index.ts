@@ -807,7 +807,28 @@ Deno.serve(async (req: Request) => {
       // has been submitted to Modela, reject the duplicate call. The client
       // must wait for the existing request to complete or fail before retrying.
       if (appRow.status === "QUOTE_PENDING" || appRow.status === "UNDERWRITING") {
-        return json({ error: "A quote request is already in progress. Wait for it to complete before requesting again.", status: appRow.status }, 409);
+        // A previously accepted request is resumable, never submit a second POST.
+        let acceptedAt: string | null = null;
+        const { data: priorRequest } = await admin.from("integration_log")
+          .select("request_timestamp")
+          .eq("application_id", applicationId)
+          .eq("request_method", "POST")
+          .gte("http_status", 200).lt("http_status", 300)
+          .ilike("api_endpoint", "%request-quote%")
+          .order("request_timestamp", { ascending: false }).limit(1).maybeSingle();
+        acceptedAt = priorRequest?.request_timestamp || null;
+        if (!appRow.quote_requested_at && acceptedAt) {
+          await admin.from("insurance_applications").update({ quote_requested_at: acceptedAt }).eq("id", applicationId);
+        }
+        return json({
+          accepted: true,
+          existing_request: true,
+          resumable: !!(appRow.quote_requested_at || acceptedAt),
+          status: appRow.status,
+          quote_requested_at: appRow.quote_requested_at || acceptedAt,
+          message: "The existing quote request has already been accepted. Continuing status checks; no duplicate request was sent.",
+          poll_interval_ms: 15000,
+        }, 202);
       }
 
       // Gate quote requests on mandatory document uploads. Modela rejects quote
@@ -947,10 +968,17 @@ Deno.serve(async (req: Request) => {
         });
       }
 
-      await admin.from("insurance_applications").update({
+      const { error: lifecycleUpdateError } = await admin.from("insurance_applications").update({
         status: newStatus,
         modela_status: modelaStatus || newStatus.toLowerCase(),
+        quote_requested_at: newStatus === "UNDERWRITING" || newStatus === "QUOTATION_AVAILABLE"
+          ? (new Date().toISOString())
+          : undefined,
       }).eq("id", applicationId);
+      if (lifecycleUpdateError) {
+        console.error("[modela-proxy] Quote lifecycle persistence failed:", lifecycleUpdateError.message);
+        return json({ error: "Quote request was accepted but application state could not be saved", accepted: true, detail: lifecycleUpdateError.message }, 500);
+      }
 
       await admin.rpc("record_insurance_event", {
         p_application_id: applicationId,
@@ -1079,8 +1107,30 @@ Deno.serve(async (req: Request) => {
         .select("modela_order_id, quote_requested_at, unsigned_proposal_path, proposal_signed")
         .eq("id", applicationId).maybeSingle();
       if (!appRow?.modela_order_id) return json({ error: "Application has not been submitted" }, 400);
-      if (!appRow.quote_requested_at || !appRow.unsigned_proposal_path || !appRow.proposal_signed) {
-        return json({ error: "Polling is available only after proposal generation, signed proposal upload, and quote request." }, 409);
+      if (!appRow.unsigned_proposal_path || !appRow.proposal_signed) {
+        return json({ error: "Polling is available only after proposal generation and signed proposal upload." }, 409);
+      }
+      let quoteRequestedAt = appRow.quote_requested_at as string | null;
+      if (!quoteRequestedAt) {
+        // Recover only from a successful, logged POST for this exact application/order.
+        const { data: acceptedRequest } = await admin.from("integration_log")
+          .select("request_timestamp")
+          .eq("application_id", applicationId)
+          .eq("modela_order_id", appRow.modela_order_id)
+          .eq("request_method", "POST")
+          .gte("http_status", 200).lt("http_status", 300)
+          .ilike("api_endpoint", "%request-quote%")
+          .order("request_timestamp", { ascending: false }).limit(1).maybeSingle();
+        quoteRequestedAt = acceptedRequest?.request_timestamp || null;
+        if (quoteRequestedAt) {
+          const { error: repairError } = await admin.from("insurance_applications")
+            .update({ quote_requested_at: quoteRequestedAt, status: "UNDERWRITING", modela_status: "underwriting" })
+            .eq("id", applicationId).is("quote_requested_at", null);
+          if (repairError) return json({ error: "Could not reconcile the accepted quote request timestamp", detail: repairError.message }, 500);
+        }
+      }
+      if (!quoteRequestedAt) {
+        return json({ error: "No successful quote request is recorded. Submit the quote request once all required documents are confirmed." }, 409);
       }
       const { data: confirmedDocs } = await admin.from("insurance_documents")
         .select("document_type").eq("application_id", applicationId).eq("upload_status", "confirmed");
