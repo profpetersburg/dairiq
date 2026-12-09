@@ -198,7 +198,7 @@ export default function CheckoutPage() {
       setError(t('mp.checkout.missingPhone'));
       return;
     }
-    if (method === 'mpesa' && !/^(?:\+?254|0)?7\d{8}$/.test(phone.replace(/\s/g, ''))) {
+    if (amountDuePreview > 0 && method === 'mpesa' && !/^(?:\+?254|0)?7\d{8}$/.test(phone.replace(/\s/g, ''))) {
       setError(t('mp.checkout.invalidPhone'));
       return;
     }
