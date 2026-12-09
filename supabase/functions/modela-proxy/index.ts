@@ -1162,7 +1162,7 @@ Deno.serve(async (req: Request) => {
         const { data: latestQuote } = await admin.from("insurance_quotes").select("id").eq("application_id", applicationId).order("created_at", { ascending: false }).limit(1).maybeSingle();
         if (latestQuote?.id) await admin.from("insurance_quotes").update({ partner_fee: Number(partnerFee) }).eq("id", latestQuote.id);
       }
-      const mappedStatus = lifecycle[modelaStatus.toLowerCase()];
+      const mappedStatus = modelaStatus.toLowerCase() === "active" && orderData.cover_in_force !== true ? "POLICY_ISSUED" : lifecycle[modelaStatus.toLowerCase()];
       if (mappedStatus) {
         const update: Record<string, unknown> = { status: mappedStatus, modela_status: modelaStatus.toLowerCase(), modela_response: orderData };
         if (["payment_received", "settlement_pending", "issuance_pending", "issued", "active"].includes(modelaStatus.toLowerCase())) update.payment_confirmed_at = new Date().toISOString();
