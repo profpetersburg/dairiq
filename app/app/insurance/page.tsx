@@ -214,6 +214,12 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
 
   useEffect(() => { loadDetail(); }, [loadDetail]);
 
+  // Refresh without unmounting the proposal preview during generation/signing.
+  const refreshApplication = useCallback(async () => {
+    const { data } = await supabase.from('insurance_applications').select('*').eq('id', application.id).maybeSingle();
+    if (data) setApp(data as InsuranceApplication);
+  }, [application.id]);
+
   // Automatic polling starts only after the farmer explicitly requests a quote.
   // A newly submitted application must remain still while the farmer generates
   // the proposal and uploads the supporting documents.
@@ -240,14 +246,12 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
         (result.carrier_request_status === 'queued' || result.carrier_request_status === 'sent');
 
       if (shouldContinue && result.poll_interval_ms > 0 && !cancelledRef.current) {
-        setPolling(false);
         pollTimerRef.current = setTimeout(() => { pollTimerRef.current = null; doPoll(); }, result.poll_interval_ms);
       } else {
         setPolling(false);
       }
     } catch (err) {
       if (cancelledRef.current) return;
-      setPolling(false);
       pollTimerRef.current = setTimeout(() => { pollTimerRef.current = null; doPoll(); }, 60000);
     }
   }, [app.id, app.modela_order_id, loadDetail]);
@@ -265,7 +269,7 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
       (app.status === 'SUBMITTED' || app.status === 'UNDERWRITING');
     const isUnderwriting = app.status === 'SUBMITTED' || app.status === 'UNDERWRITING';
 
-    if (isQuoteProcessing && !polling && !pollTimerRef.current) {
+    if (isQuoteProcessing && !pollTimerRef.current) {
       doPoll();
     }
 
@@ -276,7 +280,7 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
         pollTimerRef.current = null;
       }
     };
-  }, [app.status, app.modela_order_id, app.quote_requested_at, polling, doPoll]);
+  }, [app.modela_order_id, app.quote_requested_at, doPoll]);
 
   const handleRequestQuote = async () => {
     setActionLoading('quote');
@@ -401,7 +405,7 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
 
       {/* Supporting documents — shown after submission, before quote request */}
       {showDocuments && (
-        <DocumentsSection applicationId={app.id} application={app} farmName={farmName} onAllConfirmed={setAllDocsConfirmed} onApplicationUpdated={loadDetail} />
+        <DocumentsSection applicationId={app.id} application={app} farmName={farmName} onAllConfirmed={setAllDocsConfirmed} onApplicationUpdated={refreshApplication} />
       )}
 
       {/* Request quote — disabled until all 5 documents are confirmed */}
