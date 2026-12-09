@@ -1,0 +1,2 @@
+ALTER TABLE public.marketplace_payments DROP CONSTRAINT IF EXISTS marketplace_payments_verification_source_check;
+ALTER TABLE public.marketplace_payments ADD CONSTRAINT marketplace_payments_verification_source_check CHECK(verification_source IN ('CALLBACK','SERVER_QUERY','MANUAL','WALLET'));
