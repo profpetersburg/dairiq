@@ -1077,19 +1077,114 @@ Deno.serve(async (req: Request) => {
     if (action === "advance") {
       const auth = await getModelaToken(admin);
       if (!auth || auth.mock || !auth.sandbox) return json({ error: "Advance is available only with configured Modela sandbox credentials" }, 400);
-      const { data: appRow } = await admin.from("insurance_applications").select("modela_order_id").eq("id", applicationId).maybeSingle();
+      const { data: appRow } = await admin.from("insurance_applications")
+        .select("modela_order_id, status, modela_status")
+        .eq("id", applicationId).maybeSingle();
       if (!appRow?.modela_order_id) return json({ error: "Application must be submitted first" }, 400);
-      const nextState = String(body.next_state || "payment_received");
-      const allowed = ["payment_received", "settlement_pending", "issuance_pending", "issued", "active", "information_required", "referred", "declined", "quote_expired", "payment_failed", "payment_uncertain", "cancelled", "refund_pending", "refunded"];
-      if (!allowed.includes(nextState)) return json({ error: "Unsupported sandbox state", allowed_states: allowed }, 400);
-      const res = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/advance/`, { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": "dairiq-insurance-advance-" + applicationId + "-" + nextState }, body: JSON.stringify({ next_state: nextState }) });
+
+      const nextState = String(body.next_state || "payment_received").toLowerCase();
+      const happyPath: Record<string, string> = {
+        payment_pending: "payment_received",
+        payment_received: "settlement_pending",
+        settlement_pending: "issuance_pending",
+        issuance_pending: "issued",
+        issued: "active",
+      };
+      const exceptions = ["information_required", "referred", "declined", "quote_expired", "payment_failed", "payment_uncertain", "cancelled", "refund_pending", "refunded"];
+      if (!Object.values(happyPath).includes(nextState) && !exceptions.includes(nextState)) {
+        return json({ error: "Unsupported sandbox state", allowed_states: [...Object.values(happyPath), ...exceptions] }, 400);
+      }
+
+      // Read the authoritative Modela state before advancing. This prevents skipped
+      // lifecycle stages and makes retries safe if the previous POST already landed.
+      const orderRes = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/`, {
+        headers: { Authorization: `Bearer ${auth.token}` },
+      });
+      const orderRaw = await orderRes.text();
+      let order: Record<string, unknown> = {};
+      try { order = JSON.parse(orderRaw); } catch { order = { raw: orderRaw }; }
+      await logRequest(admin, `GET /orders/${appRow.modela_order_id}/ (advance preflight)`, "GET", applicationId, appRow.modela_order_id, orderRes.status, orderRes.ok ? null : orderRaw.slice(0, 500), 0, orderRes.ok ? "COMPLETED" : "FAILED", Date.now() - startTime);
+      if (!orderRes.ok) return json({ error: "Could not verify current Modela sandbox order state", detail: order }, 502);
+
+      const currentState = String(order.status || order.modela_status || "").toLowerCase();
+      if (currentState !== nextState && happyPath[currentState] !== nextState) {
+        return json({
+          error: "Sandbox lifecycle transition is out of sequence",
+          current_state: currentState,
+          requested_state: nextState,
+          next_expected_state: happyPath[currentState] || null,
+          message: "Advance one Modela-confirmed state at a time; no payment or policy state has been changed.",
+        }, 409);
+      }
+      if (currentState === nextState) {
+        return json({ ...order, sandbox: true, synthetic: true, already_at_requested_state: true, cover_in_force: false });
+      }
+
+      const res = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/advance/`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Idempotency-Key": "dairiq-insurance-advance-" + applicationId + "-" + nextState },
+        body: JSON.stringify({ next_state: nextState }),
+      });
       const raw = await res.text();
       let data: Record<string, unknown> = {};
       try { data = JSON.parse(raw); } catch { data = { raw }; }
       await logRequest(admin, `POST /orders/${appRow.modela_order_id}/advance`, "POST", applicationId, appRow.modela_order_id, res.status, res.ok ? null : raw.slice(0, 1000), 0, res.ok ? "COMPLETED" : "FAILED", Date.now() - startTime);
       if (!res.ok) return json({ error: "Sandbox state advance failed", detail: data }, 502);
-      await admin.rpc("record_insurance_event", { p_application_id: applicationId, p_event_type: nextState, p_event_description: "Modela sandbox state advanced to " + nextState, p_modela_status: nextState, p_event_data: data });
-      return json({ ...data, sandbox: true, synthetic: true, cover_in_force: false });
+
+      // Confirm the provider's resulting state with a fresh GET before persisting it.
+      const verifyRes = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/`, {
+        headers: { Authorization: `Bearer ${auth.token}` },
+      });
+      const verifyRaw = await verifyRes.text();
+      let verified: Record<string, unknown> = {};
+      try { verified = JSON.parse(verifyRaw); } catch { verified = { raw: verifyRaw }; }
+      await logRequest(admin, `GET /orders/${appRow.modela_order_id}/ (advance verification)`, "GET", applicationId, appRow.modela_order_id, verifyRes.status, verifyRes.ok ? null : verifyRaw.slice(0, 500), 0, verifyRes.ok ? "COMPLETED" : "FAILED", Date.now() - startTime);
+      if (!verifyRes.ok || String(verified.status || "").toLowerCase() !== nextState) {
+        return json({ error: "Modela accepted the sandbox advance but the resulting state could not be independently verified", accepted: true, requested_state: nextState, provider_response: data, verification: verified, cover_in_force: false }, 502);
+      }
+
+      const statusMap: Record<string, string> = {
+        payment_received: "PAYMENT_CONFIRMED",
+        settlement_pending: "SETTLEMENT_PENDING",
+        issuance_pending: "POLICY_ISSUANCE_PENDING",
+        issued: "POLICY_ISSUED",
+        active: "POLICY_ISSUED",
+        information_required: "ADDITIONAL_INFO_REQUIRED",
+        referred: "REFERRED",
+        declined: "REJECTED",
+        quote_expired: "EXPIRED",
+        payment_failed: "PAYMENT_FAILED",
+        payment_uncertain: "PAYMENT_UNCERTAIN",
+        cancelled: "CANCELLED",
+        refund_pending: "REFUND_PENDING",
+        refunded: "REFUNDED",
+      };
+      const update: Record<string, unknown> = {
+        status: statusMap[nextState] || appRow.status,
+        modela_status: nextState,
+        modela_response: verified,
+      };
+      if (["payment_received", "settlement_pending", "issuance_pending", "issued", "active"].includes(nextState)) {
+        update.payment_confirmed_at = new Date().toISOString();
+      }
+      if (["issued", "active"].includes(nextState)) {
+        update.policy_issued_at = verified.issued_at || verified.policy_issued_at || new Date().toISOString();
+        update.policy_number = verified.policy_reference || verified.policy_number || null;
+      }
+      if (verified.policy_start_date || verified.cover_start) update.policy_start_date = verified.policy_start_date || verified.cover_start;
+      if (verified.policy_end_date || verified.cover_end) update.policy_end_date = verified.policy_end_date || verified.cover_end;
+      if (verified.policy_document_url) update.policy_document_url = verified.policy_document_url;
+      const { error: persistError } = await admin.from("insurance_applications").update(update).eq("id", applicationId);
+      if (persistError) return json({ error: "Modela state was verified but DairiQ could not persist it", accepted: true, detail: persistError.message }, 500);
+
+      await admin.rpc("record_insurance_event", {
+        p_application_id: applicationId,
+        p_event_type: nextState,
+        p_event_description: "Modela sandbox state verified as " + nextState,
+        p_modela_status: nextState,
+        p_event_data: verified,
+      });
+      return json({ ...verified, sandbox: true, synthetic: true, verified: true, cover_in_force: false });
     }
 
     // --- Combined poll (status + events in one call) ---
