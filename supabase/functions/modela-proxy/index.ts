@@ -1156,6 +1156,12 @@ Deno.serve(async (req: Request) => {
         refund_pending: "REFUND_PENDING",
         refunded: "REFUNDED",
       };
+      const quotePricing = (orderData.pricing || {}) as Record<string, unknown>;
+      const partnerFee = orderData.partner_fee ?? quotePricing.partner_fee;
+      if (partnerFee != null) {
+        const { data: latestQuote } = await admin.from("insurance_quotes").select("id").eq("application_id", applicationId).order("created_at", { ascending: false }).limit(1).maybeSingle();
+        if (latestQuote?.id) await admin.from("insurance_quotes").update({ partner_fee: Number(partnerFee) }).eq("id", latestQuote.id);
+      }
       const mappedStatus = lifecycle[modelaStatus.toLowerCase()];
       if (mappedStatus) {
         const update: Record<string, unknown> = { status: mappedStatus, modela_status: modelaStatus.toLowerCase(), modela_response: orderData };
@@ -1164,8 +1170,8 @@ Deno.serve(async (req: Request) => {
           update.policy_issued_at = orderData.issued_at || orderData.policy_issued_at || new Date().toISOString();
           update.policy_number = orderData.policy_reference || orderData.policy_number || null;
         }
-        if (orderData.policy_start_date) update.policy_start_date = orderData.policy_start_date;
-        if (orderData.policy_end_date) update.policy_end_date = orderData.policy_end_date;
+        if (orderData.policy_start_date || orderData.cover_start) update.policy_start_date = orderData.policy_start_date || orderData.cover_start;
+        if (orderData.policy_end_date || orderData.cover_end) update.policy_end_date = orderData.policy_end_date || orderData.cover_end;
         if (orderData.policy_document_url) update.policy_document_url = orderData.policy_document_url;
         await admin.from("insurance_applications").update(update).eq("id", applicationId);
       }
