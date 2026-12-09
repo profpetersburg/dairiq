@@ -235,15 +235,14 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
       if (cancelledRef.current) return;
 
       // Determine if we should continue polling
+      const pendingLifecycleStatuses = [
+        'SUBMITTED', 'UNDERWRITING', 'PAYMENT_INITIATED', 'PAYMENT_CONFIRMED',
+        'SETTLEMENT_PENDING', 'POLICY_ISSUANCE_PENDING', 'POLICY_ISSUED',
+        'PAYMENT_UNCERTAIN', 'REFUND_PENDING',
+      ];
       const shouldContinue =
         !result.quote_available &&
-        result.application_status !== 'QUOTATION_AVAILABLE' &&
-        result.application_status !== 'REJECTED' &&
-        result.application_status !== 'CANCELLED' &&
-        result.application_status !== 'EXPIRED' &&
-        result.application_status !== 'ACTIVE' &&
-        result.application_status !== 'POLICY_ISSUED' &&
-        (result.carrier_request_status === 'queued' || result.carrier_request_status === 'sent');
+        pendingLifecycleStatuses.includes(String(result.application_status || '').toUpperCase());
 
       if (shouldContinue && result.poll_interval_ms > 0 && !cancelledRef.current) {
         pollTimerRef.current = setTimeout(() => { pollTimerRef.current = null; doPoll(); }, result.poll_interval_ms);
@@ -266,8 +265,8 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
       !!app.quote_requested_at &&
       !!app.unsigned_proposal_path &&
       app.proposal_signed &&
-      (app.status === 'SUBMITTED' || app.status === 'UNDERWRITING');
-    const isUnderwriting = app.status === 'SUBMITTED' || app.status === 'UNDERWRITING';
+      ['SUBMITTED', 'UNDERWRITING', 'PAYMENT_INITIATED', 'PAYMENT_CONFIRMED', 'SETTLEMENT_PENDING', 'POLICY_ISSUANCE_PENDING', 'PAYMENT_UNCERTAIN', 'REFUND_PENDING'].includes(app.status);
+    const isUnderwriting = ['SUBMITTED', 'UNDERWRITING', 'PAYMENT_INITIATED', 'PAYMENT_CONFIRMED', 'SETTLEMENT_PENDING', 'POLICY_ISSUANCE_PENDING', 'PAYMENT_UNCERTAIN', 'REFUND_PENDING'].includes(app.status);
 
     if (isQuoteProcessing && !pollTimerRef.current) {
       doPoll();
