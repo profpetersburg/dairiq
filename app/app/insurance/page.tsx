@@ -169,7 +169,7 @@ export default function InsurancePage() {
 function StatusBadge({ status, t }: { status: string; t: (k: string) => string }) {
   const tone = useMemo(() => {
     if (status === 'ACTIVE' || status === 'POLICY_ISSUED') return 'default';
-    if (status === 'CANCELLED' || status === 'EXPIRED') return 'destructive';
+    if (['CANCELLED', 'EXPIRED', 'PAYMENT_FAILED', 'DECLINED', 'REFUNDED'].includes(status)) return 'destructive';
     if (status === 'DRAFT') return 'secondary';
     return 'outline';
   }, [status]);
