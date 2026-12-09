@@ -1075,6 +1075,15 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === "advance") {
+      // The admin client performs the provider call, so first prove that the
+      // authenticated caller can read this application under its normal RLS.
+      const { data: visibleApplication, error: visibilityError } = await userClient
+        .from("insurance_applications")
+        .select("id")
+        .eq("id", applicationId)
+        .maybeSingle();
+      if (visibilityError || !visibleApplication) return json({ error: "Application not found or access denied" }, 404);
+
       const auth = await getModelaToken(admin);
       if (!auth || auth.mock || !auth.sandbox) return json({ error: "Advance is available only with configured Modela sandbox credentials" }, 400);
       const { data: appRow } = await admin.from("insurance_applications")
