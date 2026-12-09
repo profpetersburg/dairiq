@@ -253,17 +253,24 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
         'SETTLEMENT_PENDING', 'POLICY_ISSUANCE_PENDING', 'POLICY_ISSUED',
         'PAYMENT_UNCERTAIN', 'REFUND_PENDING',
       ];
+      const isSyntheticPaymentWaiting =
+        app.modela_response?.environment === 'sandbox' &&
+        app.modela_response?.synthetic === true &&
+        String(result.modela_status || '').toLowerCase() === 'payment_pending';
       const shouldContinue =
-        pendingLifecycleStatuses.includes(String(result.application_status || '').toUpperCase());
+        pendingLifecycleStatuses.includes(String(result.application_status || '').toUpperCase()) &&
+        !isSyntheticPaymentWaiting;
 
       if (shouldContinue && result.poll_interval_ms > 0 && !cancelledRef.current) {
         pollTimerRef.current = setTimeout(() => { pollTimerRef.current = null; doPoll(); }, result.poll_interval_ms);
-      } else {
-        setPolling(false);
       }
     } catch (err) {
       if (cancelledRef.current) return;
       pollTimerRef.current = setTimeout(() => { pollTimerRef.current = null; doPoll(); }, 60000);
+    } finally {
+      // polling means an HTTP poll is in flight, not that a future timer exists.
+      // Leaving it true between scheduled polls disables the sandbox advance action forever.
+      setPolling(false);
     }
   }, [app.id, app.modela_order_id, loadDetail]);
 
@@ -442,7 +449,7 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
             </div>
             <Button
               onClick={handleSandboxPaymentAdvance}
-              disabled={!!actionLoading || polling}
+              disabled={!!actionLoading}
               className="w-full"
             >
               {actionLoading === 'sandbox-payment' ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : <CheckCircle2 className="h-4 w-4 mr-1.5" />}
