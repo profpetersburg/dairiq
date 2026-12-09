@@ -94,6 +94,13 @@ export const navGroups: NavGroup[] = [
         buyerOnly: true,
       },
       {
+        href: '/app/marketplace/wallet',
+        labelKey: 'nav.wallet',
+        icon: Wallet,
+        descriptionKey: 'desc.wallet',
+        buyerOnly: true,
+      },
+      {
         href: '/app/supplier',
         labelKey: 'nav.supplierPortal',
         icon: Store,

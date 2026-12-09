@@ -14,7 +14,7 @@ import { useFarm } from '@/lib/farm-context';
 import { usePreferences } from '@/lib/preferences-context';
 import { toast } from 'sonner';
 import {
-  requestQuote, acceptAndPay, pollOrder,
+  requestQuote, acceptAndPay, pollOrder, advanceSandboxPayment,
   type InsuranceApplication, type InsuranceQuote, type InsuranceEvent,
   formatEventLabel,
 } from '@/lib/insurance';
@@ -64,7 +64,12 @@ export default function InsurancePage() {
         farmName={farm.name}
         farmLocation={farm.location || ''}
         onBack={() => setView('list')}
-        onSubmitted={(id) => { setSelectedApp(null); setView('detail'); loadApplications(); }}
+        onSubmitted={async (id) => {
+          const { data } = await supabase.from('insurance_applications').select('*').eq('id', id).maybeSingle();
+          if (data) setSelectedApp(data as InsuranceApplication);
+          await loadApplications();
+          setView(data ? 'detail' : 'list');
+        }}
       />
     );
   }
@@ -77,7 +82,12 @@ export default function InsurancePage() {
         farmLocation={farm.location || ''}
         existingApplication={selectedApp}
         onBack={() => { setView('list'); loadApplications(); }}
-        onSubmitted={(id) => { setSelectedApp(null); setView('detail'); loadApplications(); }}
+        onSubmitted={async (id) => {
+          const { data } = await supabase.from('insurance_applications').select('*').eq('id', id).maybeSingle();
+          if (data) setSelectedApp(data as InsuranceApplication);
+          await loadApplications();
+          setView(data ? 'detail' : 'list');
+        }}
       />
     );
   }
@@ -159,14 +169,27 @@ export default function InsurancePage() {
 function StatusBadge({ status, t }: { status: string; t: (k: string) => string }) {
   const tone = useMemo(() => {
     if (status === 'ACTIVE' || status === 'POLICY_ISSUED') return 'default';
-    if (status === 'CANCELLED' || status === 'EXPIRED') return 'destructive';
+    if (['CANCELLED', 'EXPIRED', 'PAYMENT_FAILED', 'DECLINED', 'REFUNDED'].includes(status)) return 'destructive';
     if (status === 'DRAFT') return 'secondary';
     return 'outline';
   }, [status]);
 
+  const lifecycleLabels: Record<string, string> = {
+    PAYMENT_INITIATED: "Payment collection in progress",
+    PAYMENT_CONFIRMED: "Payment confirmed",
+    SETTLEMENT_PENDING: "Settlement pending",
+    POLICY_ISSUANCE_PENDING: "Policy issuance pending",
+    POLICY_ISSUED: "Policy issued",
+    PAYMENT_UNCERTAIN: "Payment status being checked",
+    PAYMENT_FAILED: "Payment failed",
+    REFUND_PENDING: "Refund pending",
+    REFUNDED: "Refunded",
+    REFERRED: "Referred for review",
+  };
+
   return (
     <Badge variant={tone as 'default' | 'destructive' | 'secondary' | 'outline'} className="text-xs">
-      {t(`insurance.status.${status}`)}
+      {lifecycleLabels[status] || t(`insurance.status.${status}`)}
     </Badge>
   );
 }
@@ -204,11 +227,17 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
 
   useEffect(() => { loadDetail(); }, [loadDetail]);
 
-  // Automatic polling: while underwriting (SUBMITTED with carrier request sent,
-  // or UNDERWRITING), poll the Modela order periodically. Stop when a quote
-  // becomes available, is declined, or the order reaches a terminal state.
+  // Refresh without unmounting the proposal preview during generation/signing.
+  const refreshApplication = useCallback(async () => {
+    const { data } = await supabase.from('insurance_applications').select('*').eq('id', application.id).maybeSingle();
+    if (data) setApp(data as InsuranceApplication);
+  }, [application.id]);
+
+  // Automatic polling starts only after the farmer explicitly requests a quote.
+  // A newly submitted application must remain still while the farmer generates
+  // the proposal and uploads the supporting documents.
   const doPoll = useCallback(async () => {
-    if (!app.modela_order_id || cancelledRef.current) return;
+    if (!app.modela_order_id || !app.quote_requested_at || !app.proposal_signed || !app.unsigned_proposal_path || cancelledRef.current) return;
     setPolling(true);
     try {
       const result = await pollOrder(app.id);
@@ -219,37 +248,39 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
       if (cancelledRef.current) return;
 
       // Determine if we should continue polling
+      const pendingLifecycleStatuses = [
+        'SUBMITTED', 'UNDERWRITING', 'PAYMENT_INITIATED', 'PAYMENT_CONFIRMED',
+        'SETTLEMENT_PENDING', 'POLICY_ISSUANCE_PENDING', 'POLICY_ISSUED',
+        'PAYMENT_UNCERTAIN', 'REFUND_PENDING',
+      ];
       const shouldContinue =
-        !result.quote_available &&
-        result.application_status !== 'QUOTATION_AVAILABLE' &&
-        result.application_status !== 'REJECTED' &&
-        result.application_status !== 'CANCELLED' &&
-        result.application_status !== 'EXPIRED' &&
-        result.application_status !== 'ACTIVE' &&
-        result.application_status !== 'POLICY_ISSUED' &&
-        (result.carrier_request_status === 'queued' || result.carrier_request_status === 'sent');
+        pendingLifecycleStatuses.includes(String(result.application_status || '').toUpperCase());
 
       if (shouldContinue && result.poll_interval_ms > 0 && !cancelledRef.current) {
-        pollTimerRef.current = setTimeout(() => { doPoll(); }, result.poll_interval_ms);
+        pollTimerRef.current = setTimeout(() => { pollTimerRef.current = null; doPoll(); }, result.poll_interval_ms);
       } else {
         setPolling(false);
       }
     } catch (err) {
       if (cancelledRef.current) return;
-      pollTimerRef.current = setTimeout(() => { doPoll(); }, 60000);
+      pollTimerRef.current = setTimeout(() => { pollTimerRef.current = null; doPoll(); }, 60000);
     }
   }, [app.id, app.modela_order_id, loadDetail]);
 
-  // Start polling automatically when the application is in underwriting.
+  // Start polling only after a quote request has been recorded.
   // Cleans up on unmount or navigation: cancels the cancelled flag so
   // in-flight fetches and scheduled retries stop, and clears the timer.
   useEffect(() => {
     cancelledRef.current = false;
-    const isUnderwriting =
+    const isQuoteProcessing =
       app.modela_order_id &&
-      (app.status === 'SUBMITTED' || app.status === 'UNDERWRITING');
+      !!app.quote_requested_at &&
+      !!app.unsigned_proposal_path &&
+      app.proposal_signed &&
+      ['SUBMITTED', 'UNDERWRITING', 'PAYMENT_INITIATED', 'PAYMENT_CONFIRMED', 'SETTLEMENT_PENDING', 'POLICY_ISSUANCE_PENDING', 'POLICY_ISSUED', 'PAYMENT_UNCERTAIN', 'REFUND_PENDING'].includes(app.status);
+    const isUnderwriting = ['SUBMITTED', 'UNDERWRITING', 'PAYMENT_INITIATED', 'PAYMENT_CONFIRMED', 'SETTLEMENT_PENDING', 'POLICY_ISSUANCE_PENDING', 'PAYMENT_UNCERTAIN', 'REFUND_PENDING'].includes(app.status);
 
-    if (isUnderwriting && !polling && !pollTimerRef.current) {
+    if (isQuoteProcessing && !pollTimerRef.current) {
       doPoll();
     }
 
@@ -260,17 +291,13 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
         pollTimerRef.current = null;
       }
     };
-  }, [app.status, app.modela_order_id, polling, doPoll]);
+  }, [app.modela_order_id, app.quote_requested_at, app.status, doPoll]);
 
   const handleRequestQuote = async () => {
     setActionLoading('quote');
     try {
       await requestQuote(app.id);
       await loadDetail();
-      // Start polling after requesting a quote — tracked so cleanup cancels it
-      if (!cancelledRef.current) {
-        pollTimerRef.current = setTimeout(() => { doPoll(); }, 2000);
-      }
       toast.success(t('insurance.quoteRequested'));
     } catch (err) {
       toast.error((err as Error).message);
@@ -301,6 +328,27 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
     setActionLoading('');
   };
 
+  const handleSandboxPaymentAdvance = async () => {
+    if (!isSyntheticSandboxOrder || app.status !== 'PAYMENT_INITIATED' || app.modela_status !== 'payment_pending') return;
+    const confirmed = window.confirm(
+      'This is a synthetic Modela sandbox test. Advance the order to payment_received? No real payment will be taken and no insurance cover will be created.'
+    );
+    if (!confirmed) return;
+    setActionLoading('sandbox-payment');
+    try {
+      const result = await advanceSandboxPayment(app.id);
+      if (result?.verified !== true && result?.already_at_requested_state !== true) {
+        throw new Error('Modela did not verify the payment_received state. The application has not been marked as paid.');
+      }
+      await loadDetail();
+      toast.success('Modela sandbox payment state verified. No real payment or cover was created.');
+    } catch (err) {
+      toast.error((err as Error).message || 'Could not advance the Modela sandbox payment state.');
+    } finally {
+      setActionLoading('');
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-20">
@@ -309,9 +357,14 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
     );
   }
 
-  const canRequestQuote = (app.status === 'SUBMITTED' || app.status === 'UNDERWRITING' || app.status === 'ADDITIONAL_INFO_REQUIRED' || app.status === 'REJECTED' || app.status === 'FAILED') && allDocsConfirmed;
+  const sandboxResponse = (app as InsuranceApplication & { modela_response?: Record<string, unknown> }).modela_response;
+  const isSyntheticSandboxOrder =
+    sandboxResponse?.environment === 'sandbox' &&
+    sandboxResponse?.synthetic === true &&
+    !!app.modela_order_id;
+  const canRequestQuote = (app.status === 'SUBMITTED' || app.status === 'UNDERWRITING' || app.status === 'ADDITIONAL_INFO_REQUIRED' || app.status === 'REJECTED' || app.status === 'FAILED') && allDocsConfirmed && app.proposal_signed && !!app.unsigned_proposal_path;
   const canAcceptQuote = app.status === 'QUOTATION_AVAILABLE' && quote;
-  const canCheckStatus = app.modela_order_id !== null;
+  const canCheckStatus = !!app.modela_order_id && !!app.quote_requested_at && app.proposal_signed && !!app.unsigned_proposal_path && allDocsConfirmed;
   const showDocuments = app.status !== 'DRAFT' && app.modela_order_id !== null;
   const isUnderwriting = app.status === 'SUBMITTED' || app.status === 'UNDERWRITING';
 
@@ -375,6 +428,30 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
         </CardContent>
       </Card>
 
+      {isSyntheticSandboxOrder && app.status === 'PAYMENT_INITIATED' && app.modela_status === 'payment_pending' && (
+        <Card>
+          <CardContent className="pt-4 space-y-3">
+            <div className="flex items-start gap-2">
+              <Shield className="h-4 w-4 text-primary shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p className="font-medium text-sm">Modela sandbox payment test</p>
+                <p className="text-xs text-muted-foreground">
+                  The synthetic order is awaiting payment. Use this test action to ask Modela to advance it to payment received. This does not take money or create insurance cover.
+                </p>
+              </div>
+            </div>
+            <Button
+              onClick={handleSandboxPaymentAdvance}
+              disabled={!!actionLoading || polling}
+              className="w-full"
+            >
+              {actionLoading === 'sandbox-payment' ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : <CheckCircle2 className="h-4 w-4 mr-1.5" />}
+              {actionLoading === 'sandbox-payment' ? 'Verifying sandbox payment…' : 'Simulate payment received (sandbox)'}
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Quote section */}
       {app.status === 'QUOTE_PENDING' && (
         <Card>
@@ -389,7 +466,7 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
 
       {/* Supporting documents — shown after submission, before quote request */}
       {showDocuments && (
-        <DocumentsSection applicationId={app.id} application={app} farmName={farmName} onAllConfirmed={setAllDocsConfirmed} />
+        <DocumentsSection applicationId={app.id} application={app} farmName={farmName} onAllConfirmed={setAllDocsConfirmed} onApplicationUpdated={refreshApplication} />
       )}
 
       {/* Request quote — disabled until all 5 documents are confirmed */}
@@ -436,6 +513,12 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
               <span className="text-muted-foreground">{t('insurance.modelaFee')}</span>
               <span className="font-medium">KES {quote.modela_fee?.toLocaleString() || '—'}</span>
             </div>
+            {(quote as InsuranceQuote & { partner_fee?: number | null }).partner_fee != null && (
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">DairiQ partner fee</span>
+                <span className="font-medium">KES {(quote as InsuranceQuote & { partner_fee?: number | null }).partner_fee?.toLocaleString()}</span>
+              </div>
+            )}
             <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">{t('insurance.feeTax')}</span>
               <span className="font-medium">KES {quote.fee_tax?.toLocaleString() || '—'}</span>

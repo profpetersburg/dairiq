@@ -66,6 +66,9 @@ export default function CheckoutPage() {
   const [paying, setPaying] = useState(false);
   const [order, setOrder] = useState<MarketplaceOrder | null>(null);
   const [payMessage, setPayMessage] = useState('');
+  const [walletBalance, setWalletBalance] = useState(0);
+  const [walletLoading, setWalletLoading] = useState(true);
+  const [useWallet, setUseWallet] = useState(true);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // Support re-paying an existing pending order via ?order=<id>
@@ -73,6 +76,19 @@ export default function CheckoutPage() {
   const existingOrderId = searchParams.get('order');
 
   const supplierId = basket?.supplierId ?? null;
+
+  useEffect(() => {
+    let cancelled = false;
+    supabase.rpc('marketplace_wallet_balance', { p_currency: basket?.currency ?? 'KES' })
+      .then(({ data, error: walletError }) => {
+        if (cancelled) return;
+        if (!walletError) setWalletBalance(Number(data ?? 0));
+        setWalletLoading(false);
+      }, () => {
+        if (!cancelled) setWalletLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [basket?.currency]);
 
   useEffect(() => {
     if (!supplierId) {
@@ -163,6 +179,8 @@ export default function CheckoutPage() {
   const selectedVehicle = vehicleOptions.find((v) => v.vehicleType === selectedVehicleType) ?? null;
   const deliveryFee = fulfilmentMethod === 'COLLECTION' ? 0 : selectedVehicle?.deliveryFee ?? null;
   const total = subtotal + (deliveryFee ?? 0);
+  const walletPreview = useWallet ? Math.min(walletBalance, total) : 0;
+  const amountDuePreview = Math.max(total - walletPreview, 0);
 
 
 
@@ -176,17 +194,17 @@ export default function CheckoutPage() {
       if (!selectedVehicleType || !selectedVehicle) { setError('Select an available vehicle for this delivery.'); return; }
       if (deliveryFee == null) { setError('The delivery charge is still being calculated. Please wait and try again.'); return; }
     }
-    if (method === 'mpesa' && !phone.trim()) {
+    if (amountDuePreview > 0 && method === 'mpesa' && !phone.trim()) {
       setError(t('mp.checkout.missingPhone'));
       return;
     }
-    if (method === 'mpesa' && !/^(?:\+?254|0)?7\d{8}$/.test(phone.replace(/\s/g, ''))) {
+    if (amountDuePreview > 0 && method === 'mpesa' && !/^(?:\+?254|0)?7\d{8}$/.test(phone.replace(/\s/g, ''))) {
       setError(t('mp.checkout.invalidPhone'));
       return;
     }
 
     // Opened during the click so the browser does not block it as an unrequested popup.
-    const payWindow = method === 'paystack' ? window.open('', '_blank') : null;
+    const payWindow = amountDuePreview > 0 && method === 'paystack' ? window.open('', '_blank') : null;
 
     setSubmitting(true);
     try {
@@ -213,9 +231,23 @@ export default function CheckoutPage() {
       }
 
       const placed = data as MarketplaceOrder;
+      let walletDue = Number(placed.total_amount);
+      if (useWallet) {
+        const { data: walletData, error: walletError } = await supabase.rpc('apply_marketplace_wallet_to_order', { p_order_id: placed.id });
+        if (walletError) throw new Error(walletError.message || 'Could not apply your wallet balance.');
+        const walletResult = (Array.isArray(walletData) ? walletData[0] : walletData) as { wallet_applied?: number | string; balance_due?: number | string; wallet_balance?: number | string } | null;
+        walletDue = Number(walletResult?.balance_due ?? placed.total_amount);
+        const walletApplied = Number(walletResult?.wallet_applied ?? 0);
+        setWalletBalance(Number(walletResult?.wallet_balance ?? Math.max(walletBalance - walletApplied, 0)));
+      }
       setOrder(placed);
       clearBasket();
       setStage('placed');
+      if (walletDue <= 0) {
+        toast.success('Your order has been paid in full using your DairiQ wallet.');
+        router.push(`/app/marketplace/orders/${placed.id}`);
+        return;
+      }
 
       if (method === 'mpesa') {
         await initiatePayment(placed.id);
@@ -785,6 +817,22 @@ export default function CheckoutPage() {
                 <div className="flex items-center justify-between border-t border-border pt-2">
                   <span className="font-semibold">{t('mp.basket.total')}</span>
                   <span className="font-display text-lg font-bold tabular-nums" data-numeric>{formatMoney(total, basket.currency)}</span>
+                </div>
+                <div className="rounded-md border border-brand-200 bg-brand-50 px-3 py-3 text-xs text-brand-900">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <p className="font-semibold">DairiQ wallet</p>
+                      <p className="mt-0.5 text-brand-800">Available balance: {walletLoading ? 'Checking…' : formatMoney(walletBalance, basket.currency)}</p>
+                    </div>
+                    <Link href="/app/marketplace/wallet" className="font-medium underline underline-offset-2">View wallet</Link>
+                  </div>
+                  <label className="mt-3 flex cursor-pointer items-center gap-2 border-t border-brand-200 pt-3">
+                    <input type="checkbox" checked={useWallet} onChange={(event) => setUseWallet(event.target.checked)} disabled={walletLoading || walletBalance <= 0} className="h-4 w-4 accent-current" />
+                    <span className="font-semibold">Apply wallet balance to this order</span>
+                  </label>
+                  {walletPreview > 0 && <div className="mt-2 flex justify-between gap-2"><span>Wallet applied</span><strong>−{formatMoney(walletPreview, basket.currency)}</strong></div>}
+                  <div className="mt-1 flex justify-between gap-2 border-t border-brand-200 pt-2 font-semibold"><span>Remaining to pay</span><strong>{formatMoney(amountDuePreview, basket.currency)}</strong></div>
+                  {walletBalance > 0 && !useWallet && <p className="mt-1 text-brand-800">Your wallet balance will remain available for a future purchase.</p>}
                 </div>
               </div>
 
