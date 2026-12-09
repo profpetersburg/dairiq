@@ -856,6 +856,7 @@ Deno.serve(async (req: Request) => {
         // so a retry sends the same key — Modela deduplicates.
         await admin.from("insurance_applications").update({
           status: "SUBMITTED",
+          quote_requested_at: null,
         }).eq("id", applicationId);
         const missingDocs = resData.missing_documents as string[] | undefined;
         return json({ error: "Quote request failed", detail: resText.slice(0, 1000), status: res.status, field_errors: resData, missing_documents: missingDocs }, 502);
