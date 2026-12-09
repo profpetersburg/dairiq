@@ -204,7 +204,7 @@ export default function CheckoutPage() {
     }
 
     // Opened during the click so the browser does not block it as an unrequested popup.
-    const payWindow = method === 'paystack' ? window.open('', '_blank') : null;
+    const payWindow = amountDuePreview > 0 && method === 'paystack' ? window.open('', '_blank') : null;
 
     setSubmitting(true);
     try {
