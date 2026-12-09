@@ -450,6 +450,14 @@ export async function acceptAndPay(
   });
 }
 
+/** Advance a synthetic Modela sandbox order after the payment-pending stage. */
+export async function advanceSandboxPayment(applicationId: string) {
+  return callProxy('advance', {
+    application_id: applicationId,
+    next_state: 'payment_received',
+  });
+}
+
 export async function pollStatus(applicationId: string) {
   return callProxy('status', { application_id: applicationId });
 }
