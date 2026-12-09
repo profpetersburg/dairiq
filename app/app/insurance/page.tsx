@@ -169,14 +169,27 @@ export default function InsurancePage() {
 function StatusBadge({ status, t }: { status: string; t: (k: string) => string }) {
   const tone = useMemo(() => {
     if (status === 'ACTIVE' || status === 'POLICY_ISSUED') return 'default';
-    if (status === 'CANCELLED' || status === 'EXPIRED') return 'destructive';
+    if (['CANCELLED', 'EXPIRED', 'PAYMENT_FAILED', 'DECLINED', 'REFUNDED'].includes(status)) return 'destructive';
     if (status === 'DRAFT') return 'secondary';
     return 'outline';
   }, [status]);
 
+  const lifecycleLabels: Record<string, string> = {
+    PAYMENT_INITIATED: "Payment collection in progress",
+    PAYMENT_CONFIRMED: "Payment confirmed",
+    SETTLEMENT_PENDING: "Settlement pending",
+    POLICY_ISSUANCE_PENDING: "Policy issuance pending",
+    POLICY_ISSUED: "Policy issued",
+    PAYMENT_UNCERTAIN: "Payment status being checked",
+    PAYMENT_FAILED: "Payment failed",
+    REFUND_PENDING: "Refund pending",
+    REFUNDED: "Refunded",
+    REFERRED: "Referred for review",
+  };
+
   return (
     <Badge variant={tone as 'default' | 'destructive' | 'secondary' | 'outline'} className="text-xs">
-      {t(`insurance.status.${status}`)}
+      {lifecycleLabels[status] || t(`insurance.status.${status}`)}
     </Badge>
   );
 }
@@ -235,15 +248,13 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
       if (cancelledRef.current) return;
 
       // Determine if we should continue polling
+      const pendingLifecycleStatuses = [
+        'SUBMITTED', 'UNDERWRITING', 'PAYMENT_INITIATED', 'PAYMENT_CONFIRMED',
+        'SETTLEMENT_PENDING', 'POLICY_ISSUANCE_PENDING', 'POLICY_ISSUED',
+        'PAYMENT_UNCERTAIN', 'REFUND_PENDING',
+      ];
       const shouldContinue =
-        !result.quote_available &&
-        result.application_status !== 'QUOTATION_AVAILABLE' &&
-        result.application_status !== 'REJECTED' &&
-        result.application_status !== 'CANCELLED' &&
-        result.application_status !== 'EXPIRED' &&
-        result.application_status !== 'ACTIVE' &&
-        result.application_status !== 'POLICY_ISSUED' &&
-        (result.carrier_request_status === 'queued' || result.carrier_request_status === 'sent');
+        pendingLifecycleStatuses.includes(String(result.application_status || '').toUpperCase());
 
       if (shouldContinue && result.poll_interval_ms > 0 && !cancelledRef.current) {
         pollTimerRef.current = setTimeout(() => { pollTimerRef.current = null; doPoll(); }, result.poll_interval_ms);
@@ -266,8 +277,8 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
       !!app.quote_requested_at &&
       !!app.unsigned_proposal_path &&
       app.proposal_signed &&
-      (app.status === 'SUBMITTED' || app.status === 'UNDERWRITING');
-    const isUnderwriting = app.status === 'SUBMITTED' || app.status === 'UNDERWRITING';
+      ['SUBMITTED', 'UNDERWRITING', 'PAYMENT_INITIATED', 'PAYMENT_CONFIRMED', 'SETTLEMENT_PENDING', 'POLICY_ISSUANCE_PENDING', 'POLICY_ISSUED', 'PAYMENT_UNCERTAIN', 'REFUND_PENDING'].includes(app.status);
+    const isUnderwriting = ['SUBMITTED', 'UNDERWRITING', 'PAYMENT_INITIATED', 'PAYMENT_CONFIRMED', 'SETTLEMENT_PENDING', 'POLICY_ISSUANCE_PENDING', 'PAYMENT_UNCERTAIN', 'REFUND_PENDING'].includes(app.status);
 
     if (isQuoteProcessing && !pollTimerRef.current) {
       doPoll();
@@ -280,7 +291,7 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
         pollTimerRef.current = null;
       }
     };
-  }, [app.modela_order_id, app.quote_requested_at, doPoll]);
+  }, [app.modela_order_id, app.quote_requested_at, app.status, doPoll]);
 
   const handleRequestQuote = async () => {
     setActionLoading('quote');
@@ -452,6 +463,12 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
               <span className="text-muted-foreground">{t('insurance.modelaFee')}</span>
               <span className="font-medium">KES {quote.modela_fee?.toLocaleString() || '—'}</span>
             </div>
+            {(quote as InsuranceQuote & { partner_fee?: number | null }).partner_fee != null && (
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">DairiQ partner fee</span>
+                <span className="font-medium">KES {(quote as InsuranceQuote & { partner_fee?: number | null }).partner_fee?.toLocaleString()}</span>
+              </div>
+            )}
             <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">{t('insurance.feeTax')}</span>
               <span className="font-medium">KES {quote.fee_tax?.toLocaleString() || '—'}</span>

@@ -654,7 +654,7 @@ Deno.serve(async (req: Request) => {
       const { document_id } = body;
       if (!document_id) return json({ error: "document_id is required" }, 400);
 
-      const { data: appRow } = await admin.from("insurance_applications").select("modela_order_id").eq("id", applicationId).maybeSingle();
+      const { data: appRow } = await admin.from("insurance_applications").select("modela_order_id, status").eq("id", applicationId).maybeSingle();
       if (!appRow?.modela_order_id) return json({ error: "Application must be submitted before uploading documents" }, 400);
 
       const { data: docRow } = await admin.from("insurance_documents").select("file_path, file_name, document_type, upload_status, modela_idempotency_key").eq("id", document_id).maybeSingle();
@@ -798,7 +798,7 @@ Deno.serve(async (req: Request) => {
       if (!auth) return json({ error: "Modela authentication failed" }, 502);
 
       const { data: appRow } = await admin.from("insurance_applications")
-        .select("modela_order_id, quote_idempotency_key, status, unsigned_proposal_path, proposal_signed")
+        .select("modela_order_id, quote_idempotency_key, status, quote_requested_at, unsigned_proposal_path, proposal_signed")
         .eq("id", applicationId)
         .maybeSingle();
       if (!appRow?.modela_order_id) return json({ error: "Application must be submitted first" }, 400);
@@ -807,7 +807,28 @@ Deno.serve(async (req: Request) => {
       // has been submitted to Modela, reject the duplicate call. The client
       // must wait for the existing request to complete or fail before retrying.
       if (appRow.status === "QUOTE_PENDING" || appRow.status === "UNDERWRITING") {
-        return json({ error: "A quote request is already in progress. Wait for it to complete before requesting again.", status: appRow.status }, 409);
+        // A previously accepted request is resumable, never submit a second POST.
+        let acceptedAt: string | null = null;
+        const { data: priorRequest } = await admin.from("integration_log")
+          .select("request_timestamp")
+          .eq("application_id", applicationId)
+          .eq("request_method", "POST")
+          .gte("http_status", 200).lt("http_status", 300)
+          .ilike("api_endpoint", "%request-quote%")
+          .order("request_timestamp", { ascending: false }).limit(1).maybeSingle();
+        acceptedAt = priorRequest?.request_timestamp || null;
+        if (!appRow.quote_requested_at && acceptedAt) {
+          await admin.from("insurance_applications").update({ quote_requested_at: acceptedAt }).eq("id", applicationId);
+        }
+        return json({
+          accepted: true,
+          existing_request: true,
+          resumable: !!(appRow.quote_requested_at || acceptedAt),
+          status: appRow.status,
+          quote_requested_at: appRow.quote_requested_at || acceptedAt,
+          message: "The existing quote request has already been accepted. Continuing status checks; no duplicate request was sent.",
+          poll_interval_ms: 15000,
+        }, 202);
       }
 
       // Gate quote requests on mandatory document uploads. Modela rejects quote
@@ -947,10 +968,14 @@ Deno.serve(async (req: Request) => {
         });
       }
 
-      await admin.from("insurance_applications").update({
+      const { error: lifecycleUpdateError } = await admin.from("insurance_applications").update({
         status: newStatus,
         modela_status: modelaStatus || newStatus.toLowerCase(),
       }).eq("id", applicationId);
+      if (lifecycleUpdateError) {
+        console.error("[modela-proxy] Quote lifecycle persistence failed:", lifecycleUpdateError.message);
+        return json({ error: "Quote request was accepted but application state could not be saved", accepted: true, detail: lifecycleUpdateError.message }, 500);
+      }
 
       await admin.rpc("record_insurance_event", {
         p_application_id: applicationId,
@@ -1006,7 +1031,7 @@ Deno.serve(async (req: Request) => {
 
       const res = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/pay/`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${auth.token}`, "Content-Type": "application/json" },
+        headers: { Authorization: `Bearer ${auth.token}`, "Content-Type": "application/json", "Idempotency-Key": "dairiq-insurance-pay-" + applicationId },
         body: JSON.stringify({ accepted_total, accepted_quote_ref, fee_accepted, partner_fee_accepted, terms_accepted }),
       });
 
@@ -1057,7 +1082,7 @@ Deno.serve(async (req: Request) => {
       const nextState = String(body.next_state || "payment_received");
       const allowed = ["payment_received", "settlement_pending", "issuance_pending", "issued", "active", "information_required", "referred", "declined", "quote_expired", "payment_failed", "payment_uncertain", "cancelled", "refund_pending", "refunded"];
       if (!allowed.includes(nextState)) return json({ error: "Unsupported sandbox state", allowed_states: allowed }, 400);
-      const res = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/advance/`, { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": "dairiq-advance-" + applicationId + "-" + nextState + "-" + crypto.randomUUID() }, body: JSON.stringify({ next_state: nextState }) });
+      const res = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/advance/`, { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": "dairiq-insurance-advance-" + applicationId + "-" + nextState }, body: JSON.stringify({ next_state: nextState }) });
       const raw = await res.text();
       let data: Record<string, unknown> = {};
       try { data = JSON.parse(raw); } catch { data = { raw }; }
@@ -1079,8 +1104,30 @@ Deno.serve(async (req: Request) => {
         .select("modela_order_id, quote_requested_at, unsigned_proposal_path, proposal_signed")
         .eq("id", applicationId).maybeSingle();
       if (!appRow?.modela_order_id) return json({ error: "Application has not been submitted" }, 400);
-      if (!appRow.quote_requested_at || !appRow.unsigned_proposal_path || !appRow.proposal_signed) {
-        return json({ error: "Polling is available only after proposal generation, signed proposal upload, and quote request." }, 409);
+      if (!appRow.unsigned_proposal_path || !appRow.proposal_signed) {
+        return json({ error: "Polling is available only after proposal generation and signed proposal upload." }, 409);
+      }
+      let quoteRequestedAt = appRow.quote_requested_at as string | null;
+      if (!quoteRequestedAt) {
+        // Recover only from a successful, logged POST for this exact application/order.
+        const { data: acceptedRequest } = await admin.from("integration_log")
+          .select("request_timestamp")
+          .eq("application_id", applicationId)
+          .eq("modela_order_id", appRow.modela_order_id)
+          .eq("request_method", "POST")
+          .gte("http_status", 200).lt("http_status", 300)
+          .ilike("api_endpoint", "%request-quote%")
+          .order("request_timestamp", { ascending: false }).limit(1).maybeSingle();
+        quoteRequestedAt = acceptedRequest?.request_timestamp || null;
+        if (quoteRequestedAt) {
+          const { error: repairError } = await admin.from("insurance_applications")
+            .update({ quote_requested_at: quoteRequestedAt, status: "UNDERWRITING", modela_status: "underwriting" })
+            .eq("id", applicationId).is("quote_requested_at", null);
+          if (repairError) return json({ error: "Could not reconcile the accepted quote request timestamp", detail: repairError.message }, 500);
+        }
+      }
+      if (!quoteRequestedAt) {
+        return json({ error: "No successful quote request is recorded. Submit the quote request once all required documents are confirmed." }, 409);
       }
       const { data: confirmedDocs } = await admin.from("insurance_documents")
         .select("document_type").eq("application_id", applicationId).eq("upload_status", "confirmed");
@@ -1138,6 +1185,44 @@ Deno.serve(async (req: Request) => {
         p_modela_order_data: orderData,
       });
 
+      // Modela collects the premium. Only its order state confirms payment.
+      const lifecycle: Record<string, string> = {
+        payment_pending: "PAYMENT_INITIATED",
+        payment_received: "PAYMENT_CONFIRMED",
+        settlement_pending: "SETTLEMENT_PENDING",
+        issuance_pending: "POLICY_ISSUANCE_PENDING",
+        issued: "POLICY_ISSUED",
+        active: "ACTIVE",
+        information_required: "ADDITIONAL_INFO_REQUIRED",
+        referred: "REFERRED",
+        declined: "REJECTED",
+        quote_expired: "EXPIRED",
+        payment_failed: "PAYMENT_FAILED",
+        payment_uncertain: "PAYMENT_UNCERTAIN",
+        cancelled: "CANCELLED",
+        refund_pending: "REFUND_PENDING",
+        refunded: "REFUNDED",
+      };
+      const quotePricing = (orderData.pricing || {}) as Record<string, unknown>;
+      const partnerFee = orderData.partner_fee ?? quotePricing.partner_fee;
+      if (partnerFee != null) {
+        const { data: latestQuote } = await admin.from("insurance_quotes").select("id").eq("application_id", applicationId).order("created_at", { ascending: false }).limit(1).maybeSingle();
+        if (latestQuote?.id) await admin.from("insurance_quotes").update({ partner_fee: Number(partnerFee) }).eq("id", latestQuote.id);
+      }
+      const mappedStatus = modelaStatus.toLowerCase() === "active" && orderData.cover_in_force !== true ? "POLICY_ISSUED" : lifecycle[modelaStatus.toLowerCase()];
+      if (mappedStatus) {
+        const update: Record<string, unknown> = { status: mappedStatus, modela_status: modelaStatus.toLowerCase(), modela_response: orderData };
+        if (["payment_received", "settlement_pending", "issuance_pending", "issued", "active"].includes(modelaStatus.toLowerCase())) update.payment_confirmed_at = new Date().toISOString();
+        if (["issued", "active"].includes(modelaStatus.toLowerCase())) {
+          update.policy_issued_at = orderData.issued_at || orderData.policy_issued_at || new Date().toISOString();
+          update.policy_number = orderData.policy_reference || orderData.policy_number || null;
+        }
+        if (orderData.policy_start_date || orderData.cover_start) update.policy_start_date = orderData.policy_start_date || orderData.cover_start;
+        if (orderData.policy_end_date || orderData.cover_end) update.policy_end_date = orderData.policy_end_date || orderData.cover_end;
+        if (orderData.policy_document_url) update.policy_document_url = orderData.policy_document_url;
+        await admin.from("insurance_applications").update(update).eq("id", applicationId);
+      }
+
       // Persist events idempotently — Modela returns a flat array of
       // {id, kind, data, created_at} objects.
       const events = Array.isArray(eventsData) ? eventsData : (Array.isArray((eventsData as Record<string, unknown>).events) ? (eventsData as Record<string, unknown>).events : []);
@@ -1150,7 +1235,16 @@ Deno.serve(async (req: Request) => {
         carrier_quote_declined: "Insurer declined to quote",
         additional_info_required: "Additional information required",
         payment_initiated: "Payment initiated",
-        payment_confirmed: "Payment confirmed",
+        payment_received: "Payment confirmed by Modela",
+        payment_confirmed: "Payment confirmed by Modela",
+        settlement_pending: "Payment received; settlement pending",
+        issuance_pending: "Policy issuance pending",
+        issued: "Policy issued",
+        active: "Insurance cover active",
+        payment_failed: "Payment failed",
+        payment_uncertain: "Payment status uncertain",
+        refund_pending: "Refund pending",
+        refunded: "Refund completed",
         policy_issued: "Policy issued",
       };
       for (const evt of events as Record<string, unknown>[]) {
@@ -1183,7 +1277,7 @@ Deno.serve(async (req: Request) => {
       return json({
         sandbox: auth.sandbox,
         synthetic: auth.sandbox,
-        cover_in_force: false,
+        cover_in_force: orderData.cover_in_force === true,
         order: orderData,
         events: events,
         application_status: syncedApp?.status || "SUBMITTED",
@@ -1192,7 +1286,7 @@ Deno.serve(async (req: Request) => {
         status_message: orderData.status_message || null,
         quote_available: quoteAvailable,
         quote: syncedQuote || null,
-        poll_interval_ms: quoteAvailable ? 0 : (orderData.carrier_request_status === "queued" ? 15000 : 30000),
+        poll_interval_ms: ["payment_pending", "payment_received", "settlement_pending", "issuance_pending", "issued", "payment_uncertain", "refund_pending"].includes(modelaStatus.toLowerCase()) ? 30000 : (quoteAvailable ? 0 : (orderData.carrier_request_status === "queued" ? 15000 : 30000)),
       });
     }
 
