@@ -1239,7 +1239,7 @@ Deno.serve(async (req: Request) => {
         status_message: orderData.status_message || null,
         quote_available: quoteAvailable,
         quote: syncedQuote || null,
-        poll_interval_ms: ["payment_pending", "payment_received", "settlement_pending", "issuance_pending", "issued"].includes(modelaStatus.toLowerCase()) ? 30000 : (quoteAvailable ? 0 : (orderData.carrier_request_status === "queued" ? 15000 : 30000)),
+        poll_interval_ms: ["payment_pending", "payment_received", "settlement_pending", "issuance_pending", "issued", "payment_uncertain", "refund_pending"].includes(modelaStatus.toLowerCase()) ? 30000 : (quoteAvailable ? 0 : (orderData.carrier_request_status === "queued" ? 15000 : 30000)),
       });
     }
 
