@@ -150,3 +150,7 @@ BEGIN
   END IF;
 END;
 $function$;
+
+-- This RPC is called only by the trusted modela-proxy Edge Function.
+REVOKE ALL ON FUNCTION public.sync_insurance_application_status(uuid,text,jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.sync_insurance_application_status(uuid,text,jsonb) TO service_role;
