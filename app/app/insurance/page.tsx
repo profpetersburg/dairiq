@@ -200,6 +200,11 @@ function StatusBadge({ status, t }: { status: string; t: (k: string) => string }
 function DetailView({ application, farmName, onBack }: { application: InsuranceApplication; farmName: string; onBack: () => void }) {
   const { t } = usePreferences();
   const [app, setApp] = useState(application);
+  const sandboxResponse = (app as InsuranceApplication & { modela_response?: Record<string, unknown> }).modela_response;
+  const isSyntheticSandboxOrder =
+    sandboxResponse?.environment === 'sandbox' &&
+    sandboxResponse?.synthetic === true &&
+    !!app.modela_order_id;
   const [quote, setQuote] = useState<InsuranceQuote | null>(null);
   const [events, setEvents] = useState<InsuranceEvent[]>([]);
   const [loading, setLoading] = useState(true);
@@ -254,8 +259,7 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
         'PAYMENT_UNCERTAIN', 'REFUND_PENDING',
       ];
       const isSyntheticPaymentWaiting =
-        app.modela_response?.environment === 'sandbox' &&
-        app.modela_response?.synthetic === true &&
+        isSyntheticSandboxOrder &&
         String(result.modela_status || '').toLowerCase() === 'payment_pending';
       const shouldContinue =
         pendingLifecycleStatuses.includes(String(result.application_status || '').toUpperCase()) &&
@@ -272,7 +276,7 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
       // Leaving it true between scheduled polls disables the sandbox advance action forever.
       setPolling(false);
     }
-  }, [app.id, app.modela_order_id, loadDetail]);
+  }, [app.id, app.modela_order_id, isSyntheticSandboxOrder, loadDetail]);
 
   // Start polling only after a quote request has been recorded.
   // Cleans up on unmount or navigation: cancels the cancelled flag so
@@ -364,11 +368,6 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
     );
   }
 
-  const sandboxResponse = (app as InsuranceApplication & { modela_response?: Record<string, unknown> }).modela_response;
-  const isSyntheticSandboxOrder =
-    sandboxResponse?.environment === 'sandbox' &&
-    sandboxResponse?.synthetic === true &&
-    !!app.modela_order_id;
   const canRequestQuote = (app.status === 'SUBMITTED' || app.status === 'UNDERWRITING' || app.status === 'ADDITIONAL_INFO_REQUIRED' || app.status === 'REJECTED' || app.status === 'FAILED') && allDocsConfirmed && app.proposal_signed && !!app.unsigned_proposal_path;
   const canAcceptQuote = app.status === 'QUOTATION_AVAILABLE' && quote;
   const canCheckStatus = !!app.modela_order_id && !!app.quote_requested_at && app.proposal_signed && !!app.unsigned_proposal_path && allDocsConfirmed;
