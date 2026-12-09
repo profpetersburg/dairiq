@@ -14,7 +14,7 @@ import { useFarm } from '@/lib/farm-context';
 import { usePreferences } from '@/lib/preferences-context';
 import { toast } from 'sonner';
 import {
-  requestQuote, acceptAndPay, pollOrder, advanceSandboxPayment,
+  requestQuote, acceptAndPay, pollOrder, advanceSandboxLifecycle,
   type InsuranceApplication, type InsuranceQuote, type InsuranceEvent,
   formatEventLabel,
 } from '@/lib/insurance';
@@ -339,22 +339,34 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
     setActionLoading('');
   };
 
-  const handleSandboxPaymentAdvance = async () => {
-    if (!isSyntheticSandboxOrder || app.status !== 'PAYMENT_INITIATED' || app.modela_status !== 'payment_pending') return;
+  const sandboxNextStep = (() => {
+    const transitions: Record<string, { nextState: string; label: string; stage: string }> = {
+      payment_pending: { nextState: 'payment_received', label: 'Simulate payment received (sandbox)', stage: 'Payment confirmation' },
+      payment_received: { nextState: 'settlement_pending', label: 'Advance to settlement pending (sandbox)', stage: 'Settlement' },
+      settlement_pending: { nextState: 'issuance_pending', label: 'Advance to policy issuance pending (sandbox)', stage: 'Policy issuance' },
+      issuance_pending: { nextState: 'issued', label: 'Simulate policy issued (sandbox)', stage: 'Policy issued' },
+      issued: { nextState: 'active', label: 'Simulate policy active (sandbox)', stage: 'Activation' },
+    };
+    return transitions[String(app.modela_status || '').toLowerCase()] || null;
+  })();
+
+  const handleSandboxLifecycleAdvance = async () => {
+    if (!isSyntheticSandboxOrder || !sandboxNextStep) return;
+    const { nextState, label } = sandboxNextStep;
     const confirmed = window.confirm(
-      'This is a synthetic Modela sandbox test. Advance the order to payment_received? No real payment will be taken and no insurance cover will be created.'
+      `Synthetic Modela sandbox test: ${label}? This advances only the sandbox order. No real payment will be taken and no live insurance cover will be created.`
     );
     if (!confirmed) return;
-    setActionLoading('sandbox-payment');
+    setActionLoading(`sandbox-${nextState}`);
     try {
-      const result = await advanceSandboxPayment(app.id);
+      const result = await advanceSandboxLifecycle(app.id, nextState);
       if (result?.verified !== true && result?.already_at_requested_state !== true) {
-        throw new Error('Modela did not verify the payment_received state. The application has not been marked as paid.');
+        throw new Error(`Modela did not verify the ${nextState} state. DairiQ has not advanced the application.`);
       }
       await loadDetail();
-      toast.success('Modela sandbox payment state verified. No real payment or cover was created.');
+      toast.success(`Modela sandbox state verified: ${nextState}. No live insurance cover was created.`);
     } catch (err) {
-      toast.error((err as Error).message || 'Could not advance the Modela sandbox payment state.');
+      toast.error((err as Error).message || `Could not advance the Modela sandbox order to ${nextState}.`);
     } finally {
       setActionLoading('');
     }
@@ -434,25 +446,25 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
         </CardContent>
       </Card>
 
-      {isSyntheticSandboxOrder && app.status === 'PAYMENT_INITIATED' && app.modela_status === 'payment_pending' && (
+      {isSyntheticSandboxOrder && sandboxNextStep && (
         <Card>
           <CardContent className="pt-4 space-y-3">
             <div className="flex items-start gap-2">
               <Shield className="h-4 w-4 text-primary shrink-0 mt-0.5" />
               <div className="space-y-1">
-                <p className="font-medium text-sm">Modela sandbox payment test</p>
+                <p className="font-medium text-sm">Modela sandbox lifecycle test</p>
                 <p className="text-xs text-muted-foreground">
-                  The synthetic order is awaiting payment. Use this test action to ask Modela to advance it to payment received. This does not take money or create insurance cover.
+                  Current Modela state: <span className="font-medium">{app.modela_status}</span>. Next stage: {sandboxNextStep.stage}. Advance one stage at a time; each change is checked against Modela before DairiQ is updated. Sandbox testing never creates live insurance cover.
                 </p>
               </div>
             </div>
             <Button
-              onClick={handleSandboxPaymentAdvance}
+              onClick={handleSandboxLifecycleAdvance}
               disabled={!!actionLoading}
               className="w-full"
             >
-              {actionLoading === 'sandbox-payment' ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : <CheckCircle2 className="h-4 w-4 mr-1.5" />}
-              {actionLoading === 'sandbox-payment' ? 'Verifying sandbox payment…' : 'Simulate payment received (sandbox)'}
+              {actionLoading.startsWith('sandbox-') ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : <CheckCircle2 className="h-4 w-4 mr-1.5" />}
+              {actionLoading.startsWith('sandbox-') ? 'Verifying Modela sandbox state…' : sandboxNextStep.label}
             </Button>
           </CardContent>
         </Card>

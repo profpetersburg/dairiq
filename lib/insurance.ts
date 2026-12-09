@@ -450,12 +450,17 @@ export async function acceptAndPay(
   });
 }
 
-/** Advance a synthetic Modela sandbox order after the payment-pending stage. */
-export async function advanceSandboxPayment(applicationId: string) {
+/** Advance a synthetic Modela sandbox order by exactly one verified lifecycle stage. */
+export async function advanceSandboxLifecycle(applicationId: string, nextState: string) {
   return callProxy('advance', {
     application_id: applicationId,
-    next_state: 'payment_received',
+    next_state: nextState,
   });
+}
+
+/** Backwards-compatible payment confirmation helper. */
+export async function advanceSandboxPayment(applicationId: string) {
+  return advanceSandboxLifecycle(applicationId, 'payment_received');
 }
 
 export async function pollStatus(applicationId: string) {
