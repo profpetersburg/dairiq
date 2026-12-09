@@ -755,7 +755,7 @@ function SandboxCertificateCard({
     pdf.text('Synthetic Modela lifecycle test artefact. This is not an insurance policy and does not evidence cover.', margin, y, { maxWidth: contentWidth });
     y += 8;
 
-    section('TEST REFERENCES & MODEL A RESPONSE');
+    section('TEST REFERENCES & MODELA RESPONSE');
     row('DairiQ application reference', application.application_reference);
     row('Modela sandbox order ID', application.modela_order_id);
     row('Synthetic policy reference returned by Modela', providerReference);
