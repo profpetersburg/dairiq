@@ -204,6 +204,7 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
   const { t } = usePreferences();
   const [app, setApp] = useState(application);
   const sandboxResponse = (app as InsuranceApplication & { modela_response?: Record<string, unknown> }).modela_response;
+  const isStagingBuild = (process.env.NEXT_PUBLIC_SUPABASE_URL || '').includes('qggzkwovufvxcqyuxzla');
   const isSyntheticSandboxOrder =
     sandboxResponse?.environment === 'sandbox' &&
     sandboxResponse?.synthetic === true &&
@@ -610,7 +611,7 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
       )}
 
       {/* Sandbox certificate: a clearly marked test artefact, never a live policy. */}
-      {isSyntheticSandboxOrder && ['issued', 'active'].includes(String(app.modela_status || '').toLowerCase()) && (
+      {isStagingBuild && isSyntheticSandboxOrder && ['issued', 'active'].includes(String(app.modela_status || '').toLowerCase()) && (
         <SandboxCertificateCard application={app} farmName={farmName} />
       )}
 
