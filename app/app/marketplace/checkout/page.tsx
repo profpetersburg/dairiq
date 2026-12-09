@@ -229,7 +229,7 @@ export default function CheckoutPage() {
       const placed = data as MarketplaceOrder;
       const { data: walletData, error: walletError } = await supabase.rpc('apply_marketplace_wallet_to_order', { p_order_id: placed.id });
       if (walletError) throw new Error(walletError.message || 'Could not apply your wallet balance.');
-      const walletResult = Array.isArray(walletData) ? walletData[0] : walletData;
+      const walletResult = (Array.isArray(walletData) ? walletData[0] : walletData) as { wallet_applied?: number | string; balance_due?: number | string; wallet_balance?: number | string } | null;
       const walletDue = Number(walletResult?.balance_due ?? placed.total_amount);
       const walletApplied = Number(walletResult?.wallet_applied ?? 0);
       setWalletBalance(Number(walletResult?.wallet_balance ?? Math.max(walletBalance - walletApplied, 0)));
