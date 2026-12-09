@@ -143,7 +143,7 @@ export default function InsurancePage() {
                 <div className="min-w-0">
                   <p className="font-medium truncate">{app.application_reference}</p>
                   <div className="flex items-center gap-2 mt-1">
-                    <StatusBadge status={app.status} t={t} />
+                    <StatusBadge status={app.status} t={t} sandbox={(app as InsuranceApplication & { modela_response?: Record<string, unknown> }).modela_response?.environment === 'sandbox' && (app as InsuranceApplication & { modela_response?: Record<string, unknown> }).modela_response?.synthetic === true} modelaStatus={app.modela_status} />
                     {app.status === 'DRAFT' ? (
                       <span className="text-xs text-primary flex items-center gap-1">
                         <Save className="h-3 w-3" />
@@ -166,13 +166,15 @@ export default function InsurancePage() {
   );
 }
 
-function StatusBadge({ status, t }: { status: string; t: (k: string) => string }) {
+function StatusBadge({ status, t, sandbox = false, modelaStatus = null }: { status: string; t: (k: string) => string; sandbox?: boolean; modelaStatus?: string | null }) {
+  const sandboxComplete = sandbox && ['issued', 'active'].includes(String(modelaStatus || '').toLowerCase());
   const tone = useMemo(() => {
+    if (sandboxComplete) return 'outline';
     if (status === 'ACTIVE' || status === 'POLICY_ISSUED') return 'default';
     if (['CANCELLED', 'EXPIRED', 'PAYMENT_FAILED', 'DECLINED', 'REFUNDED'].includes(status)) return 'destructive';
     if (status === 'DRAFT') return 'secondary';
     return 'outline';
-  }, [status]);
+  }, [status, sandboxComplete]);
 
   const lifecycleLabels: Record<string, string> = {
     PAYMENT_INITIATED: "Payment collection in progress",
@@ -189,7 +191,7 @@ function StatusBadge({ status, t }: { status: string; t: (k: string) => string }
 
   return (
     <Badge variant={tone as 'default' | 'destructive' | 'secondary' | 'outline'} className="text-xs">
-      {lifecycleLabels[status] || t(`insurance.status.${status}`)}
+      {sandboxComplete ? 'Sandbox test completed' : lifecycleLabels[status] || t(`insurance.status.${status}`)}
     </Badge>
   );
 }
@@ -404,8 +406,22 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
                 {new Date(app.created_at).toLocaleDateString()}
               </p>
             </div>
-            <StatusBadge status={app.status} t={t} />
+            <StatusBadge status={app.status} t={t} sandbox={isSyntheticSandboxOrder} modelaStatus={app.modela_status} />
           </div>
+
+          {isSyntheticSandboxOrder && (
+            <div className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/5 px-3 py-2">
+              <Shield className="h-4 w-4 text-warning shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p className="text-sm font-medium">Sandbox simulation only — no insurance cover</p>
+                <p className="text-xs text-muted-foreground">
+                  {['issued', 'active'].includes(String(app.modela_status || '').toLowerCase())
+                    ? 'The Modela sandbox lifecycle has completed. This is not a real policy: no insurer was contacted, no live payment was collected and no cover is in force.'
+                    : 'This is a synthetic Modela test order. It does not create a real policy or insurance cover.'}
+                </p>
+              </div>
+            </div>
+          )}
 
           {statusMessage && (
             <div className="flex items-start gap-2 rounded-lg border border-primary/20 bg-primary/5 px-3 py-2">
@@ -593,7 +609,7 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
       )}
 
       {/* Policy section */}
-      {app.policy_number && (
+      {!isSyntheticSandboxOrder && app.policy_number && (
         <Card>
           <CardHeader>
             <CardTitle className="text-base flex items-center gap-2">
