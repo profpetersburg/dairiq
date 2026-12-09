@@ -14,7 +14,7 @@ import { useFarm } from '@/lib/farm-context';
 import { usePreferences } from '@/lib/preferences-context';
 import { toast } from 'sonner';
 import {
-  requestQuote, acceptAndPay, pollOrder,
+  requestQuote, acceptAndPay, pollOrder, advanceSandboxPayment,
   type InsuranceApplication, type InsuranceQuote, type InsuranceEvent,
   formatEventLabel,
 } from '@/lib/insurance';
@@ -328,6 +328,27 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
     setActionLoading('');
   };
 
+  const handleSandboxPaymentAdvance = async () => {
+    if (!isSyntheticSandboxOrder || app.status !== 'PAYMENT_INITIATED' || app.modela_status !== 'payment_pending') return;
+    const confirmed = window.confirm(
+      'This is a synthetic Modela sandbox test. Advance the order to payment_received? No real payment will be taken and no insurance cover will be created.'
+    );
+    if (!confirmed) return;
+    setActionLoading('sandbox-payment');
+    try {
+      const result = await advanceSandboxPayment(app.id);
+      if (result?.verified !== true && result?.already_at_requested_state !== true) {
+        throw new Error('Modela did not verify the payment_received state. The application has not been marked as paid.');
+      }
+      await loadDetail();
+      toast.success('Modela sandbox payment state verified. No real payment or cover was created.');
+    } catch (err) {
+      toast.error((err as Error).message || 'Could not advance the Modela sandbox payment state.');
+    } finally {
+      setActionLoading('');
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-20">
@@ -336,6 +357,11 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
     );
   }
 
+  const sandboxResponse = (app as InsuranceApplication & { modela_response?: Record<string, unknown> }).modela_response;
+  const isSyntheticSandboxOrder =
+    sandboxResponse?.environment === 'sandbox' &&
+    sandboxResponse?.synthetic === true &&
+    !!app.modela_order_id;
   const canRequestQuote = (app.status === 'SUBMITTED' || app.status === 'UNDERWRITING' || app.status === 'ADDITIONAL_INFO_REQUIRED' || app.status === 'REJECTED' || app.status === 'FAILED') && allDocsConfirmed && app.proposal_signed && !!app.unsigned_proposal_path;
   const canAcceptQuote = app.status === 'QUOTATION_AVAILABLE' && quote;
   const canCheckStatus = !!app.modela_order_id && !!app.quote_requested_at && app.proposal_signed && !!app.unsigned_proposal_path && allDocsConfirmed;
@@ -401,6 +427,30 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
           )}
         </CardContent>
       </Card>
+
+      {isSyntheticSandboxOrder && app.status === 'PAYMENT_INITIATED' && app.modela_status === 'payment_pending' && (
+        <Card>
+          <CardContent className="pt-4 space-y-3">
+            <div className="flex items-start gap-2">
+              <Shield className="h-4 w-4 text-primary shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p className="font-medium text-sm">Modela sandbox payment test</p>
+                <p className="text-xs text-muted-foreground">
+                  The synthetic order is awaiting payment. Use this test action to ask Modela to advance it to payment received. This does not take money or create insurance cover.
+                </p>
+              </div>
+            </div>
+            <Button
+              onClick={handleSandboxPaymentAdvance}
+              disabled={!!actionLoading || polling}
+              className="w-full"
+            >
+              {actionLoading === 'sandbox-payment' ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : <CheckCircle2 className="h-4 w-4 mr-1.5" />}
+              {actionLoading === 'sandbox-payment' ? 'Verifying sandbox payment…' : 'Simulate payment received (sandbox)'}
+            </Button>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Quote section */}
       {app.status === 'QUOTE_PENDING' && (
