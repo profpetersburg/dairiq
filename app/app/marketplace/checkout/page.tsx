@@ -80,9 +80,12 @@ export default function CheckoutPage() {
     let cancelled = false;
     supabase.rpc('marketplace_wallet_balance', { p_currency: basket?.currency ?? 'KES' })
       .then(({ data, error: walletError }) => {
-        if (!cancelled && !walletError) setWalletBalance(Number(data ?? 0));
-      })
-      .finally(() => { if (!cancelled) setWalletLoading(false); });
+        if (cancelled) return;
+        if (!walletError) setWalletBalance(Number(data ?? 0));
+        setWalletLoading(false);
+      }, () => {
+        if (!cancelled) setWalletLoading(false);
+      });
     return () => { cancelled = true; };
   }, [basket?.currency]);
 
