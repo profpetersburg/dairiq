@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
-  Search, SlidersHorizontal, Loader2, PackageOpen, ShoppingBasket,
+  Search, SlidersHorizontal, Loader2, PackageOpen, ShoppingBasket, Wallet,
   MapPin, Check, AlertTriangle, Scale, X, Star, Store,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
@@ -128,6 +128,8 @@ export default function MarketplacePage() {
         title={t('mp.title')}
         description={t('mp.subtitle')}
         actions={
+          <div className="flex items-center gap-2">
+          {!isSupplier && <Link href="/app/marketplace/wallet"><Button variant="outline" className="gap-2"><Wallet className="h-4 w-4" aria-hidden />Wallet</Button></Link>}
           <Link href="/app/marketplace/basket">
             <Button variant="outline" className="gap-2">
               <ShoppingBasket className="h-4 w-4" aria-hidden />
@@ -139,6 +141,7 @@ export default function MarketplacePage() {
               )}
             </Button>
           </Link>
+          </div>
         }
       />
 

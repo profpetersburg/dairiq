@@ -119,6 +119,8 @@ export default function OrderDetailPage() {
   const [disputeCategory, setDisputeCategory] = useState('');
   const [disputeReason, setDisputeReason] = useState('');
   const [disputeError, setDisputeError] = useState('');
+  const [refundCase, setRefundCase] = useState<{ id: string; status: string; requested_amount: number; currency: string; resolution_method: string | null } | null>(null);
+  const [walletCreditBusy, setWalletCreditBusy] = useState(false);
 
   const [existingRating, setExistingRating] = useState<OrderRating | null>(null);
   const [showReview, setShowReview] = useState(false);
@@ -148,6 +150,10 @@ export default function OrderDetailPage() {
       }
       const record = data as MarketplaceOrder;
       setOrder(record);
+      const { data: refundData } = await supabase.from('marketplace_refund_cases')
+        .select('id,status,requested_amount,currency,resolution_method')
+        .eq('order_id', record.id).maybeSingle();
+      setRefundCase(refundData as typeof refundCase);
 
       const [lines, pays, sup, pickup] = await Promise.all([
         fetchOrderItems([record.id]),
@@ -375,6 +381,36 @@ export default function OrderDetailPage() {
         </Card>
       )}
 
+      {order.status === 'CANCELLED' && refundCase && (
+        <Card className="border-brand-200 bg-brand-50/60">
+          <CardContent className="space-y-3 p-4">
+            <div>
+              <p className="font-semibold text-sm">Refund for cancelled order</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Eligible amount: {formatMoney(Number(refundCase.requested_amount), refundCase.currency)}.
+                {refundCase.status === 'WALLET_CREDITED'
+                  ? ' This amount is now available in your DairiQ marketplace wallet.'
+                  : refundCase.resolution_method === 'ORIGINAL_PAYMENT'
+                    ? ' Your original-payment refund is with the DairiQ team for processing.'
+                    : ' You can use this amount in your DairiQ wallet for another order, or leave it in the admin refund queue for review of the original payment.'}
+              </p>
+            </div>
+            {['REQUESTED','UNDER_REVIEW','SUPPLIER_RESPONSE_REQUIRED','FAILED'].includes(refundCase.status) && !refundCase.resolution_method && (
+              <Button disabled={walletCreditBusy} onClick={async () => {
+                setWalletCreditBusy(true);
+                const { error: creditError } = await supabase.rpc('credit_marketplace_refund_to_wallet', { p_case_id: refundCase.id });
+                if (creditError) toast.error(creditError.message || 'Could not credit your wallet.');
+                else { toast.success('Refund credited to your DairiQ wallet.'); await load(); }
+                setWalletCreditBusy(false);
+              }}>
+                {walletCreditBusy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                Add {formatMoney(Number(refundCase.requested_amount), refundCase.currency)} to my wallet
+              </Button>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
       <RefundRequestPanel orderId={order.id} orderStatus={order.status} totalAmount={Number(order.total_amount)} currency={order.currency} mode="buyer" />
 
       {timelineIndex >= 0 && order.status !== 'CANCELLED' && (
@@ -552,6 +588,12 @@ export default function OrderDetailPage() {
                     {formatMoney(order.total_amount, order.currency)}
                   </span>
                 </div>
+                                {Number((order as MarketplaceOrder & { wallet_applied_amount?: number }).wallet_applied_amount ?? 0) > 0 && (
+                  <div className="flex items-center justify-between text-leaf-700">
+                    <span>DairiQ wallet applied</span>
+                    <span className="tabular-nums">−{formatMoney(Number((order as MarketplaceOrder & { wallet_applied_amount?: number }).wallet_applied_amount), order.currency)}</span>
+                  </div>
+                )}
               </div>
 
               {supplierName && (
