@@ -17,7 +17,8 @@ import { jsPDF } from 'jspdf';
 import {
   requestQuote, acceptAndPay, pollOrder, advanceSandboxLifecycle,
   type InsuranceApplication, type InsuranceQuote, type InsuranceEvent,
-  formatEventLabel,
+  formatEventLabel, fetchApplicationAnimals,
+  type InsuranceAnimal,
 } from '@/lib/insurance';
 import { ApplicationForm } from '@/components/insurance/application-form';
 import { DocumentsSection } from '@/components/insurance/documents-section';
@@ -211,6 +212,7 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
     !!app.modela_order_id;
   const [quote, setQuote] = useState<InsuranceQuote | null>(null);
   const [events, setEvents] = useState<InsuranceEvent[]>([]);
+  const [certificateAnimals, setCertificateAnimals] = useState<InsuranceAnimal[]>([]);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState('');
   const [termsAccepted, setTermsAccepted] = useState(false);
@@ -231,6 +233,7 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
     if (appRes.data) setApp(appRes.data as InsuranceApplication);
     if (quoteRes.data) setQuote(quoteRes.data as InsuranceQuote);
     if (eventsRes.data) setEvents(eventsRes.data as InsuranceEvent[]);
+    setCertificateAnimals(await fetchApplicationAnimals(application.id).catch((error) => { console.error('Could not load insurance animals for certificate:', error); return []; }));
     setLoading(false);
   }, [application.id]);
 
@@ -612,7 +615,7 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
 
       {/* Sandbox certificate: a clearly marked test artefact, never a live policy. */}
       {isStagingBuild && isSyntheticSandboxOrder && ['issued', 'active'].includes(String(app.modela_status || '').toLowerCase()) && (
-        <SandboxCertificateCard application={app} farmName={farmName} />
+        <SandboxCertificateCard application={app} farmName={farmName} quote={quote} events={events} animals={certificateAnimals} />
       )}
 
       {/* Policy section */}
@@ -676,91 +679,202 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
 }
 
 
-function SandboxCertificateCard({ application, farmName }: { application: InsuranceApplication; farmName: string }) {
+function SandboxCertificateCard({
+  application, farmName, quote, events, animals,
+}: {
+  application: InsuranceApplication;
+  farmName: string;
+  quote: InsuranceQuote | null;
+  events: InsuranceEvent[];
+  animals: InsuranceAnimal[];
+}) {
   const response = (application as InsuranceApplication & { modela_response?: Record<string, unknown> }).modela_response || {};
   const providerReference = String(response.policy_reference || response.policy_number || '');
-  const orderReference = application.modela_order_id || '';
-  const issuedAt = String(response.issued_at || response.policy_issued_at || '');
-  const coverStart = String(response.policy_start_date || response.cover_start || '');
-  const coverEnd = String(response.policy_end_date || response.cover_end || '');
-  const insurer = String(response.insurer_name || response.insurer || 'Synthetic insurer');
-  const proposer = application.proposer || {};
-  const farmerName = String(proposer.full_name || proposer.name || proposer.proposer_name || 'Not supplied');
   const state = String(application.modela_status || '').toLowerCase();
 
   const downloadCertificate = () => {
     const pdf = new jsPDF({ unit: 'mm', format: 'a4' });
     const pageWidth = pdf.internal.pageSize.getWidth();
-    pdf.setFont('helvetica', 'bold');
-    pdf.setFontSize(20);
-    pdf.text('DAIRIQ — SANDBOX CERTIFICATE', 18, 24);
-    pdf.setTextColor(190, 35, 35);
-    pdf.setFontSize(15);
-    pdf.text('SANDBOX — NOT VALID FOR INSURANCE', pageWidth / 2, 42, { align: 'center', angle: 0 });
-    pdf.setTextColor(35, 45, 40);
-    pdf.setFont('helvetica', 'normal');
-    pdf.setFontSize(10);
-    pdf.text('Synthetic Modela lifecycle test artefact. This document is not an insurance policy.', 18, 55, { maxWidth: pageWidth - 36 });
-    const rows: Array<[string, string]> = [
-      ['DairiQ application reference', application.application_reference],
-      ['Modela sandbox order', orderReference || 'Not supplied'],
-      ['Synthetic policy reference', providerReference || 'Not returned by Modela'],
-      ['Farmer / proposer', farmerName],
-      ['Farm', farmName],
-      ['Provider', insurer],
-      ['Modela sandbox state', state],
-      ['Issued timestamp (provider)', issuedAt || 'Not supplied'],
-      ['Cover start (provider)', coverStart || 'Not supplied'],
-      ['Cover end (provider)', coverEnd || 'Not supplied'],
-    ];
-    let y = 72;
-    pdf.setFontSize(10);
-    for (const [label, value] of rows) {
+    const margin = 16;
+    const contentWidth = pageWidth - margin * 2;
+    let y = 18;
+    const clean = (value: unknown): string => {
+      if (value === null || value === undefined || value === '') return 'Not supplied';
+      if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+      if (Array.isArray(value)) return value.length ? value.map((v) => String(v)).join(', ') : 'None recorded';
+      if (typeof value === 'object') return JSON.stringify(value);
+      return String(value);
+    };
+    const ensure = (height: number) => { if (y + height > 278) { pdf.addPage(); y = 18; } };
+    const section = (heading: string) => {
+      ensure(13);
+      pdf.setFillColor(235, 242, 237);
+      pdf.roundedRect(margin, y - 5, contentWidth, 9, 1.5, 1.5, 'F');
+      pdf.setTextColor(15, 61, 46);
       pdf.setFont('helvetica', 'bold');
-      pdf.text(label, 18, y);
+      pdf.setFontSize(10);
+      pdf.text(heading, margin + 3, y + 1);
+      y += 10;
+    };
+    const row = (label: string, value: unknown) => {
+      const textValue = clean(value);
+      pdf.setFontSize(8.5);
+      pdf.setFont('helvetica', 'bold');
+      const labelLines = pdf.splitTextToSize(label, 53);
       pdf.setFont('helvetica', 'normal');
-      const lines = pdf.splitTextToSize(value, 105);
-      pdf.text(lines, 82, y);
-      y += Math.max(8, lines.length * 5 + 2);
-    }
-    pdf.setTextColor(190, 35, 35);
+      const valueLines = pdf.splitTextToSize(textValue, contentWidth - 62);
+      const height = Math.max(6, Math.max(labelLines.length, valueLines.length) * 4 + 2);
+      ensure(height);
+      pdf.setTextColor(75, 85, 80);
+      pdf.setFont('helvetica', 'bold');
+      pdf.text(labelLines, margin, y);
+      pdf.setTextColor(35, 45, 40);
+      pdf.setFont('helvetica', 'normal');
+      pdf.text(valueLines, margin + 62, y);
+      y += height;
+      pdf.setDrawColor(225, 231, 226);
+      pdf.line(margin, y - 1, pageWidth - margin, y - 1);
+    };
+    const money = (value: unknown) => value === null || value === undefined || value === ''
+      ? 'Not supplied' : 'KES ' + Number(value).toLocaleString('en-KE');
+
+    pdf.setTextColor(15, 61, 46);
     pdf.setFont('helvetica', 'bold');
-    pdf.setFontSize(13);
-    pdf.text('NO REAL INSURANCE COVER IS IN FORCE', pageWidth / 2, 250, { align: 'center' });
+    pdf.setFontSize(19);
+    pdf.text('DAIRIQ', margin, y);
+    pdf.setFontSize(12);
+    pdf.text('SANDBOX TEST RECORD', pageWidth - margin, y, { align: 'right' });
+    y += 8;
+    pdf.setTextColor(190, 35, 35);
+    pdf.setFontSize(12);
+    pdf.text('SANDBOX — NOT VALID FOR INSURANCE', pageWidth / 2, y, { align: 'center' });
+    y += 6;
     pdf.setTextColor(70, 70, 70);
     pdf.setFont('helvetica', 'normal');
-    pdf.setFontSize(9);
-    pdf.text('No insurer was bound, no live premium was collected and this certificate must not be used as evidence of insurance.', 18, 260, { maxWidth: pageWidth - 36 });
-    pdf.save(`DAIRIQ-SANDBOX-${application.application_reference}.pdf`);
+    pdf.setFontSize(8);
+    pdf.text('Synthetic Modela lifecycle test artefact. This is not an insurance policy and does not evidence cover.', margin, y, { maxWidth: contentWidth });
+    y += 8;
+
+    section('TEST REFERENCES & MODELA RESPONSE');
+    row('DairiQ application reference', application.application_reference);
+    row('Modela sandbox order ID', application.modela_order_id);
+    row('Synthetic policy reference returned by Modela', providerReference);
+    row('Modela environment', response.environment);
+    row('Synthetic flag', response.synthetic);
+    row('Modela lifecycle state', state);
+    row('Provider / insurer name', response.insurer_name || response.insurer);
+    row('Provider issued timestamp', response.issued_at || response.policy_issued_at);
+    row('Provider cover start', response.policy_start_date || response.cover_start);
+    row('Provider cover end', response.policy_end_date || response.cover_end);
+    row('Cover in force (provider response)', response.cover_in_force);
+
+    const proposer = application.proposer || {};
+    section('PROPOSER / POLICYHOLDER APPLICATION DATA');
+    row('Name', proposer.name || proposer.full_name || proposer.proposer_name);
+    row('KRA PIN', proposer.kra_pin);
+    row('Postal address', proposer.postal_address);
+    row('Email', proposer.email);
+    row('Phone', proposer.phone);
+    row('Group name', proposer.group_name);
+
+    const farm = application.farm_details || {};
+    section('FARM APPLICATION DATA');
+    row('Farm location', farm.location || farmName);
+    row('Years operating', farm.years_operating);
+    row('Handling facilities', farm.handling_facilities);
+    row('Farm manager', farm.manager_name);
+    row('Manager phone', farm.manager_phone);
+
+    section('LIVESTOCK SCHEDULE (' + animals.length + ' recorded)');
+    if (!animals.length) row('Livestock records', 'No animal records were saved against this application.');
+    animals.forEach((animal, index) => {
+      row('Animal ' + (index + 1) + ' — reference / tag', clean(animal.reference) + ' / ' + clean(animal.tag));
+      row('Animal ' + (index + 1) + ' — name / breed', clean(animal.name) + ' / ' + clean(animal.breed));
+      row('Animal ' + (index + 1) + ' — age (months) / sex', clean(animal.age_months) + ' / ' + clean(animal.sex));
+      row('Animal ' + (index + 1) + ' — declared value', money(animal.declared_value));
+      row('Animal ' + (index + 1) + ' — recorded health status', animal.health_status);
+    });
+
+    const vet = application.veterinary || {};
+    section('VETERINARY APPLICATION DATA');
+    row('Veterinarian', vet.name);
+    row('Address / clinic', vet.address);
+    row('Phone', vet.phone);
+    row('Last visit', vet.last_visit);
+    row('Distance (km)', vet.distance_km);
+
+    section('RISK DISCLOSURES RECORDED');
+    Object.entries(application.risk_history || {}).forEach(([key, value]) => row(key.replace(/_/g, ' '), value));
+
+    const cover = application.cover || {};
+    section('REQUESTED COVER — NOT CONFIRMED COVER');
+    row('Requested start date', cover.start || cover.start_date);
+    row('Requested end date', cover.end || cover.end_date);
+    row('Requested extensions', cover.extensions);
+
+    section('QUOTE DATA SAVED IN DAIRIQ');
+    row('Quote reference', quote?.quote_reference);
+    row('Insurer premium', money(quote?.premium));
+    row('Modela fee', money(quote?.modela_fee));
+    row('DairiQ partner fee', money(quote?.partner_fee));
+    row('Fee tax', money(quote?.fee_tax));
+    row('Total payable', money(quote?.total_payable));
+    row('Quote status', quote?.status);
+    row('Quote expiry', quote?.quote_expiry);
+
+    section('DECLARATION / ACCEPTANCE DATA');
+    Object.entries(application.declarations || {}).forEach(([key, value]) => row(key.replace(/_/g, ' '), value));
+    row('DairiQ proposal signed', application.proposal_signed);
+    row('Signed by', application.signed_by_name);
+    row('Signed at', application.signed_at);
+    row('Signature method', application.signature_method);
+
+    section('RECORDED LIFECYCLE EVENTS (' + events.length + ')');
+    if (!events.length) row('Lifecycle events', 'No DairiQ event records are available for this application.');
+    [...events].sort((a, b) => new Date(a.occurred_at).getTime() - new Date(b.occurred_at).getTime()).forEach((event, index) => {
+      row('Event ' + (index + 1), event.event_type + ' — ' + (event.event_description || 'No description'));
+      row('Event ' + (index + 1) + ' timestamp', event.occurred_at);
+      row('Event ' + (index + 1) + ' Modela state', event.modela_status);
+      if (event.event_data && Object.keys(event.event_data).length) row('Event ' + (index + 1) + ' provider data', event.event_data);
+    });
+
+    ensure(25);
+    y += 3;
+    pdf.setDrawColor(190, 35, 35);
+    pdf.setLineWidth(0.8);
+    pdf.roundedRect(margin, y, contentWidth, 18, 2, 2, 'S');
+    pdf.setTextColor(190, 35, 35);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(11);
+    pdf.text('NO REAL INSURANCE COVER IS IN FORCE', pageWidth / 2, y + 7, { align: 'center' });
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(7.5);
+    pdf.text('Sandbox requests do not contact an insurer, move live funds or create cover. Do not use this document as evidence of insurance.', pageWidth / 2, y + 13, { align: 'center', maxWidth: contentWidth - 8 });
+    y += 23;
+    pdf.setTextColor(100, 100, 100);
+    pdf.setFontSize(7);
+    pdf.text('Generated by DairiQ for sandbox testing: ' + new Date().toISOString(), margin, Math.min(y, 287));
+    pdf.save('DAIRIQ-SANDBOX-' + application.application_reference + '.pdf');
   };
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base flex items-center gap-2">
-          <FileText className="h-4 w-4" />
-          Sandbox certificate
-        </CardTitle>
+        <CardTitle className="text-base flex items-center gap-2"><FileText className="h-4 w-4" />Sandbox test record</CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
         <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 space-y-1">
           <p className="text-sm font-semibold text-destructive">SANDBOX — NOT VALID FOR INSURANCE</p>
-          <p className="text-xs text-muted-foreground">Modela has reached the synthetic “{state}” stage. This downloadable document is for testing the certificate experience only; it does not evidence insurance or active cover.</p>
+          <p className="text-xs text-muted-foreground">This report combines DairiQ application records, saved quote data, recorded events and Modela response fields where available. Application data is not proof that Modela or an insurer accepted or covered it.</p>
         </div>
-        <div className="flex justify-between gap-3 text-sm">
-          <span className="text-muted-foreground">Synthetic policy reference</span>
-          <span className="font-mono text-xs text-right">{providerReference || 'Not returned'}</span>
+        <div className="grid grid-cols-2 gap-2 text-sm">
+          <div><p className="text-xs text-muted-foreground">Modela state</p><p className="font-medium">{state || 'Not supplied'}</p></div>
+          <div><p className="text-xs text-muted-foreground">Livestock records</p><p className="font-medium">{animals.length}</p></div>
+          <div><p className="text-xs text-muted-foreground">Saved quote</p><p className="font-medium">{quote?.quote_reference || 'Not supplied'}</p></div>
+          <div><p className="text-xs text-muted-foreground">Recorded events</p><p className="font-medium">{events.length}</p></div>
         </div>
-        <div className="flex justify-between gap-3 text-sm">
-          <span className="text-muted-foreground">Modela order</span>
-          <span className="font-mono text-xs text-right">{orderReference || '—'}</span>
-        </div>
-        <Button variant="outline" className="w-full" onClick={downloadCertificate}>
-          <FileText className="h-4 w-4 mr-1.5" />
-          Download sandbox certificate (PDF)
-        </Button>
+        <Button variant="outline" className="w-full" onClick={downloadCertificate}><FileText className="h-4 w-4 mr-1.5" />Download sandbox test record (PDF)</Button>
       </CardContent>
     </Card>
   );
 }
-
