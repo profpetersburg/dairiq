@@ -341,7 +341,11 @@ Deno.serve(async (req: Request) => {
 
             // Cache products — non-blocking, don't fail the test if caching has issues
             try {
-              for (const p of products) {
+              if (auth.sandbox) {
+        // Staging must expose only the synthetic sandbox product; retain real products but hide them.
+        await admin.from("insurance_products").update({ is_active: false }).neq("modela_product_id", "SYNTHETIC-LIVESTOCK");
+      }
+      for (const p of products) {
                 const prod = p as Record<string, unknown>;
                 await admin.from("insurance_products").upsert({
                   modela_product_id: String(prod.code || prod.id || prod.product_id),
@@ -350,7 +354,7 @@ Deno.serve(async (req: Request) => {
                   cover_options: Array.isArray(prod.requirements) ? prod.requirements.filter((r: Record<string, unknown>) => String(r.path || "").startsWith("cover.")) : [],
                   required_fields: Array.isArray(prod.requirements) ? prod.requirements : [],
                   required_documents: Array.isArray(prod.document_kinds) ? prod.document_kinds.map((d: string) => ({ type: d, label: d, required: true })) : [],
-                  is_active: true,
+                  is_active: auth.sandbox ? String(prod.code || prod.id || prod.product_id) === "SYNTHETIC-LIVESTOCK" : true,
                   raw: prod,
                   cached_at: new Date().toISOString(),
                 }, { onConflict: "modela_product_id" });
@@ -398,6 +402,10 @@ Deno.serve(async (req: Request) => {
 
       const data = await res.json();
       const products = Array.isArray(data) ? data : (Array.isArray(data.products) ? data.products : []);
+      if (auth.sandbox) {
+        // Staging must expose only the synthetic sandbox product; retain real products but hide them.
+        await admin.from("insurance_products").update({ is_active: false }).neq("modela_product_id", "SYNTHETIC-LIVESTOCK");
+      }
       for (const p of products) {
         const prod = p as Record<string, unknown>;
         await admin.from("insurance_products").upsert({
@@ -407,7 +415,7 @@ Deno.serve(async (req: Request) => {
           cover_options: Array.isArray(prod.requirements) ? prod.requirements.filter((r: Record<string, unknown>) => String(r.path || "").startsWith("cover.")) : [],
           required_fields: Array.isArray(prod.requirements) ? prod.requirements : [],
           required_documents: Array.isArray(prod.document_kinds) ? prod.document_kinds.map((d: string) => ({ type: d, label: d, required: true })) : [],
-          is_active: true,
+          is_active: auth.sandbox ? String(prod.code || prod.id || prod.product_id) === "SYNTHETIC-LIVESTOCK" : true,
           raw: prod,
           cached_at: new Date().toISOString(),
         }, { onConflict: "modela_product_id" });
@@ -751,7 +759,7 @@ Deno.serve(async (req: Request) => {
       if (!auth) return json({ error: "Modela authentication failed" }, 502);
 
       const { data: appRow } = await admin.from("insurance_applications")
-        .select("modela_order_id, quote_idempotency_key, status")
+        .select("modela_order_id, quote_idempotency_key, status, unsigned_proposal_path, proposal_signed")
         .eq("id", applicationId)
         .maybeSingle();
       if (!appRow?.modela_order_id) return json({ error: "Application must be submitted first" }, 400);
@@ -773,9 +781,9 @@ Deno.serve(async (req: Request) => {
         .eq("upload_status", "confirmed");
       const confirmedTypes = new Set((confirmedDocs || []).map((d) => d.document_type));
       const missingDocs = requiredDocTypes.filter((t) => !confirmedTypes.has(t));
-      if (missingDocs.length > 0 && !auth.sandbox) {
+      if (missingDocs.length > 0 || !appRow.proposal_signed || !appRow.unsigned_proposal_path) {
         return json({
-          error: "All five mandatory documents must be uploaded and confirmed before requesting a quote.",
+          error: "Generate and save the unsigned proposal, upload the signed proposal and all four supporting documents, and wait for all five to be confirmed before requesting a quote.",
           missing_documents: missingDocs,
         }, 400);
       }
