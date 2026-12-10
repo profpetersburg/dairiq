@@ -185,7 +185,7 @@ export function DocumentsSection({ applicationId, application, farmName, onAllCo
           </CardTitle>
           <CardDescription>
             Upload all mandatory documents. PDF only, max 1 MiB, max {MAX_PAGES} pages each.
-            You can use your phone camera to scan documents.
+            On your phone, choose an existing PDF from Files or your cloud storage. You can also scan a paper document to PDF first, then select it here.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -352,7 +352,6 @@ function DocumentRow({
             id={inputId}
             type="file"
             accept="application/pdf,.pdf"
-            capture="environment"
             className="hidden"
             onChange={handleInputChange}
           />
