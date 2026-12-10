@@ -85,14 +85,14 @@ export default function VetTreatmentAdministrationPage() {
   };
 
   return (
-    <div className="mx-auto max-w-5xl space-y-5 p-4 md:p-6">
+    <div className="mx-auto max-w-5xl space-y-5 p-3 sm:p-4 md:p-6">
       <div className="space-y-2">
         <Button asChild variant="ghost" size="sm" className="-ml-2">
           <Link href="/app/vet"><ArrowLeft className="mr-2 h-4 w-4" />{t('common.back', 'Back to veterinary workspace')}</Link>
         </Button>
         <div className="flex items-center gap-2">
           <Syringe className="h-6 w-6 text-leaf-700" />
-          <h1 className="text-2xl font-semibold text-foreground">{t('vet.treatments.title', 'Treatment administration')}</h1>
+          <h1 className="text-xl font-semibold text-foreground sm:text-2xl">{t('vet.treatments.title', 'Treatment administration')}</h1>
         </div>
         <p className="text-sm text-muted-foreground">{t('vet.treatments.subtitle', 'Record each dose when it is actually administered. Milk and meat withdrawal periods start from this timestamp.')}</p>
       </div>
@@ -127,7 +127,7 @@ export default function VetTreatmentAdministrationPage() {
                     {treatment.withdrawal_days_meat != null && <Badge variant="secondary">{t('vet.treatments.meat', 'Meat')}: {treatment.withdrawal_days_meat} {t('common.days', 'days')}</Badge>}
                   </div>
                 </div>
-                <Button onClick={() => openAdministration(treatment)}>
+                <Button className="min-h-11 w-full sm:w-auto" onClick={() => openAdministration(treatment)}>
                   <Syringe className="mr-2 h-4 w-4" />{t('vet.treatments.recordDose', 'Record dose')}
                 </Button>
               </CardContent>
@@ -137,7 +137,7 @@ export default function VetTreatmentAdministrationPage() {
       )}
 
       <Dialog open={!!selected} onOpenChange={(open) => !open && setSelected(null)}>
-        <DialogContent>
+        <DialogContent className="max-h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] overflow-y-auto sm:max-h-[85vh] sm:w-full sm:max-w-lg">
           <DialogHeader><DialogTitle>{t('vet.treatments.recordTitle', 'Record treatment administration')}</DialogTitle></DialogHeader>
           {selected && (
             <div className="space-y-4">
@@ -159,7 +159,7 @@ export default function VetTreatmentAdministrationPage() {
                 <CalendarClock className="mr-1 inline h-4 w-4" />
                 {t('vet.treatments.withdrawalNotice', 'Recording this dose will calculate separate milk and meat withdrawal periods from the administration date.')}
               </div>
-              <div className="flex justify-end gap-2">
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                 <Button variant="outline" onClick={() => setSelected(null)} disabled={saving}>{t('common.cancel', 'Cancel')}</Button>
                 <Button onClick={saveAdministration} disabled={saving}>
                   {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{t('vet.treatments.confirm', 'Confirm administration')}
