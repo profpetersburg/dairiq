@@ -599,7 +599,7 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
               <>
                 <label className="flex items-start gap-2 pt-2">
                   <Checkbox checked={termsAccepted} onCheckedChange={(v) => setTermsAccepted(!!v)} />
-                  <span className="text-sm">{t('insurance.termsAccepted')}</span>
+                  <span className="text-sm">{t('insurance.termsAccepted')} <span className="block text-xs text-muted-foreground mt-1">I also acknowledge the Modela fee and DairiQ partner fee included in the total above.</span></span>
                 </label>
                 <p className="text-xs text-muted-foreground flex items-center gap-1">
                   <Phone className="h-3 w-3" />
