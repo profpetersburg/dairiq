@@ -288,7 +288,7 @@ export const navGroups: NavGroup[] = [
         labelKey: 'nav.vetAdmin',
         icon: Stethoscope,
         descriptionKey: 'desc.vetAdmin',
-        superAdminOnly: true,
+        platformOnly: true,
       },
       {
         href: '/app/platform',
