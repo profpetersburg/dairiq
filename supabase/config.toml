@@ -81,6 +81,3 @@ verify_jwt = true
 
 [functions.careers-notifications]
 verify_jwt = false
-
-[functions.modela-lifecycle-worker]
-verify_jwt = false
