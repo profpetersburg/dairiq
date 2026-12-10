@@ -20,8 +20,7 @@ USING ranked r
 WHERE q.id = r.id AND r.rn > 1;
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_insurance_quotes_application_modela_ref
-  ON public.insurance_quotes (application_id, modela_quote_ref)
-  WHERE modela_quote_ref IS NOT NULL;
+  ON public.insurance_quotes (application_id, modela_quote_ref);
 
 CREATE OR REPLACE FUNCTION public.sync_insurance_application_status(
   p_application_id uuid,
@@ -140,7 +139,7 @@ BEGIN
       v_insurer_premium, v_service_fee, v_partner_fee, v_fee_tax, v_total,
       v_valid_until, p_modela_order_data, now(), now()
     )
-    ON CONFLICT (application_id, modela_quote_ref) WHERE modela_quote_ref IS NOT NULL
+    ON CONFLICT (application_id, modela_quote_ref)
     DO UPDATE SET
       premium = EXCLUDED.premium,
       modela_fee = EXCLUDED.modela_fee,
