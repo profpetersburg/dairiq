@@ -864,7 +864,8 @@ Deno.serve(async (req: Request) => {
           status: "AVAILABLE",
           insurer_name: quote.insurer_name || null,
           premium: quote.premium || null,
-          modela_fee: quote.modela_fee || quote.fee || null,
+          modela_fee: quote.modela_fee || quote.service_fee || quote.fee || null,
+          partner_fee: quote.partner_fee || null,
           fee_tax: quote.fee_tax || quote.tax || null,
           total_payable: quote.total_payable || quote.total || null,
           exclusions: quote.exclusions || [],
@@ -872,7 +873,7 @@ Deno.serve(async (req: Request) => {
           quote_expiry: quote.expiry || null,
           insurer_response: resData,
           responded_at: new Date().toISOString(),
-        });
+        }, { onConflict: "application_id,modela_quote_ref" });
       }
 
       await admin.from("insurance_applications").update({
