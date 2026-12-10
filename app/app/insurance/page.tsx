@@ -181,6 +181,7 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
   const [events, setEvents] = useState<InsuranceEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState('');
+  const [feesAccepted, setFeesAccepted] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [allDocsConfirmed, setAllDocsConfirmed] = useState(false);
   const [polling, setPolling] = useState(false);
@@ -279,10 +280,10 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
   };
 
   const handlePay = async () => {
-    if (!quote || !termsAccepted) return;
+    if (!quote || !feesAccepted || !termsAccepted) return;
     setActionLoading('pay');
     try {
-      await acceptAndPay(app.id, quote.total_payable || 0, true, true, quote.quote_reference || '');
+      await acceptAndPay(app.id, quote.total_payable || 0, feesAccepted, termsAccepted, quote.quote_reference || '');
       await loadDetail();
       toast.success(t('insurance.paymentInitiated'));
     } catch (err) {
@@ -436,6 +437,12 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
               <span className="text-muted-foreground">{t('insurance.modelaFee')}</span>
               <span className="font-medium">KES {quote.modela_fee?.toLocaleString() || '—'}</span>
             </div>
+            {quote.partner_fee != null && (
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">DairiQ partner fee</span>
+                <span className="font-medium">KES {quote.partner_fee.toLocaleString()}</span>
+              </div>
+            )}
             <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">{t('insurance.feeTax')}</span>
               <span className="font-medium">KES {quote.fee_tax?.toLocaleString() || '—'}</span>
@@ -470,6 +477,10 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
             {canAcceptQuote && (
               <>
                 <label className="flex items-start gap-2 pt-2">
+                  <Checkbox checked={feesAccepted} onCheckedChange={(v) => setFeesAccepted(!!v)} />
+                  <span className="text-sm">I accept the quoted total, including the Modela fee and DairiQ partner fee.</span>
+                </label>
+                <label className="flex items-start gap-2">
                   <Checkbox checked={termsAccepted} onCheckedChange={(v) => setTermsAccepted(!!v)} />
                   <span className="text-sm">{t('insurance.termsAccepted')}</span>
                 </label>
@@ -479,7 +490,7 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
                 </p>
                 <Button
                   onClick={handlePay}
-                  disabled={!termsAccepted || !!actionLoading}
+                  disabled={!feesAccepted || !termsAccepted || !!actionLoading}
                   className="w-full"
                 >
                   {actionLoading === 'pay' ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : <CheckCircle2 className="h-4 w-4 mr-1.5" />}
