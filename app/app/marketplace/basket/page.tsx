@@ -64,7 +64,7 @@ export default function BasketPage() {
             );
             return (
               <Card key={line.productId}>
-                <CardContent className="flex gap-3 p-3">
+                <CardContent className="flex min-w-0 gap-3 p-3">
                   <div className="h-20 w-20 shrink-0 overflow-hidden rounded-tile bg-muted">
                     {image ? (
                       // eslint-disable-next-line @next/next/no-img-element
