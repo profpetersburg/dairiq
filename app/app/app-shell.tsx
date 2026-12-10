@@ -242,7 +242,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     router.replace(vetOnboardingIncomplete ? '/app/vet/onboarding' : '/app/vet');
   }, [isVeterinarianOnlyAccount, vetOnboardingIncomplete, pathname, router]);
 
-  if (loading || (user && !twoFactorChecked) || (user && farmLoading && !farm)) {
+  if (loading || (user && !twoFactorChecked) || (user && farmLoading)) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-3">

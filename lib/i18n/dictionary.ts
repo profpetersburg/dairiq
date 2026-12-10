@@ -127,7 +127,7 @@ const coreEn: Dictionary = {
   'sub.cancelled': 'Cancelled',
 
   // App shell
-  'shell.loading': 'Loading your farm...',
+  'shell.loading': 'Loading DairiQ...',
   'shell.search': 'Search...',
   'shell.searchPages': 'Search pages and actions...',
   'shell.noResults': 'No matching page found.',
@@ -324,7 +324,7 @@ const coreSw: Dictionary = {
   'sub.cancelled': 'Imeghairiwa',
 
   // App shell
-  'shell.loading': 'Inapakia shamba lako...',
+  'shell.loading': 'Inapakia DairiQ...'
   'shell.search': 'Tafuta...',
   'shell.searchPages': 'Tafuta kurasa na vitendo...',
   'shell.noResults': 'Hakuna ukurasa unaolingana.',
