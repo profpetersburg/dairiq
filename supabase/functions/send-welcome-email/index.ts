@@ -117,7 +117,13 @@ Deno.serve(async (req: Request) => {
 
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
-      headers: { Authorization: `Bearer ${resendApiKey}`, "Content-Type": "application/json" },
+      headers: {
+        Authorization: `Bearer ${resendApiKey}`,
+        "Content-Type": "application/json",
+        // Resend enforces one successful send per account for this stable key.
+        // Signup requests are limited to 30 minutes after Auth user creation.
+        "Idempotency-Key": `dairiq-welcome-${userId}`,
+      },
       body: JSON.stringify({
         from: `DairiQ <${fromEmail}>`,
         to: [user.email],
