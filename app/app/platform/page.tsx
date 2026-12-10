@@ -141,7 +141,7 @@ const paymentFilterLabels: Record<string, string> = {
 
 export default function PlatformAdminPage() {
   const { t } = usePreferences();
-  const { isPlatformAdmin, platformRole, isSuperAdmin, isSystemAdmin, canManagePlatformUsers, setFarm, refreshFarms } = useFarm();
+  const { isPlatformAdmin, platformRole, isSuperAdmin, isSystemAdmin, isMarketplaceAdmin, isInsuranceAdmin, isAdmin, canManagePlatformUsers, setFarm, refreshFarms } = useFarm();
   const { user } = useAuth();
   const router = useRouter();
   const [orgs, setOrgs] = useState<OrgRow[]>([]);
@@ -174,6 +174,7 @@ export default function PlatformAdminPage() {
   const [newPlatformRole, setNewPlatformRole] = useState('PLATFORM_SUPPORT');
   const [platformUserLoading, setPlatformUserLoading] = useState(false);
   const [platformUserError, setPlatformUserError] = useState('');
+  const [activeTab, setActiveTab] = useState('organisations');
 
   const fetchAll = useCallback(async () => {
     setLoading(true);
@@ -407,6 +408,58 @@ export default function PlatformAdminPage() {
         </p>
       </div>
 
+      {/* A visible administration directory prevents platform controls from being hidden
+          inside the long tab strip or behind the mobile navigation drawer. */}
+      <section aria-label="Administration sections" className="space-y-3">
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 className="font-display text-lg font-semibold">Administration sections</h2>
+            <p className="text-sm text-muted-foreground">Direct access to platform operations, configuration, security and specialist admin workspaces.</p>
+          </div>
+          <Badge variant="outline">{isSuperAdmin ? 'Super Admin' : isSystemAdmin ? 'System Admin' : 'Platform Admin'}</Badge>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <Card>
+            <CardHeader className="pb-2"><CardTitle className="text-sm">Platform operations</CardTitle><CardDescription>Organisations and commercial administration</CardDescription></CardHeader>
+            <CardContent className="grid grid-cols-2 gap-2">
+              {[
+                ['organisations', 'Organisations'],
+                ['subscriptions', 'Subscriptions'],
+                ['plans', 'Subscription plans'],
+                ['payments', 'Payments'],
+              ].map(([tab, label]) => <Button key={tab} size="sm" variant="outline" className="justify-start" onClick={() => setActiveTab(tab)}>{label}</Button>)}
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader className="pb-2"><CardTitle className="text-sm">Users and security</CardTitle><CardDescription>Platform access, protection and oversight</CardDescription></CardHeader>
+            <CardContent className="grid grid-cols-2 gap-2">
+              <Button size="sm" variant="outline" className="justify-start" onClick={() => setActiveTab('superusers')}>Super users</Button>
+              <Button size="sm" variant="outline" className="justify-start" onClick={() => setActiveTab('security')}>Security &amp; 2FA</Button>
+              <Button size="sm" variant="outline" className="justify-start" onClick={() => setActiveTab('audit')}>Platform audit</Button>
+              {isAdmin && <Button size="sm" variant="outline" className="justify-start" asChild><Link href="/app/admin">Farm administration</Link></Button>}
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader className="pb-2"><CardTitle className="text-sm">Platform settings</CardTitle><CardDescription>Public site, company content and messaging</CardDescription></CardHeader>
+            <CardContent className="grid grid-cols-1 gap-2">
+              <Button size="sm" variant="outline" className="justify-start" onClick={() => setActiveTab('site-settings')}>Platform settings</Button>
+              <Button size="sm" variant="outline" className="justify-start" onClick={() => setActiveTab('corporate-content')}>Partners &amp; careers</Button>
+              <Button size="sm" variant="outline" className="justify-start" onClick={() => setActiveTab('messages')}>Message delivery tools</Button>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader className="pb-2"><CardTitle className="text-sm">Specialist administration</CardTitle><CardDescription>Dedicated operational workspaces</CardDescription></CardHeader>
+            <CardContent className="grid grid-cols-1 gap-2">
+              {(isSuperAdmin || isSystemAdmin) && <Button size="sm" variant="outline" className="justify-start" asChild><Link href="/app/platform/vet-admin">Veterinary administration</Link></Button>}
+              {isPlatformAdmin && <Button size="sm" variant="outline" className="justify-start" asChild><Link href="/app/platform/vet-verification">Veterinarian verification</Link></Button>}
+              {isMarketplaceAdmin && <Button size="sm" variant="outline" className="justify-start" asChild><Link href="/app/platform/marketplace">Marketplace administration</Link></Button>}
+              {isInsuranceAdmin && <Button size="sm" variant="outline" className="justify-start" asChild><Link href="/app/platform/insurance">Insurance administration</Link></Button>}
+              {isInsuranceAdmin && <Button size="sm" variant="outline" className="justify-start" asChild><Link href="/app/platform/insurance/logs">Insurance integration logs</Link></Button>}
+            </CardContent>
+          </Card>
+        </div>
+      </section>
+
       {(isSuperAdmin || isSystemAdmin) && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
           <div>
@@ -465,8 +518,9 @@ export default function PlatformAdminPage() {
         </Card>
       </div>
 
-      <Tabs defaultValue="organisations">
-        <TabsList>
+      <Tabs value={activeTab} onValueChange={setActiveTab}>
+        <div className="w-full overflow-x-auto pb-2">
+        <TabsList className="inline-flex w-max min-w-full flex-nowrap">
           <TabsTrigger value="organisations">{t('platform.tab.organisations')}</TabsTrigger>
           <TabsTrigger value="subscriptions">{t('platform.tab.subscriptions')}</TabsTrigger>
           <TabsTrigger value="plans">{t('platform.tab.plans')}</TabsTrigger>
@@ -478,6 +532,7 @@ export default function PlatformAdminPage() {
           <TabsTrigger value="audit">{t('platform.tab.audit')}</TabsTrigger>
           <TabsTrigger value="messages">{t('platform.tab.messages')}</TabsTrigger>
         </TabsList>
+        </div>
 
         {/* Organisations */}
         <TabsContent value="organisations" className="space-y-3">
