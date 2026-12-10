@@ -208,7 +208,7 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
   // or UNDERWRITING), poll the Modela order periodically. Stop when a quote
   // becomes available, is declined, or the order reaches a terminal state.
   const doPoll = useCallback(async () => {
-    if (!app.modela_order_id || cancelledRef.current || document.visibilityState !== 'visible') {
+    if (!app.modela_order_id || cancelledRef.current) {
       setPolling(false);
       return;
     }
@@ -230,6 +230,7 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
           'SETTLEMENT_PENDING', 'POLICY_ISSUANCE_PENDING', 'POLICY_ISSUED'].includes(result.application_status);
 
       if (shouldContinue && result.poll_interval_ms > 0 && !cancelledRef.current) {
+        setPolling(false);
         pollTimerRef.current = setTimeout(() => { doPoll(); }, result.poll_interval_ms);
       } else {
         setPolling(false);
