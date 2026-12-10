@@ -318,8 +318,8 @@ export function ProposalSigner({
                     <p className="font-medium text-foreground">How to complete your proposal:</p>
                     <p>1. Generate and download the proposal PDF below.</p>
                     <p>2. Print the proposal and sign it by hand.</p>
-                    <p>3. Scan the signed document (or take a clear photo).</p>
-                    <p>4. Upload the scanned signed PDF using the upload button.</p>
+                    <p>3. Scan the signed document and save it as a PDF.</p>
+                    <p>4. Upload the scanned signed PDF using the upload button. On your phone, choose the PDF from Files or cloud storage; you can also scan directly to PDF first.</p>
                     <p>PDF only, max 1 MiB, max {MAX_PAGES} pages.</p>
                   </div>
                 </div>
@@ -491,7 +491,6 @@ function ScannedUploadButton({
         id={inputId}
         type="file"
         accept="application/pdf,.pdf"
-        capture="environment"
         className="hidden"
         onChange={(e) => {
           const file = e.target.files?.[0];
