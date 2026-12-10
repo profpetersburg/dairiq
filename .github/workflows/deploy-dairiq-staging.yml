@@ -1,6 +1,8 @@
 name: Deploy DairiQ staging database
 # Staging-only workflow; push performs a dry-run, manual approval input applies migrations.
-# Keep migration filename versions aligned with the staging project's applied history.
+# --include-all is required because staging may have later applied versions while older
+# branch migrations are still pending. Local files now contain every remote version.
+# Never repair or rewrite the remote migration history as a workaround.
 
 on:
   push:
@@ -65,8 +67,8 @@ jobs:
 
       - name: Preview pending database migrations (no changes applied)
         if: env.SUPABASE_ACCESS_TOKEN != '' && env.SUPABASE_DB_PASSWORD != ''
-        run: supabase db push --dry-run --remote
+        run: supabase db push --dry-run --remote --include-all
 
       - name: Apply migrations to staging only
         if: github.event_name == 'workflow_dispatch' && inputs.apply_staging_migrations && env.SUPABASE_ACCESS_TOKEN != '' && env.SUPABASE_DB_PASSWORD != ''
-        run: supabase db push --yes --remote
+        run: supabase db push --yes --remote --include-all
