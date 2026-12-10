@@ -844,11 +844,17 @@ Deno.serve(async (req: Request) => {
         return json(mock);
       }
 
-      // Mark as pending before sending to Modela to prevent duplicate submissions.
-      await admin.from("insurance_applications").update({
-        status: "QUOTE_PENDING",
-        quote_requested_at: new Date().toISOString(),
+      // UNDERWRITING is the valid persisted state while Modela processes a quote.
+      // Do not use QUOTE_PENDING: it is not part of insurance_applications_status_check.
+      const quoteRequestStartedAt = new Date().toISOString();
+      const { error: pendingStateError } = await admin.from("insurance_applications").update({
+        status: "UNDERWRITING",
+        modela_status: "quote_request_pending",
+        quote_requested_at: quoteRequestStartedAt,
       }).eq("id", applicationId);
+      if (pendingStateError) {
+        return json({ error: "Could not start quote request", detail: pendingStateError.message }, 500);
+      }
 
       const res = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/request-quote/`, {
         method: "POST",
@@ -880,9 +886,13 @@ Deno.serve(async (req: Request) => {
 
       // Determine the application lifecycle state from Modela's actual response.
       // Do NOT assume HTTP 200 means the insurer has completed underwriting.
-      const modelaStatus = String(resData.status || resData.quote_status || "").toLowerCase();
+      const modelaStatus = String(
+        resData.status || resData.quote_status || resData.carrier_request_status || ""
+      ).toLowerCase();
       let newStatus = "UNDERWRITING";
-      let eventDescription = "Quote request submitted to insurer, underwriting in progress";
+      let eventDescription = auth.sandbox
+        ? "Synthetic quote request accepted by Modela sandbox; awaiting quote data"
+        : "Quote request submitted to insurer, underwriting in progress";
       let eventType = "quote_requested";
 
       if (modelaStatus.includes("available") || modelaStatus.includes("ready") || resData.quote || resData.premium != null) {
@@ -941,7 +951,16 @@ Deno.serve(async (req: Request) => {
         p_event_data: resData,
       });
 
-      return json({ ...resData, sandbox: false, application_status: newStatus });
+      return json({
+        ...resData,
+        sandbox: auth.sandbox,
+        synthetic: auth.sandbox,
+        cover_in_force: auth.sandbox ? false : resData.cover_in_force === true,
+        application_status: newStatus,
+        modela_status: modelaStatus || "underwriting",
+        quote_available: newStatus === "QUOTATION_AVAILABLE",
+        poll_interval_ms: newStatus === "QUOTATION_AVAILABLE" ? 0 : 15000,
+      }, res.status === 202 ? 202 : 200);
     }
 
     // --- Pay (accept quote and trigger M-Pesa) ---
@@ -1225,14 +1244,19 @@ Deno.serve(async (req: Request) => {
       // Sync the application status from the real Modela order response.
       // The DB function handles the carrier_request_status → UNDERWRITING
       // and insurer_premium → QUOTATION_AVAILABLE mapping.
-      if (auth.sandbox && orderData.quote_reference) {
-        const pricing = (orderData.pricing || {}) as Record<string, unknown>;
-        orderData.carrier_quote_ref = orderData.quote_reference;
-        orderData.insurer_premium = pricing.insurer_premium ?? orderData.insurer_premium;
-        orderData.modela_fee = pricing.modela_fee ?? orderData.modela_fee;
-        orderData.partner_fee = pricing.partner_fee ?? orderData.partner_fee;
-        orderData.total = pricing.total ?? orderData.total;
-      }
+      // Normalise both live and synthetic quote payload shapes. Modela may
+      // return quote details at the order root or nested under quote/pricing.
+      const quotePayload = (orderData.quote || {}) as Record<string, unknown>;
+      const pricingPayload = (orderData.pricing || quotePayload.pricing || {}) as Record<string, unknown>;
+      const quoteRef = orderData.quote_reference || orderData.carrier_quote_ref ||
+        quotePayload.reference || quotePayload.quote_reference || quotePayload.quote_ref;
+      const insurerPremium = orderData.insurer_premium ?? orderData.premium ??
+        pricingPayload.insurer_premium ?? quotePayload.premium;
+      if (quoteRef) orderData.carrier_quote_ref = String(quoteRef);
+      if (insurerPremium != null) orderData.insurer_premium = insurerPremium;
+      if (orderData.modela_fee == null && pricingPayload.modela_fee != null) orderData.modela_fee = pricingPayload.modela_fee;
+      if (orderData.partner_fee == null && pricingPayload.partner_fee != null) orderData.partner_fee = pricingPayload.partner_fee;
+      if (orderData.total == null && pricingPayload.total != null) orderData.total = pricingPayload.total;
       const modelaStatus = orderData.status as string || "unknown";
       await admin.rpc("sync_insurance_application_status", {
         p_application_id: applicationId,
@@ -1332,9 +1356,9 @@ Deno.serve(async (req: Request) => {
         .order("created_at", { ascending: false }).limit(1).maybeSingle();
 
       // Determine if a quote is available
-      const insurerPremium = orderData.insurer_premium as number | null;
-      const carrierQuoteRef = orderData.carrier_quote_ref as string | null;
-      const quoteAvailable = insurerPremium != null && !!carrierQuoteRef && carrierQuoteRef !== "";
+      const syncedPremium = orderData.insurer_premium as number | null;
+      const syncedQuoteRef = orderData.carrier_quote_ref as string | null;
+      const quoteAvailable = syncedPremium != null && !!syncedQuoteRef && syncedQuoteRef !== "";
 
       return json({
         sandbox: auth.sandbox,
