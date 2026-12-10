@@ -940,7 +940,7 @@ Deno.serve(async (req: Request) => {
 
       let paymentIdempotencyKey = appRow.payment_idempotency_key as string | null;
       if (!paymentIdempotencyKey) {
-        paymentIdempotencyKey = `${applicationId}-pay-${crypto.randomUUID()}`;
+        paymentIdempotencyKey = `${applicationId}-pay-${accepted_quote_ref}`;
         const { error: keyError } = await admin.from("insurance_applications")
           .update({ payment_idempotency_key: paymentIdempotencyKey })
           .eq("id", applicationId);
