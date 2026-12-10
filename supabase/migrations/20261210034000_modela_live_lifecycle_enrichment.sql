@@ -151,6 +151,12 @@ BEGIN
     END IF;
   END IF;
 
+  -- Terminal outcomes cannot be reopened by a delayed or duplicated webhook.
+  IF v_current IN ('CANCELLED','REJECTED','EXPIRED','REFUNDED','PAYMENT_FAILED')
+     AND v_new <> v_current THEN
+    v_new := v_current;
+  END IF;
+
   -- Ignore stale early-stage events after payment/issuance has progressed.
   IF v_new IN ('SUBMITTED','UNDERWRITING','QUOTE_PENDING','QUOTATION_AVAILABLE','AWAITING_ACCEPTANCE')
      AND v_current IN (
