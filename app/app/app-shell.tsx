@@ -75,6 +75,32 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
 
+  // Keep mobile layouts in sync with the actual visible viewport. This handles
+  // browser chrome, rotation, PWA resume and the virtual keyboard after edits.
+  useEffect(() => {
+    const root = document.documentElement;
+    const updateViewportHeight = () => {
+      const height = window.visualViewport?.height ?? window.innerHeight;
+      root.style.setProperty('--app-viewport-height', `${Math.round(height)}px`);
+    };
+    const refreshAfterFocus = () => window.requestAnimationFrame(updateViewportHeight);
+
+    updateViewportHeight();
+    window.addEventListener('resize', updateViewportHeight);
+    window.addEventListener('orientationchange', updateViewportHeight);
+    window.addEventListener('pageshow', updateViewportHeight);
+    window.visualViewport?.addEventListener('resize', updateViewportHeight);
+    document.addEventListener('focusout', refreshAfterFocus);
+
+    return () => {
+      window.removeEventListener('resize', updateViewportHeight);
+      window.removeEventListener('orientationchange', updateViewportHeight);
+      window.removeEventListener('pageshow', updateViewportHeight);
+      window.visualViewport?.removeEventListener('resize', updateViewportHeight);
+      document.removeEventListener('focusout', refreshAfterFocus);
+    };
+  }, [pathname]);
+
   // Keep the mobile drawer modal: prevent background scrolling and support Escape.
   useEffect(() => {
     if (!sidebarOpen) return;
