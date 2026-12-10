@@ -78,6 +78,7 @@ export type InsuranceApplication = {
   signed_by_name: string | null;
   signed_at: string | null;
   signature_application_reference: string | null;
+  proposal_signature_fingerprint: string | null;
   unsigned_proposal_path: string | null;
   signed_proposal_path: string | null;
   signature_method: string | null;
@@ -153,7 +154,8 @@ export const STATUS_ORDER = [
   'DRAFT', 'SUBMITTED', 'UNDERWRITING', 'ADDITIONAL_INFO_REQUIRED',
   'QUOTATION_AVAILABLE', 'AWAITING_ACCEPTANCE', 'PAYMENT_INITIATED',
   'PAYMENT_CONFIRMED', 'SETTLEMENT_PENDING', 'POLICY_ISSUANCE_PENDING',
-  'POLICY_ISSUED', 'ACTIVE', 'EXPIRED', 'CANCELLED',
+  'POLICY_ISSUED', 'ACTIVE', 'PAYMENT_UNCERTAIN', 'PAYMENT_FAILED',
+  'REFUND_PENDING', 'REFUNDED', 'REFERRED', 'EXPIRED', 'CANCELLED',
 ] as const;
 
 export function statusIndex(status: string): number {
@@ -163,7 +165,7 @@ export function statusIndex(status: string): number {
 
 export function isActiveStatus(status: string): boolean {
   return ['SUBMITTED', 'UNDERWRITING', 'QUOTATION_AVAILABLE', 'AWAITING_ACCEPTANCE',
-    'PAYMENT_INITIATED', 'PAYMENT_CONFIRMED', 'SETTLEMENT_PENDING', 'POLICY_ISSUANCE_PENDING'].includes(status);
+    'PAYMENT_INITIATED', 'PAYMENT_CONFIRMED', 'SETTLEMENT_PENDING', 'POLICY_ISSUANCE_PENDING', 'POLICY_ISSUED', 'PAYMENT_UNCERTAIN', 'REFUND_PENDING'].includes(status);
 }
 
 export async function fetchProducts(): Promise<InsuranceProduct[]> {
@@ -448,6 +450,19 @@ export async function acceptAndPay(
     terms_accepted: termsAccepted,
     accepted_quote_ref: acceptedQuoteRef,
   });
+}
+
+/** Advance a synthetic Modela sandbox order by exactly one verified lifecycle stage. */
+export async function advanceSandboxLifecycle(applicationId: string, nextState: string) {
+  return callProxy('advance', {
+    application_id: applicationId,
+    next_state: nextState,
+  });
+}
+
+/** Backwards-compatible payment confirmation helper. */
+export async function advanceSandboxPayment(applicationId: string) {
+  return advanceSandboxLifecycle(applicationId, 'payment_received');
 }
 
 export async function pollStatus(applicationId: string) {
