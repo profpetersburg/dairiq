@@ -556,7 +556,7 @@ function ConsultationCorrectionActions({
       </Button>
 
       <Dialog open={editOpen} onOpenChange={setEditOpen}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100%-1.5rem)] overflow-y-auto sm:max-h-[85vh] sm:w-full sm:max-w-lg">
           <DialogHeader><DialogTitle>Correct consultation</DialogTitle></DialogHeader>
           <div className="space-y-3">
             <div className="space-y-1.5">
@@ -575,7 +575,7 @@ function ConsultationCorrectionActions({
               <Label htmlFor={`consult-correction-reason-${consultation.id}`}>Reason for correction (required)</Label>
               <Textarea id={`consult-correction-reason-${consultation.id}`} rows={2} value={changeReason} onChange={(e) => setChangeReason(e.target.value)} placeholder="Explain what was entered incorrectly and why it is being changed." />
             </div>
-            <div className="flex justify-end gap-2">
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <Button variant="ghost" onClick={() => setEditOpen(false)} disabled={saving}>Cancel</Button>
               <Button onClick={correct} disabled={saving || changeReason.trim().length < 5 || !scheduledAt}>
                 {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Save correction
@@ -586,7 +586,7 @@ function ConsultationCorrectionActions({
       </Dialog>
 
       <Dialog open={errorOpen} onOpenChange={setErrorOpen}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100%-1.5rem)] overflow-y-auto sm:max-h-[85vh] sm:w-full sm:max-w-lg">
           <DialogHeader><DialogTitle>Mark consultation as entered in error?</DialogTitle></DialogHeader>
           <div className="space-y-3">
             <p className="text-sm text-muted-foreground">
@@ -596,7 +596,7 @@ function ConsultationCorrectionActions({
               <Label htmlFor={`consult-void-reason-${consultation.id}`}>Reason (required)</Label>
               <Textarea id={`consult-void-reason-${consultation.id}`} rows={3} value={changeReason} onChange={(e) => setChangeReason(e.target.value)} placeholder="Explain why this consultation was saved in error." />
             </div>
-            <div className="flex justify-end gap-2">
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <Button variant="ghost" onClick={() => setErrorOpen(false)} disabled={saving}>Cancel</Button>
               <Button variant="destructive" onClick={markEnteredInError} disabled={saving || changeReason.trim().length < 5}>
                 {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Confirm entered in error
@@ -666,7 +666,7 @@ function NewConsultationButton({
         {t('vet.workspace.newConsultation')}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100%-1.5rem)] overflow-y-auto sm:max-h-[85vh] sm:w-full sm:max-w-md">
           <DialogHeader>
             <DialogTitle>{t('vet.workspace.newConsultationTitle', { farm: farmName })}</DialogTitle>
           </DialogHeader>
@@ -703,7 +703,7 @@ function NewConsultationButton({
                 onChange={(e) => setReason(e.target.value)}
               />
             </div>
-            <div className="flex justify-end gap-2">
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <Button variant="ghost" onClick={() => setOpen(false)}>{t('common.cancel')}</Button>
               <Button onClick={create} disabled={saving}>
                 {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -779,7 +779,7 @@ function CompleteConsultationDialog({
         {t('vet.workspace.complete')}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
+        <DialogContent className="max-h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] overflow-y-auto sm:max-h-[85vh] sm:w-full sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{t('vet.workspace.completeTitle')}</DialogTitle>
           </DialogHeader>
@@ -863,7 +863,7 @@ function CompleteConsultationDialog({
               ))}
             </Section>
 
-            <div className="flex justify-end gap-2 border-t border-border pt-4">
+            <div className="flex flex-col-reverse gap-2 border-t border-border pt-4 sm:flex-row sm:justify-end">
               <Button variant="ghost" onClick={() => setOpen(false)}>{t('common.cancel')}</Button>
               <Button onClick={save} disabled={saving}>
                 {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
