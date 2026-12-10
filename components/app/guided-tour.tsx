@@ -31,12 +31,35 @@ export function GuidedTour() {
     isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, farms.length, farm, isVeterinarian,
   ]);
 
+  // Match the app shell's account restrictions before generating tour routes.
+  // Driver-only and single-workspace supplier/vet accounts must never be sent
+  // to destinations that their shell will immediately redirect away from.
+  const isDriverOnlyAccount = isDriver && !isPlatformAdmin && !isMarketplaceAdmin && !isSuperAdmin;
+  const isSupplierOnlyAccount =
+    isSupplier && !farm && farms.length === 0 && !isDriver && !isVeterinarian &&
+    !isPlatformAdmin && !isMarketplaceAdmin && !isSuperAdmin;
+  const isVeterinarianOnlyAccount =
+    isVeterinarian && !farm && farms.length === 0 && !isSupplier && !isDriver &&
+    !isPlatformAdmin && !isMarketplaceAdmin && !isSuperAdmin;
+
   const featureSteps = useMemo(() => {
     const seen = new Set<string>();
     return navGroups.flatMap((group) => group.items)
       .filter((item) => {
         if (seen.has(item.href)) return false;
         seen.add(item.href);
+
+        if (isDriverOnlyAccount) {
+          return item.href === '/app/driver' || item.href === '/app/settings';
+        }
+        if (isSupplierOnlyAccount) {
+          return item.href.startsWith('/app/supplier/') ||
+            item.href === '/app/supplier' || item.href === '/app/settings';
+        }
+        if (isVeterinarianOnlyAccount) {
+          return item.href === '/app/vet' ||
+            item.href.startsWith('/app/vet/') || item.href === '/app/settings';
+        }
         return isNavItemVisible(item, access);
       })
       .map((item) => ({
@@ -45,7 +68,7 @@ export function GuidedTour() {
         titleKey: item.labelKey,
         bodyKey: item.descriptionKey,
       }));
-  }, [access]);
+  }, [access, isDriverOnlyAccount, isSupplierOnlyAccount, isVeterinarianOnlyAccount]);
 
   const steps = useMemo<TourStep[]>(() => [
     { key: 'welcome' },
