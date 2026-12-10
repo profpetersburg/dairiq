@@ -5,7 +5,6 @@ import { Bell, BellOff, Loader2 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Switch } from '@/components/ui/switch';
 import { toast } from 'sonner';
-import { usePreferences } from '@/lib/preferences-context';
 import { fetchPushSubscriptions, savePushSubscription, removePushSubscription } from '@/lib/marketplace';
 
 // Public VAPID key only. Its matching private key remains in the staging Supabase Vault.
@@ -26,14 +25,16 @@ function arrayBufferToBase64(buffer: ArrayBuffer | null): string | null {
   for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
   return btoa(binary);
 }
-function sameKey(current: ArrayBuffer | null, expected: ArrayBuffer): boolean {
-  if (!current || current.byteLength !== expected.byteLength) return false;
-  const a = new Uint8Array(current), b = new Uint8Array(expected);
-  return a.every((value, index) => value === b[index]);
+function sameKey(current: BufferSource | null, expected: ArrayBuffer): boolean {
+  if (!current) return false;
+  const a = current instanceof ArrayBuffer
+    ? new Uint8Array(current)
+    : new Uint8Array(current.buffer, current.byteOffset, current.byteLength);
+  const b = new Uint8Array(expected);
+  return a.byteLength === b.byteLength && a.every((value, index) => value === b[index]);
 }
 
 export function PushNotifications({ audience = 'driver' }: { audience?: 'driver' | 'supplier' }) {
-  const { t } = usePreferences();
   const [supported, setSupported] = useState(false);
   const [permission, setPermission] = useState<NotificationPermission>('default');
   const [subscribed, setSubscribed] = useState(false);
