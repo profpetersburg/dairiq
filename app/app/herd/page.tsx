@@ -259,6 +259,7 @@ export default function HerdPage() {
             </div>
           </Card>
         </>
+      )}
 
       {selected && (
         <AnimalDetailDialog
