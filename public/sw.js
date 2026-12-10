@@ -123,22 +123,10 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Everything else — stale-while-revalidate
-  event.respondWith(
-    (async () => {
-      const cached = await caches.match(request);
-      const fetchPromise = fetch(request)
-        .then((networkResp) => {
-          if (networkResp.ok && networkResp.type === 'basic') {
-            const respClone = networkResp.clone();
-            caches.open(STATIC_CACHE).then((cache) => cache.put(request, respClone));
-          }
-          return networkResp;
-        })
-        .catch(() => cached);
-      return cached || fetchPromise;
-    })()
-  );
+  // Do not cache dynamic same-origin requests. App Router/RSC responses and
+  // application endpoints can contain private farm, financial, or account data.
+  // Offline records and queued mutations are handled by the IndexedDB layer.
+  return;
 });
 
 // Listen for messages from the app
