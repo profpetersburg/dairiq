@@ -407,9 +407,10 @@ export default function SupplierProductsPage() {
                     )}
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-2">
+                  <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:shrink-0">
                     <Button
                       size="sm"
+                      className="min-h-touch flex-1 whitespace-nowrap sm:flex-none"
                       variant="outline"
                       onClick={() => {
                         setStockTarget(p);
@@ -422,13 +423,13 @@ export default function SupplierProductsPage() {
                     >
                       {t('mp.prod.adjustStock')}
                     </Button>
-                    <Button size="sm" variant="outline" onClick={() => openEdit(p)}>
+                    <Button size="sm" className="min-h-touch flex-1 whitespace-nowrap sm:flex-none" variant="outline" onClick={() => openEdit(p)}>
                       {t('common.edit')}
                     </Button>
                     <Button
                       size="sm"
                       variant="ghost"
-                      className="text-muted-foreground hover:text-destructive"
+                      className="min-h-touch flex-1 whitespace-nowrap text-muted-foreground hover:text-destructive sm:flex-none"
                       onClick={() => {
                         if (window.confirm(t('mp.prod.deletePrompt'))) remove(p);
                       }}
@@ -444,13 +445,13 @@ export default function SupplierProductsPage() {
       )}
 
       {showForm && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto sm:items-center">
+        <div className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto p-2 sm:items-center sm:p-4">
           <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setShowForm(false)} />
-          <Card className="relative my-4 w-full max-w-2xl">
+          <Card className="relative my-2 flex max-h-[calc(100dvh-1rem)] w-full max-w-2xl flex-col overflow-hidden">
             <CardHeader>
               <CardTitle>{form.id ? t('mp.prod.editProduct') : t('mp.prod.newProduct')}</CardTitle>
             </CardHeader>
-            <CardContent className="max-h-[70vh] space-y-4 overflow-y-auto">
+            <CardContent className="min-h-0 flex-1 space-y-4 overflow-y-auto">
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5 sm:col-span-2">
                   <Label htmlFor="p-name">{t('mp.prod.name')}</Label>
@@ -654,11 +655,11 @@ export default function SupplierProductsPage() {
                 </div>
               )}
             </CardContent>
-            <div className="flex justify-end gap-2 border-t border-border p-4">
-              <Button variant="ghost" onClick={() => setShowForm(false)}>
+            <div className="flex flex-col-reverse gap-2 border-t border-border p-3 sm:flex-row sm:justify-end sm:p-4">
+              <Button className="w-full sm:w-auto" variant="ghost" onClick={() => setShowForm(false)}>
                 {t('common.cancel')}
               </Button>
-              <Button onClick={save} disabled={saving || uploading}>
+              <Button className="w-full sm:w-auto" onClick={save} disabled={saving || uploading}>
                 {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 {saving ? t('mp.prod.saving') : t('mp.prod.save')}
               </Button>
@@ -668,9 +669,9 @@ export default function SupplierProductsPage() {
       )}
 
       {stockTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto p-2 sm:items-center sm:p-4">
           <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setStockTarget(null)} />
-          <Card className="relative w-full max-w-md">
+          <Card className="relative my-2 max-h-[calc(100dvh-1rem)] w-full max-w-md overflow-y-auto">
             <CardHeader>
               <CardTitle className="text-base">{t('mp.prod.adjustTitle')}</CardTitle>
               <p className="text-sm text-muted-foreground">{stockTarget.name}</p>
@@ -711,11 +712,11 @@ export default function SupplierProductsPage() {
                 />
               </div>
             </CardContent>
-            <div className="flex justify-end gap-2 border-t border-border p-4">
-              <Button variant="ghost" onClick={() => setStockTarget(null)}>
+            <div className="flex flex-col-reverse gap-2 border-t border-border p-3 sm:flex-row sm:justify-end sm:p-4">
+              <Button className="w-full sm:w-auto" variant="ghost" onClick={() => setStockTarget(null)}>
                 {t('common.cancel')}
               </Button>
-              <Button onClick={saveStock} disabled={stockSaving}>
+              <Button className="w-full sm:w-auto" onClick={saveStock} disabled={stockSaving}>
                 {stockSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 {t('common.save')}
               </Button>
