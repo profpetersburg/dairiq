@@ -162,6 +162,110 @@ async function logRequest(
   });
 }
 
+
+// ---------------------------------------------------------------------------
+// Synthetic sandbox lifecycle automation.
+// Started only after a verified quote has been accepted and Modela has returned
+// payment_pending. Every transition is read-before-write, idempotent, then
+// independently verified with GET /orders/{id} before DairiQ is updated.
+// This helper must never be used for production orders.
+// ---------------------------------------------------------------------------
+async function advanceSyntheticSandboxLifecycle(
+  admin: ReturnType<typeof createClient>,
+  auth: { token: string; sandbox: boolean; mock?: boolean },
+  applicationId: string,
+  orderId: string,
+): Promise<void> {
+  if (!auth.sandbox || auth.mock) throw new Error("Automatic lifecycle is restricted to the configured synthetic sandbox.");
+
+  const nextState: Record<string, string> = {
+    payment_pending: "payment_received",
+    payment_received: "settlement_pending",
+    settlement_pending: "issuance_pending",
+    issuance_pending: "issued",
+    issued: "active",
+  };
+  const applicationStatus: Record<string, string> = {
+    payment_received: "PAYMENT_CONFIRMED",
+    settlement_pending: "SETTLEMENT_PENDING",
+    issuance_pending: "POLICY_ISSUANCE_PENDING",
+    issued: "POLICY_ISSUANCE_PENDING",
+    active: "POLICY_ISSUANCE_PENDING",
+  };
+
+  for (let step = 0; step < 5; step++) {
+    const readStarted = Date.now();
+    const orderRes = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/${orderId}/`, {
+      headers: { Authorization: `Bearer ${auth.token}` },
+    });
+    const orderRaw = await orderRes.text();
+    let order: Record<string, unknown> = {};
+    try { order = JSON.parse(orderRaw); } catch { order = { raw: orderRaw }; }
+    await logRequest(admin, `GET /orders/${orderId}/ (automatic lifecycle preflight)`, "GET", applicationId, orderId, orderRes.status, orderRes.ok ? null : orderRaw.slice(0, 500), 0, orderRes.ok ? "COMPLETED" : "FAILED", Date.now() - readStarted);
+    if (!orderRes.ok) throw new Error(`Modela lifecycle preflight failed (HTTP ${orderRes.status}).`);
+    if (order.environment !== "sandbox" || order.synthetic !== true || order.cover_in_force !== false) {
+      throw new Error("Modela order did not satisfy the required synthetic sandbox boundary; automatic progression stopped.");
+    }
+
+    const current = String(order.status || "").toLowerCase();
+    if (current === "active") {
+      console.log("[modela-proxy] Synthetic lifecycle completed; cover remains out of force.", { applicationId, orderId });
+      return;
+    }
+    const target = nextState[current];
+    if (!target) {
+      // Exception outcomes and unexpected states are intentionally left for
+      // the normal exception/recovery workflow rather than forced forward.
+      console.log("[modela-proxy] Synthetic lifecycle paused at non-happy-path state.", { applicationId, orderId, current });
+      return;
+    }
+
+    const advanceStarted = Date.now();
+    const advanceRes = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/${orderId}/advance/`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Idempotency-Key": `dairiq-insurance-auto-advance-${applicationId}-${target}`,
+      },
+      body: JSON.stringify({ next_state: target }),
+    });
+    const advanceRaw = await advanceRes.text();
+    await logRequest(admin, `POST /orders/${orderId}/advance (automatic: ${target})`, "POST", applicationId, orderId, advanceRes.status, advanceRes.ok ? null : advanceRaw.slice(0, 1000), 0, advanceRes.ok ? "COMPLETED" : "FAILED", Date.now() - advanceStarted);
+    if (!advanceRes.ok) throw new Error(`Modela sandbox transition to ${target} failed (HTTP ${advanceRes.status}): ${advanceRaw.slice(0, 300)}`);
+
+    const verifyStarted = Date.now();
+    const verifyRes = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/${orderId}/`, {
+      headers: { Authorization: `Bearer ${auth.token}` },
+    });
+    const verifyRaw = await verifyRes.text();
+    let verified: Record<string, unknown> = {};
+    try { verified = JSON.parse(verifyRaw); } catch { verified = { raw: verifyRaw }; }
+    await logRequest(admin, `GET /orders/${orderId}/ (automatic lifecycle verification: ${target})`, "GET", applicationId, orderId, verifyRes.status, verifyRes.ok ? null : verifyRaw.slice(0, 500), 0, verifyRes.ok ? "COMPLETED" : "FAILED", Date.now() - verifyStarted);
+    if (!verifyRes.ok || String(verified.status || "").toLowerCase() !== target ||
+        verified.environment !== "sandbox" || verified.synthetic !== true || verified.cover_in_force !== false) {
+      throw new Error(`Modela transition to ${target} could not be independently verified; DairiQ was not advanced.`);
+    }
+
+    const update: Record<string, unknown> = {
+      status: applicationStatus[target],
+      modela_status: target,
+      modela_response: verified,
+    };
+    if (target === "payment_received") update.payment_confirmed_at = new Date().toISOString();
+    const { error: updateError } = await admin.from("insurance_applications").update(update).eq("id", applicationId);
+    if (updateError) throw new Error(`Modela confirmed ${target}, but DairiQ persistence failed: ${updateError.message}`);
+
+    const { error: eventError } = await admin.rpc("record_insurance_event", {
+      p_application_id: applicationId,
+      p_event_type: target,
+      p_event_description: "Modela synthetic sandbox state automatically verified as " + target,
+      p_modela_status: target,
+      p_event_data: verified,
+    });
+    if (eventError) throw new Error(`Modela confirmed ${target}, but the DairiQ lifecycle event could not be recorded: ${eventError.message}`);
+  }
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 200, headers: corsHeaders });
@@ -996,8 +1100,7 @@ Deno.serve(async (req: Request) => {
         }).eq("application_id", applicationId).order("created_at", { ascending: false }).limit(1);
         await admin.rpc("record_insurance_event", {
           p_application_id: applicationId,
-          p_event_type: "payment_initiated",
-          p_event_description: "M-Pesa prompt sent (sandbox mock)",
+          p_event_type: "payment_initiated",          p_event_description: "M-Pesa prompt sent (sandbox mock)",
           p_modela_status: "payment_initiated",
           p_event_data: mock,
         });
@@ -1041,12 +1144,24 @@ Deno.serve(async (req: Request) => {
       await admin.rpc("record_insurance_event", {
         p_application_id: applicationId,
         p_event_type: "payment_initiated",
-        p_event_description: "M-Pesa payment prompt sent",
+        p_event_description: "Modela sandbox payment initiation accepted; synthetic lifecycle automation started",
         p_modela_status: "payment_initiated",
         p_event_data: resData,
       });
 
-      return json({ ...resData, sandbox: false });
+      // Respond immediately while the verified synthetic lifecycle continues
+      // in the Edge Function background task. This is sandbox-only; live
+      // production payment/settlement/issuance remains provider-event driven.
+      if (auth.sandbox) {
+        EdgeRuntime.waitUntil(
+          advanceSyntheticSandboxLifecycle(admin, auth, applicationId, appRow.modela_order_id)
+            .catch((error) => console.error("[modela-proxy] Automatic synthetic lifecycle stopped:", {
+              applicationId, orderId: appRow.modela_order_id, error: (error as Error).message,
+            })),
+        );
+      }
+
+      return json({ ...resData, sandbox: true, synthetic: true, cover_in_force: false, lifecycle_automation_started: auth.sandbox });
     }
 
     if (action === "advance") {
