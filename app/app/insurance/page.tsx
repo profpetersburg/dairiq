@@ -219,15 +219,12 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
       if (cancelledRef.current) return;
 
       // Determine if we should continue polling
+      const terminalStatuses = ['QUOTATION_AVAILABLE', 'REJECTED', 'DECLINED', 'CANCELLED', 'EXPIRED', 'REFUNDED', 'FAILED'];
       const shouldContinue =
         !result.quote_available &&
-        result.application_status !== 'QUOTATION_AVAILABLE' &&
-        result.application_status !== 'REJECTED' &&
-        result.application_status !== 'CANCELLED' &&
-        result.application_status !== 'EXPIRED' &&
-        result.application_status !== 'ACTIVE' &&
-        result.application_status !== 'POLICY_ISSUED' &&
-        (result.carrier_request_status === 'queued' || result.carrier_request_status === 'sent');
+        !terminalStatuses.includes(result.application_status) &&
+        ['SUBMITTED', 'UNDERWRITING', 'QUOTE_PENDING', 'PAYMENT_INITIATED', 'PAYMENT_CONFIRMED',
+          'SETTLEMENT_PENDING', 'POLICY_ISSUANCE_PENDING', 'POLICY_ISSUED'].includes(result.application_status);
 
       if (shouldContinue && result.poll_interval_ms > 0 && !cancelledRef.current) {
         pollTimerRef.current = setTimeout(() => { doPoll(); }, result.poll_interval_ms);
@@ -245,11 +242,12 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
   // in-flight fetches and scheduled retries stop, and clears the timer.
   useEffect(() => {
     cancelledRef.current = false;
-    const isUnderwriting =
+    const isLifecyclePending =
       app.modela_order_id &&
-      (app.status === 'SUBMITTED' || app.status === 'UNDERWRITING');
+      ['SUBMITTED', 'UNDERWRITING', 'QUOTE_PENDING', 'PAYMENT_INITIATED', 'PAYMENT_CONFIRMED',
+        'SETTLEMENT_PENDING', 'POLICY_ISSUANCE_PENDING', 'POLICY_ISSUED'].includes(app.status);
 
-    if (isUnderwriting && !polling && !pollTimerRef.current) {
+    if (isLifecyclePending && !polling && !pollTimerRef.current) {
       doPoll();
     }
 
