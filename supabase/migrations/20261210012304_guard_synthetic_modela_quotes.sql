@@ -1,0 +1,4 @@
+-- Historical migration boundary retained because this version is already
+-- recorded as applied in DairiQ staging. The final idempotent implementation
+-- of synthetic quote validation is consolidated in the next migration.
+-- No additional schema operation is required at this boundary.
