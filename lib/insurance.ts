@@ -78,6 +78,7 @@ export type InsuranceApplication = {
   signed_by_name: string | null;
   signed_at: string | null;
   signature_application_reference: string | null;
+  proposal_signature_fingerprint: string | null;
   unsigned_proposal_path: string | null;
   signed_proposal_path: string | null;
   signature_method: string | null;

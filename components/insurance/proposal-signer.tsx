@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   FileText, Loader2, PenTool, CheckCircle2, AlertCircle, Upload, Eye,
   Maximize2, X, Download, Printer, FileCheck2, Info,
@@ -22,6 +22,39 @@ import { cn } from '@/lib/utils';
 
 type Stage = 'idle' | 'generating' | 'reviewing' | 'uploading' | 'done';
 
+async function createProposalFingerprint(
+  application: InsuranceApplication,
+  animals: InsuranceAnimal[],
+  farmName: string,
+): Promise<string> {
+  // Hash only fields that are rendered into the proposal. Workflow timestamps,
+  // status changes, Modela responses and document uploads must not invalidate it.
+  const snapshot = {
+    application_reference: application.application_reference,
+    farm_name: farmName,
+    proposer: application.proposer || {},
+    farm_details: application.farm_details || {},
+    veterinary: application.veterinary || {},
+    risk_history: application.risk_history || {},
+    cover: application.cover || {},
+    declarations: application.declarations || {},
+    animals: animals.map((animal) => ({
+      reference: animal.reference,
+      tag: animal.tag,
+      breed: animal.breed,
+      age_months: animal.age_months,
+      declared_value: animal.declared_value,
+    })),
+  };
+  const canonical = JSON.stringify(snapshot, (_key, value) =>
+    value && typeof value === 'object' && !Array.isArray(value)
+      ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)))
+      : value,
+  );
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonical));
+  return Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
 export function ProposalSigner({
   application,
   farmName,
@@ -38,6 +71,8 @@ export function ProposalSigner({
   const { user } = useAuth();
   const [stage, setStage] = useState<Stage>('idle');
   const [animals, setAnimals] = useState<InsuranceAnimal[]>([]);
+  const [currentProposalFingerprint, setCurrentProposalFingerprint] = useState<string | null>(null);
+  const [fingerprintReady, setFingerprintReady] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [unsignedBlob, setUnsignedBlob] = useState<Blob | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -50,16 +85,39 @@ export function ProposalSigner({
     setAnimals(a);
   }, [application.id]);
 
-  // Detect if application data changed after the signed proposal was uploaded
-  const signatureInvalidated = useMemo(() => {
-    if (!application.proposal_signed) return false;
-    if (!application.signed_at || !application.updated_at) return false;
-    return new Date(application.updated_at) > new Date(application.signed_at);
-  }, [application.proposal_signed, application.signed_at, application.updated_at]);
+  // Compare the current proposal content with the exact content snapshot that
+  // was signed. updated_at is intentionally not used: Modela status syncs,
+  // document uploads and polling all update it without changing proposal data.
+  const signatureInvalidated = Boolean(
+    application.proposal_signed &&
+    (
+      application.signature_application_reference !== application.application_reference ||
+      (application.proposal_signature_fingerprint &&
+        fingerprintReady &&
+        currentProposalFingerprint &&
+        application.proposal_signature_fingerprint !== currentProposalFingerprint)
+    )
+  );
 
   useEffect(() => {
-    loadAnimals();
-  }, [loadAnimals]);
+    let cancelled = false;
+    setFingerprintReady(false);
+    (async () => {
+      try {
+        const currentAnimals = await fetchApplicationAnimals(application.id);
+        if (cancelled) return;
+        setAnimals(currentAnimals);
+        const fingerprint = await createProposalFingerprint(application, currentAnimals, farmName);
+        if (cancelled) return;
+        setCurrentProposalFingerprint(fingerprint);
+        setFingerprintReady(true);
+      } catch (error) {
+        console.error('Could not validate signed proposal content:', error);
+        if (!cancelled) setFingerprintReady(true);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [application, farmName]);
 
   const handleGenerate = async () => {
     setStage('generating');
@@ -181,7 +239,11 @@ export function ProposalSigner({
         .upload(signedPath, signedFile, { contentType: 'application/pdf' });
       if (signedErr) throw new Error(`Failed to store signed proposal: ${signedErr.message}`);
 
-      // Update application with signing audit trail
+      // Persist a content fingerprint alongside the signing audit trail.
+      // This lets us detect real proposal edits without treating routine status
+      // updates, event polling or document uploads as changes to signed content.
+      const proposalAnimals = animals.length > 0 ? animals : await fetchApplicationAnimals(application.id);
+      const proposalFingerprint = await createProposalFingerprint(application, proposalAnimals, farmName);
       const { error: updateErr } = await supabase
         .from('insurance_applications')
         .update({
@@ -189,6 +251,7 @@ export function ProposalSigner({
           signed_by_user_id: user?.id || null,
           signed_at: new Date().toISOString(),
           signature_application_reference: application.application_reference,
+          proposal_signature_fingerprint: proposalFingerprint,
           unsigned_proposal_path: unsignedPath,
           signed_proposal_path: signedPath,
           signature_method: 'handwritten_scanned',
@@ -215,7 +278,7 @@ export function ProposalSigner({
   };
 
   // If already uploaded and confirmed (and not invalidated), show a completion card
-  if (isAlreadyUploaded && stage === 'idle' && !signatureInvalidated) {
+  if (isAlreadyUploaded && stage === 'idle' && fingerprintReady && !signatureInvalidated) {
     const statusLabel = existingDoc?.upload_status === 'confirmed'
       ? 'Confirmed by insurer'
       : existingDoc?.upload_status === 'uploading'
