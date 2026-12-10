@@ -312,7 +312,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   key={item.href}
                   href={item.href}
                   onClick={onNavClick}
-                  id={`tour-nav-${item.href.split('/').pop()}`}
+                  id={`tour-nav-${item.href.replace(/^\/app\//, '').replaceAll('/', '-')}`}
                   aria-current={active ? 'page' : undefined}
                   className={cn(
                     'group relative flex min-h-touch items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium transition-all duration-200',
