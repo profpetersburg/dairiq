@@ -312,7 +312,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   key={item.href}
                   href={item.href}
                   onClick={onNavClick}
-                  id={`tour-nav-${item.href.split('/').pop()}`}
+                  id={`tour-nav-${item.href.replace(/^\/app\//, '').replaceAll('/', '-')}`}
                   aria-current={active ? 'page' : undefined}
                   className={cn(
                     'group relative flex min-h-touch items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium transition-all duration-200',
@@ -602,6 +602,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       <nav
+        id="tour-mobile-navigation"
         aria-label="Primary mobile navigation"
         style={{ gridTemplateColumns: `repeat(${mobileNavItems.length + 1}, minmax(0, 1fr))` }}
         className="fixed inset-x-0 bottom-0 z-30 grid min-h-[4.25rem] border-t border-border/80 bg-card/95 px-1 pt-1 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_18px_rgba(15,61,46,0.06)] backdrop-blur-xl lg:hidden"
