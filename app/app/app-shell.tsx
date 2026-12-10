@@ -508,7 +508,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {!isDriverOnlyAccount && (
               <button
                 onClick={() => setPaletteOpen(true)}
-                id="tour-search"
                 className="flex h-11 w-11 items-center justify-center rounded-full transition-colors hover:bg-muted md:hidden"
                 aria-label={t('shell.search')}
               >
