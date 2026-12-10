@@ -8,7 +8,7 @@ import { toast } from 'sonner';
 import { fetchPushSubscriptions, savePushSubscription, removePushSubscription } from '@/lib/marketplace';
 
 // Public VAPID key only. Its matching private key remains in the production Supabase Vault.
-const VAPID_PUBLIC_KEY = 'BBZfuBz6Ll6_i8ZKkXtdF0jENj1tYoUUpHal_UTe3MORiOFPPa4kfk44YiyIT91o_ObTFyS2pvL-MRqMfGazt5o';
+const VAPID_PUBLIC_KEY = 'BNWJ62IaLOMxeucdCRrLGzt1jsRB6QLMSkOqNwQu_JT2t4mFdR33SbUuDBaTKgvQNvfM5_SdYXpSjxnhdW6ltY0';
 
 function base64UrlToArrayBuffer(value: string): ArrayBuffer {
   const normalized = value.replace(/-/g, '+').replace(/_/g, '/');
