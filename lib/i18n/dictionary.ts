@@ -324,7 +324,7 @@ const coreSw: Dictionary = {
   'sub.cancelled': 'Imeghairiwa',
 
   // App shell
-  'shell.loading': 'Inapakia DairiQ...'
+  'shell.loading': 'Inapakia DairiQ...',
   'shell.search': 'Tafuta...',
   'shell.searchPages': 'Tafuta kurasa na vitendo...',
   'shell.noResults': 'Hakuna ukurasa unaolingana.',
