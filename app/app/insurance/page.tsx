@@ -208,7 +208,10 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
   // or UNDERWRITING), poll the Modela order periodically. Stop when a quote
   // becomes available, is declined, or the order reaches a terminal state.
   const doPoll = useCallback(async () => {
-    if (!app.modela_order_id || cancelledRef.current) return;
+    if (!app.modela_order_id || cancelledRef.current) {
+      setPolling(false);
+      return;
+    }
     setPolling(true);
     try {
       const result = await pollOrder(app.id);
@@ -219,24 +222,23 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
       if (cancelledRef.current) return;
 
       // Determine if we should continue polling
+      const terminalStatuses = ['QUOTATION_AVAILABLE', 'REJECTED', 'DECLINED', 'CANCELLED', 'EXPIRED', 'REFUNDED', 'FAILED'];
       const shouldContinue =
         !result.quote_available &&
-        result.application_status !== 'QUOTATION_AVAILABLE' &&
-        result.application_status !== 'REJECTED' &&
-        result.application_status !== 'CANCELLED' &&
-        result.application_status !== 'EXPIRED' &&
-        result.application_status !== 'ACTIVE' &&
-        result.application_status !== 'POLICY_ISSUED' &&
-        (result.carrier_request_status === 'queued' || result.carrier_request_status === 'sent');
+        !terminalStatuses.includes(result.application_status) &&
+        ['SUBMITTED', 'UNDERWRITING', 'QUOTE_PENDING', 'PAYMENT_INITIATED', 'PAYMENT_CONFIRMED',
+          'SETTLEMENT_PENDING', 'POLICY_ISSUANCE_PENDING', 'POLICY_ISSUED'].includes(result.application_status);
 
       if (shouldContinue && result.poll_interval_ms > 0 && !cancelledRef.current) {
+        setPolling(false);
         pollTimerRef.current = setTimeout(() => { doPoll(); }, result.poll_interval_ms);
       } else {
         setPolling(false);
       }
     } catch (err) {
       if (cancelledRef.current) return;
-      pollTimerRef.current = setTimeout(() => { doPoll(); }, 60000);
+      setPolling(false);
+      pollTimerRef.current = setTimeout(() => { doPoll(); }, 300000);
     }
   }, [app.id, app.modela_order_id, loadDetail]);
 
@@ -245,11 +247,12 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
   // in-flight fetches and scheduled retries stop, and clears the timer.
   useEffect(() => {
     cancelledRef.current = false;
-    const isUnderwriting =
+    const isLifecyclePending =
       app.modela_order_id &&
-      (app.status === 'SUBMITTED' || app.status === 'UNDERWRITING');
+      ['SUBMITTED', 'UNDERWRITING', 'QUOTE_PENDING', 'PAYMENT_INITIATED', 'PAYMENT_CONFIRMED',
+        'SETTLEMENT_PENDING', 'POLICY_ISSUANCE_PENDING', 'POLICY_ISSUED'].includes(app.status);
 
-    if (isUnderwriting && !polling && !pollTimerRef.current) {
+    if (isLifecyclePending && !polling && !pollTimerRef.current) {
       doPoll();
     }
 
@@ -260,7 +263,7 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
         pollTimerRef.current = null;
       }
     };
-  }, [app.status, app.modela_order_id, polling, doPoll]);
+  }, [app.id, app.modela_order_id, doPoll]);
 
   const handleRequestQuote = async () => {
     setActionLoading('quote');
@@ -436,6 +439,12 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
               <span className="text-muted-foreground">{t('insurance.modelaFee')}</span>
               <span className="font-medium">KES {quote.modela_fee?.toLocaleString() || '—'}</span>
             </div>
+            {quote.partner_fee != null && (
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">DairiQ partner fee</span>
+                <span className="font-medium">KES {quote.partner_fee.toLocaleString()}</span>
+              </div>
+            )}
             <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">{t('insurance.feeTax')}</span>
               <span className="font-medium">KES {quote.fee_tax?.toLocaleString() || '—'}</span>

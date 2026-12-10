@@ -110,6 +110,7 @@ export type InsuranceQuote = {
   insurer_name: string | null;
   premium: number | null;
   modela_fee: number | null;
+  partner_fee: number | null;
   fee_tax: number | null;
   total_payable: number | null;
   accepted_total: number | null;
@@ -443,6 +444,7 @@ export async function acceptAndPay(
     application_id: applicationId,
     accepted_total: acceptedTotal,
     fee_accepted: feeAccepted,
+    partner_fee_accepted: feeAccepted,
     terms_accepted: termsAccepted,
     accepted_quote_ref: acceptedQuoteRef,
   });
