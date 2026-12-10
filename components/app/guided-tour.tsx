@@ -38,7 +38,7 @@ export function GuidedTour() {
       })
       .map((item) => ({
         key: item.href,
-        targetId: `tour-nav-${item.href.replace(/^\\/app\\//, '').replaceAll('/', '-')}`,
+        targetId: `tour-nav-${item.href.replace('/app/', '').replaceAll('/', '-')}`,
         titleKey: item.labelKey,
         bodyKey: item.descriptionKey,
       }));
