@@ -445,6 +445,7 @@ export async function acceptAndPay(
     application_id: applicationId,
     accepted_total: acceptedTotal,
     fee_accepted: feeAccepted,
+    partner_fee_accepted: feeAccepted,
     terms_accepted: termsAccepted,
     accepted_quote_ref: acceptedQuoteRef,
   });
