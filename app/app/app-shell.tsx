@@ -128,7 +128,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           : isFarmMember
             ? ['/app/dashboard', '/app/herd', '/app/milk', '/app/health', '/app/marketplace']
             : ['/app/platform', '/app/admin', '/app/organisation', '/app/settings'];
-    const available = new Map(visibleGroups.flatMap((group) => group.items).map((item) => [item.href, item]));
+    const available = new Map(visibleGroups.flatMap((group) => group.items).map((item) => [item.href, item] as const));
     return preferred.map((href) => available.get(href)).filter((item): item is NonNullable<typeof item> => !!item).slice(0, 4);
   }, [visibleGroups, isDriverOnlyAccount, isSupplier, isVeterinarianOnlyAccount, isFarmMember]);
 
