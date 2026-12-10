@@ -20,12 +20,15 @@ Deno.serve(async (req: Request) => {
   try {
     // Validate shared secret
     const webhookSecret = Deno.env.get("MODELA_WEBHOOK_SECRET");
-    if (webhookSecret) {
-      const provided = req.headers.get("X-Modela-Webhook-Secret");
-      if (provided !== webhookSecret) {
-        return json({ error: "Unauthorized" }, 401);
-      }
+    const provided = req.headers.get("X-Modela-Webhook-Secret") || "";
+    if (!webhookSecret) {
+      console.error("[modela-webhook] MODELA_WEBHOOK_SECRET is not configured; refusing unsigned callbacks");
+      return json({ error: "Webhook authentication is not configured" }, 503);
     }
+    if (provided.length !== webhookSecret.length) return json({ error: "Unauthorized" }, 401);
+    let secretMismatch = 0;
+    for (let i = 0; i < webhookSecret.length; i++) secretMismatch |= webhookSecret.charCodeAt(i) ^ provided.charCodeAt(i);
+    if (secretMismatch !== 0) return json({ error: "Unauthorized" }, 401);
 
     const body = await req.json();
     const { order_id, event_type, event_id, status, description, occurred_at, data } = body;
