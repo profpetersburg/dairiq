@@ -1503,7 +1503,7 @@ export default function DriverPortalPage() {
         onOpenChange={() => { /* The driver must explicitly accept or decline this offer. */ }}
       >
         <DialogContent
-          className="max-w-md border-2 border-primary shadow-2xl"
+          className="max-h-[calc(100dvh-1rem)] max-w-md overflow-y-auto border-2 border-primary shadow-2xl"
           onEscapeKeyDown={(event) => event.preventDefault()}
           onPointerDownOutside={(event) => event.preventDefault()}
         >
@@ -1563,11 +1563,11 @@ export default function DriverPortalPage() {
                   </strong>
                 </div>
               )}
-              <DialogFooter className="grid grid-cols-2 gap-3 sm:grid-cols-2">
+              <DialogFooter className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3">
                 <Button
                   type="button"
                   variant="outline"
-                  className="h-12 border-destructive text-destructive hover:bg-destructive/10"
+                  className="h-12 w-full border-destructive text-destructive hover:bg-destructive/10"
                   disabled={busy === incomingOffer.assignment_id}
                   onClick={() => {
                     offerSoundActiveRef.current = false;
@@ -1578,7 +1578,7 @@ export default function DriverPortalPage() {
                 </Button>
                 <Button
                   type="button"
-                  className="h-12"
+                  className="h-12 w-full"
                   disabled={busy === incomingOffer.assignment_id}
                   onClick={() => {
                     offerSoundActiveRef.current = false;
@@ -1595,7 +1595,7 @@ export default function DriverPortalPage() {
       </Dialog>
 
       <Dialog open={Boolean(failItem)} onOpenChange={(open) => !open && setFailItem(null)}>
-        <DialogContent>
+        <DialogContent className="max-h-[calc(100dvh-1rem)] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{t('mp.drv.failJob')}</DialogTitle>
             <DialogDescription>{t('mp.drv.failPrompt')}</DialogDescription>
