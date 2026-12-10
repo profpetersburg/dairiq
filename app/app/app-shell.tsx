@@ -125,12 +125,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         ? ['/app/supplier', '/app/supplier/orders', '/app/supplier/products', '/app/supplier/delivery']
         : isVeterinarianOnlyAccount
           ? ['/app/vet', '/app/vet/onboarding', '/app/settings']
-          : isFarmMember
-            ? ['/app/dashboard', '/app/herd', '/app/milk', '/app/health', '/app/marketplace']
-            : ['/app/platform', '/app/admin', '/app/organisation', '/app/settings'];
+          : isPlatformAdmin
+            ? ['/app/platform', '/app/platform/vet-admin', '/app/platform/marketplace', '/app/platform/insurance']
+            : isFarmMember
+              ? ['/app/dashboard', '/app/herd', '/app/milk', '/app/health', '/app/marketplace']
+              : ['/app/platform', '/app/admin', '/app/organisation', '/app/settings'];
     const available = new Map(visibleGroups.flatMap((group) => group.items).map((item) => [item.href, item] as const));
     return preferred.map((href) => available.get(href)).filter((item): item is NonNullable<typeof item> => !!item).slice(0, 4);
-  }, [visibleGroups, isDriverOnlyAccount, isSupplier, isVeterinarianOnlyAccount, isFarmMember]);
+  }, [visibleGroups, isDriverOnlyAccount, isSupplier, isVeterinarianOnlyAccount, isFarmMember, isPlatformAdmin]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
