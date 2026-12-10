@@ -1099,7 +1099,7 @@ Deno.serve(async (req: Request) => {
         status_message: orderData.status_message || null,
         quote_available: quoteAvailable,
         quote: syncedQuote || null,
-        poll_interval_ms: quoteAvailable ? 0 : (orderData.carrier_request_status === "queued" ? 15000 : 30000),
+        poll_interval_ms: quoteAvailable ? 0 : (orderData.carrier_request_status === "queued" ? 120000 : 300000),
       });
     }
 
