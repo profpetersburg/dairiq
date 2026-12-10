@@ -173,6 +173,7 @@ export function DocumentsSection({ applicationId, application, farmName, onAllCo
         farmName={farmName}
         existingDoc={signedProposalDoc}
         onSigned={loadDocuments}
+        onGenerated={loadDocuments}
       />
 
       <Card>
