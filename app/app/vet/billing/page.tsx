@@ -237,14 +237,14 @@ export default function VetBillingPage() {
   if (loading) return <div className="flex items-center justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6 p-4 md:p-6">
+    <div className="mx-auto max-w-4xl space-y-5 p-3 sm:space-y-6 sm:p-6">
       <div className="space-y-2">
         <Button asChild variant="ghost" size="sm" className="-ml-2">
           <Link href="/app/vet"><ArrowLeft className="mr-2 h-4 w-4" />{t('common.back', 'Back to veterinary workspace')}</Link>
         </Button>
         <div className="flex items-center gap-2">
           <CreditCard className="h-6 w-6 text-leaf-700" />
-          <h1 className="font-display text-2xl font-bold">{t('vet.billing.title', 'Veterinary billing')}</h1>
+          <h1 className="font-display text-xl font-bold sm:text-2xl">{t('vet.billing.title', 'Veterinary billing')}</h1>
         </div>
         <p className="text-sm text-muted-foreground">Manage your veterinary subscription and payment status.</p>
       </div>
@@ -261,7 +261,7 @@ export default function VetBillingPage() {
         <CardHeader><CardTitle>Subscription overview</CardTitle></CardHeader>
         <CardContent className="space-y-3">
           {visibleSubscription ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4">
+            <div className="flex flex-col items-stretch justify-between gap-3 rounded-lg border p-3 sm:flex-row sm:items-center sm:p-4">
               <div>
                 <div className="flex items-center gap-2">
                   <Badge variant={visibleSubscription.status === 'ACTIVE' ? 'default' : 'secondary'}>{visibleSubscription.status}</Badge>
@@ -271,7 +271,7 @@ export default function VetBillingPage() {
                 <p className="text-xs text-muted-foreground">Paid through: {dateLabel(visibleSubscription.paid_through_at)}</p>
                 {visibleSubscription.grace_period_ends_at && <p className="text-xs text-muted-foreground">Grace period ends: {dateLabel(visibleSubscription.grace_period_ends_at)}</p>}
               </div>
-              <Button variant="outline" size="sm" onClick={() => void load()}><RefreshCw className="mr-2 h-4 w-4" />Refresh status</Button>
+              <Button variant="outline" size="sm" className="min-h-10 w-full sm:w-auto" onClick={() => void load()}><RefreshCw className="mr-2 h-4 w-4" />Refresh status</Button>
             </div>
           ) : (
             <p className="text-sm text-muted-foreground">No veterinary subscription has been created for this account yet.</p>
@@ -287,13 +287,13 @@ export default function VetBillingPage() {
           ) : (
             <div className="space-y-3">
               {subscriptionNotifications.map((notice) => (
-                <div key={notice.id} className="flex flex-wrap items-start justify-between gap-3 border-b pb-3 last:border-0 last:pb-0">
+                <div key={notice.id} className="flex flex-col items-start justify-between gap-3 border-b pb-3 last:border-0 last:pb-0 sm:flex-row sm:items-start">
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2"><p className="text-sm font-medium">{notice.subject}</p>{!notice.read_at && <Badge variant="secondary">New</Badge>}</div>
                     <p className="mt-1 text-sm text-muted-foreground">{notice.body}</p>
                     <p className="mt-1 text-xs text-muted-foreground">{dateLabel(notice.created_at)}</p>
                   </div>
-                  {!notice.read_at && <Button size="sm" variant="outline" onClick={async () => {
+                  {!notice.read_at && <Button size="sm" variant="outline" className="min-h-10 w-full sm:w-auto" onClick={async () => {
                     const { error } = await supabase.from('vet_subscription_notifications')
                       .update({ read_at: new Date().toISOString() }).eq('id', notice.id).eq('user_id', user?.id ?? '');
                     if (error) toast.error('Could not mark reminder as read');
@@ -312,26 +312,7 @@ export default function VetBillingPage() {
           {visiblePayments.length === 0 ? (
             <p className="text-sm text-muted-foreground">No subscription payment transactions are recorded for this account.</p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead><tr className="border-b text-left text-muted-foreground">
-                  <th className="py-2 pr-3 font-medium">Date</th>
-                  <th className="py-2 pr-3 font-medium">Reference</th>
-                  <th className="py-2 pr-3 font-medium">Amount</th>
-                  <th className="py-2 font-medium">Status</th>
-                </tr></thead>
-                <tbody>
-                  {visiblePayments.map((payment) => (
-                    <tr key={payment.id} className="border-b last:border-0">
-                      <td className="py-3 pr-3">{dateLabel(payment.created_at)}</td>
-                      <td className="py-3 pr-3 font-mono text-xs">{payment.provider_reference.slice(-12)}</td>
-                      <td className="py-3 pr-3">{money(Number(payment.amount), payment.currency)}</td>
-                      <td className="py-3"><Badge variant={payment.status === 'SUCCEEDED' ? 'default' : 'secondary'}>{payment.status}</Badge></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <><div className="space-y-3 sm:hidden">{visiblePayments.map((payment)=><article key={payment.id} className="rounded-xl border p-3"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="text-xs text-muted-foreground">{dateLabel(payment.created_at)}</p><p className="mt-1 break-all font-mono text-xs">{payment.provider_reference.slice(-12)}</p></div><Badge variant={payment.status==='SUCCEEDED'?'default':'secondary'}>{payment.status}</Badge></div><p className="mt-3 font-semibold tabular-nums">{money(Number(payment.amount),payment.currency)}</p></article>)}</div><div className="hidden overflow-x-auto sm:block"><table className="w-full text-sm"><thead><tr className="border-b text-left text-muted-foreground"><th className="py-2 pr-3 font-medium">Date</th><th className="py-2 pr-3 font-medium">Reference</th><th className="py-2 pr-3 font-medium">Amount</th><th className="py-2 font-medium">Status</th></tr></thead><tbody>{visiblePayments.map((payment)=><tr key={payment.id} className="border-b last:border-0"><td className="py-3 pr-3">{dateLabel(payment.created_at)}</td><td className="py-3 pr-3 font-mono text-xs">{payment.provider_reference.slice(-12)}</td><td className="py-3 pr-3">{money(Number(payment.amount),payment.currency)}</td><td className="py-3"><Badge variant={payment.status==='SUCCEEDED'?'default':'secondary'}>{payment.status}</Badge></td></tr>)}</tbody></table></div></>
           )}
         </CardContent>
       </Card>
@@ -339,7 +320,7 @@ export default function VetBillingPage() {
       <Card>
         <CardHeader><CardTitle>Choose a subscription</CardTitle></CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="vet-account-type">Billing account</Label>
               <select id="vet-account-type" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={accountType} onChange={(event) => setAccountType(event.target.value as AccountType)}>
@@ -373,7 +354,7 @@ export default function VetBillingPage() {
             <p className="text-xs text-muted-foreground">{billingCycle === 'annual' ? 'Billed annually' : 'Billed monthly'}. Prices are set by DairiQ platform administration.</p>
           </div>
 
-          <Button onClick={startCheckout} disabled={saving || !canCheckout || amount <= 0}>
+          <Button className="min-h-11 w-full sm:w-auto" onClick={startCheckout} disabled={saving || !canCheckout || amount <= 0}>
             {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CreditCard className="mr-2 h-4 w-4" />}
             Continue to secure Paystack checkout
           </Button>
