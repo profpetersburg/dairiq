@@ -168,9 +168,54 @@ export default function HerdPage() {
           }
         />
       ) : (
-        <Card className="overflow-hidden rounded-2xl border-border/80 shadow-[0_1px_3px_rgba(15,61,46,0.035)]">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[42rem] text-sm">
+        <>
+          <div className="space-y-3 sm:hidden">
+            {filtered.map((a) => (
+              <Card key={a.id} className="rounded-2xl border-border/80 p-4 shadow-[0_1px_3px_rgba(15,61,46,0.035)]">
+                <button
+                  type="button"
+                  onClick={() => setSelected(a)}
+                  className="w-full min-w-0 text-left"
+                  aria-label={`View ${a.name || a.tag}`}
+                >
+                  <div className="flex min-w-0 items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-foreground">{a.name || '—'}</p>
+                      <p className="mt-0.5 font-mono text-xs text-muted-foreground">{a.tag}</p>
+                    </div>
+                    <StatusBadge status={a.status} />
+                  </div>
+                  <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
+                    <div className="min-w-0">
+                      <p className="text-xs text-muted-foreground">{t('herd.col.breed')}</p>
+                      <p className="truncate font-medium">{a.breed || '—'}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-muted-foreground">{t('herd.col.milk')}</p>
+                      <p className="font-medium tabular" data-numeric>{Number(a.today_milk) > 0 ? `${Number(a.today_milk).toFixed(1)} L` : '—'}</p>
+                    </div>
+                    <div className="col-span-2 min-w-0">
+                      <p className="text-xs text-muted-foreground">{t('herd.col.group')}</p>
+                      <p className="truncate font-medium">{a.group_name || '—'}</p>
+                    </div>
+                  </div>
+                </button>
+                {isAdmin && (
+                  <div className="mt-3 flex gap-2 border-t border-border/60 pt-3">
+                    <Button variant="outline" size="sm" className="min-h-10 flex-1" onClick={() => setEditAnimal(a)}>
+                      <Edit3 className="mr-1.5 h-4 w-4" aria-hidden="true" />{t('herd.editDetails')}
+                    </Button>
+                    <Button variant="ghost" size="sm" className="min-h-10 text-danger-600 hover:text-danger-700" onClick={() => setDeleteAnimal(a)} aria-label={t('common.delete')}>
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    </Button>
+                  </div>
+                )}
+              </Card>
+            ))}
+          </div>
+          <Card className="hidden overflow-hidden rounded-2xl border-border/80 shadow-[0_1px_3px_rgba(15,61,46,0.035)] sm:block">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[42rem] text-sm">
               <thead>
                 <tr className="border-b border-border/70 bg-muted/40">
                   <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">{t('herd.col.tag')}</th>
@@ -211,9 +256,9 @@ export default function HerdPage() {
                 ))}
               </tbody>
             </table>
-          </div>
-        </Card>
-      )}
+            </div>
+          </Card>
+        </>
 
       {selected && (
         <AnimalDetailDialog
@@ -352,12 +397,12 @@ function AddAnimalDialog({ farmId, onAdded }: { farmId: string; onAdded: () => v
   };
 
   return (
-    <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+    <DialogContent className="max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-h-[90vh]">
       <DialogHeader>
         <DialogTitle>{t('herd.addAnimal')}</DialogTitle>
       </DialogHeader>
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="tag">{t('herd.label.tagNumber')}</Label>
             <Input id="tag" value={tag} onChange={(e) => setTag(e.target.value)} placeholder="A104" required />
@@ -485,13 +530,13 @@ function EditAnimalDialog({ animal, farmId, onClose, onSaved }: { animal: Animal
 
   return (
     <Dialog open onOpenChange={onClose}>
-      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-h-[90vh]">
         <DialogHeader>
           <DialogTitle>{t('herd.editTitle')}</DialogTitle>
           <DialogDescription>{t('herd.editDesc', { name: animal.name || t('herd.unnamed'), tag: animal.tag })}</DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSave} className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="edit-tag">{t('herd.label.tagNumber')}</Label>
               <Input id="edit-tag" value={tag} onChange={(e) => setTag(e.target.value)} required />
@@ -593,7 +638,7 @@ function AnimalDetailDialog({ animal, farmId, onClose, onStatusChange, canEdit, 
 
   return (
     <Dialog open onOpenChange={onClose}>
-      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-h-[90vh]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-3">
             {animal.name || t('herd.unnamed')}
