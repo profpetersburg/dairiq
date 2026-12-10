@@ -96,6 +96,10 @@ export default function SignUpPage() {
         return;
       }
       if (data.user) {
+        const { error: welcomeError } = await supabase.functions.invoke('send-welcome-email', {
+          body: { userId: data.user.id, email, accountType: 'farm team member' },
+        });
+        if (welcomeError) console.error('Welcome email could not be queued:', welcomeError);
         await acceptInvitation(inviteToken);
       }
       return;
@@ -112,6 +116,14 @@ export default function SignUpPage() {
       setError(error.message);
       setLoading(false);
       return;
+    }
+
+    if (data.user) {
+      const accountType = intent === 'supplier' ? 'supplier' : intent === 'driver' ? 'driver' : intent === 'veterinarian' ? 'veterinarian' : 'farm owner';
+      const { error: welcomeError } = await supabase.functions.invoke('send-welcome-email', {
+        body: { userId: data.user.id, email, accountType },
+      });
+      if (welcomeError) console.error('Welcome email could not be queued:', welcomeError);
     }
 
     // Suppliers and drivers do not belong to a farm, so they get no organisation or
