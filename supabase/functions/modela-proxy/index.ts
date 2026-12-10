@@ -896,12 +896,14 @@ Deno.serve(async (req: Request) => {
       const auth = await getModelaToken(admin);
       if (!auth) return json({ error: "Modela authentication failed" }, 502);
 
-      const { accepted_total, fee_accepted, terms_accepted, accepted_quote_ref } = body;
-      if (accepted_total == null || fee_accepted == null || terms_accepted == null || !accepted_quote_ref) {
-        return json({ error: "Missing required payment fields: accepted_total, fee_accepted, terms_accepted, accepted_quote_ref" }, 400);
+      const { accepted_total, fee_accepted, partner_fee_accepted, terms_accepted, accepted_quote_ref } = body;
+      if (accepted_total == null || fee_accepted !== true || partner_fee_accepted !== true || terms_accepted !== true || !accepted_quote_ref) {
+        return json({ error: "Explicit acceptance is required for the insurer premium, Modela fee, partner fee and terms." }, 400);
       }
 
-      const { data: appRow } = await admin.from("insurance_applications").select("modela_order_id").eq("id", applicationId).maybeSingle();
+      const { data: appRow } = await admin.from("insurance_applications")
+        .select("modela_order_id, payment_idempotency_key, status")
+        .eq("id", applicationId).maybeSingle();
       if (!appRow?.modela_order_id) return json({ error: "Application must be submitted first" }, 400);
 
       if (auth.sandbox) {
@@ -931,10 +933,27 @@ Deno.serve(async (req: Request) => {
         return json(mock);
       }
 
-      const res = await fetch(`${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/pay/`, {
+      if (appRow.status === "PAYMENT_INITIATED" || appRow.status === "PAYMENT_CONFIRMED" || appRow.status === "SETTLEMENT_PENDING" || appRow.status === "POLICY_ISSUANCE_PENDING" || appRow.status === "POLICY_ISSUED" || appRow.status === "ACTIVE") {
+        return json({ error: "Payment has already been initiated for this application. Check its current status before retrying." }, 409);
+      }
+
+      let paymentIdempotencyKey = appRow.payment_idempotency_key as string | null;
+      if (!paymentIdempotencyKey) {
+        paymentIdempotencyKey = `${applicationId}-pay-${crypto.randomUUID()}`;
+        const { error: keyError } = await admin.from("insurance_applications")
+          .update({ payment_idempotency_key: paymentIdempotencyKey })
+          .eq("id", applicationId);
+        if (keyError) return json({ error: "Could not prepare an idempotent payment request" }, 500);
+      }
+
+      const res = await fetch(`${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/pay`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${auth.token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ accepted_total, fee_accepted, terms_accepted, accepted_quote_ref }),
+        headers: {
+          Authorization: `Bearer ${auth.token}`,
+          "Content-Type": "application/json",
+          "Idempotency-Key": paymentIdempotencyKey,
+        },
+        body: JSON.stringify({ accepted_total, fee_accepted, partner_fee_accepted, terms_accepted, accepted_quote_ref }),
       });
 
       const elapsed = Date.now() - startTime;
@@ -942,7 +961,7 @@ Deno.serve(async (req: Request) => {
       let resData: Record<string, unknown> = {};
       try { resData = JSON.parse(resText); } catch { resData = { raw: resText }; }
 
-      await logRequest(admin, `POST /insurance/orders/${appRow.modela_order_id}/pay/`, "POST", applicationId, appRow.modela_order_id, res.status, res.ok ? null : resText.slice(0, 300), 0, res.ok ? "COMPLETED" : "FAILED", elapsed);
+      await logRequest(admin, `POST /insurance/orders/${appRow.modela_order_id}/pay`, "POST", applicationId, appRow.modela_order_id, res.status, res.ok ? null : resText.slice(0, 1000), 0, res.ok ? "COMPLETED" : "FAILED", elapsed);
 
       if (!res.ok) {
         return json({ error: "Payment initiation failed", detail: resText.slice(0, 300) }, 502);
