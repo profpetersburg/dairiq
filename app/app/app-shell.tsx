@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
 import {
-  Menu, X, LogOut, ChevronDown, Plus, ShieldCheck,
+  Menu, X, LogOut, ChevronDown, Plus, ShieldCheck, MoreHorizontal,
   AlertTriangle, XCircle, Loader2, KeyRound, User, Search, Compass,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -75,6 +75,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
 
+  // Keep the mobile drawer modal: prevent background scrolling and support Escape.
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setSidebarOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [sidebarOpen]);
+
   const isFarmMember = farms.length > 0 || !!farm;
   const isDriverOnlyAccount = isDriver && !isPlatformAdmin && !isMarketplaceAdmin && !isSuperAdmin;
   // A veterinarian-only account has no other workspace: no farm membership,
@@ -100,6 +115,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       ).filter((group) => group.items.length > 0),
     [access, isDriverOnlyAccount]
   );
+
+  // A small, role-aware set of high-frequency destinations. Everything else
+  // remains available through the full navigation drawer.
+  const mobileNavItems = useMemo(() => {
+    const preferred = isDriverOnlyAccount
+      ? ['/app/driver', '/app/settings']
+      : isSupplier
+        ? ['/app/supplier', '/app/supplier/orders', '/app/supplier/products', '/app/supplier/delivery']
+        : isVeterinarianOnlyAccount
+          ? ['/app/vet', '/app/vet/onboarding', '/app/settings']
+          : isFarmMember
+            ? ['/app/dashboard', '/app/herd', '/app/milk', '/app/health', '/app/marketplace']
+            : ['/app/platform', '/app/admin', '/app/organisation', '/app/settings'];
+    const available = new Map(visibleGroups.flatMap((group) => group.items).map((item) => [item.href, item]));
+    return preferred.map((href) => available.get(href)).filter((item): item is NonNullable<typeof item> => !!item).slice(0, 4);
+  }, [visibleGroups, isDriverOnlyAccount, isSupplier, isVeterinarianOnlyAccount, isFarmMember]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -400,8 +431,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {sidebarOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setSidebarOpen(false)} />
-          <aside className="relative flex h-full w-[17rem] animate-slide-in-right flex-col border-r border-border/80 bg-card shadow-float">
+          <button
+            type="button"
+            className="absolute inset-0 cursor-default bg-black/50 backdrop-blur-sm"
+            onClick={() => setSidebarOpen(false)}
+            aria-label="Close navigation menu"
+          />
+          <aside
+            id="mobile-navigation-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Navigation menu"
+            className="relative flex h-[100dvh] w-[min(17rem,86vw)] animate-slide-in-right flex-col border-r border-border/80 bg-card shadow-float"
+          >
             <div className="flex h-[4.5rem] items-center justify-between border-b border-border/80 px-5">
               <Link href={isSupplier ? '/app/supplier' : isDriver ? '/app/driver' : isVeterinarianOnlyAccount ? (vetOnboardingIncomplete ? '/app/vet/onboarding' : '/app/vet') : '/app/dashboard'} className="group" onClick={() => setSidebarOpen(false)}>
                 <Logo />
@@ -433,6 +475,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               className="-ml-2 flex h-11 w-11 items-center justify-center rounded-xl border border-border/70 transition-colors hover:bg-muted lg:hidden"
               onClick={() => setSidebarOpen(true)}
               aria-label={t('shell.openMenu')}
+              aria-expanded={sidebarOpen}
+              aria-controls="mobile-navigation-drawer"
             >
               <Menu className="h-5 w-5" />
             </button>
@@ -457,7 +501,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
             {!isDriverOnlyAccount && <CommandPaletteTrigger onOpen={() => setPaletteOpen(true)} />}
             {!isDriverOnlyAccount && (
               <button
@@ -493,13 +537,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               {isOnline ? t('shell.online') : t('shell.offline')}
             </span>
 
-            {!isDriverOnlyAccount && <LanguageSwitcher />}
-            <NotificationSoundControl enabled={isSupplier || isDriver} />
+            {!isDriverOnlyAccount && <div className="hidden sm:block"><LanguageSwitcher /></div>}
+            <div className="hidden sm:block"><NotificationSoundControl enabled={isSupplier || isDriver} /></div>
 
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button
-                  className="flex h-10 w-10 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground ring-2 ring-transparent transition-all hover:ring-primary/25"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground ring-2 ring-transparent transition-all hover:ring-primary/25"
                   aria-label={t('shell.accountMenu')}
                 >
                   {user.email?.[0]?.toUpperCase()}
@@ -534,7 +578,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main id="main-content" className="flex-1 overflow-auto px-4 py-6 pb-20 sm:px-6 lg:px-8 lg:py-8">
+        <main id="main-content" className="min-w-0 flex-1 overflow-x-hidden px-4 py-5 pb-[calc(6.5rem+env(safe-area-inset-bottom))] sm:px-6 sm:py-6 lg:px-8 lg:py-8 lg:pb-20">
           {activeSupportSession && (
             <div className="mb-4 flex items-center gap-3 rounded-xl border border-warning/30 bg-warning/5 px-4 py-3">
               <AlertTriangle className="h-4 w-4 shrink-0 text-warning" />
@@ -554,6 +598,44 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </main>
         <SyncStatusBar />
       </div>
+
+      <nav
+        aria-label="Primary mobile navigation"
+        style={{ gridTemplateColumns: `repeat(${mobileNavItems.length + 1}, minmax(0, 1fr))` }}
+        className="fixed inset-x-0 bottom-0 z-30 grid min-h-[4.25rem] border-t border-border/80 bg-card/95 px-1 pt-1 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_18px_rgba(15,61,46,0.06)] backdrop-blur-xl lg:hidden"
+      >
+        {mobileNavItems.map((item) => {
+          const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              aria-current={active ? 'page' : undefined}
+              className={cn(
+                'flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 text-center transition-colors',
+                active ? 'text-primary' : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground'
+              )}
+            >
+              <item.icon className={cn('h-5 w-5 shrink-0', active && 'stroke-[2.5]')} aria-hidden="true" />
+              <span className="max-w-full truncate text-[10px] font-semibold leading-tight">{t(item.labelKey)}</span>
+            </Link>
+          );
+        })}
+        <button
+          type="button"
+          onClick={() => setSidebarOpen(true)}
+          aria-label="Open more navigation options"
+          aria-expanded={sidebarOpen}
+          aria-controls="mobile-navigation-drawer"
+          className={cn(
+            'flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground',
+            sidebarOpen && 'bg-primary/10 text-primary'
+          )}
+        >
+          <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
+          <span className="text-[10px] font-semibold leading-tight">More</span>
+        </button>
+      </nav>
 
       <SupportChatWidget />
     </div>

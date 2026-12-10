@@ -80,8 +80,11 @@ export function SyncStatusBar() {
   const Icon = config.icon;
 
   return (
-    <div className={cn(
-      'fixed bottom-0 left-0 right-0 z-40 border-t px-4 py-2 flex items-center justify-between gap-3 text-sm transition-all',
+    <div
+      role="status"
+      aria-live="polite"
+      className={cn(
+      'fixed bottom-[calc(4.25rem+env(safe-area-inset-bottom))] left-0 right-0 z-40 flex items-center justify-between gap-3 border-t px-3 py-2 text-sm transition-all sm:px-4 lg:bottom-0',
       config.bgColor, config.borderColor, config.textColor,
     )}>
       <div className="flex items-center gap-2 min-w-0">
@@ -94,7 +97,7 @@ export function SyncStatusBar() {
             onClick={syncNow}
             disabled={!isOnline || syncStatus === 'syncing'}
             className={cn(
-              'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-50',
+              'inline-flex min-h-10 items-center gap-1.5 rounded-md px-3 py-2 text-xs font-semibold transition-colors disabled:opacity-50',
               'bg-current/10 hover:bg-current/20',
             )}
           >
@@ -104,7 +107,7 @@ export function SyncStatusBar() {
         )}
         <button
           onClick={() => setDismissed(true)}
-          className="text-xs opacity-50 hover:opacity-100 transition-opacity px-1"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-base opacity-60 transition-opacity hover:bg-current/10 hover:opacity-100"
           aria-label="Dismiss"
         >
           ×
