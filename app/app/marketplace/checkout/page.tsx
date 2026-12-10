@@ -592,7 +592,7 @@ export default function CheckoutPage() {
               <CardDescription>{basket.supplierName}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="How would you like to receive your order?">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" role="radiogroup" aria-label="How would you like to receive your order?">
                 <button type="button" role="radio" aria-checked={fulfilmentMethod === 'DELIVERY'} onClick={() => setFulfilmentMethod('DELIVERY')}
                   className={cn('rounded-tile border px-3 py-3 text-left text-sm transition-colors', fulfilmentMethod === 'DELIVERY' ? 'border-brand-300 bg-brand-50 text-brand-800' : 'border-border hover:bg-muted')}>
                   <span className="block font-semibold">Deliver to me</span>
@@ -721,7 +721,7 @@ export default function CheckoutPage() {
               <div
                 role="radiogroup"
                 aria-label={t('mp.checkout.paymentTitle')}
-                className="grid gap-2 grid-cols-2"
+                className="grid grid-cols-1 gap-2 sm:grid-cols-2"
               >
                 {methodOptions.map(({ id, label, icon: Icon }) => (
                   <button
@@ -800,12 +800,12 @@ export default function CheckoutPage() {
               </div>
 
               <div className="space-y-2 border-t border-border pt-3 text-sm">
-                <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground">{t('mp.basket.subtotal')}</span>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="min-w-0 text-muted-foreground">{t('mp.basket.subtotal')}</span>
                   <span className="tabular-nums">{formatMoney(subtotal, basket.currency)}</span>
                 </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground">{fulfilmentMethod === 'COLLECTION' ? 'Collection' : t('mp.basket.delivery')}</span>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="min-w-0 text-muted-foreground">{fulfilmentMethod === 'COLLECTION' ? 'Collection' : t('mp.basket.delivery')}</span>
                   <span className="tabular-nums">
                     {fulfilmentMethod === 'COLLECTION' ? 'No charge' : deliveryFee == null ? (
                       <span className="text-xs text-muted-foreground">{t('mp.checkout.feePending')}</span>
@@ -814,13 +814,13 @@ export default function CheckoutPage() {
                     )}
                   </span>
                 </div>
-                <div className="flex items-center justify-between border-t border-border pt-2">
+                <div className="flex items-center justify-between gap-3 border-t border-border pt-2">
                   <span className="font-semibold">{t('mp.basket.total')}</span>
                   <span className="font-display text-lg font-bold tabular-nums" data-numeric>{formatMoney(total, basket.currency)}</span>
                 </div>
                 <div className="rounded-md border border-brand-200 bg-brand-50 px-3 py-3 text-xs text-brand-900">
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
                       <p className="font-semibold">DairiQ wallet</p>
                       <p className="mt-0.5 text-brand-800">Available balance: {walletLoading ? 'Checking…' : formatMoney(walletBalance, basket.currency)}</p>
                     </div>
