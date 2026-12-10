@@ -508,6 +508,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {!isDriverOnlyAccount && (
               <button
                 onClick={() => setPaletteOpen(true)}
+                id="tour-search"
                 className="flex h-11 w-11 items-center justify-center rounded-full transition-colors hover:bg-muted md:hidden"
                 aria-label={t('shell.search')}
               >
@@ -602,6 +603,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       <nav
+        id="tour-mobile-navigation"
         aria-label="Primary mobile navigation"
         style={{ gridTemplateColumns: `repeat(${mobileNavItems.length + 1}, minmax(0, 1fr))` }}
         className="fixed inset-x-0 bottom-0 z-30 grid min-h-[4.25rem] border-t border-border/80 bg-card/95 px-1 pt-1 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_18px_rgba(15,61,46,0.06)] backdrop-blur-xl lg:hidden"
