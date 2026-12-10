@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   FileText, Loader2, PenTool, CheckCircle2, AlertCircle, Upload, Eye,
   Maximize2, X, Download, Printer, FileCheck2, Info,
