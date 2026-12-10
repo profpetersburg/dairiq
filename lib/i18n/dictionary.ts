@@ -165,7 +165,7 @@ const coreEn: Dictionary = {
   'tour.take': 'Take the tour',
   'tour.stepOf': 'Step {n} of {total}',
   'tour.welcome.title': 'Welcome to DairiQ',
-  'tour.welcome.body': 'A 60-second tour of the essentials. We will show you where everything lives.',
+  'tour.welcome.body': 'Explore the features available in your workspace. This tour follows your role, so you only see tools you can use.',
   'tour.dashboard.title': 'Your dashboard',
   'tour.dashboard.body': 'Today\u2019s milk, herd health and every alert that needs your attention — in one view.',
   'tour.ai.title': 'AI Assistant',
@@ -181,7 +181,9 @@ const coreEn: Dictionary = {
   'tour.offline.title': 'Works offline',
   'tour.offline.body': 'Record work with no signal. Your data syncs by itself the moment you reconnect.',
   'tour.finish.title': 'You are ready',
-  'tour.finish.body': 'Replay this tour any time from the account menu. Now go and run your dairy with data.',
+  'tour.mobileNav.title': 'Navigation on your phone',
+  'tour.mobileNav.body': 'Use the bottom navigation for your most-used areas. Tap More to open the full menu, including the rest of your workspace features.',
+  'tour.finish.body': 'Replay this tour any time from the account menu. You have now seen the features available in your workspace.',
 
   // Settings / preferences
   'prefs.title': 'Preferences',
@@ -360,7 +362,7 @@ const coreSw: Dictionary = {
   'tour.take': 'Anza ziara',
   'tour.stepOf': 'Hatua {n} kati ya {total}',
   'tour.welcome.title': 'Karibu DairiQ',
-  'tour.welcome.body': 'Ziara ya sekunde 60 kuhusu mambo muhimu. Tutakuonyesha kila kitu kilipo.',
+  'tour.welcome.body': 'Chunguza vipengele vinavyopatikana kwenye nafasi yako ya kazi. Ziara hii hufuata jukumu lako na kukuonyesha zana unazoweza kutumia.',
   'tour.dashboard.title': 'Dashibodi yako',
   'tour.dashboard.body': 'Maziwa ya leo, afya ya mifugo na tahadhari zote zinazohitaji uangalizi — mahali pamoja.',
   'tour.ai.title': 'Msaidizi wa AI',
@@ -376,7 +378,9 @@ const coreSw: Dictionary = {
   'tour.offline.title': 'Inafanya kazi bila mtandao',
   'tour.offline.body': 'Rekodi kazi bila mtandao. Data itasawazishwa yenyewe mara tu unapounganishwa tena.',
   'tour.finish.title': 'Uko tayari',
-  'tour.finish.body': 'Unaweza kurudia ziara hii wakati wowote kutoka kwenye menyu ya akaunti. Sasa endelea kusimamia shamba lako kwa data.',
+  'tour.mobileNav.title': 'Urambazaji kwenye simu yako',
+  'tour.mobileNav.body': 'Tumia menyu ya chini kufikia sehemu unazotumia mara nyingi. Gusa Zaidi ili kufungua menyu kamili yenye vipengele vingine vyote vya nafasi yako ya kazi.',
+  'tour.finish.body': 'Unaweza kurudia ziara hii wakati wowote kutoka kwenye menyu ya akaunti. Sasa umeona vipengele vinavyopatikana kwenye nafasi yako ya kazi.',
 
   // Settings / preferences
   'prefs.title': 'Mapendeleo',
