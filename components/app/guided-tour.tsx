@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 import { ArrowLeft, ArrowRight, Check, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { usePreferences } from '@/lib/preferences-context';
@@ -12,6 +13,8 @@ type Rect = { top: number; left: number; width: number; height: number };
 
 export function GuidedTour() {
   const { tourOpen, completeTour, closeTour, t } = usePreferences();
+  const router = useRouter();
+  const pathname = usePathname();
   const {
     farm, farms, isAdmin, canAccessFinance, isPlatformAdmin, isSuperAdmin,
     isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, isVeterinarian,
@@ -93,6 +96,14 @@ export function GuidedTour() {
       window.visualViewport?.removeEventListener('resize', handleViewportChange);
     };
   }, [tourOpen, measure]);
+
+  // Each feature step represents a real app destination. Move the workspace
+  // underneath the tour as the user advances or goes back, without adding a
+  // browser-history entry for every tour step.
+  useEffect(() => {
+    if (!tourOpen || !step?.key.startsWith('/app/') || pathname === step.key) return;
+    router.replace(step.key, { scroll: false });
+  }, [tourOpen, step?.key, pathname, router]);
 
   useEffect(() => {
     if (!tourOpen) return;
