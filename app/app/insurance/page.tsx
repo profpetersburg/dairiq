@@ -387,7 +387,12 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
     );
   }
 
-  const canRequestQuote = (app.status === 'SUBMITTED' || app.status === 'UNDERWRITING' || app.status === 'ADDITIONAL_INFO_REQUIRED' || app.status === 'REJECTED' || app.status === 'FAILED') && allDocsConfirmed && app.proposal_signed && !!app.unsigned_proposal_path;
+  const canRequestQuote =
+    (app.status === 'SUBMITTED' || app.status === 'ADDITIONAL_INFO_REQUIRED') &&
+    !app.quote_requested_at &&
+    allDocsConfirmed &&
+    app.proposal_signed &&
+    !!app.unsigned_proposal_path;
   const canAcceptQuote = app.status === 'QUOTATION_AVAILABLE' && quote;
   const canCheckStatus = !!app.modela_order_id && !!app.quote_requested_at && app.proposal_signed && !!app.unsigned_proposal_path && allDocsConfirmed;
   const showDocuments = app.status !== 'DRAFT' && app.modela_order_id !== null;
@@ -491,14 +496,15 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
         </Card>
       )}
 
-      {/* Quote section */}
-      {app.status === 'QUOTE_PENDING' && (
+      {/* An accepted quote request remains in the valid UNDERWRITING state
+          until GET /orders/{id} returns a persisted quote and pricing breakdown. */}
+      {app.status === 'UNDERWRITING' && app.quote_requested_at && !quote && (
         <Card>
-          <CardContent className="pt-4">
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Loader2 className="h-4 w-4 animate-spin" />
-              {t('insurance.requestingQuote')}
-            </div>
+          <CardContent className="pt-4 space-y-1">
+            <p className="text-sm font-medium">Quote request accepted by Modela</p>
+            <p className="text-xs text-muted-foreground">
+              DairiQ is checking the Modela order for its quote reference and full pricing breakdown. No quote or payment is available until Modela returns those details.
+            </p>
           </CardContent>
         </Card>
       )}
@@ -509,7 +515,7 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
       )}
 
       {/* Request quote — disabled until all 5 documents are confirmed */}
-      {(canRequestQuote || (app.status === 'SUBMITTED' && !allDocsConfirmed)) && app.status !== 'QUOTE_PENDING' && (
+      {(canRequestQuote || (app.status === 'SUBMITTED' && !app.quote_requested_at && !allDocsConfirmed)) && (
         <Card>
           <CardContent className="pt-4 space-y-2">
             {!allDocsConfirmed && (
