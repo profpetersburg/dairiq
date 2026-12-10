@@ -6,7 +6,7 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client-Info, Apikey",
 };
 
-const MODELA_BASE = Deno.env.get("MODELA_API_BASE_URL") || "https://www.modelainsurance.com/api/v1";
+const MODELA_BASE = "https://sandbox.invalid/api/v1"; // Path template only; all outbound requests are routed by modelaFetch to MODELA_SANDBOX_BASE.
 const MODELA_SANDBOX_BASE = (Deno.env.get("MODELA_SANDBOX_BASE_URL") || "https://www.modelainsurance.com/api/v1/sandbox").replace(/\/+$/, "");
 const MODELA_SANDBOX_PARTNER = "dairiq";
 
@@ -226,14 +226,14 @@ Deno.serve(async (req: Request) => {
         sandbox: false,
         timestamp: new Date().toISOString(),
         total_ms: 0,
-        debug: { rawPath, action, credentialsConfigured: !!(Deno.env.get("MODELA_SANDBOX_KEY") || (Deno.env.get("MODELA_USERNAME") && Deno.env.get("MODELA_PASSWORD"))), sandboxKeyConfigured: !!Deno.env.get("MODELA_SANDBOX_KEY") },
+        debug: { rawPath, action, sandboxKeyConfigured: !!Deno.env.get("MODELA_SANDBOX_KEY") },
       };
 
       try {
         const auth = await getModelaToken(admin);
 
         if (!auth) {
-          report.authentication.detail = "Authentication failed — check MODELA_USERNAME and MODELA_PASSWORD";
+          report.authentication.detail = "Staging sandbox authentication failed — check MODELA_SANDBOX_KEY";
           report.total_ms = Date.now() - startTimeTotal;
           try { await logRequest(admin, "connect (auth failed)", "POST", null, null, 401, "Auth failed", 0, "FAILED", report.total_ms); } catch {}
           return json({ ...report, connected: false }, 200);
@@ -247,7 +247,7 @@ Deno.serve(async (req: Request) => {
         }
 
         if (auth.mock) {
-          report.authentication = { success: false, detail: "Sandbox mode — MODELA_USERNAME/MODELA_PASSWORD not configured" };
+          report.authentication = { success: false, detail: "Sandbox mode — staging sandbox credentials are not configured" };
           report.identity = { success: false, detail: "Skipped (sandbox)" };
           report.products = { success: false, detail: "Skipped (sandbox)" };
           report.sandbox = true;
