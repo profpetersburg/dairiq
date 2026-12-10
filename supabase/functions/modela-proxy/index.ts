@@ -1254,9 +1254,10 @@ Deno.serve(async (req: Request) => {
         pricingPayload.insurer_premium ?? quotePayload.premium;
       if (quoteRef) orderData.carrier_quote_ref = String(quoteRef);
       if (insurerPremium != null) orderData.insurer_premium = insurerPremium;
-      if (orderData.modela_fee == null && pricingPayload.modela_fee != null) orderData.modela_fee = pricingPayload.modela_fee;
+      if (orderData.modela_fee == null) orderData.modela_fee = pricingPayload.modela_fee ?? pricingPayload.service_fee;
       if (orderData.partner_fee == null && pricingPayload.partner_fee != null) orderData.partner_fee = pricingPayload.partner_fee;
-      if (orderData.total == null && pricingPayload.total != null) orderData.total = pricingPayload.total;
+      if (orderData.fee_tax == null && pricingPayload.fee_tax != null) orderData.fee_tax = pricingPayload.fee_tax;
+      if (orderData.total == null) orderData.total = pricingPayload.total ?? pricingPayload.total_payable;
       const modelaStatus = orderData.status as string || "unknown";
       await admin.rpc("sync_insurance_application_status", {
         p_application_id: applicationId,
@@ -1372,7 +1373,9 @@ Deno.serve(async (req: Request) => {
         status_message: orderData.status_message || null,
         quote_available: quoteAvailable,
         quote: syncedQuote || null,
-        poll_interval_ms: ["payment_pending", "payment_received", "settlement_pending", "issuance_pending", "issued", "payment_uncertain", "refund_pending"].includes(modelaStatus.toLowerCase()) ? 30000 : (quoteAvailable ? 0 : (orderData.carrier_request_status === "queued" ? 15000 : 30000)),
+        poll_interval_ms: ["payment_pending", "payment_received", "settlement_pending", "issuance_pending", "issued", "payment_uncertain", "refund_pending"].includes(modelaStatus.toLowerCase())
+          ? 30000
+          : (quoteAvailable ? 0 : (["queued", "simulated_quoted"].includes(String(orderData.carrier_request_status || "").toLowerCase()) ? 15000 : 30000)),
       });
     }
 
