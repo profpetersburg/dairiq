@@ -155,12 +155,12 @@ export default function FinancePage() {
         }
       />
 
-      <div className="flex gap-1 border-b border-border">
+      <div className="flex gap-1 overflow-x-auto border-b border-border -mx-1 px-1" role="tablist" aria-label="Finance sections">
         {(['overview', 'expenses', 'sales'] as const).map((tabKey) => (
           <button
             key={tabKey}
             onClick={() => setTab(tabKey)}
-            className={`px-4 min-h-touch text-sm font-medium capitalize transition-colors border-b-2 ${
+            className={`shrink-0 px-4 min-h-touch text-sm font-medium capitalize transition-colors border-b-2 ${
               tab === tabKey ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'
             }`}
           >
@@ -229,12 +229,12 @@ export default function FinancePage() {
                   <p className="mt-1 font-display text-xl font-bold">{ytdLitres.toLocaleString()} L</p>
                 </div>
               </div>
-              <div className="mt-4 pt-4 border-t border-border flex items-center justify-between">
+              <div className="mt-4 flex flex-col justify-between gap-2 border-t border-border pt-4 sm:flex-row sm:items-center">
                 <div>
                   <p className="text-xs text-muted-foreground">{t('finance.annual.feedValue')}</p>
                   <p className="mt-1 font-display text-lg font-bold">{cur} {feedInventoryValue.toLocaleString()}</p>
                 </div>
-                <p className="text-xs text-muted-foreground max-w-xs text-right">
+                <p className="max-w-xs text-left text-xs text-muted-foreground sm:text-right">
                   {t('finance.annual.feedValueHint')}
                 </p>
               </div>
@@ -286,37 +286,7 @@ export default function FinancePage() {
                 className="py-16"
               />
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-border bg-muted/50">
-                      <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">{t('common.date')}</th>
-                      <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">{t('finance.col.category')}</th>
-                      <th className="text-left px-4 py-2.5 font-medium text-muted-foreground hidden sm:table-cell">{t('finance.col.description')}</th>
-                      <th className="text-right px-4 py-2.5 font-medium text-muted-foreground">{t('finance.col.amount')}</th>
-                      <th className="px-4 py-2.5"></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {expenses.map((e) => (
-                      <tr key={e.id} className="border-b border-border/50 hover:bg-muted/30">
-                        <td className="px-4 py-2.5 text-muted-foreground">{e.date}</td>
-                        <td className="px-4 py-2.5"><Badge variant="secondary" className="text-xs">{t(`finance.cat.${e.category}`, e.category)}</Badge></td>
-                        <td className="px-4 py-2.5 text-muted-foreground hidden sm:table-cell">{e.description || '—'}</td>
-                        <td className="px-4 py-2.5 text-right font-semibold">{cur} {Number(e.amount).toLocaleString()}</td>
-                        <td className="px-4 py-2.5 text-right whitespace-nowrap">
-                          <button onClick={() => setEditExpense(e)} aria-label={t('common.edit')} className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-primary">
-                            <Pencil className="h-3.5 w-3.5" aria-hidden />
-                          </button>
-                          <button onClick={() => setDeleteExpense(e)} aria-label={t('common.delete')} className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-danger-50 hover:text-danger-700">
-                            <Trash2 className="h-3.5 w-3.5" aria-hidden />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <><div className="space-y-3 p-3 sm:hidden">{expenses.map((e)=><article key={e.id} className="rounded-xl border p-3"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><Badge variant="secondary" className="text-xs">{t(`finance.cat.${e.category}`,e.category)}</Badge><p className="mt-2 text-xs text-muted-foreground">{e.date}</p><p className="mt-1 break-words text-sm">{e.description||'—'}</p></div><p className="shrink-0 text-right font-semibold tabular-nums">{cur} {Number(e.amount).toLocaleString()}</p></div><div className="mt-3 flex justify-end gap-2 border-t pt-2"><Button type="button" variant="outline" size="sm" className="min-h-10" onClick={()=>setEditExpense(e)}><Pencil className="mr-1.5 h-3.5 w-3.5"/>{t('common.edit')}</Button><Button type="button" variant="ghost" size="sm" className="min-h-10 text-danger-700" onClick={()=>setDeleteExpense(e)}><Trash2 className="mr-1.5 h-3.5 w-3.5"/>{t('common.delete')}</Button></div></article>)}</div><div className="hidden overflow-x-auto sm:block"><table className="w-full text-sm"><thead><tr className="border-b bg-muted/50"><th className="px-4 py-2.5 text-left">{t('common.date')}</th><th className="px-4 py-2.5 text-left">{t('finance.col.category')}</th><th className="hidden px-4 py-2.5 text-left sm:table-cell">{t('finance.col.description')}</th><th className="px-4 py-2.5 text-right">{t('finance.col.amount')}</th><th/></tr></thead><tbody>{expenses.map((e)=><tr key={e.id} className="border-b"><td className="px-4 py-2.5">{e.date}</td><td className="px-4 py-2.5"><Badge variant="secondary">{t(`finance.cat.${e.category}`,e.category)}</Badge></td><td className="hidden px-4 py-2.5 sm:table-cell">{e.description||'—'}</td><td className="px-4 py-2.5 text-right font-semibold">{cur} {Number(e.amount).toLocaleString()}</td><td className="whitespace-nowrap px-4 py-2.5 text-right"><button onClick={()=>setEditExpense(e)} aria-label={t('common.edit')} className="inline-flex h-9 w-9 items-center justify-center"><Pencil className="h-3.5 w-3.5"/></button><button onClick={()=>setDeleteExpense(e)} aria-label={t('common.delete')} className="inline-flex h-9 w-9 items-center justify-center"><Trash2 className="h-3.5 w-3.5"/></button></td></tr>)}</tbody></table></div></>
             )}
           </CardContent>
         </Card>
@@ -338,45 +308,7 @@ export default function FinancePage() {
                 className="py-16"
               />
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-border bg-muted/50">
-                      <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">{t('common.date')}</th>
-                      <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">{t('finance.col.customer')}</th>
-                      <th className="text-right px-4 py-2.5 font-medium text-muted-foreground hidden sm:table-cell">{t('finance.col.litres')}</th>
-                      <th className="text-right px-4 py-2.5 font-medium text-muted-foreground hidden sm:table-cell">{t('finance.col.pricePerLitre')}</th>
-                      <th className="text-right px-4 py-2.5 font-medium text-muted-foreground">{t('common.total')}</th>
-                      <th className="text-left px-4 py-2.5 font-medium text-muted-foreground">{t('common.status')}</th>
-                      <th className="px-4 py-2.5"></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {sales.map((s) => (
-                      <tr key={s.id} className="border-b border-border/50 hover:bg-muted/30">
-                        <td className="px-4 py-2.5 text-muted-foreground">{s.date}</td>
-                        <td className="px-4 py-2.5 font-medium">{s.customer || '—'}</td>
-                        <td className="px-4 py-2.5 text-right hidden sm:table-cell">{Number(s.litres).toFixed(0)}L</td>
-                        <td className="px-4 py-2.5 text-right hidden sm:table-cell">{cur} {Number(s.price_per_litre).toFixed(0)}</td>
-                        <td className="px-4 py-2.5 text-right font-semibold">{cur} {Number(s.total).toLocaleString()}</td>
-                        <td className="px-4 py-2.5">
-                          <Badge variant={s.payment_status === 'Paid' ? 'success' : s.payment_status === 'Overdue' ? 'danger' : 'neutral'} className="text-xs">
-                            {t(`finance.payment.${s.payment_status}`, s.payment_status)}
-                          </Badge>
-                        </td>
-                        <td className="px-4 py-2.5 text-right whitespace-nowrap">
-                          <button onClick={() => setEditSale(s)} aria-label={t('common.edit')} className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-primary">
-                            <Pencil className="h-3.5 w-3.5" aria-hidden />
-                          </button>
-                          <button onClick={() => setDeleteSale(s)} aria-label={t('common.delete')} className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-danger-50 hover:text-danger-700">
-                            <Trash2 className="h-3.5 w-3.5" aria-hidden />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <><div className="space-y-3 p-3 sm:hidden">{sales.map((s)=><article key={s.id} className="rounded-xl border p-3"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="break-words font-semibold">{s.customer||'—'}</p><p className="mt-1 text-xs text-muted-foreground">{s.date}</p><div className="mt-2 flex flex-wrap items-center gap-2"><Badge variant={s.payment_status==='Paid'?'success':s.payment_status==='Overdue'?'danger':'neutral'}>{t(`finance.payment.${s.payment_status}`,s.payment_status)}</Badge><span className="text-xs text-muted-foreground">{Number(s.litres).toFixed(0)} L · {cur} {Number(s.price_per_litre).toFixed(0)}/L</span></div></div><p className="shrink-0 text-right font-semibold tabular-nums">{cur} {Number(s.total).toLocaleString()}</p></div><div className="mt-3 flex justify-end gap-2 border-t pt-2"><Button type="button" variant="outline" size="sm" className="min-h-10" onClick={()=>setEditSale(s)}><Pencil className="mr-1.5 h-3.5 w-3.5"/>{t('common.edit')}</Button><Button type="button" variant="ghost" size="sm" className="min-h-10 text-danger-700" onClick={()=>setDeleteSale(s)}><Trash2 className="mr-1.5 h-3.5 w-3.5"/>{t('common.delete')}</Button></div></article>)}</div><div className="hidden overflow-x-auto sm:block"><table className="w-full text-sm"><thead><tr className="border-b bg-muted/50"><th className="px-4 py-2.5 text-left">{t('common.date')}</th><th className="px-4 py-2.5 text-left">{t('finance.col.customer')}</th><th className="hidden px-4 py-2.5 text-right sm:table-cell">{t('finance.col.litres')}</th><th className="hidden px-4 py-2.5 text-right sm:table-cell">{t('finance.col.pricePerLitre')}</th><th className="px-4 py-2.5 text-right">{t('common.total')}</th><th className="px-4 py-2.5 text-left">{t('common.status')}</th><th/></tr></thead><tbody>{sales.map((s)=><tr key={s.id} className="border-b"><td className="px-4 py-2.5">{s.date}</td><td className="px-4 py-2.5 font-medium">{s.customer||'—'}</td><td className="hidden px-4 py-2.5 text-right sm:table-cell">{Number(s.litres).toFixed(0)}L</td><td className="hidden px-4 py-2.5 text-right sm:table-cell">{cur} {Number(s.price_per_litre).toFixed(0)}</td><td className="px-4 py-2.5 text-right font-semibold">{cur} {Number(s.total).toLocaleString()}</td><td className="px-4 py-2.5"><Badge variant={s.payment_status==='Paid'?'success':s.payment_status==='Overdue'?'danger':'neutral'}>{t(`finance.payment.${s.payment_status}`,s.payment_status)}</Badge></td><td className="whitespace-nowrap px-4 py-2.5 text-right"><button onClick={()=>setEditSale(s)} aria-label={t('common.edit')} className="inline-flex h-9 w-9 items-center justify-center"><Pencil className="h-3.5 w-3.5"/></button><button onClick={()=>setDeleteSale(s)} aria-label={t('common.delete')} className="inline-flex h-9 w-9 items-center justify-center"><Trash2 className="h-3.5 w-3.5"/></button></td></tr>)}</tbody></table></div></>
             )}
           </CardContent>
         </Card>
@@ -384,7 +316,7 @@ export default function FinancePage() {
 
       {/* Edit Expense Dialog */}
       <Dialog open={!!editExpense} onOpenChange={(open) => !open && setEditExpense(null)}>
-        <DialogContent>
+        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
           <DialogHeader><DialogTitle>{t('finance.editExpenseTitle')}</DialogTitle></DialogHeader>
           {editExpense && <EditExpenseDialog expense={editExpense} farmId={farm.id} onSaved={() => { setEditExpense(null); fetchAll(); }} />}
         </DialogContent>
@@ -392,7 +324,7 @@ export default function FinancePage() {
 
       {/* Edit Sale Dialog */}
       <Dialog open={!!editSale} onOpenChange={(open) => !open && setEditSale(null)}>
-        <DialogContent>
+        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
           <DialogHeader><DialogTitle>{t('finance.editSaleTitle')}</DialogTitle></DialogHeader>
           {editSale && <EditSaleDialog sale={editSale} farmId={farm.id} onSaved={() => { setEditSale(null); fetchAll(); }} />}
         </DialogContent>
@@ -400,7 +332,7 @@ export default function FinancePage() {
 
       {/* Delete Expense Confirmation */}
       <Dialog open={!!deleteExpense} onOpenChange={(open) => !open && setDeleteExpense(null)}>
-        <DialogContent>
+        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
           <DialogHeader><DialogTitle>{t('finance.deleteExpenseTitle')}</DialogTitle></DialogHeader>
           <p className="text-sm text-muted-foreground">
             {t('finance.deleteExpenseBody', { category: deleteExpense ? t(`finance.cat.${deleteExpense.category}`, deleteExpense.category) : '', currency: cur, amount: Number(deleteExpense?.amount || 0).toLocaleString(), date: deleteExpense?.date ?? '' })}
@@ -422,7 +354,7 @@ export default function FinancePage() {
 
       {/* Delete Sale Confirmation */}
       <Dialog open={!!deleteSale} onOpenChange={(open) => !open && setDeleteSale(null)}>
-        <DialogContent>
+        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
           <DialogHeader><DialogTitle>{t('finance.deleteSaleTitle')}</DialogTitle></DialogHeader>
           <p className="text-sm text-muted-foreground">
             {t('finance.deleteSaleBody', { litres: Number(deleteSale?.litres || 0).toFixed(0), customer: deleteSale?.customer || '—', date: deleteSale?.date ?? '' })}
@@ -502,12 +434,12 @@ function AddExpenseDialog({ farmId, onAdded }: { farmId: string; onAdded: () => 
   };
 
   return (
-    <DialogContent>
+    <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
       <DialogHeader>
         <DialogTitle>{t('finance.addExpenseTitle')}</DialogTitle>
       </DialogHeader>
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="date">{t('common.date')}</Label>
             <Input id="date" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
@@ -608,12 +540,12 @@ function AddSaleDialog({ farmId, onAdded }: { farmId: string; onAdded: () => voi
   };
 
   return (
-    <DialogContent>
+    <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
       <DialogHeader>
         <DialogTitle>{t('finance.addSaleTitle')}</DialogTitle>
       </DialogHeader>
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="date">{t('common.date')}</Label>
             <Input id="date" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
@@ -623,7 +555,7 @@ function AddSaleDialog({ farmId, onAdded }: { farmId: string; onAdded: () => voi
             <Input id="customer" value={customer} onChange={(e) => setCustomer(e.target.value)} placeholder="Brookside Dairy" />
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="litres">{t('finance.label.litres')}</Label>
             <Input id="litres" type="number" value={litres} onChange={(e) => setLitres(e.target.value)} placeholder="2012" required />
@@ -696,7 +628,7 @@ function EditExpenseDialog({ expense, farmId, onSaved }: { expense: Expense; far
 
   return (
     <form onSubmit={handleSave} className="space-y-4">
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor="edit-date">{t('common.date')}</Label>
           <Input id="edit-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
@@ -791,7 +723,7 @@ function EditSaleDialog({ sale, farmId, onSaved }: { sale: Sale; farmId: string;
 
   return (
     <form onSubmit={handleSave} className="space-y-4">
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor="edit-sale-date">{t('common.date')}</Label>
           <Input id="edit-sale-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
@@ -801,7 +733,7 @@ function EditSaleDialog({ sale, farmId, onSaved }: { sale: Sale; farmId: string;
           <Input id="edit-customer" value={customer} onChange={(e) => setCustomer(e.target.value)} />
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor="edit-litres">{t('finance.label.litresPlain')}</Label>
           <Input id="edit-litres" type="number" value={litres} onChange={(e) => setLitres(e.target.value)} required />
