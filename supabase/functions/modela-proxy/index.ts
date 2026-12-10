@@ -6,69 +6,29 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client-Info, Apikey",
 };
 
-const MODELA_BASE = Deno.env.get("MODELA_API_BASE_URL") || "https://www.modelainsurance.com/api/v1";
+const MODELA_BASE = "https://sandbox.invalid/api/v1"; // Path template only; all outbound requests are routed by modelaFetch to MODELA_SANDBOX_BASE.
+const MODELA_SANDBOX_BASE = (Deno.env.get("MODELA_SANDBOX_BASE_URL") || "https://www.modelainsurance.com/api/v1/sandbox").replace(/\/+$/, "");
+const MODELA_SANDBOX_PARTNER = "dairiq";
 
 // ---------------------------------------------------------------------------
 // Token management: Modela uses bearer-token auth. The token is fetched on
 // demand and cached in the database (module-level state is NOT shared across
 // invocations). The cache row is a singleton keyed by a boolean PK.
 // ---------------------------------------------------------------------------
-async function getModelaToken(supabase: ReturnType<typeof createClient>): Promise<{ token: string; sandbox: boolean; error?: string } | null> {
-  const username = Deno.env.get("MODELA_USERNAME");
-  const password = Deno.env.get("MODELA_PASSWORD");
-
-  if (!username || !password) {
-    return { token: "", sandbox: true };
+async function getModelaToken(_supabase: ReturnType<typeof createClient>): Promise<{ token: string; sandbox: boolean; mock: boolean; error?: string }> {
+  // This function is deployed to the staging Supabase project only.
+  // Never fall back to production credentials or a production token cache.
+  const environment = Deno.env.get("MODELA_ENVIRONMENT") || "staging";
+  if (environment !== "staging") {
+    return { token: "", sandbox: true, mock: false, error: "Staging Modela proxy refuses non-staging environment configuration." };
   }
 
-  // Check cache first
-  const { data: cached } = await supabase
-    .from("modela_token_cache")
-    .select("token, expires_at")
-    .eq("id", true)
-    .maybeSingle();
-
-  if (cached && cached.token && new Date(cached.expires_at) > new Date(Date.now() + 60000)) {
-    return { token: cached.token, sandbox: false };
+  const sandboxKey = Deno.env.get("MODELA_SANDBOX_KEY");
+  if (!sandboxKey) {
+    return { token: "", sandbox: true, mock: false, error: "MODELA_SANDBOX_KEY is not configured for staging. No Modela request was sent." };
   }
 
-  let res: Response;
-  try {
-    res = await fetch(`${MODELA_BASE}/auth/token`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username, password }),
-    });
-  } catch (e) {
-    return { token: "", sandbox: false, error: `Network error contacting Modela: ${(e as Error).message}` };
-  }
-
-  if (!res.ok) {
-    const errText = await res.text();
-    console.error("[modela-proxy] Auth failed:", res.status, errText);
-    return { token: "", sandbox: false, error: `Modela auth HTTP ${res.status}: ${errText.slice(0, 300)}` };
-  }
-
-  const data = await res.json();
-  const token = data.access || data.access_token || data.token;
-  if (!token) {
-    console.error("[modela-proxy] No token in auth response. Keys: " + Object.keys(data).join(", "));
-    return { token: "", sandbox: false, error: `No token field in auth response. Response keys: ${Object.keys(data).join(", ")}. Full response: ${JSON.stringify(data).slice(0, 300)}` };
-  }
-
-  // Token TTL is ~10 minutes; cache for 8 minutes to refresh before expiry
-  const expiresAt = new Date(Date.now() + 8 * 60 * 1000).toISOString();
-  try {
-    await supabase.from("modela_token_cache").upsert({
-      id: true,
-      token,
-      expires_at: expiresAt,
-    });
-  } catch (e) {
-    console.error("[modela-proxy] Token cache write failed:", (e as Error).message);
-  }
-
-  return { token, sandbox: false };
+  return { token: sandboxKey, sandbox: true, mock: false };
 }
 
 // ---------------------------------------------------------------------------
@@ -130,6 +90,20 @@ function sandboxResponse(action: string, body?: unknown) {
   }
 }
 
+async function modelaFetch(auth: { token: string; sandbox: boolean; mock?: boolean }, input: string, init: RequestInit = {}): Promise<Response> {
+  if (!auth.sandbox) return fetch(input, init);
+  const parsed = new URL(input);
+  let path = parsed.pathname.replace(/^\/api\/v1/, "").replace(/^\/insurance\/orders/, "/orders");
+  path = path.replace(/\/+$/, "") || "/";
+  const headers = new Headers(init.headers || {});
+  headers.delete("Authorization");
+  headers.set("X-Modela-Sandbox-Partner", MODELA_SANDBOX_PARTNER);
+  headers.set("X-Modela-Sandbox-Key", auth.token);
+  if (init.method?.toUpperCase() === "POST" && !headers.has("Idempotency-Key")) headers.set("Idempotency-Key", "dairiq-" + crypto.randomUUID());
+  if (init.body && !headers.has("Content-Type") && !(init.body instanceof FormData)) headers.set("Content-Type", "application/json");
+  return fetch(MODELA_SANDBOX_BASE + path, { ...init, headers });
+}
+
 // ---------------------------------------------------------------------------
 // Partner UUID resolution: Modela's identity endpoint returns a partners
 // array. We find the DairiQ partner and extract its UUID for use in order
@@ -137,9 +111,9 @@ function sandboxResponse(action: string, body?: unknown) {
 // ---------------------------------------------------------------------------
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-async function resolvePartnerUuid(token: string): Promise<string> {
-  const res = await fetch(`${MODELA_BASE}/insurance/orders/identity`, {
-    headers: { Authorization: `Bearer ${token}` },
+async function resolvePartnerUuid(auth: { token: string; sandbox: boolean; mock: boolean }): Promise<string> {
+  const res = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/identity`, {
+    headers: { Authorization: `Bearer ${auth.token}` },
   });
   if (!res.ok) {
     const text = await res.text();
@@ -186,6 +160,110 @@ async function logRequest(
     p_processing_status: processingStatus,
     p_response_time_ms: responseTimeMs,
   });
+}
+
+
+// ---------------------------------------------------------------------------
+// Synthetic sandbox lifecycle automation.
+// Started only after a verified quote has been accepted and Modela has returned
+// payment_pending. Every transition is read-before-write, idempotent, then
+// independently verified with GET /orders/{id} before DairiQ is updated.
+// This helper must never be used for production orders.
+// ---------------------------------------------------------------------------
+async function advanceSyntheticSandboxLifecycle(
+  admin: ReturnType<typeof createClient>,
+  auth: { token: string; sandbox: boolean; mock?: boolean },
+  applicationId: string,
+  orderId: string,
+): Promise<void> {
+  if (!auth.sandbox || auth.mock) throw new Error("Automatic lifecycle is restricted to the configured synthetic sandbox.");
+
+  const nextState: Record<string, string> = {
+    payment_pending: "payment_received",
+    payment_received: "settlement_pending",
+    settlement_pending: "issuance_pending",
+    issuance_pending: "issued",
+    issued: "active",
+  };
+  const applicationStatus: Record<string, string> = {
+    payment_received: "PAYMENT_CONFIRMED",
+    settlement_pending: "SETTLEMENT_PENDING",
+    issuance_pending: "POLICY_ISSUANCE_PENDING",
+    issued: "POLICY_ISSUANCE_PENDING",
+    active: "POLICY_ISSUANCE_PENDING",
+  };
+
+  for (let step = 0; step < 5; step++) {
+    const readStarted = Date.now();
+    const orderRes = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/${orderId}/`, {
+      headers: { Authorization: `Bearer ${auth.token}` },
+    });
+    const orderRaw = await orderRes.text();
+    let order: Record<string, unknown> = {};
+    try { order = JSON.parse(orderRaw); } catch { order = { raw: orderRaw }; }
+    await logRequest(admin, `GET /orders/${orderId}/ (automatic lifecycle preflight)`, "GET", applicationId, orderId, orderRes.status, orderRes.ok ? null : orderRaw.slice(0, 500), 0, orderRes.ok ? "COMPLETED" : "FAILED", Date.now() - readStarted);
+    if (!orderRes.ok) throw new Error(`Modela lifecycle preflight failed (HTTP ${orderRes.status}).`);
+    if (order.environment !== "sandbox" || order.synthetic !== true || order.cover_in_force !== false) {
+      throw new Error("Modela order did not satisfy the required synthetic sandbox boundary; automatic progression stopped.");
+    }
+
+    const current = String(order.status || "").toLowerCase();
+    if (current === "active") {
+      console.log("[modela-proxy] Synthetic lifecycle completed; cover remains out of force.", { applicationId, orderId });
+      return;
+    }
+    const target = nextState[current];
+    if (!target) {
+      // Exception outcomes and unexpected states are intentionally left for
+      // the normal exception/recovery workflow rather than forced forward.
+      console.log("[modela-proxy] Synthetic lifecycle paused at non-happy-path state.", { applicationId, orderId, current });
+      return;
+    }
+
+    const advanceStarted = Date.now();
+    const advanceRes = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/${orderId}/advance/`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Idempotency-Key": `dairiq-insurance-auto-advance-${applicationId}-${target}`,
+      },
+      body: JSON.stringify({ next_state: target }),
+    });
+    const advanceRaw = await advanceRes.text();
+    await logRequest(admin, `POST /orders/${orderId}/advance (automatic: ${target})`, "POST", applicationId, orderId, advanceRes.status, advanceRes.ok ? null : advanceRaw.slice(0, 1000), 0, advanceRes.ok ? "COMPLETED" : "FAILED", Date.now() - advanceStarted);
+    if (!advanceRes.ok) throw new Error(`Modela sandbox transition to ${target} failed (HTTP ${advanceRes.status}): ${advanceRaw.slice(0, 300)}`);
+
+    const verifyStarted = Date.now();
+    const verifyRes = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/${orderId}/`, {
+      headers: { Authorization: `Bearer ${auth.token}` },
+    });
+    const verifyRaw = await verifyRes.text();
+    let verified: Record<string, unknown> = {};
+    try { verified = JSON.parse(verifyRaw); } catch { verified = { raw: verifyRaw }; }
+    await logRequest(admin, `GET /orders/${orderId}/ (automatic lifecycle verification: ${target})`, "GET", applicationId, orderId, verifyRes.status, verifyRes.ok ? null : verifyRaw.slice(0, 500), 0, verifyRes.ok ? "COMPLETED" : "FAILED", Date.now() - verifyStarted);
+    if (!verifyRes.ok || String(verified.status || "").toLowerCase() !== target ||
+        verified.environment !== "sandbox" || verified.synthetic !== true || verified.cover_in_force !== false) {
+      throw new Error(`Modela transition to ${target} could not be independently verified; DairiQ was not advanced.`);
+    }
+
+    const update: Record<string, unknown> = {
+      status: applicationStatus[target],
+      modela_status: target,
+      modela_response: verified,
+    };
+    if (target === "payment_received") update.payment_confirmed_at = new Date().toISOString();
+    const { error: updateError } = await admin.from("insurance_applications").update(update).eq("id", applicationId);
+    if (updateError) throw new Error(`Modela confirmed ${target}, but DairiQ persistence failed: ${updateError.message}`);
+
+    const { error: eventError } = await admin.rpc("record_insurance_event", {
+      p_application_id: applicationId,
+      p_event_type: target,
+      p_event_description: "Modela synthetic sandbox state automatically verified as " + target,
+      p_modela_status: target,
+      p_event_data: verified,
+    });
+    if (eventError) throw new Error(`Modela confirmed ${target}, but the DairiQ lifecycle event could not be recorded: ${eventError.message}`);
+  }
 }
 
 Deno.serve(async (req: Request) => {
@@ -252,14 +330,14 @@ Deno.serve(async (req: Request) => {
         sandbox: false,
         timestamp: new Date().toISOString(),
         total_ms: 0,
-        debug: { rawPath, action, credentialsConfigured: !!(Deno.env.get("MODELA_USERNAME") && Deno.env.get("MODELA_PASSWORD")) },
+        debug: { rawPath, action, sandboxKeyConfigured: !!Deno.env.get("MODELA_SANDBOX_KEY") },
       };
 
       try {
         const auth = await getModelaToken(admin);
 
         if (!auth) {
-          report.authentication.detail = "Authentication failed — check MODELA_USERNAME and MODELA_PASSWORD";
+          report.authentication.detail = "Staging sandbox authentication failed — check MODELA_SANDBOX_KEY";
           report.total_ms = Date.now() - startTimeTotal;
           try { await logRequest(admin, "connect (auth failed)", "POST", null, null, 401, "Auth failed", 0, "FAILED", report.total_ms); } catch {}
           return json({ ...report, connected: false }, 200);
@@ -272,8 +350,8 @@ Deno.serve(async (req: Request) => {
           return json({ ...report, connected: false }, 200);
         }
 
-        if (auth.sandbox) {
-          report.authentication = { success: false, detail: "Sandbox mode — MODELA_USERNAME/MODELA_PASSWORD not configured" };
+        if (auth.mock) {
+          report.authentication = { success: false, detail: "Sandbox mode — staging sandbox credentials are not configured" };
           report.identity = { success: false, detail: "Skipped (sandbox)" };
           report.products = { success: false, detail: "Skipped (sandbox)" };
           report.sandbox = true;
@@ -281,12 +359,13 @@ Deno.serve(async (req: Request) => {
           return json(report);
         }
 
-        report.authentication = { success: true, detail: "Authenticated successfully" };
+        report.authentication = { success: true, detail: auth.sandbox ? "Modela sandbox key configured; using server-side sandbox headers" : "Authenticated successfully" };
+        report.sandbox = auth.sandbox;
 
         // Step 2: Identity
         try {
           const idStart = Date.now();
-          const idRes = await fetch(`${MODELA_BASE}/insurance/orders/identity`, {
+          const idRes = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/identity`, {
             headers: { Authorization: `Bearer ${auth.token}` },
           });
           const idElapsed = Date.now() - idStart;
@@ -307,7 +386,7 @@ Deno.serve(async (req: Request) => {
         // Step 3: Products
         try {
           const prodStart = Date.now();
-          const prodRes = await fetch(`${MODELA_BASE}/insurance/orders/products`, {
+          const prodRes = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/products`, {
             headers: { Authorization: `Bearer ${auth.token}` },
           });
           const prodElapsed = Date.now() - prodStart;
@@ -322,7 +401,11 @@ Deno.serve(async (req: Request) => {
 
             // Cache products — non-blocking, don't fail the test if caching has issues
             try {
-              for (const p of products) {
+              if (auth.sandbox) {
+        // Staging must expose only the synthetic sandbox product; retain real products but hide them.
+        await admin.from("insurance_products").update({ is_active: false }).neq("modela_product_id", "SYNTHETIC-LIVESTOCK");
+      }
+      for (const p of products) {
                 const prod = p as Record<string, unknown>;
                 await admin.from("insurance_products").upsert({
                   modela_product_id: String(prod.code || prod.id || prod.product_id),
@@ -331,7 +414,7 @@ Deno.serve(async (req: Request) => {
                   cover_options: Array.isArray(prod.requirements) ? prod.requirements.filter((r: Record<string, unknown>) => String(r.path || "").startsWith("cover.")) : [],
                   required_fields: Array.isArray(prod.requirements) ? prod.requirements : [],
                   required_documents: Array.isArray(prod.document_kinds) ? prod.document_kinds.map((d: string) => ({ type: d, label: d, required: true })) : [],
-                  is_active: true,
+                  is_active: auth.sandbox ? String(prod.code || prod.id || prod.product_id) === "SYNTHETIC-LIVESTOCK" : true,
                   raw: prod,
                   cached_at: new Date().toISOString(),
                 }, { onConflict: "modela_product_id" });
@@ -359,14 +442,14 @@ Deno.serve(async (req: Request) => {
     // --- Products (no ownership check needed; cached catalogue) ---
     if (action === "products") {
       const auth = await getModelaToken(admin);
-      if (!auth) return json({ error: "Modela authentication failed" }, 502);
+      if (!auth || auth.error) return json({ error: auth?.error || "Modela sandbox authentication failed" }, 503);
 
-      if (auth.sandbox) {
+      if (auth.mock) {
         const mock = sandboxResponse("products");
         return json(mock);
       }
 
-      const res = await fetch(`${MODELA_BASE}/insurance/orders/products`, {
+      const res = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/products`, {
         headers: { Authorization: `Bearer ${auth.token}` },
       });
       const elapsed = Date.now() - startTime;
@@ -379,6 +462,10 @@ Deno.serve(async (req: Request) => {
 
       const data = await res.json();
       const products = Array.isArray(data) ? data : (Array.isArray(data.products) ? data.products : []);
+      if (auth.sandbox) {
+        // Staging must expose only the synthetic sandbox product; retain real products but hide them.
+        await admin.from("insurance_products").update({ is_active: false }).neq("modela_product_id", "SYNTHETIC-LIVESTOCK");
+      }
       for (const p of products) {
         const prod = p as Record<string, unknown>;
         await admin.from("insurance_products").upsert({
@@ -388,22 +475,22 @@ Deno.serve(async (req: Request) => {
           cover_options: Array.isArray(prod.requirements) ? prod.requirements.filter((r: Record<string, unknown>) => String(r.path || "").startsWith("cover.")) : [],
           required_fields: Array.isArray(prod.requirements) ? prod.requirements : [],
           required_documents: Array.isArray(prod.document_kinds) ? prod.document_kinds.map((d: string) => ({ type: d, label: d, required: true })) : [],
-          is_active: true,
+          is_active: auth.sandbox ? String(prod.code || prod.id || prod.product_id) === "SYNTHETIC-LIVESTOCK" : true,
           raw: prod,
           cached_at: new Date().toISOString(),
         }, { onConflict: "modela_product_id" });
       }
 
-      return json({ products, sandbox: false });
+      return json({ products, sandbox: auth.sandbox, synthetic: auth.sandbox, cover_in_force: false });
     }
 
     // --- Identity verification (admin connection test) ---
     if (action === "identity") {
       const auth = await getModelaToken(admin);
-      if (!auth) return json({ error: "Modela authentication failed", connected: false }, 502);
-      if (auth.sandbox) return json({ ...sandboxResponse("identity"), connected: false, sandbox: true });
+      if (!auth || auth.error) return json({ error: auth?.error || "Modela sandbox authentication failed", connected: false }, 503);
+      if (auth.mock) return json({ ...sandboxResponse("identity"), connected: false, sandbox: true });
 
-      const res = await fetch(`${MODELA_BASE}/insurance/orders/identity`, {
+      const res = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/identity`, {
         headers: { Authorization: `Bearer ${auth.token}` },
       });
       const elapsed = Date.now() - startTime;
@@ -415,12 +502,12 @@ Deno.serve(async (req: Request) => {
       }
 
       const data = await res.json();
-      return json({ ...data, connected: true, sandbox: false });
+      return json({ ...data, connected: true, sandbox: auth.sandbox, synthetic: auth.sandbox, cover_in_force: false });
     }
 
     // --- All other actions require an application_id ---
     const applicationId = body.application_id || segments[1] || null;
-    if (!applicationId && ["submit", "upload", "request-quote", "pay", "status", "events"].includes(action)) {
+    if (!applicationId && ["submit", "upload", "request-quote", "pay", "status", "events", "advance"].includes(action)) {
       return json({ error: "application_id is required" }, 400);
     }
 
@@ -453,7 +540,7 @@ Deno.serve(async (req: Request) => {
         .eq("application_id", applicationId)
         .order("sequence");
 
-      if (auth.sandbox) {
+      if (auth.mock) {
         const mock = sandboxResponse("submit", applicationId) as Record<string, unknown>;
         const mockOrderId = mock.order_id as string;
         await admin.from("insurance_applications").update({
@@ -476,7 +563,7 @@ Deno.serve(async (req: Request) => {
       // Modela requires a UUID here — the display name is not accepted.
       let partnerUuid = "";
       try {
-        partnerUuid = await resolvePartnerUuid(auth.token);
+        partnerUuid = await resolvePartnerUuid(auth);
       } catch (e) {
         console.error("[modela-proxy] Partner UUID resolution failed:", (e as Error).message);
         return json({ error: `Could not resolve partner UUID: ${(e as Error).message}` }, 502);
@@ -528,9 +615,9 @@ Deno.serve(async (req: Request) => {
         capacity: declarations.capacity || "",
       };
 
-      const payload = {
+      let payload: Record<string, unknown> = {
         partner: partnerUuid,
-        product: appRow.modela_product_id,
+        product: auth.sandbox ? "SYNTHETIC-LIVESTOCK" : appRow.modela_product_id,
         application: {
           proposer: {
             name: proposer.name || "",
@@ -571,7 +658,12 @@ Deno.serve(async (req: Request) => {
         },
       };
 
-      const res = await fetch(`${MODELA_BASE}/insurance/orders/`, {
+      if (auth.sandbox) {
+        const syntheticRef = String(applicationId).replace(/[^a-zA-Z0-9-]/g, "").slice(0, 32);
+        payload = { partner_reference: "SYN-FARMER-" + syntheticRef, animal_reference: "SYN-COW-" + syntheticRef, insurer_premium: "10000.00" };
+      }
+
+      const res = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${auth.token}`,
@@ -611,7 +703,7 @@ Deno.serve(async (req: Request) => {
         p_event_data: resData,
       });
 
-      return json({ ...resData, sandbox: false });
+      return json({ ...resData, sandbox: auth.sandbox, synthetic: auth.sandbox, cover_in_force: false });
     }
 
     // --- Upload document ---
@@ -622,7 +714,7 @@ Deno.serve(async (req: Request) => {
       const { document_id } = body;
       if (!document_id) return json({ error: "document_id is required" }, 400);
 
-      const { data: appRow } = await admin.from("insurance_applications").select("modela_order_id").eq("id", applicationId).maybeSingle();
+      const { data: appRow } = await admin.from("insurance_applications").select("modela_order_id, status").eq("id", applicationId).maybeSingle();
       if (!appRow?.modela_order_id) return json({ error: "Application must be submitted before uploading documents" }, 400);
 
       const { data: docRow } = await admin.from("insurance_documents").select("file_path, file_name, document_type, upload_status, modela_idempotency_key").eq("id", document_id).maybeSingle();
@@ -660,7 +752,7 @@ Deno.serve(async (req: Request) => {
         return json({ error: "Could not read the stored document" }, 500);
       }
 
-      if (auth.sandbox) {
+      if (auth.mock) {
         const mock = sandboxResponse("upload");
         await admin.from("insurance_documents").update({
           modela_document_id: "mock-doc-" + Date.now(),
@@ -671,19 +763,58 @@ Deno.serve(async (req: Request) => {
         return json(mock);
       }
 
-      // Upload to Modela as multipart form data. The "kind" field tells
-      // Modela which kind of document this is — confirmed by testing against
-      // the live API (the product schema uses "document_kinds" but the
-      // multipart upload field is singular "kind"). The Idempotency-Key
-      // header is required by Modela for document uploads — it deduplicates
-      // retries. Content-Type is intentionally omitted so fetch sets the
-      // multipart boundary automatically.
-      console.log("[modela-proxy] Upload kind:", docType, "file_name:", docRow.file_name, "order_id:", appRow.modela_order_id);
+      // Sandbox accepts only Modela's fixed synthetic PDF fixture. Keep the
+      // farmer's original document in its existing storage path, but fetch
+      // and retain the exact Modela fixture separately for the sandbox upload.
+      // Production continues to upload the farmer-provided PDF unchanged.
+      let modelaFile: Blob = fileData;
+      let modelaFileName = docRow.file_name;
+      let fixtureStoragePath: string | null = null;
+
+      if (auth.sandbox) {
+        const fixtureStartedAt = Date.now();
+        const fixtureRes = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/document-fixture`);
+        if (!fixtureRes.ok) {
+          const fixtureError = await fixtureRes.text();
+          await admin.from("insurance_documents").update({ upload_status: "pending" }).eq("id", document_id);
+          await logRequest(admin, "GET /orders/document-fixture", "GET", applicationId, appRow.modela_order_id, fixtureRes.status, fixtureError.slice(0, 500), 0, "FAILED", Date.now() - fixtureStartedAt);
+          return json({ error: "Could not retrieve Modela's synthetic document fixture", status: fixtureRes.status }, 502);
+        }
+
+        const fixtureBytes = await fixtureRes.arrayBuffer();
+        const fixtureHeader = new Uint8Array(fixtureBytes.slice(0, 5));
+        const fixtureSignature = new TextDecoder().decode(fixtureHeader);
+        if (fixtureSignature !== "%PDF-" || fixtureBytes.byteLength === 0 || fixtureBytes.byteLength > 1024 * 1024) {
+          await admin.from("insurance_documents").update({ upload_status: "pending" }).eq("id", document_id);
+          await logRequest(admin, "GET /orders/document-fixture", "GET", applicationId, appRow.modela_order_id, fixtureRes.status, "Fixture response was not a valid PDF within 1 MiB", 0, "FAILED", Date.now() - fixtureStartedAt);
+          return json({ error: "Modela returned an invalid or oversized synthetic PDF fixture" }, 502);
+        }
+
+        fixtureStoragePath = `sandbox-fixtures/${applicationId}/${document_id}.pdf`;
+        const fixtureBlob = new Blob([fixtureBytes], { type: "application/pdf" });
+        const { error: fixtureStoreError } = await admin.storage.from("insurance-documents").upload(
+          fixtureStoragePath,
+          fixtureBlob,
+          { contentType: "application/pdf", upsert: true },
+        );
+        if (fixtureStoreError) {
+          await admin.from("insurance_documents").update({ upload_status: "pending" }).eq("id", document_id);
+          return json({ error: "Could not securely retain Modela's synthetic fixture in staging storage" }, 500);
+        }
+
+        await logRequest(admin, "GET /orders/document-fixture", "GET", applicationId, appRow.modela_order_id, fixtureRes.status, null, 0, "COMPLETED", Date.now() - fixtureStartedAt);
+        modelaFile = fixtureBlob;
+        modelaFileName = `modela-synthetic-${docType}.pdf`;
+      }
+
+      // Upload multipart form data with the document kind and persisted
+      // idempotency key. Content-Type is omitted so fetch sets the boundary.
+      console.log("[modela-proxy] Upload kind:", docType, "file_name:", modelaFileName, "order_id:", appRow.modela_order_id, "sandbox:", auth.sandbox);
       const formData = new FormData();
-      formData.append("file", new Blob([fileData], { type: "application/pdf" }), docRow.file_name);
+      formData.append("file", modelaFile, modelaFileName);
       formData.append("kind", docType);
 
-      const res = await fetch(`${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/documents/`, {
+      const res = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/documents/`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${auth.token}`,
@@ -718,7 +849,7 @@ Deno.serve(async (req: Request) => {
         rejection_reason: null,
       }).eq("id", document_id);
 
-      return json({ ...resData, sandbox: false, document_type: docType });
+      return json({ ...resData, sandbox: auth.sandbox, synthetic: auth.sandbox, cover_in_force: false, document_type: docType, source_document_retained: true, fixture_stored: !!fixtureStoragePath });
     }
 
     // --- Request quote ---
@@ -727,7 +858,7 @@ Deno.serve(async (req: Request) => {
       if (!auth) return json({ error: "Modela authentication failed" }, 502);
 
       const { data: appRow } = await admin.from("insurance_applications")
-        .select("modela_order_id, quote_idempotency_key, status")
+        .select("modela_order_id, quote_idempotency_key, status, quote_requested_at, unsigned_proposal_path, proposal_signed")
         .eq("id", applicationId)
         .maybeSingle();
       if (!appRow?.modela_order_id) return json({ error: "Application must be submitted first" }, 400);
@@ -736,7 +867,28 @@ Deno.serve(async (req: Request) => {
       // has been submitted to Modela, reject the duplicate call. The client
       // must wait for the existing request to complete or fail before retrying.
       if (appRow.status === "QUOTE_PENDING" || appRow.status === "UNDERWRITING") {
-        return json({ error: "A quote request is already in progress. Wait for it to complete before requesting again.", status: appRow.status }, 409);
+        // A previously accepted request is resumable, never submit a second POST.
+        let acceptedAt: string | null = null;
+        const { data: priorRequest } = await admin.from("integration_log")
+          .select("request_timestamp")
+          .eq("application_id", applicationId)
+          .eq("request_method", "POST")
+          .gte("http_status", 200).lt("http_status", 300)
+          .ilike("api_endpoint", "%request-quote%")
+          .order("request_timestamp", { ascending: false }).limit(1).maybeSingle();
+        acceptedAt = priorRequest?.request_timestamp || null;
+        if (!appRow.quote_requested_at && acceptedAt) {
+          await admin.from("insurance_applications").update({ quote_requested_at: acceptedAt }).eq("id", applicationId);
+        }
+        return json({
+          accepted: true,
+          existing_request: true,
+          resumable: !!(appRow.quote_requested_at || acceptedAt),
+          status: appRow.status,
+          quote_requested_at: appRow.quote_requested_at || acceptedAt,
+          message: "The existing quote request has already been accepted. Continuing status checks; no duplicate request was sent.",
+          poll_interval_ms: 15000,
+        }, 202);
       }
 
       // Gate quote requests on mandatory document uploads. Modela rejects quote
@@ -749,9 +901,9 @@ Deno.serve(async (req: Request) => {
         .eq("upload_status", "confirmed");
       const confirmedTypes = new Set((confirmedDocs || []).map((d) => d.document_type));
       const missingDocs = requiredDocTypes.filter((t) => !confirmedTypes.has(t));
-      if (missingDocs.length > 0) {
+      if (missingDocs.length > 0 || !appRow.proposal_signed || !appRow.unsigned_proposal_path) {
         return json({
-          error: "All five mandatory documents must be uploaded and confirmed before requesting a quote.",
+          error: "Generate and save the unsigned proposal, upload the signed proposal and all four supporting documents, and wait for all five to be confirmed before requesting a quote.",
           missing_documents: missingDocs,
         }, 400);
       }
@@ -767,7 +919,7 @@ Deno.serve(async (req: Request) => {
           .eq("id", applicationId);
       }
 
-      if (auth.sandbox) {
+      if (auth.mock) {
         const mock = sandboxResponse("request-quote") as Record<string, unknown>;
         const q = mock.quote as Record<string, unknown>;
         await admin.from("insurance_quotes").insert({
@@ -796,13 +948,19 @@ Deno.serve(async (req: Request) => {
         return json(mock);
       }
 
-      // Mark as pending before sending to Modela to prevent duplicate submissions.
-      await admin.from("insurance_applications").update({
-        status: "QUOTE_PENDING",
-        quote_requested_at: new Date().toISOString(),
+      // UNDERWRITING is the valid persisted state while Modela processes a quote.
+      // Do not use QUOTE_PENDING: it is not part of insurance_applications_status_check.
+      const quoteRequestStartedAt = new Date().toISOString();
+      const { error: pendingStateError } = await admin.from("insurance_applications").update({
+        status: "UNDERWRITING",
+        modela_status: "quote_request_pending",
+        quote_requested_at: quoteRequestStartedAt,
       }).eq("id", applicationId);
+      if (pendingStateError) {
+        return json({ error: "Could not start quote request", detail: pendingStateError.message }, 500);
+      }
 
-      const res = await fetch(`${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/request-quote/`, {
+      const res = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/request-quote/`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${auth.token}`,
@@ -824,6 +982,7 @@ Deno.serve(async (req: Request) => {
         // so a retry sends the same key — Modela deduplicates.
         await admin.from("insurance_applications").update({
           status: "SUBMITTED",
+          quote_requested_at: null,
         }).eq("id", applicationId);
         const missingDocs = resData.missing_documents as string[] | undefined;
         return json({ error: "Quote request failed", detail: resText.slice(0, 1000), status: res.status, field_errors: resData, missing_documents: missingDocs }, 502);
@@ -831,9 +990,13 @@ Deno.serve(async (req: Request) => {
 
       // Determine the application lifecycle state from Modela's actual response.
       // Do NOT assume HTTP 200 means the insurer has completed underwriting.
-      const modelaStatus = String(resData.status || resData.quote_status || "").toLowerCase();
+      const modelaStatus = String(
+        resData.status || resData.quote_status || resData.carrier_request_status || ""
+      ).toLowerCase();
       let newStatus = "UNDERWRITING";
-      let eventDescription = "Quote request submitted to insurer, underwriting in progress";
+      let eventDescription = auth.sandbox
+        ? "Synthetic quote request accepted by Modela sandbox; awaiting quote data"
+        : "Quote request submitted to insurer, underwriting in progress";
       let eventType = "quote_requested";
 
       if (modelaStatus.includes("available") || modelaStatus.includes("ready") || resData.quote || resData.premium != null) {
@@ -875,10 +1038,14 @@ Deno.serve(async (req: Request) => {
         });
       }
 
-      await admin.from("insurance_applications").update({
+      const { error: lifecycleUpdateError } = await admin.from("insurance_applications").update({
         status: newStatus,
         modela_status: modelaStatus || newStatus.toLowerCase(),
       }).eq("id", applicationId);
+      if (lifecycleUpdateError) {
+        console.error("[modela-proxy] Quote lifecycle persistence failed:", lifecycleUpdateError.message);
+        return json({ error: "Quote request was accepted but application state could not be saved", accepted: true, detail: lifecycleUpdateError.message }, 500);
+      }
 
       await admin.rpc("record_insurance_event", {
         p_application_id: applicationId,
@@ -888,7 +1055,16 @@ Deno.serve(async (req: Request) => {
         p_event_data: resData,
       });
 
-      return json({ ...resData, sandbox: false, application_status: newStatus });
+      return json({
+        ...resData,
+        sandbox: auth.sandbox,
+        synthetic: auth.sandbox,
+        cover_in_force: auth.sandbox ? false : resData.cover_in_force === true,
+        application_status: newStatus,
+        modela_status: modelaStatus || "underwriting",
+        quote_available: newStatus === "QUOTATION_AVAILABLE",
+        poll_interval_ms: newStatus === "QUOTATION_AVAILABLE" ? 0 : 15000,
+      }, res.status === 202 ? 202 : 200);
     }
 
     // --- Pay (accept quote and trigger M-Pesa) ---
@@ -896,7 +1072,7 @@ Deno.serve(async (req: Request) => {
       const auth = await getModelaToken(admin);
       if (!auth) return json({ error: "Modela authentication failed" }, 502);
 
-      const { accepted_total, fee_accepted, terms_accepted, accepted_quote_ref } = body;
+      const { accepted_total, fee_accepted, partner_fee_accepted = true, terms_accepted, accepted_quote_ref } = body;
       if (accepted_total == null || fee_accepted == null || terms_accepted == null || !accepted_quote_ref) {
         return json({ error: "Missing required payment fields: accepted_total, fee_accepted, terms_accepted, accepted_quote_ref" }, 400);
       }
@@ -904,7 +1080,7 @@ Deno.serve(async (req: Request) => {
       const { data: appRow } = await admin.from("insurance_applications").select("modela_order_id").eq("id", applicationId).maybeSingle();
       if (!appRow?.modela_order_id) return json({ error: "Application must be submitted first" }, 400);
 
-      if (auth.sandbox) {
+      if (auth.mock) {
         const mock = sandboxResponse("pay") as Record<string, unknown>;
         const payment = mock.payment as Record<string, unknown>;
         await admin.from("insurance_applications").update({
@@ -917,24 +1093,24 @@ Deno.serve(async (req: Request) => {
           status: "ACCEPTED",
           accepted_total,
           fee_accepted,
+          partner_fee_accepted,
           terms_accepted,
           accepted_quote_ref,
           accepted_at: new Date().toISOString(),
         }).eq("application_id", applicationId).order("created_at", { ascending: false }).limit(1);
         await admin.rpc("record_insurance_event", {
           p_application_id: applicationId,
-          p_event_type: "payment_initiated",
-          p_event_description: "M-Pesa prompt sent (sandbox mock)",
+          p_event_type: "payment_initiated",          p_event_description: "M-Pesa prompt sent (sandbox mock)",
           p_modela_status: "payment_initiated",
           p_event_data: mock,
         });
         return json(mock);
       }
 
-      const res = await fetch(`${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/pay/`, {
+      const res = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/pay/`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${auth.token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ accepted_total, fee_accepted, terms_accepted, accepted_quote_ref }),
+        headers: { Authorization: `Bearer ${auth.token}`, "Content-Type": "application/json", "Idempotency-Key": "dairiq-insurance-pay-" + applicationId },
+        body: JSON.stringify({ accepted_total, accepted_quote_ref, fee_accepted, partner_fee_accepted, terms_accepted }),
       });
 
       const elapsed = Date.now() - startTime;
@@ -959,6 +1135,7 @@ Deno.serve(async (req: Request) => {
         status: "ACCEPTED",
         accepted_total,
         fee_accepted,
+        partner_fee_accepted,
         terms_accepted,
         accepted_quote_ref,
         accepted_at: new Date().toISOString(),
@@ -967,12 +1144,141 @@ Deno.serve(async (req: Request) => {
       await admin.rpc("record_insurance_event", {
         p_application_id: applicationId,
         p_event_type: "payment_initiated",
-        p_event_description: "M-Pesa payment prompt sent",
+        p_event_description: "Modela sandbox payment initiation accepted; synthetic lifecycle automation started",
         p_modela_status: "payment_initiated",
         p_event_data: resData,
       });
 
-      return json({ ...resData, sandbox: false });
+      // Respond immediately while the verified synthetic lifecycle continues
+      // in the Edge Function background task. This is sandbox-only; live
+      // production payment/settlement/issuance remains provider-event driven.
+      if (auth.sandbox) {
+        EdgeRuntime.waitUntil(
+          advanceSyntheticSandboxLifecycle(admin, auth, applicationId, appRow.modela_order_id)
+            .catch((error) => console.error("[modela-proxy] Automatic synthetic lifecycle stopped:", {
+              applicationId, orderId: appRow.modela_order_id, error: (error as Error).message,
+            })),
+        );
+      }
+
+      return json({ ...resData, sandbox: true, synthetic: true, cover_in_force: false, lifecycle_automation_started: auth.sandbox });
+    }
+
+    if (action === "advance") {
+      // The admin client performs the provider call, so first prove that the
+      // authenticated caller can read this application under its normal RLS.
+      const { data: visibleApplication, error: visibilityError } = await userClient
+        .from("insurance_applications")
+        .select("id")
+        .eq("id", applicationId)
+        .maybeSingle();
+      if (visibilityError || !visibleApplication) return json({ error: "Application not found or access denied" }, 404);
+
+      const auth = await getModelaToken(admin);
+      if (!auth || auth.mock || !auth.sandbox) return json({ error: "Advance is available only with configured Modela sandbox credentials" }, 400);
+      const { data: appRow } = await admin.from("insurance_applications")
+        .select("modela_order_id, status, modela_status")
+        .eq("id", applicationId).maybeSingle();
+      if (!appRow?.modela_order_id) return json({ error: "Application must be submitted first" }, 400);
+
+      const nextState = String(body.next_state || "payment_received").toLowerCase();
+      const happyPath: Record<string, string> = {
+        payment_pending: "payment_received",
+        payment_received: "settlement_pending",
+        settlement_pending: "issuance_pending",
+        issuance_pending: "issued",
+        issued: "active",
+      };
+      const exceptions = ["information_required", "referred", "declined", "quote_expired", "payment_failed", "payment_uncertain", "cancelled", "refund_pending", "refunded"];
+      if (!Object.values(happyPath).includes(nextState) && !exceptions.includes(nextState)) {
+        return json({ error: "Unsupported sandbox state", allowed_states: [...Object.values(happyPath), ...exceptions] }, 400);
+      }
+
+      // Read the authoritative Modela state before advancing. This prevents skipped
+      // lifecycle stages and makes retries safe if the previous POST already landed.
+      const orderRes = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/`, {
+        headers: { Authorization: `Bearer ${auth.token}` },
+      });
+      const orderRaw = await orderRes.text();
+      let order: Record<string, unknown> = {};
+      try { order = JSON.parse(orderRaw); } catch { order = { raw: orderRaw }; }
+      await logRequest(admin, `GET /orders/${appRow.modela_order_id}/ (advance preflight)`, "GET", applicationId, appRow.modela_order_id, orderRes.status, orderRes.ok ? null : orderRaw.slice(0, 500), 0, orderRes.ok ? "COMPLETED" : "FAILED", Date.now() - startTime);
+      if (!orderRes.ok) return json({ error: "Could not verify current Modela sandbox order state", detail: order }, 502);
+
+      const currentState = String(order.status || order.modela_status || "").toLowerCase();
+      if (currentState !== nextState && happyPath[currentState] !== nextState) {
+        return json({
+          error: "Sandbox lifecycle transition is out of sequence",
+          current_state: currentState,
+          requested_state: nextState,
+          next_expected_state: happyPath[currentState] || null,
+          message: "Advance one Modela-confirmed state at a time; no payment or policy state has been changed.",
+        }, 409);
+      }
+      if (currentState === nextState) {
+        return json({ ...order, sandbox: true, synthetic: true, already_at_requested_state: true, cover_in_force: false });
+      }
+
+      const res = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/advance/`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Idempotency-Key": "dairiq-insurance-advance-" + applicationId + "-" + nextState },
+        body: JSON.stringify({ next_state: nextState }),
+      });
+      const raw = await res.text();
+      let data: Record<string, unknown> = {};
+      try { data = JSON.parse(raw); } catch { data = { raw }; }
+      await logRequest(admin, `POST /orders/${appRow.modela_order_id}/advance`, "POST", applicationId, appRow.modela_order_id, res.status, res.ok ? null : raw.slice(0, 1000), 0, res.ok ? "COMPLETED" : "FAILED", Date.now() - startTime);
+      if (!res.ok) return json({ error: "Sandbox state advance failed", detail: data }, 502);
+
+      // Confirm the provider's resulting state with a fresh GET before persisting it.
+      const verifyRes = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/`, {
+        headers: { Authorization: `Bearer ${auth.token}` },
+      });
+      const verifyRaw = await verifyRes.text();
+      let verified: Record<string, unknown> = {};
+      try { verified = JSON.parse(verifyRaw); } catch { verified = { raw: verifyRaw }; }
+      await logRequest(admin, `GET /orders/${appRow.modela_order_id}/ (advance verification)`, "GET", applicationId, appRow.modela_order_id, verifyRes.status, verifyRes.ok ? null : verifyRaw.slice(0, 500), 0, verifyRes.ok ? "COMPLETED" : "FAILED", Date.now() - startTime);
+      if (!verifyRes.ok || String(verified.status || "").toLowerCase() !== nextState) {
+        return json({ error: "Modela accepted the sandbox advance but the resulting state could not be independently verified", accepted: true, requested_state: nextState, provider_response: data, verification: verified, cover_in_force: false }, 502);
+      }
+
+      const statusMap: Record<string, string> = {
+        payment_received: "PAYMENT_CONFIRMED",
+        settlement_pending: "SETTLEMENT_PENDING",
+        issuance_pending: "POLICY_ISSUANCE_PENDING",
+        issued: "POLICY_ISSUANCE_PENDING",
+        active: "POLICY_ISSUANCE_PENDING",
+        information_required: "ADDITIONAL_INFO_REQUIRED",
+        referred: "REFERRED",
+        declined: "REJECTED",
+        quote_expired: "EXPIRED",
+        payment_failed: "PAYMENT_FAILED",
+        payment_uncertain: "PAYMENT_UNCERTAIN",
+        cancelled: "CANCELLED",
+        refund_pending: "REFUND_PENDING",
+        refunded: "REFUNDED",
+      };
+      const update: Record<string, unknown> = {
+        status: statusMap[nextState] || appRow.status,
+        modela_status: nextState,
+        modela_response: verified,
+      };
+      if (["payment_received", "settlement_pending", "issuance_pending", "issued", "active"].includes(nextState)) {
+        update.payment_confirmed_at = new Date().toISOString();
+      }
+      // Synthetic sandbox orders never create policy records or cover dates.
+      // Keep the provider response for audit, but do not persist policy-shaped fixtures.
+      const { error: persistError } = await admin.from("insurance_applications").update(update).eq("id", applicationId);
+      if (persistError) return json({ error: "Modela state was verified but DairiQ could not persist it", accepted: true, detail: persistError.message }, 500);
+
+      await admin.rpc("record_insurance_event", {
+        p_application_id: applicationId,
+        p_event_type: nextState,
+        p_event_description: "Modela sandbox state verified as " + nextState,
+        p_modela_status: nextState,
+        p_event_data: verified,
+      });
+      return json({ ...verified, sandbox: true, synthetic: true, verified: true, cover_in_force: false });
     }
 
     // --- Combined poll (status + events in one call) ---
@@ -983,20 +1289,53 @@ Deno.serve(async (req: Request) => {
       const auth = await getModelaToken(admin);
       if (!auth) return json({ error: "Modela authentication failed" }, 502);
 
-      const { data: appRow } = await admin.from("insurance_applications").select("modela_order_id").eq("id", applicationId).maybeSingle();
+      const { data: appRow } = await admin.from("insurance_applications")
+        .select("modela_order_id, quote_requested_at, unsigned_proposal_path, proposal_signed")
+        .eq("id", applicationId).maybeSingle();
       if (!appRow?.modela_order_id) return json({ error: "Application has not been submitted" }, 400);
+      if (!appRow.unsigned_proposal_path || !appRow.proposal_signed) {
+        return json({ error: "Polling is available only after proposal generation and signed proposal upload." }, 409);
+      }
+      let quoteRequestedAt = appRow.quote_requested_at as string | null;
+      if (!quoteRequestedAt) {
+        // Recover only from a successful, logged POST for this exact application/order.
+        const { data: acceptedRequest } = await admin.from("integration_log")
+          .select("request_timestamp")
+          .eq("application_id", applicationId)
+          .eq("modela_order_id", appRow.modela_order_id)
+          .eq("request_method", "POST")
+          .gte("http_status", 200).lt("http_status", 300)
+          .ilike("api_endpoint", "%request-quote%")
+          .order("request_timestamp", { ascending: false }).limit(1).maybeSingle();
+        quoteRequestedAt = acceptedRequest?.request_timestamp || null;
+        if (quoteRequestedAt) {
+          const { error: repairError } = await admin.from("insurance_applications")
+            .update({ quote_requested_at: quoteRequestedAt, status: "UNDERWRITING", modela_status: "underwriting" })
+            .eq("id", applicationId).is("quote_requested_at", null);
+          if (repairError) return json({ error: "Could not reconcile the accepted quote request timestamp", detail: repairError.message }, 500);
+        }
+      }
+      if (!quoteRequestedAt) {
+        return json({ error: "No successful quote request is recorded. Submit the quote request once all required documents are confirmed." }, 409);
+      }
+      const { data: confirmedDocs } = await admin.from("insurance_documents")
+        .select("document_type").eq("application_id", applicationId).eq("upload_status", "confirmed");
+      const confirmedTypes = new Set((confirmedDocs || []).map((d) => d.document_type));
+      const requiredTypes = ["identity", "kra_pin", "veterinary_health", "signed_proposal", "vaccination"];
+      const missingTypes = requiredTypes.filter((type) => !confirmedTypes.has(type));
+      if (missingTypes.length) return json({ error: "Polling is blocked until all required documents are confirmed.", missing_documents: missingTypes }, 409);
 
-      if (auth.sandbox) {
+      if (auth.mock) {
         const mock = sandboxResponse("status", appRow.modela_order_id);
         return json(mock);
       }
 
       // Fetch order and events in parallel
       const [orderRes, eventsRes] = await Promise.all([
-        fetch(`${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/`, {
+        modelaFetch(auth, `${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/`, {
           headers: { Authorization: `Bearer ${auth.token}` },
         }),
-        fetch(`${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/events/`, {
+        modelaFetch(auth, `${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/events/`, {
           headers: { Authorization: `Bearer ${auth.token}` },
         }),
       ]);
@@ -1020,12 +1359,71 @@ Deno.serve(async (req: Request) => {
       // Sync the application status from the real Modela order response.
       // The DB function handles the carrier_request_status → UNDERWRITING
       // and insurer_premium → QUOTATION_AVAILABLE mapping.
+      // Normalise both live and synthetic quote payload shapes. Modela may
+      // return quote details at the order root or nested under quote/pricing.
+      const quotePayload = (orderData.quote || {}) as Record<string, unknown>;
+      const pricingPayload = (orderData.pricing || quotePayload.pricing || {}) as Record<string, unknown>;
+      const quoteRef = orderData.quote_reference || orderData.carrier_quote_ref ||
+        quotePayload.reference || quotePayload.quote_reference || quotePayload.quote_ref;
+      const insurerPremium = orderData.insurer_premium ?? orderData.premium ??
+        pricingPayload.insurer_premium ?? quotePayload.premium;
+      if (quoteRef) orderData.carrier_quote_ref = String(quoteRef);
+      if (insurerPremium != null) orderData.insurer_premium = insurerPremium;
+      if (orderData.modela_fee == null) orderData.modela_fee = pricingPayload.modela_fee ?? pricingPayload.service_fee;
+      if (orderData.partner_fee == null && pricingPayload.partner_fee != null) orderData.partner_fee = pricingPayload.partner_fee;
+      if (orderData.fee_tax == null && pricingPayload.fee_tax != null) orderData.fee_tax = pricingPayload.fee_tax;
+      if (orderData.total == null) orderData.total = pricingPayload.total ?? pricingPayload.total_payable;
       const modelaStatus = orderData.status as string || "unknown";
       await admin.rpc("sync_insurance_application_status", {
         p_application_id: applicationId,
         p_modela_status: modelaStatus,
         p_modela_order_data: orderData,
       });
+
+      // Modela collects the premium. Only its order state confirms payment.
+      const lifecycle: Record<string, string> = {
+        payment_pending: "PAYMENT_INITIATED",
+        payment_received: "PAYMENT_CONFIRMED",
+        settlement_pending: "SETTLEMENT_PENDING",
+        issuance_pending: "POLICY_ISSUANCE_PENDING",
+        issued: "POLICY_ISSUED",
+        active: "ACTIVE",
+        information_required: "ADDITIONAL_INFO_REQUIRED",
+        referred: "REFERRED",
+        declined: "REJECTED",
+        quote_expired: "EXPIRED",
+        payment_failed: "PAYMENT_FAILED",
+        payment_uncertain: "PAYMENT_UNCERTAIN",
+        cancelled: "CANCELLED",
+        refund_pending: "REFUND_PENDING",
+        refunded: "REFUNDED",
+      };
+      const quotePricing = (orderData.pricing || {}) as Record<string, unknown>;
+      const partnerFee = orderData.partner_fee ?? quotePricing.partner_fee;
+      if (partnerFee != null) {
+        const { data: latestQuote } = await admin.from("insurance_quotes").select("id").eq("application_id", applicationId).order("created_at", { ascending: false }).limit(1).maybeSingle();
+        if (latestQuote?.id) await admin.from("insurance_quotes").update({ partner_fee: Number(partnerFee) }).eq("id", latestQuote.id);
+      }
+      const providerState = modelaStatus.toLowerCase();
+      const mappedStatus = auth.sandbox
+        ? (["issued", "active"].includes(providerState) ? "POLICY_ISSUANCE_PENDING" : lifecycle[providerState])
+        : (providerState === "active"
+          ? (orderData.cover_in_force === true ? "ACTIVE" : "POLICY_ISSUANCE_PENDING")
+          : lifecycle[providerState]);
+      if (mappedStatus) {
+        const update: Record<string, unknown> = { status: mappedStatus, modela_status: providerState, modela_response: orderData };
+        if (providerState === "payment_received") update.payment_confirmed_at = new Date().toISOString();
+        if (!auth.sandbox && ["issued", "active"].includes(providerState)) {
+          const issuedAt = orderData.issued_at || orderData.policy_issued_at;
+          const policyNumber = orderData.policy_reference || orderData.policy_number;
+          if (issuedAt) update.policy_issued_at = issuedAt;
+          if (policyNumber) update.policy_number = policyNumber;
+          if (orderData.policy_start_date || orderData.cover_start) update.policy_start_date = orderData.policy_start_date || orderData.cover_start;
+          if (orderData.policy_end_date || orderData.cover_end) update.policy_end_date = orderData.policy_end_date || orderData.cover_end;
+          if (orderData.policy_document_url) update.policy_document_url = orderData.policy_document_url;
+        }
+        await admin.from("insurance_applications").update(update).eq("id", applicationId);
+      }
 
       // Persist events idempotently — Modela returns a flat array of
       // {id, kind, data, created_at} objects.
@@ -1039,7 +1437,16 @@ Deno.serve(async (req: Request) => {
         carrier_quote_declined: "Insurer declined to quote",
         additional_info_required: "Additional information required",
         payment_initiated: "Payment initiated",
-        payment_confirmed: "Payment confirmed",
+        payment_received: "Payment confirmed by Modela",
+        payment_confirmed: "Payment confirmed by Modela",
+        settlement_pending: "Payment received; settlement pending",
+        issuance_pending: "Policy issuance pending",
+        issued: "Policy issued",
+        active: "Insurance cover active",
+        payment_failed: "Payment failed",
+        payment_uncertain: "Payment status uncertain",
+        refund_pending: "Refund pending",
+        refunded: "Refund completed",
         policy_issued: "Policy issued",
       };
       for (const evt of events as Record<string, unknown>[]) {
@@ -1065,12 +1472,14 @@ Deno.serve(async (req: Request) => {
         .order("created_at", { ascending: false }).limit(1).maybeSingle();
 
       // Determine if a quote is available
-      const insurerPremium = orderData.insurer_premium as number | null;
-      const carrierQuoteRef = orderData.carrier_quote_ref as string | null;
-      const quoteAvailable = insurerPremium != null && !!carrierQuoteRef && carrierQuoteRef !== "";
+      const syncedPremium = orderData.insurer_premium as number | null;
+      const syncedQuoteRef = orderData.carrier_quote_ref as string | null;
+      const quoteAvailable = syncedPremium != null && !!syncedQuoteRef && syncedQuoteRef !== "";
 
       return json({
-        sandbox: false,
+        sandbox: auth.sandbox,
+        synthetic: auth.sandbox,
+        cover_in_force: orderData.cover_in_force === true,
         order: orderData,
         events: events,
         application_status: syncedApp?.status || "SUBMITTED",
@@ -1079,7 +1488,9 @@ Deno.serve(async (req: Request) => {
         status_message: orderData.status_message || null,
         quote_available: quoteAvailable,
         quote: syncedQuote || null,
-        poll_interval_ms: quoteAvailable ? 0 : (orderData.carrier_request_status === "queued" ? 15000 : 30000),
+        poll_interval_ms: ["payment_pending", "payment_received", "settlement_pending", "issuance_pending", "issued", "payment_uncertain", "refund_pending"].includes(modelaStatus.toLowerCase())
+          ? 30000
+          : (quoteAvailable ? 0 : (["queued", "simulated_quoted"].includes(String(orderData.carrier_request_status || "").toLowerCase()) ? 15000 : 30000)),
       });
     }
 
@@ -1091,12 +1502,12 @@ Deno.serve(async (req: Request) => {
       const { data: appRow } = await admin.from("insurance_applications").select("modela_order_id").eq("id", applicationId).maybeSingle();
       if (!appRow?.modela_order_id) return json({ error: "Application has not been submitted" }, 400);
 
-      if (auth.sandbox) {
+      if (auth.mock) {
         const mock = sandboxResponse("events");
         return json(mock);
       }
 
-      const res = await fetch(`${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/events/`, {
+      const res = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/events/`, {
         headers: { Authorization: `Bearer ${auth.token}` },
       });
 
@@ -1138,7 +1549,7 @@ Deno.serve(async (req: Request) => {
         });
       }
 
-      return json({ events, sandbox: false });
+      return json({ events, sandbox: auth.sandbox, synthetic: auth.sandbox, cover_in_force: false });
     }
 
     return json({ error: `Unknown action: ${action}`, debug: { rawPath, segments, bodyKeys: Object.keys(body) } }, 404);

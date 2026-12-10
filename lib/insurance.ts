@@ -110,6 +110,7 @@ export type InsuranceQuote = {
   insurer_name: string | null;
   premium: number | null;
   modela_fee: number | null;
+  partner_fee: number | null;
   fee_tax: number | null;
   total_payable: number | null;
   accepted_total: number | null;
@@ -152,7 +153,8 @@ export const STATUS_ORDER = [
   'DRAFT', 'SUBMITTED', 'UNDERWRITING', 'ADDITIONAL_INFO_REQUIRED',
   'QUOTATION_AVAILABLE', 'AWAITING_ACCEPTANCE', 'PAYMENT_INITIATED',
   'PAYMENT_CONFIRMED', 'SETTLEMENT_PENDING', 'POLICY_ISSUANCE_PENDING',
-  'POLICY_ISSUED', 'ACTIVE', 'EXPIRED', 'CANCELLED',
+  'POLICY_ISSUED', 'ACTIVE', 'PAYMENT_UNCERTAIN', 'PAYMENT_FAILED',
+  'REFUND_PENDING', 'REFUNDED', 'REFERRED', 'EXPIRED', 'CANCELLED',
 ] as const;
 
 export function statusIndex(status: string): number {
@@ -162,7 +164,7 @@ export function statusIndex(status: string): number {
 
 export function isActiveStatus(status: string): boolean {
   return ['SUBMITTED', 'UNDERWRITING', 'QUOTATION_AVAILABLE', 'AWAITING_ACCEPTANCE',
-    'PAYMENT_INITIATED', 'PAYMENT_CONFIRMED', 'SETTLEMENT_PENDING', 'POLICY_ISSUANCE_PENDING'].includes(status);
+    'PAYMENT_INITIATED', 'PAYMENT_CONFIRMED', 'SETTLEMENT_PENDING', 'POLICY_ISSUANCE_PENDING', 'POLICY_ISSUED', 'PAYMENT_UNCERTAIN', 'REFUND_PENDING'].includes(status);
 }
 
 export async function fetchProducts(): Promise<InsuranceProduct[]> {
@@ -443,9 +445,23 @@ export async function acceptAndPay(
     application_id: applicationId,
     accepted_total: acceptedTotal,
     fee_accepted: feeAccepted,
+    partner_fee_accepted: feeAccepted,
     terms_accepted: termsAccepted,
     accepted_quote_ref: acceptedQuoteRef,
   });
+}
+
+/** Advance a synthetic Modela sandbox order by exactly one verified lifecycle stage. */
+export async function advanceSandboxLifecycle(applicationId: string, nextState: string) {
+  return callProxy('advance', {
+    application_id: applicationId,
+    next_state: nextState,
+  });
+}
+
+/** Backwards-compatible payment confirmation helper. */
+export async function advanceSandboxPayment(applicationId: string) {
+  return advanceSandboxLifecycle(applicationId, 'payment_received');
 }
 
 export async function pollStatus(applicationId: string) {

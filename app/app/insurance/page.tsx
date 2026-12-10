@@ -13,10 +13,12 @@ import { supabase } from '@/lib/supabase';
 import { useFarm } from '@/lib/farm-context';
 import { usePreferences } from '@/lib/preferences-context';
 import { toast } from 'sonner';
+import { jsPDF } from 'jspdf';
 import {
   requestQuote, acceptAndPay, pollOrder,
   type InsuranceApplication, type InsuranceQuote, type InsuranceEvent,
-  formatEventLabel,
+  formatEventLabel, fetchApplicationAnimals,
+  type InsuranceAnimal,
 } from '@/lib/insurance';
 import { ApplicationForm } from '@/components/insurance/application-form';
 import { DocumentsSection } from '@/components/insurance/documents-section';
@@ -64,7 +66,12 @@ export default function InsurancePage() {
         farmName={farm.name}
         farmLocation={farm.location || ''}
         onBack={() => setView('list')}
-        onSubmitted={(id) => { setSelectedApp(null); setView('detail'); loadApplications(); }}
+        onSubmitted={async (id) => {
+          const { data } = await supabase.from('insurance_applications').select('*').eq('id', id).maybeSingle();
+          if (data) setSelectedApp(data as InsuranceApplication);
+          await loadApplications();
+          setView(data ? 'detail' : 'list');
+        }}
       />
     );
   }
@@ -77,7 +84,12 @@ export default function InsurancePage() {
         farmLocation={farm.location || ''}
         existingApplication={selectedApp}
         onBack={() => { setView('list'); loadApplications(); }}
-        onSubmitted={(id) => { setSelectedApp(null); setView('detail'); loadApplications(); }}
+        onSubmitted={async (id) => {
+          const { data } = await supabase.from('insurance_applications').select('*').eq('id', id).maybeSingle();
+          if (data) setSelectedApp(data as InsuranceApplication);
+          await loadApplications();
+          setView(data ? 'detail' : 'list');
+        }}
       />
     );
   }
@@ -133,7 +145,7 @@ export default function InsurancePage() {
                 <div className="min-w-0">
                   <p className="font-medium truncate">{app.application_reference}</p>
                   <div className="flex items-center gap-2 mt-1">
-                    <StatusBadge status={app.status} t={t} />
+                    <StatusBadge status={app.status} t={t} sandbox={(app as InsuranceApplication & { modela_response?: Record<string, unknown> }).modela_response?.environment === 'sandbox' && (app as InsuranceApplication & { modela_response?: Record<string, unknown> }).modela_response?.synthetic === true} modelaStatus={app.modela_status} />
                     {app.status === 'DRAFT' ? (
                       <span className="text-xs text-primary flex items-center gap-1">
                         <Save className="h-3 w-3" />
@@ -156,17 +168,32 @@ export default function InsurancePage() {
   );
 }
 
-function StatusBadge({ status, t }: { status: string; t: (k: string) => string }) {
+function StatusBadge({ status, t, sandbox = false, modelaStatus = null }: { status: string; t: (k: string) => string; sandbox?: boolean; modelaStatus?: string | null }) {
+  const sandboxComplete = sandbox && ['issued', 'active'].includes(String(modelaStatus || '').toLowerCase());
   const tone = useMemo(() => {
+    if (sandboxComplete) return 'outline';
     if (status === 'ACTIVE' || status === 'POLICY_ISSUED') return 'default';
-    if (status === 'CANCELLED' || status === 'EXPIRED') return 'destructive';
+    if (['CANCELLED', 'EXPIRED', 'PAYMENT_FAILED', 'DECLINED', 'REFUNDED'].includes(status)) return 'destructive';
     if (status === 'DRAFT') return 'secondary';
     return 'outline';
-  }, [status]);
+  }, [status, sandboxComplete]);
+
+  const lifecycleLabels: Record<string, string> = {
+    PAYMENT_INITIATED: "Payment collection in progress",
+    PAYMENT_CONFIRMED: "Payment confirmed",
+    SETTLEMENT_PENDING: "Settlement pending",
+    POLICY_ISSUANCE_PENDING: "Policy issuance pending",
+    POLICY_ISSUED: "Policy issued",
+    PAYMENT_UNCERTAIN: "Payment status being checked",
+    PAYMENT_FAILED: "Payment failed",
+    REFUND_PENDING: "Refund pending",
+    REFUNDED: "Refunded",
+    REFERRED: "Referred for review",
+  };
 
   return (
     <Badge variant={tone as 'default' | 'destructive' | 'secondary' | 'outline'} className="text-xs">
-      {t(`insurance.status.${status}`)}
+      {sandboxComplete ? 'Sandbox test completed' : lifecycleLabels[status] || t(`insurance.status.${status}`)}
     </Badge>
   );
 }
@@ -177,8 +204,15 @@ function StatusBadge({ status, t }: { status: string; t: (k: string) => string }
 function DetailView({ application, farmName, onBack }: { application: InsuranceApplication; farmName: string; onBack: () => void }) {
   const { t } = usePreferences();
   const [app, setApp] = useState(application);
+  const sandboxResponse = (app as InsuranceApplication & { modela_response?: Record<string, unknown> }).modela_response;
+  const isStagingBuild = (process.env.NEXT_PUBLIC_SUPABASE_URL || '').includes('qggzkwovufvxcqyuxzla');
+  const isSyntheticSandboxOrder =
+    sandboxResponse?.environment === 'sandbox' &&
+    sandboxResponse?.synthetic === true &&
+    !!app.modela_order_id;
   const [quote, setQuote] = useState<InsuranceQuote | null>(null);
   const [events, setEvents] = useState<InsuranceEvent[]>([]);
+  const [certificateAnimals, setCertificateAnimals] = useState<InsuranceAnimal[]>([]);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState('');
   const [termsAccepted, setTermsAccepted] = useState(false);
@@ -199,16 +233,23 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
     if (appRes.data) setApp(appRes.data as InsuranceApplication);
     if (quoteRes.data) setQuote(quoteRes.data as InsuranceQuote);
     if (eventsRes.data) setEvents(eventsRes.data as InsuranceEvent[]);
+    setCertificateAnimals(await fetchApplicationAnimals(application.id).catch((error) => { console.error('Could not load insurance animals for certificate:', error); return []; }));
     setLoading(false);
   }, [application.id]);
 
   useEffect(() => { loadDetail(); }, [loadDetail]);
 
-  // Automatic polling: while underwriting (SUBMITTED with carrier request sent,
-  // or UNDERWRITING), poll the Modela order periodically. Stop when a quote
-  // becomes available, is declined, or the order reaches a terminal state.
+  // Refresh without unmounting the proposal preview during generation/signing.
+  const refreshApplication = useCallback(async () => {
+    const { data } = await supabase.from('insurance_applications').select('*').eq('id', application.id).maybeSingle();
+    if (data) setApp(data as InsuranceApplication);
+  }, [application.id]);
+
+  // Automatic polling starts only after the farmer explicitly requests a quote.
+  // A newly submitted application must remain still while the farmer generates
+  // the proposal and uploads the supporting documents.
   const doPoll = useCallback(async () => {
-    if (!app.modela_order_id || cancelledRef.current) return;
+    if (!app.modela_order_id || !app.quote_requested_at || !app.proposal_signed || !app.unsigned_proposal_path || cancelledRef.current) return;
     setPolling(true);
     try {
       const result = await pollOrder(app.id);
@@ -219,37 +260,41 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
       if (cancelledRef.current) return;
 
       // Determine if we should continue polling
+      const pendingLifecycleStatuses = [
+        'SUBMITTED', 'UNDERWRITING', 'PAYMENT_INITIATED', 'PAYMENT_CONFIRMED',
+        'SETTLEMENT_PENDING', 'POLICY_ISSUANCE_PENDING', 'POLICY_ISSUED',
+        'PAYMENT_UNCERTAIN', 'REFUND_PENDING',
+      ];
       const shouldContinue =
-        !result.quote_available &&
-        result.application_status !== 'QUOTATION_AVAILABLE' &&
-        result.application_status !== 'REJECTED' &&
-        result.application_status !== 'CANCELLED' &&
-        result.application_status !== 'EXPIRED' &&
-        result.application_status !== 'ACTIVE' &&
-        result.application_status !== 'POLICY_ISSUED' &&
-        (result.carrier_request_status === 'queued' || result.carrier_request_status === 'sent');
+        pendingLifecycleStatuses.includes(String(result.application_status || '').toUpperCase());
 
       if (shouldContinue && result.poll_interval_ms > 0 && !cancelledRef.current) {
-        pollTimerRef.current = setTimeout(() => { doPoll(); }, result.poll_interval_ms);
-      } else {
-        setPolling(false);
+        pollTimerRef.current = setTimeout(() => { pollTimerRef.current = null; doPoll(); }, result.poll_interval_ms);
       }
     } catch (err) {
       if (cancelledRef.current) return;
-      pollTimerRef.current = setTimeout(() => { doPoll(); }, 60000);
+      pollTimerRef.current = setTimeout(() => { pollTimerRef.current = null; doPoll(); }, 60000);
+    } finally {
+      // polling means an HTTP poll is in flight, not that a future timer exists.
+      // Leaving it true between scheduled polls disables the sandbox advance action forever.
+      setPolling(false);
     }
-  }, [app.id, app.modela_order_id, loadDetail]);
+  }, [app.id, app.modela_order_id, isSyntheticSandboxOrder, loadDetail]);
 
-  // Start polling automatically when the application is in underwriting.
+  // Start polling only after a quote request has been recorded.
   // Cleans up on unmount or navigation: cancels the cancelled flag so
   // in-flight fetches and scheduled retries stop, and clears the timer.
   useEffect(() => {
     cancelledRef.current = false;
-    const isUnderwriting =
+    const isQuoteProcessing =
       app.modela_order_id &&
-      (app.status === 'SUBMITTED' || app.status === 'UNDERWRITING');
+      !!app.quote_requested_at &&
+      !!app.unsigned_proposal_path &&
+      app.proposal_signed &&
+      ['SUBMITTED', 'UNDERWRITING', 'PAYMENT_INITIATED', 'PAYMENT_CONFIRMED', 'SETTLEMENT_PENDING', 'POLICY_ISSUANCE_PENDING', 'POLICY_ISSUED', 'PAYMENT_UNCERTAIN', 'REFUND_PENDING'].includes(app.status);
+    const isUnderwriting = ['SUBMITTED', 'UNDERWRITING', 'PAYMENT_INITIATED', 'PAYMENT_CONFIRMED', 'SETTLEMENT_PENDING', 'POLICY_ISSUANCE_PENDING', 'PAYMENT_UNCERTAIN', 'REFUND_PENDING'].includes(app.status);
 
-    if (isUnderwriting && !polling && !pollTimerRef.current) {
+    if (isQuoteProcessing && !pollTimerRef.current) {
       doPoll();
     }
 
@@ -260,17 +305,13 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
         pollTimerRef.current = null;
       }
     };
-  }, [app.status, app.modela_order_id, polling, doPoll]);
+  }, [app.modela_order_id, app.quote_requested_at, app.status, doPoll]);
 
   const handleRequestQuote = async () => {
     setActionLoading('quote');
     try {
       await requestQuote(app.id);
       await loadDetail();
-      // Start polling after requesting a quote — tracked so cleanup cancels it
-      if (!cancelledRef.current) {
-        pollTimerRef.current = setTimeout(() => { doPoll(); }, 2000);
-      }
       toast.success(t('insurance.quoteRequested'));
     } catch (err) {
       toast.error((err as Error).message);
@@ -286,7 +327,7 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
       await loadDetail();
       toast.success(t('insurance.paymentInitiated'));
     } catch (err) {
-      toast.error(t('insurance.paymentFailed'));
+      toast.error((err as Error).message || t('insurance.paymentFailed'));
     }
     setActionLoading('');
   };
@@ -309,9 +350,14 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
     );
   }
 
-  const canRequestQuote = (app.status === 'SUBMITTED' || app.status === 'UNDERWRITING' || app.status === 'ADDITIONAL_INFO_REQUIRED' || app.status === 'REJECTED' || app.status === 'FAILED') && allDocsConfirmed;
+  const canRequestQuote =
+    (app.status === 'SUBMITTED' || app.status === 'ADDITIONAL_INFO_REQUIRED') &&
+    !app.quote_requested_at &&
+    allDocsConfirmed &&
+    app.proposal_signed &&
+    !!app.unsigned_proposal_path;
   const canAcceptQuote = app.status === 'QUOTATION_AVAILABLE' && quote;
-  const canCheckStatus = app.modela_order_id !== null;
+  const canCheckStatus = !!app.modela_order_id && !!app.quote_requested_at && app.proposal_signed && !!app.unsigned_proposal_path && allDocsConfirmed;
   const showDocuments = app.status !== 'DRAFT' && app.modela_order_id !== null;
   const isUnderwriting = app.status === 'SUBMITTED' || app.status === 'UNDERWRITING';
 
@@ -333,8 +379,22 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
                 {new Date(app.created_at).toLocaleDateString()}
               </p>
             </div>
-            <StatusBadge status={app.status} t={t} />
+            <StatusBadge status={app.status} t={t} sandbox={isSyntheticSandboxOrder} modelaStatus={app.modela_status} />
           </div>
+
+          {isSyntheticSandboxOrder && (
+            <div className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/5 px-3 py-2">
+              <Shield className="h-4 w-4 text-warning shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p className="text-sm font-medium">Sandbox simulation only — no insurance cover</p>
+                <p className="text-xs text-muted-foreground">
+                  {['issued', 'active'].includes(String(app.modela_status || '').toLowerCase())
+                    ? 'The Modela sandbox lifecycle has completed. This is not a real policy: no insurer was contacted, no live payment was collected and no cover is in force.'
+                    : 'This is a synthetic Modela test order. It does not create a real policy or insurance cover.'}
+                </p>
+              </div>
+            </div>
+          )}
 
           {statusMessage && (
             <div className="flex items-start gap-2 rounded-lg border border-primary/20 bg-primary/5 px-3 py-2">
@@ -375,25 +435,40 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
         </CardContent>
       </Card>
 
-      {/* Quote section */}
-      {app.status === 'QUOTE_PENDING' && (
+      {isSyntheticSandboxOrder && !['issued', 'active'].includes(String(app.modela_status || '').toLowerCase()) && (
         <Card>
-          <CardContent className="pt-4">
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Loader2 className="h-4 w-4 animate-spin" />
-              {t('insurance.requestingQuote')}
+          <CardContent className="pt-4 space-y-1">
+            <div className="flex items-center gap-2">
+              <Shield className="h-4 w-4 text-primary shrink-0" />
+              <p className="font-medium text-sm">Automatic Modela sandbox processing</p>
             </div>
+            <p className="text-xs text-muted-foreground">
+              After quote acceptance, payment confirmation, settlement and policy-issuance simulation progress automatically. DairiQ verifies each state with Modela before updating this application. Current Modela state: <span className="font-medium">{app.modela_status || 'pending'}</span>. No real payment is collected and no insurance cover is created.
+            </p>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* An accepted quote request remains in the valid UNDERWRITING state
+          until GET /orders/{id} returns a persisted quote and pricing breakdown. */}
+      {app.status === 'UNDERWRITING' && app.quote_requested_at && !quote && (
+        <Card>
+          <CardContent className="pt-4 space-y-1">
+            <p className="text-sm font-medium">Quote request accepted by Modela</p>
+            <p className="text-xs text-muted-foreground">
+              DairiQ is checking the Modela order for its quote reference and full pricing breakdown. No quote or payment is available until Modela returns those details.
+            </p>
           </CardContent>
         </Card>
       )}
 
       {/* Supporting documents — shown after submission, before quote request */}
       {showDocuments && (
-        <DocumentsSection applicationId={app.id} application={app} farmName={farmName} onAllConfirmed={setAllDocsConfirmed} />
+        <DocumentsSection applicationId={app.id} application={app} farmName={farmName} onAllConfirmed={setAllDocsConfirmed} onApplicationUpdated={refreshApplication} />
       )}
 
       {/* Request quote — disabled until all 5 documents are confirmed */}
-      {(canRequestQuote || (app.status === 'SUBMITTED' && !allDocsConfirmed)) && app.status !== 'QUOTE_PENDING' && (
+      {(canRequestQuote || (app.status === 'SUBMITTED' && !app.quote_requested_at && !allDocsConfirmed)) && (
         <Card>
           <CardContent className="pt-4 space-y-2">
             {!allDocsConfirmed && (
@@ -436,6 +511,12 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
               <span className="text-muted-foreground">{t('insurance.modelaFee')}</span>
               <span className="font-medium">KES {quote.modela_fee?.toLocaleString() || '—'}</span>
             </div>
+            {(quote as InsuranceQuote & { partner_fee?: number | null }).partner_fee != null && (
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">DairiQ partner fee</span>
+                <span className="font-medium">KES {(quote as InsuranceQuote & { partner_fee?: number | null }).partner_fee?.toLocaleString()}</span>
+              </div>
+            )}
             <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">{t('insurance.feeTax')}</span>
               <span className="font-medium">KES {quote.fee_tax?.toLocaleString() || '—'}</span>
@@ -471,7 +552,7 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
               <>
                 <label className="flex items-start gap-2 pt-2">
                   <Checkbox checked={termsAccepted} onCheckedChange={(v) => setTermsAccepted(!!v)} />
-                  <span className="text-sm">{t('insurance.termsAccepted')}</span>
+                  <span className="text-sm">{t('insurance.termsAccepted')} <span className="block text-xs text-muted-foreground mt-1">I also acknowledge the Modela fee and DairiQ partner fee included in the total above.</span></span>
                 </label>
                 <p className="text-xs text-muted-foreground flex items-center gap-1">
                   <Phone className="h-3 w-3" />
@@ -491,8 +572,13 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
         </Card>
       )}
 
+      {/* Sandbox certificate: a clearly marked test artefact, never a live policy. */}
+      {isStagingBuild && isSyntheticSandboxOrder && ['issued', 'active'].includes(String(app.modela_status || '').toLowerCase()) && (
+        <SandboxCertificateCard application={app} farmName={farmName} quote={quote} events={events} animals={certificateAnimals} />
+      )}
+
       {/* Policy section */}
-      {app.policy_number && (
+      {!isSyntheticSandboxOrder && app.policy_number && (
         <Card>
           <CardHeader>
             <CardTitle className="text-base flex items-center gap-2">
@@ -548,5 +634,206 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+
+function SandboxCertificateCard({
+  application, farmName, quote, events, animals,
+}: {
+  application: InsuranceApplication;
+  farmName: string;
+  quote: InsuranceQuote | null;
+  events: InsuranceEvent[];
+  animals: InsuranceAnimal[];
+}) {
+  const response = (application as InsuranceApplication & { modela_response?: Record<string, unknown> }).modela_response || {};
+  const providerReference = String(response.policy_reference || response.policy_number || '');
+  const state = String(application.modela_status || '').toLowerCase();
+
+  const downloadCertificate = () => {
+    const pdf = new jsPDF({ unit: 'mm', format: 'a4' });
+    const pageWidth = pdf.internal.pageSize.getWidth();
+    const margin = 16;
+    const contentWidth = pageWidth - margin * 2;
+    let y = 18;
+    const clean = (value: unknown): string => {
+      if (value === null || value === undefined || value === '') return 'Not supplied';
+      if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+      if (Array.isArray(value)) return value.length ? value.map((v) => String(v)).join(', ') : 'None recorded';
+      if (typeof value === 'object') return JSON.stringify(value);
+      return String(value);
+    };
+    const ensure = (height: number) => { if (y + height > 278) { pdf.addPage(); y = 18; } };
+    const section = (heading: string) => {
+      ensure(13);
+      pdf.setFillColor(235, 242, 237);
+      pdf.roundedRect(margin, y - 5, contentWidth, 9, 1.5, 1.5, 'F');
+      pdf.setTextColor(15, 61, 46);
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(10);
+      pdf.text(heading, margin + 3, y + 1);
+      y += 10;
+    };
+    const row = (label: string, value: unknown) => {
+      const textValue = clean(value);
+      pdf.setFontSize(8.5);
+      pdf.setFont('helvetica', 'bold');
+      const labelLines = pdf.splitTextToSize(label, 53);
+      pdf.setFont('helvetica', 'normal');
+      const valueLines = pdf.splitTextToSize(textValue, contentWidth - 62);
+      const height = Math.max(6, Math.max(labelLines.length, valueLines.length) * 4 + 2);
+      ensure(height);
+      pdf.setTextColor(75, 85, 80);
+      pdf.setFont('helvetica', 'bold');
+      pdf.text(labelLines, margin, y);
+      pdf.setTextColor(35, 45, 40);
+      pdf.setFont('helvetica', 'normal');
+      pdf.text(valueLines, margin + 62, y);
+      y += height;
+      pdf.setDrawColor(225, 231, 226);
+      pdf.line(margin, y - 1, pageWidth - margin, y - 1);
+    };
+    const money = (value: unknown) => value === null || value === undefined || value === ''
+      ? 'Not supplied' : 'KES ' + Number(value).toLocaleString('en-KE');
+
+    pdf.setTextColor(15, 61, 46);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(19);
+    pdf.text('DAIRIQ', margin, y);
+    pdf.setFontSize(12);
+    pdf.text('SANDBOX TEST RECORD', pageWidth - margin, y, { align: 'right' });
+    y += 8;
+    pdf.setTextColor(190, 35, 35);
+    pdf.setFontSize(12);
+    pdf.text('SANDBOX — NOT VALID FOR INSURANCE', pageWidth / 2, y, { align: 'center' });
+    y += 6;
+    pdf.setTextColor(70, 70, 70);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(8);
+    pdf.text('Synthetic Modela lifecycle test artefact. This is not an insurance policy and does not evidence cover.', margin, y, { maxWidth: contentWidth });
+    y += 8;
+
+    section('TEST REFERENCES & MODELA RESPONSE');
+    row('DairiQ application reference', application.application_reference);
+    row('Modela sandbox order ID', application.modela_order_id);
+    row('Synthetic policy reference returned by Modela', providerReference);
+    row('Modela environment', response.environment);
+    row('Synthetic flag', response.synthetic);
+    row('Modela lifecycle state', state);
+    row('Provider / insurer name', response.insurer_name || response.insurer);
+    row('Provider issued timestamp', response.issued_at || response.policy_issued_at);
+    row('Provider cover start', response.policy_start_date || response.cover_start);
+    row('Provider cover end', response.policy_end_date || response.cover_end);
+    row('Cover in force (provider response)', response.cover_in_force);
+
+    const proposer = application.proposer || {};
+    section('PROPOSER / POLICYHOLDER APPLICATION DATA');
+    row('Name', proposer.name || proposer.full_name || proposer.proposer_name);
+    row('KRA PIN', proposer.kra_pin);
+    row('Postal address', proposer.postal_address);
+    row('Email', proposer.email);
+    row('Phone', proposer.phone);
+    row('Group name', proposer.group_name);
+
+    const farm = application.farm_details || {};
+    section('FARM APPLICATION DATA');
+    row('Farm location', farm.location || farmName);
+    row('Years operating', farm.years_operating);
+    row('Handling facilities', farm.handling_facilities);
+    row('Farm manager', farm.manager_name);
+    row('Manager phone', farm.manager_phone);
+
+    section('LIVESTOCK SCHEDULE (' + animals.length + ' recorded)');
+    if (!animals.length) row('Livestock records', 'No animal records were saved against this application.');
+    animals.forEach((animal, index) => {
+      row('Animal ' + (index + 1) + ' — reference / tag', clean(animal.reference) + ' / ' + clean(animal.tag));
+      row('Animal ' + (index + 1) + ' — name / breed', clean(animal.name) + ' / ' + clean(animal.breed));
+      row('Animal ' + (index + 1) + ' — age (months) / sex', clean(animal.age_months) + ' / ' + clean(animal.sex));
+      row('Animal ' + (index + 1) + ' — declared value', money(animal.declared_value));
+      row('Animal ' + (index + 1) + ' — recorded health status', animal.health_status);
+    });
+
+    const vet = application.veterinary || {};
+    section('VETERINARY APPLICATION DATA');
+    row('Veterinarian', vet.name);
+    row('Address / clinic', vet.address);
+    row('Phone', vet.phone);
+    row('Last visit', vet.last_visit);
+    row('Distance (km)', vet.distance_km);
+
+    section('RISK DISCLOSURES RECORDED');
+    Object.entries(application.risk_history || {}).forEach(([key, value]) => row(key.replace(/_/g, ' '), value));
+
+    const cover = application.cover || {};
+    section('REQUESTED COVER — NOT CONFIRMED COVER');
+    row('Requested start date', cover.start || cover.start_date);
+    row('Requested end date', cover.end || cover.end_date);
+    row('Requested extensions', cover.extensions);
+
+    section('QUOTE DATA SAVED IN DAIRIQ');
+    row('Quote reference', quote?.quote_reference);
+    row('Insurer premium', money(quote?.premium));
+    row('Modela fee', money(quote?.modela_fee));
+    row('DairiQ partner fee', money(quote?.partner_fee));
+    row('Fee tax', money(quote?.fee_tax));
+    row('Total payable', money(quote?.total_payable));
+    row('Quote status', quote?.status);
+    row('Quote expiry', quote?.quote_expiry);
+
+    section('DECLARATION / ACCEPTANCE DATA');
+    Object.entries(application.declarations || {}).forEach(([key, value]) => row(key.replace(/_/g, ' '), value));
+    row('DairiQ proposal signed', application.proposal_signed);
+    row('Signed by', application.signed_by_name);
+    row('Signed at', application.signed_at);
+    row('Signature method', application.signature_method);
+
+    section('RECORDED LIFECYCLE EVENTS (' + events.length + ')');
+    if (!events.length) row('Lifecycle events', 'No DairiQ event records are available for this application.');
+    [...events].sort((a, b) => new Date(a.occurred_at).getTime() - new Date(b.occurred_at).getTime()).forEach((event, index) => {
+      row('Event ' + (index + 1), event.event_type + ' — ' + (event.event_description || 'No description'));
+      row('Event ' + (index + 1) + ' timestamp', event.occurred_at);
+      row('Event ' + (index + 1) + ' Modela state', event.modela_status);
+      if (event.event_data && Object.keys(event.event_data).length) row('Event ' + (index + 1) + ' provider data', event.event_data);
+    });
+
+    ensure(25);
+    y += 3;
+    pdf.setDrawColor(190, 35, 35);
+    pdf.setLineWidth(0.8);
+    pdf.roundedRect(margin, y, contentWidth, 18, 2, 2, 'S');
+    pdf.setTextColor(190, 35, 35);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(11);
+    pdf.text('NO REAL INSURANCE COVER IS IN FORCE', pageWidth / 2, y + 7, { align: 'center' });
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(7.5);
+    pdf.text('Sandbox requests do not contact an insurer, move live funds or create cover. Do not use this document as evidence of insurance.', pageWidth / 2, y + 13, { align: 'center', maxWidth: contentWidth - 8 });
+    y += 23;
+    pdf.setTextColor(100, 100, 100);
+    pdf.setFontSize(7);
+    pdf.text('Generated by DairiQ for sandbox testing: ' + new Date().toISOString(), margin, Math.min(y, 287));
+    pdf.save('DAIRIQ-SANDBOX-' + application.application_reference + '.pdf');
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base flex items-center gap-2"><FileText className="h-4 w-4" />Sandbox test record</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 space-y-1">
+          <p className="text-sm font-semibold text-destructive">SANDBOX — NOT VALID FOR INSURANCE</p>
+          <p className="text-xs text-muted-foreground">This report combines DairiQ application records, saved quote data, recorded events and Modela response fields where available. Application data is not proof that Modela or an insurer accepted or covered it.</p>
+        </div>
+        <div className="grid grid-cols-2 gap-2 text-sm">
+          <div><p className="text-xs text-muted-foreground">Modela state</p><p className="font-medium">{state || 'Not supplied'}</p></div>
+          <div><p className="text-xs text-muted-foreground">Livestock records</p><p className="font-medium">{animals.length}</p></div>
+          <div><p className="text-xs text-muted-foreground">Saved quote</p><p className="font-medium">{quote?.quote_reference || 'Not supplied'}</p></div>
+          <div><p className="text-xs text-muted-foreground">Recorded events</p><p className="font-medium">{events.length}</p></div>
+        </div>
+        <Button variant="outline" className="w-full" onClick={downloadCertificate}><FileText className="h-4 w-4 mr-1.5" />Download sandbox test record (PDF)</Button>
+      </CardContent>
+    </Card>
   );
 }
