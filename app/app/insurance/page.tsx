@@ -436,6 +436,12 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
               <span className="text-muted-foreground">{t('insurance.modelaFee')}</span>
               <span className="font-medium">KES {quote.modela_fee?.toLocaleString() || '—'}</span>
             </div>
+            {quote.partner_fee != null && (
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">DairiQ partner fee</span>
+                <span className="font-medium">KES {quote.partner_fee.toLocaleString()}</span>
+              </div>
+            )}
             <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">{t('insurance.feeTax')}</span>
               <span className="font-medium">KES {quote.fee_tax?.toLocaleString() || '—'}</span>
