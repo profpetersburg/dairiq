@@ -230,7 +230,7 @@ export default function SupplierPromotionsPage() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="flex items-center gap-2 font-display text-2xl font-bold">
             <Tag className="h-6 w-6 text-primary" />
@@ -238,7 +238,7 @@ export default function SupplierPromotionsPage() {
           </h1>
           <p className="mt-0.5 text-sm text-muted-foreground">{t('mp.promo.subtitle')}</p>
         </div>
-        <Button onClick={openNew}>
+        <Button onClick={openNew} className="min-h-touch w-full sm:w-auto">
           <Plus className="mr-1.5 h-4 w-4" />
           {t('mp.promo.add')}
         </Button>
@@ -279,7 +279,7 @@ export default function SupplierPromotionsPage() {
             const live = promotionIsLive(promo);
             return (
               <Card key={promo.id}>
-                <CardContent className="flex flex-wrap items-start gap-3 p-4">
+                <CardContent className="flex min-w-0 flex-col gap-3 p-3 sm:flex-row sm:items-start sm:p-4">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10">
                     <Icon className="h-5 w-5 text-primary" />
                   </div>
@@ -319,7 +319,7 @@ export default function SupplierPromotionsPage() {
                     </p>
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-2">
+                  <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:shrink-0">
                     <div className="flex items-center gap-2 rounded-md border border-border px-2.5 py-1.5">
                       <span className="text-xs text-muted-foreground">
                         {promo.is_active ? t('mp.promo.on') : t('mp.promo.off')}
@@ -333,6 +333,7 @@ export default function SupplierPromotionsPage() {
                     <Button
                       size="sm"
                       variant="outline"
+                      className="min-h-touch flex-1 sm:flex-none"
                       disabled={busy === promo.id}
                       onClick={() => openEdit(promo)}
                     >
@@ -342,7 +343,8 @@ export default function SupplierPromotionsPage() {
                     <Button
                       size="sm"
                       variant="ghost"
-                      className="text-muted-foreground hover:text-destructive"
+                      className="min-h-touch w-11 text-muted-foreground hover:text-destructive"
+                      aria-label={t('common.delete')}
                       disabled={busy === promo.id}
                       onClick={() => remove(promo)}
                     >
@@ -357,14 +359,14 @@ export default function SupplierPromotionsPage() {
       )}
 
       {showForm && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto sm:items-center">
-          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setShowForm(false)} />
-          <Card className="relative my-4 w-full max-w-2xl">
+        <div className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4">
+          <button type="button" aria-label={t('common.close')} className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setShowForm(false)} />
+          <Card role="dialog" aria-modal="true" aria-labelledby="supplier-promotion-form-title" className="relative flex max-h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full flex-col overflow-hidden rounded-b-none rounded-t-2xl sm:my-4 sm:max-h-[min(85dvh,900px)] sm:max-w-2xl sm:rounded-2xl">
             <CardHeader>
-              <CardTitle>{form.id ? t('mp.promo.edit') : t('mp.promo.new')}</CardTitle>
+              <CardTitle id="supplier-promotion-form-title">{form.id ? t('mp.promo.edit') : t('mp.promo.new')}</CardTitle>
               <p className="text-sm text-muted-foreground">{t('mp.promo.formHint')}</p>
             </CardHeader>
-            <CardContent className="max-h-[70vh] space-y-4 overflow-y-auto">
+            <CardContent className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 pb-5 sm:px-6">
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5 sm:col-span-2">
                   <Label htmlFor="pr-name">{t('mp.promo.name')}</Label>
@@ -455,7 +457,7 @@ export default function SupplierPromotionsPage() {
                     <p className="text-xs text-muted-foreground">{t('mp.promo.tiersHint')}</p>
                     <div className="space-y-2">
                       {form.tiers.map((tier, index) => (
-                        <div key={index} className="flex items-end gap-2">
+                        <div key={index} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2.75rem] items-end gap-2">
                           <div className="flex-1 space-y-1">
                             <Label className="text-xs text-muted-foreground">
                               {t('mp.promo.tierFrom')}
@@ -549,11 +551,11 @@ export default function SupplierPromotionsPage() {
                 </div>
               )}
             </CardContent>
-            <div className="flex justify-end gap-2 border-t border-border p-4">
-              <Button variant="ghost" onClick={() => setShowForm(false)}>
+            <div className="flex shrink-0 flex-col-reverse gap-2 border-t border-border bg-card p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:flex-row sm:justify-end">
+              <Button variant="ghost" className="min-h-touch w-full sm:w-auto" onClick={() => setShowForm(false)}>
                 {t('common.cancel')}
               </Button>
-              <Button onClick={save} disabled={saving}>
+              <Button onClick={save} className="min-h-touch w-full sm:w-auto" disabled={saving}>
                 {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 {saving ? t('mp.prod.saving') : t('mp.promo.save')}
               </Button>
