@@ -891,88 +891,126 @@ Deno.serve(async (req: Request) => {
       return json({ ...resData, sandbox: false, application_status: newStatus });
     }
 
-    // --- Pay (accept quote and trigger M-Pesa) ---
+    // --- Pay (accept the persisted Modela quote; live provider owns collection) ---
     if (action === "pay") {
       const auth = await getModelaToken(admin);
       if (!auth) return json({ error: "Modela authentication failed" }, 502);
+      if (auth.sandbox) return json({ error: "Live payment is unavailable while production Modela credentials are not configured" }, 503);
 
-      const { accepted_total, fee_accepted, terms_accepted, accepted_quote_ref } = body;
-      if (accepted_total == null || fee_accepted == null || terms_accepted == null || !accepted_quote_ref) {
-        return json({ error: "Missing required payment fields: accepted_total, fee_accepted, terms_accepted, accepted_quote_ref" }, 400);
+      const { accepted_total, fee_accepted, partner_fee_accepted, terms_accepted, accepted_quote_ref } = body;
+      if (fee_accepted !== true || partner_fee_accepted !== true || terms_accepted !== true ||
+          accepted_total == null || !accepted_quote_ref) {
+        return json({
+          error: "Explicit acceptance is required for the Modela fee, DairiQ partner fee, terms and exact quoted total",
+        }, 400);
       }
 
-      const { data: appRow } = await admin.from("insurance_applications").select("modela_order_id").eq("id", applicationId).maybeSingle();
-      if (!appRow?.modela_order_id) return json({ error: "Application must be submitted first" }, 400);
-
-      if (auth.sandbox) {
-        const mock = sandboxResponse("pay") as Record<string, unknown>;
-        const payment = mock.payment as Record<string, unknown>;
-        await admin.from("insurance_applications").update({
-          status: "PAYMENT_INITIATED",
-          modela_status: "payment_initiated",
-          payment_initiated_at: new Date().toISOString(),
-          quote_accepted_at: new Date().toISOString(),
-        }).eq("id", applicationId);
-        await admin.from("insurance_quotes").update({
-          status: "ACCEPTED",
-          accepted_total,
-          fee_accepted,
-          terms_accepted,
-          accepted_quote_ref,
-          accepted_at: new Date().toISOString(),
-        }).eq("application_id", applicationId).order("created_at", { ascending: false }).limit(1);
-        await admin.rpc("record_insurance_event", {
-          p_application_id: applicationId,
-          p_event_type: "payment_initiated",
-          p_event_description: "M-Pesa prompt sent (sandbox mock)",
-          p_modela_status: "payment_initiated",
-          p_event_data: mock,
-        });
-        return json(mock);
+      const { data: appRow, error: appError } = await admin
+        .from("insurance_applications")
+        .select("modela_order_id,status")
+        .eq("id", applicationId)
+        .maybeSingle();
+      if (appError || !appRow?.modela_order_id) {
+        return json({ error: "Application must be submitted first" }, 400);
       }
 
-      const res = await fetch(`${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/pay/`, {
+      const { data: quote, error: quoteError } = await admin
+        .from("insurance_quotes")
+        .select("id,modela_quote_ref,quote_reference,status,total_payable,premium,modela_fee,partner_fee")
+        .eq("application_id", applicationId)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (quoteError || !quote || quote.status !== "AVAILABLE") {
+        return json({ error: "No available persisted Modela quote was found for acceptance" }, 409);
+      }
+
+      const persistedQuoteRef = String(quote.modela_quote_ref || quote.quote_reference || "");
+      const acceptedTotal = Number(accepted_total);
+      const persistedTotal = Number(quote.total_payable);
+      if (!persistedQuoteRef || persistedQuoteRef !== String(accepted_quote_ref) ||
+          !Number.isFinite(acceptedTotal) || !Number.isFinite(persistedTotal) ||
+          Math.round(acceptedTotal * 100) !== Math.round(persistedTotal * 100)) {
+        return json({
+          error: "Accepted quote reference or total does not match the latest available Modela quote",
+          expected_quote_ref: persistedQuoteRef || null,
+          expected_total: Number.isFinite(persistedTotal) ? persistedTotal : null,
+        }, 409);
+      }
+
+      const idempotencyKey = "dairiq-insurance-pay-" + applicationId;
+      const res = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/pay/`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${auth.token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ accepted_total, fee_accepted, terms_accepted, accepted_quote_ref }),
+        headers: {
+          Authorization: `Bearer ${auth.token}`,
+          "Content-Type": "application/json",
+          "Idempotency-Key": idempotencyKey,
+        },
+        body: JSON.stringify({
+          accepted_total: persistedTotal,
+          accepted_quote_ref: persistedQuoteRef,
+          fee_accepted: true,
+          partner_fee_accepted: true,
+          terms_accepted: true,
+        }),
       });
 
       const elapsed = Date.now() - startTime;
       const resText = await res.text();
       let resData: Record<string, unknown> = {};
       try { resData = JSON.parse(resText); } catch { resData = { raw: resText }; }
-
-      await logRequest(admin, `POST /insurance/orders/${appRow.modela_order_id}/pay/`, "POST", applicationId, appRow.modela_order_id, res.status, res.ok ? null : resText.slice(0, 300), 0, res.ok ? "COMPLETED" : "FAILED", elapsed);
+      await logRequest(
+        admin,
+        `POST /insurance/orders/${appRow.modela_order_id}/pay/`,
+        "POST",
+        applicationId,
+        appRow.modela_order_id,
+        res.status,
+        res.ok ? null : resText.slice(0, 1000),
+        0,
+        res.ok ? "COMPLETED" : "FAILED",
+        elapsed,
+      );
 
       if (!res.ok) {
-        return json({ error: "Payment initiation failed", detail: resText.slice(0, 300) }, 502);
+        return json({ error: "Payment initiation failed", detail: resText.slice(0, 1000), status: res.status }, 502);
       }
 
-      await admin.from("insurance_applications").update({
-        status: "PAYMENT_INITIATED",
-        modela_status: "payment_initiated",
-        payment_initiated_at: new Date().toISOString(),
-        quote_accepted_at: new Date().toISOString(),
-      }).eq("id", applicationId);
-
-      await admin.from("insurance_quotes").update({
+      const now = new Date().toISOString();
+      const { error: quoteUpdateError } = await admin.from("insurance_quotes").update({
         status: "ACCEPTED",
-        accepted_total,
-        fee_accepted,
-        terms_accepted,
-        accepted_quote_ref,
-        accepted_at: new Date().toISOString(),
-      }).eq("application_id", applicationId).order("created_at", { ascending: false }).limit(1);
+        accepted_total: persistedTotal,
+        fee_accepted: true,
+        partner_fee_accepted: true,
+        terms_accepted: true,
+        accepted_quote_ref: persistedQuoteRef,
+        accepted_at: now,
+      }).eq("id", quote.id);
+      if (quoteUpdateError) {
+        console.error("[modela-proxy] Payment accepted by Modela but quote acceptance persistence failed:", quoteUpdateError.message);
+        return json({ error: "Modela accepted payment initiation but DairiQ could not persist quote acceptance", accepted: true }, 500);
+      }
+
+      const { error: appUpdateError } = await admin.from("insurance_applications").update({
+        status: "PAYMENT_INITIATED",
+        modela_status: String(resData.status || "payment_pending").toLowerCase(),
+        payment_initiated_at: now,
+        quote_accepted_at: now,
+      }).eq("id", applicationId);
+      if (appUpdateError) {
+        console.error("[modela-proxy] Payment accepted by Modela but application update failed:", appUpdateError.message);
+        return json({ error: "Modela accepted payment initiation but DairiQ could not update the application", accepted: true }, 500);
+      }
 
       await admin.rpc("record_insurance_event", {
         p_application_id: applicationId,
         p_event_type: "payment_initiated",
-        p_event_description: "M-Pesa payment prompt sent",
-        p_modela_status: "payment_initiated",
+        p_event_description: "Payment initiation accepted by Modela; awaiting provider-confirmed payment and issuance events",
+        p_modela_status: String(resData.status || "payment_pending").toLowerCase(),
         p_event_data: resData,
       });
 
-      return json({ ...resData, sandbox: false });
+      return json({ ...resData, sandbox: false, synthetic: false, lifecycle_automation_started: false });
     }
 
     // --- Combined poll (status + events in one call) ---
