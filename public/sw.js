@@ -1,6 +1,6 @@
 // DairiQ Service Worker — offline-first PWA
 // Bump SW_VERSION on each deployment to force cache invalidation
-const SW_VERSION = 'dairiq-sw-mobile-shell-20261210';
+const SW_VERSION = 'dairiq-sw-background-push-20261210';
 const APP_SHELL_CACHE = `${SW_VERSION}-shell`;
 const STATIC_CACHE = `${SW_VERSION}-static`;
 
@@ -136,28 +136,38 @@ self.addEventListener('message', (event) => {
   }
 });
 
-// Push notifications — display notifications from the server
+// Web Push wakes this worker even when the PWA is not in the foreground.
 self.addEventListener('push', (event) => {
-  let payload = { title: 'DairiQ', body: 'You have a new update' };
-  try {
-    if (event.data) payload = event.data.json();
-  } catch {
-    if (event.data) payload = { title: 'DairiQ', body: event.data.text() };
-  }
+  let payload = {};
+  try { payload = event.data ? event.data.json() : {}; }
+  catch { payload = { body: event.data ? event.data.text() : 'Open DairiQ to view the update.' }; }
   const options = {
-    body: payload.body,
+    body: typeof payload.body === 'string' ? payload.body : 'You have a new update.',
     icon: '/icon-192.png',
     badge: '/icon-192.png',
-    data: payload.data || {},
-    vibrate: [100, 50, 100],
+    tag: typeof payload.tag === 'string' ? payload.tag : undefined,
+    renotify: false,
+    requireInteraction: payload.requireInteraction === true,
+    vibrate: [180, 90, 180],
+    data: {
+      url: typeof payload.url === 'string' ? payload.url : '/',
+      kind: typeof payload.kind === 'string' ? payload.kind : 'general',
+    },
   };
-  event.waitUntil(self.registration.showNotification(payload.title, options));
+  event.waitUntil(self.registration.showNotification(
+    typeof payload.title === 'string' ? payload.title : 'DairiQ',
+    options
+  ));
 });
 
-// Notification click — focus or open the app
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const targetUrl = (event.notification.data && event.notification.data.url) || '/';
+  const rawUrl = event.notification.data && event.notification.data.url;
+  let targetUrl = '/';
+  try {
+    const parsed = new URL(typeof rawUrl === 'string' ? rawUrl : '/', self.location.origin);
+    if (parsed.origin === self.location.origin) targetUrl = parsed.pathname + parsed.search + parsed.hash;
+  } catch { targetUrl = '/'; }
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
       for (const client of clientList) {
