@@ -203,7 +203,7 @@ export default function VetAnimalRecordPage() {
 
   if (failed || !animal || !farm) {
     return (
-      <div className="mx-auto max-w-3xl space-y-4 p-4 md:p-6">
+      <div className="mx-auto max-w-3xl space-y-4 p-3 sm:p-4 md:p-6">
         <Button asChild variant="ghost" size="sm"><Link href="/app/vet"><ArrowLeft className="mr-2 h-4 w-4" />Back to veterinary workspace</Link></Button>
         <Card><CardContent className="py-10 text-center">
           <ShieldCheck className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
@@ -219,11 +219,11 @@ export default function VetAnimalRecordPage() {
   });
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5 p-4 md:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="mx-auto max-w-6xl space-y-5 p-3 sm:p-4 md:p-6">
+      <div className="flex flex-col items-stretch justify-between gap-3 sm:flex-row sm:items-center">
         <div>
           <Button asChild variant="ghost" size="sm" className="-ml-2"><Link href="/app/vet"><ArrowLeft className="mr-2 h-4 w-4" />Back to veterinary workspace</Link></Button>
-          <h1 className="mt-2 text-2xl font-semibold">{animal.tag}{animal.name ? ` · ${animal.name}` : ''}</h1>
+          <h1 className="mt-2 break-words text-xl font-semibold sm:text-2xl">{animal.tag}{animal.name ? ` · ${animal.name}` : ''}</h1>
           <p className="text-sm text-muted-foreground">{farm.farm_name} · Individual clinical record</p>
         </div>
         <Button onClick={() => setShowSchedule((value) => !value)}><CalendarDays className="mr-2 h-4 w-4" />Schedule consultation</Button>
@@ -291,7 +291,7 @@ export default function VetAnimalRecordPage() {
         <RecordList title="Withdrawal history" rows={records.withdrawals} dateKey="starts_on" titleKey="withdrawal_type" detailKeys={['ends_on', 'source_type', 'notes']} />
       </div>
 
-      <div className="flex justify-end"><Button asChild variant="outline"><Link href="/app/vet"><ClipboardCheck className="mr-2 h-4 w-4" />Return to clinical workspace</Link></Button></div>
+      <div className="flex"><Button asChild variant="outline" className="min-h-11 w-full sm:w-auto"><Link href="/app/vet"><ClipboardCheck className="mr-2 h-4 w-4" />Return to clinical workspace</Link></Button></div>
     </div>
   );
 }
