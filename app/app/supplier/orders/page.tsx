@@ -239,7 +239,7 @@ export default function SupplierOrdersPage() {
 
       <Dialog open={Boolean(pendingSupplierOrder)} onOpenChange={() => { /* Supplier action is required; this prompt is intentionally persistent. */ }}>
         <DialogContent
-          className="sm:max-w-lg"
+          className="max-h-[calc(100dvh-1rem)] overflow-y-auto sm:max-w-lg"
           onEscapeKeyDown={(event) => event.preventDefault()}
           onPointerDownOutside={(event) => event.preventDefault()}
           onInteractOutside={(event) => event.preventDefault()}
@@ -265,7 +265,7 @@ export default function SupplierOrdersPage() {
                   {pendingSupplierOrder.fulfilment_method === 'COLLECTION' ? 'Buyer will collect the order.' : 'Delivery will be arranged by DairiQ after you prepare the goods.'}
                 </p>
               </div>
-              <DialogFooter className="gap-2 sm:gap-2">
+              <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:gap-2">
                 <Button variant="outline" onClick={() => setRejecting(pendingSupplierOrder)}>
                   Reject order
                 </Button>
@@ -367,10 +367,11 @@ export default function SupplierOrdersPage() {
                     {isAwaitingPayment ? (
                       <p className="text-xs text-muted-foreground">{t('mp.sord.awaitingPayment')}</p>
                     ) : (
-                      <div className="flex items-center gap-2">
+                      <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
                         {canReject && (
                           <Button
                             size="sm"
+                            className="min-h-touch w-full sm:w-auto"
                             variant="outline"
                             disabled={acting === order.id}
                             onClick={() => setRejecting(order)}
@@ -381,6 +382,7 @@ export default function SupplierOrdersPage() {
                         {next && (
                           <Button
                             size="sm"
+                            className="min-h-touch w-full sm:w-auto"
                             disabled={acting === order.id}
                             onClick={() => advance(order, next)}
                           >
@@ -403,9 +405,9 @@ export default function SupplierOrdersPage() {
       )}
 
       {rejecting && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto p-2 sm:items-center sm:p-4">
           <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setRejecting(null)} />
-          <Card className="relative w-full max-w-md">
+          <Card className="relative my-2 max-h-[calc(100dvh-1rem)] w-full max-w-md overflow-y-auto">
             <CardContent className="space-y-4 p-5">
               <div>
                 <p className="font-semibold">{t('mp.orders.cancel')}</p>
@@ -420,11 +422,12 @@ export default function SupplierOrdersPage() {
                   onChange={(e) => setRejectReason(e.target.value)}
                 />
               </div>
-              <div className="flex justify-end gap-2">
-                <Button variant="ghost" onClick={() => setRejecting(null)}>
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                <Button className="w-full sm:w-auto" variant="ghost" onClick={() => setRejecting(null)}>
                   {t('common.cancel')}
                 </Button>
                 <Button
+                  className="w-full sm:w-auto"
                   variant="destructive"
                   disabled={acting === rejecting.id}
                   onClick={() => advance(rejecting, 'CANCELLED', rejectReason || undefined)}
