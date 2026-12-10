@@ -15,64 +15,20 @@ const MODELA_SANDBOX_PARTNER = "dairiq";
 // demand and cached in the database (module-level state is NOT shared across
 // invocations). The cache row is a singleton keyed by a boolean PK.
 // ---------------------------------------------------------------------------
-async function getModelaToken(supabase: ReturnType<typeof createClient>): Promise<{ token: string; sandbox: boolean; mock: boolean; error?: string }> {
+async function getModelaToken(_supabase: ReturnType<typeof createClient>): Promise<{ token: string; sandbox: boolean; mock: boolean; error?: string }> {
+  // This function is deployed to the staging Supabase project only.
+  // Never fall back to production credentials or a production token cache.
+  const environment = Deno.env.get("MODELA_ENVIRONMENT") || "staging";
+  if (environment !== "staging") {
+    return { token: "", sandbox: true, mock: false, error: "Staging Modela proxy refuses non-staging environment configuration." };
+  }
+
   const sandboxKey = Deno.env.get("MODELA_SANDBOX_KEY");
-  if (sandboxKey) return { token: sandboxKey, sandbox: true, mock: false };
-  const username = Deno.env.get("MODELA_USERNAME");
-  const password = Deno.env.get("MODELA_PASSWORD");
-
-  if (!username || !password) {
-    return { token: "", sandbox: true, mock: true };
+  if (!sandboxKey) {
+    return { token: "", sandbox: true, mock: false, error: "MODELA_SANDBOX_KEY is not configured for staging. No Modela request was sent." };
   }
 
-  // Check cache first
-  const { data: cached } = await supabase
-    .from("modela_token_cache")
-    .select("token, expires_at")
-    .eq("id", true)
-    .maybeSingle();
-
-  if (cached && cached.token && new Date(cached.expires_at) > new Date(Date.now() + 60000)) {
-    return { token: cached.token, sandbox: false, mock: false };
-  }
-
-  let res: Response;
-  try {
-    res = await fetch(`${MODELA_BASE}/auth/token`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username, password }),
-    });
-  } catch (e) {
-    return { token: "", sandbox: false, mock: false, error: `Network error contacting Modela: ${(e as Error).message}` };
-  }
-
-  if (!res.ok) {
-    const errText = await res.text();
-    console.error("[modela-proxy] Auth failed:", res.status, errText);
-    return { token: "", sandbox: false, mock: false, error: `Modela auth HTTP ${res.status}: ${errText.slice(0, 300)}` };
-  }
-
-  const data = await res.json();
-  const token = data.access || data.access_token || data.token;
-  if (!token) {
-    console.error("[modela-proxy] No token in auth response. Keys: " + Object.keys(data).join(", "));
-    return { token: "", sandbox: false, error: `No token field in auth response. Response keys: ${Object.keys(data).join(", ")}. Full response: ${JSON.stringify(data).slice(0, 300)}` };
-  }
-
-  // Token TTL is ~10 minutes; cache for 8 minutes to refresh before expiry
-  const expiresAt = new Date(Date.now() + 8 * 60 * 1000).toISOString();
-  try {
-    await supabase.from("modela_token_cache").upsert({
-      id: true,
-      token,
-      expires_at: expiresAt,
-    });
-  } catch (e) {
-    console.error("[modela-proxy] Token cache write failed:", (e as Error).message);
-  }
-
-  return { token, sandbox: false, mock: false };
+  return { token: sandboxKey, sandbox: true, mock: false };
 }
 
 // ---------------------------------------------------------------------------
@@ -382,7 +338,7 @@ Deno.serve(async (req: Request) => {
     // --- Products (no ownership check needed; cached catalogue) ---
     if (action === "products") {
       const auth = await getModelaToken(admin);
-      if (!auth) return json({ error: "Modela authentication failed" }, 502);
+      if (!auth || auth.error) return json({ error: auth?.error || "Modela sandbox authentication failed" }, 503);
 
       if (auth.mock) {
         const mock = sandboxResponse("products");
@@ -427,7 +383,7 @@ Deno.serve(async (req: Request) => {
     // --- Identity verification (admin connection test) ---
     if (action === "identity") {
       const auth = await getModelaToken(admin);
-      if (!auth) return json({ error: "Modela authentication failed", connected: false }, 502);
+      if (!auth || auth.error) return json({ error: auth?.error || "Modela sandbox authentication failed", connected: false }, 503);
       if (auth.mock) return json({ ...sandboxResponse("identity"), connected: false, sandbox: true });
 
       const res = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/identity`, {
