@@ -426,3 +426,21 @@ html {
 ::-webkit-scrollbar-thumb:hover {
   background: hsl(var(--muted-foreground) / 0.5);
 }
+
+
+/* Prefer the dynamic mobile viewport over legacy 100vh sizing. The app shell
+   updates --app-viewport-height when browser chrome, orientation or keyboard
+   changes the visible viewport. */
+@layer utilities {
+  @supports (height: 100dvh) {
+    .min-h-screen {
+      min-height: var(--app-viewport-height, 100dvh);
+    }
+    .h-screen {
+      height: var(--app-viewport-height, 100dvh);
+    }
+    .max-h-screen {
+      max-height: var(--app-viewport-height, 100dvh);
+    }
+  }
+}
