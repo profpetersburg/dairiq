@@ -121,8 +121,9 @@ export function GuidedTour() {
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-[rgba(2,12,8,0.72)] p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto p-4 backdrop-blur-sm"
       style={{
+        backgroundColor: rect ? 'transparent' : 'rgba(2, 12, 8, 0.72)',
         paddingTop: 'max(1rem, env(safe-area-inset-top))',
         paddingRight: 'max(1rem, env(safe-area-inset-right))',
         paddingBottom: 'max(1rem, env(safe-area-inset-bottom))',
