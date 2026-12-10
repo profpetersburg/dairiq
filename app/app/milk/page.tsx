@@ -159,7 +159,7 @@ export default function MilkPage() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
         <StatTile
           label={t('common.today')}
           value={`${stats.today.toFixed(1)}L`}
@@ -279,7 +279,7 @@ export default function MilkPage() {
 
       {/* Edit Milk Record Dialog */}
       <Dialog open={!!editRecord} onOpenChange={(open) => !open && setEditRecord(null)}>
-        <DialogContent>
+        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-h-[90vh]">
           <DialogHeader><DialogTitle>{t('milk.editTitle')}</DialogTitle></DialogHeader>
           {editRecord && <EditMilkDialog record={editRecord} animals={animals} farmId={farm.id} onSaved={() => { setEditRecord(null); fetchAll(); }} />}
         </DialogContent>
@@ -287,7 +287,7 @@ export default function MilkPage() {
 
       {/* Delete Milk Record Confirmation */}
       <Dialog open={!!deleteRecord} onOpenChange={(open) => !open && setDeleteRecord(null)}>
-        <DialogContent>
+        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-h-[90vh]">
           <DialogHeader><DialogTitle>{t('milk.deleteTitle')}</DialogTitle></DialogHeader>
           <p className="text-sm text-muted-foreground">
             {t('milk.deleteBody', {
@@ -558,7 +558,7 @@ function AddMilkDialog({ farmId, animals, onAdded }: { farmId: string; animals: 
   };
 
   return (
-    <DialogContent>
+    <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-h-[90vh]">
       <DialogHeader>
         <DialogTitle>{t('milk.recordMilk')}</DialogTitle>
       </DialogHeader>
@@ -574,7 +574,7 @@ function AddMilkDialog({ farmId, animals, onAdded }: { farmId: string; animals: 
             </SelectContent>
           </Select>
         </div>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="date">{t('common.date')}</Label>
             <Input id="date" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
@@ -669,7 +669,7 @@ function EditMilkDialog({ record, animals, farmId, onSaved }: { record: MilkReco
           </SelectContent>
         </Select>
       </div>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor="edit-milk-date">{t('common.date')}</Label>
           <Input id="edit-milk-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
