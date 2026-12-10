@@ -18,6 +18,7 @@ import { playNotificationSound } from '@/lib/notification-sound';
 import { supabase } from '@/lib/supabase';
 import { usePreferences } from '@/lib/preferences-context';
 import { useSupplier } from '@/lib/use-supplier';
+import { PushNotifications } from '@/components/driver/push-notifications';
 import {
   fetchSupplierOrders, fetchOrderItems, formatMoney, formatDate, orderStatusTone,
   SUPPLIER_NEXT_STATUS, type MarketplaceOrder, type OrderItem, type OrderStatus,
@@ -226,6 +227,8 @@ export default function SupplierOrdersPage() {
   return (
     <div className="mx-auto max-w-4xl space-y-5">
       <PageHeader title={t('mp.sord.title')} description={t('mp.sord.subtitle')} />
+
+      <PushNotifications audience="supplier" />
 
       {failed && (
         <Card className="border-danger-500/25 bg-danger-50" role="alert">
