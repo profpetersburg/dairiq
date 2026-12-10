@@ -111,6 +111,9 @@ export function FarmProvider({ children }: { children: ReactNode }) {
   const [farms, setFarms] = useState<Farm[]>([]);
   const [farm, setFarmState] = useState<Farm | null>(null);
   const [loading, setLoading] = useState(true);
+  // Track which identity has completed its first farm/workspace bootstrap.
+  // This closes the render gap between auth becoming available and the effect running.
+  const [loadedUserId, setLoadedUserId] = useState<string | null>(null);
   const [role, setRole] = useState<FarmRole | null>(null);
   const [platformRole, setPlatformRole] = useState<PlatformRole>(null);
   const [organisation, setOrganisation] = useState<Organisation | null>(null);
@@ -142,6 +145,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
       setHasMarketplaceAdmin(false);
       setHasInsuranceAdmin(false);
       setActiveSupportSession(null);
+      setLoadedUserId(null);
       setLoading(false);
       return;
     }
@@ -373,6 +377,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
       }
       return;
     }
+    setLoadedUserId(user.id);
     setLoading(false);
   };
 
@@ -416,9 +421,11 @@ export function FarmProvider({ children }: { children: ReactNode }) {
     await loadFarms();
   };
 
+  const isLoading = loading || (!!user && loadedUserId !== user.id);
+
   return (
     <FarmContext.Provider value={{
-      farm, farms, supportFarms, loading, setFarm, refreshFarms,
+      farm, farms, supportFarms, loading: isLoading, setFarm, refreshFarms,
       role, isAdmin, isOwner, canAccessFinance, canManageUsers,
       platformRole, isPlatformAdmin, isSuperAdmin, isSystemAdmin,
       isMarketplaceAdmin, isInsuranceAdmin, canManagePlatformUsers,
