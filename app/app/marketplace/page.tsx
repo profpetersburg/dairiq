@@ -128,10 +128,10 @@ export default function MarketplacePage() {
         title={t('mp.title')}
         description={t('mp.subtitle')}
         actions={
-          <div className="flex items-center gap-2">
-          {!isSupplier && <Link href="/app/marketplace/wallet"><Button variant="outline" className="gap-2"><Wallet className="h-4 w-4" aria-hidden />Wallet</Button></Link>}
-          <Link href="/app/marketplace/basket">
-            <Button variant="outline" className="gap-2">
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap">
+          {!isSupplier && <Link href="/app/marketplace/wallet" className="flex-1 sm:flex-none"><Button variant="outline" className="min-h-touch w-full gap-2"><Wallet className="h-4 w-4" aria-hidden />Wallet</Button></Link>}
+          <Link href="/app/marketplace/basket" className="flex-1 sm:flex-none">
+            <Button variant="outline" className="min-h-touch w-full gap-2">
               <ShoppingBasket className="h-4 w-4" aria-hidden />
               {t('nav.basket')}
               {basket && basket.lines.length > 0 && (
@@ -450,9 +450,9 @@ export default function MarketplacePage() {
       )}
 
       {compareOpen && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
+        <div className="fixed inset-0 z-50 flex items-end justify-center p-2 sm:items-center sm:p-4">
           <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setCompareOpen(false)} />
-          <Card className="relative max-h-[85vh] w-full max-w-3xl overflow-hidden">
+          <Card className="relative max-h-[calc(100dvh-1rem)] w-full max-w-3xl overflow-hidden">
             <div className="flex items-center justify-between border-b border-border p-4">
               <div>
                 <p className="font-semibold">{t('mp.compareTitle')}</p>
@@ -470,7 +470,7 @@ export default function MarketplacePage() {
               {compare.length === 0 ? (
                 <p className="py-8 text-center text-sm text-muted-foreground">{t('mp.compareEmpty')}</p>
               ) : (
-                <table className="w-full text-sm">
+                <table className="min-w-[34rem] w-full text-sm">
                   <thead>
                     <tr>
                       <th className="w-28 pb-2 text-left text-xs font-medium text-muted-foreground">
@@ -508,13 +508,13 @@ export default function MarketplacePage() {
                 </table>
               )}
             </div>
-            <div className="flex items-center justify-between gap-2 border-t border-border p-4">
-              <Button variant="ghost" onClick={() => setCompare([])}>{t('mp.clearCompare')}</Button>
-              <div className="flex items-center gap-2">
+            <div className="flex flex-col gap-2 border-t border-border p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4">
+              <Button variant="ghost" className="w-full sm:w-auto" onClick={() => setCompare([])}>{t('mp.clearCompare')}</Button>
+              <div className="flex w-full items-center gap-2 sm:w-auto">
                 <span className="hidden text-xs text-muted-foreground sm:inline">
                   {compare.length} {t('mp.of')} {COMPARE_LIMIT}
                 </span>
-                <Button variant="outline" onClick={() => setCompareOpen(false)}>{t('common.close')}</Button>
+                <Button variant="outline" className="w-full sm:w-auto" onClick={() => setCompareOpen(false)}>{t('common.close')}</Button>
               </div>
             </div>
           </Card>
