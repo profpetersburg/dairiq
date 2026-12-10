@@ -1,6 +1,6 @@
 // DairiQ Service Worker — offline-first PWA
 // Bump SW_VERSION on each deployment to force cache invalidation
-const SW_VERSION = 'dairiq-sw-1795959283656';
+const SW_VERSION = 'dairiq-sw-mobile-shell-20261210';
 const APP_SHELL_CACHE = `${SW_VERSION}-shell`;
 const STATIC_CACHE = `${SW_VERSION}-static`;
 
@@ -69,25 +69,29 @@ self.addEventListener('fetch', (event) => {
   // Skip cross-origin requests (except same-origin static assets)
   if (url.origin !== self.location.origin) return;
 
-  // Navigation requests (HTML pages) — network-first with offline fallback
+  // Navigation requests — never cache authenticated application HTML.
+  // Only the explicitly public shell routes may be stored for offline launch.
   if (request.mode === 'navigate' || (request.headers.get('accept') || '').includes('text/html')) {
     event.respondWith(
       (async () => {
+        const isPublicShellRoute = APP_SHELL_ROUTES.includes(url.pathname);
         try {
           const networkResp = await fetch(request);
-          const cache = await caches.open(APP_SHELL_CACHE);
-          cache.put(request, networkResp.clone());
+          if (isPublicShellRoute && networkResp.ok) {
+            const cache = await caches.open(APP_SHELL_CACHE);
+            await cache.put(url.pathname, networkResp.clone());
+          }
           return networkResp;
         } catch {
-          const cached = await caches.match(request);
-          if (cached) return cached;
-          const rootCached = await caches.match('/');
-          if (rootCached) return rootCached;
+          if (isPublicShellRoute) {
+            const cached = await caches.match(url.pathname);
+            if (cached) return cached;
+          }
           const offline = await caches.match('/offline.html');
           if (offline) return offline;
           return new Response('You are offline. Please reconnect to continue.', {
             status: 503,
-            headers: { 'Content-Type': 'text/html' },
+            headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
           });
         }
       })()
@@ -119,22 +123,10 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Everything else — stale-while-revalidate
-  event.respondWith(
-    (async () => {
-      const cached = await caches.match(request);
-      const fetchPromise = fetch(request)
-        .then((networkResp) => {
-          if (networkResp.ok && networkResp.type === 'basic') {
-            const respClone = networkResp.clone();
-            caches.open(STATIC_CACHE).then((cache) => cache.put(request, respClone));
-          }
-          return networkResp;
-        })
-        .catch(() => cached);
-      return cached || fetchPromise;
-    })()
-  );
+  // Do not cache dynamic same-origin requests. App Router/RSC responses and
+  // application endpoints can contain private farm, financial, or account data.
+  // Offline records and queued mutations are handled by the IndexedDB layer.
+  return;
 });
 
 // Listen for messages from the app
