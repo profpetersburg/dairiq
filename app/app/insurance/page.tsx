@@ -331,7 +331,7 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
       await loadDetail();
       toast.success(t('insurance.paymentInitiated'));
     } catch (err) {
-      toast.error(t('insurance.paymentFailed'));
+      toast.error((err as Error).message || t('insurance.paymentFailed'));
     }
     setActionLoading('');
   };
