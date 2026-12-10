@@ -128,7 +128,7 @@ export function WeatherWidget({ location, country, language = 'en' }: WeatherWid
 
   if (loading) {
     return (
-      <div className="flex min-w-[10rem] items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-white/80">
+      <div className="flex items-center gap-2 rounded-xl bg-white/10 px-2 py-2 text-white/80">
         <RefreshCw className="h-4 w-4 animate-spin" />
         <span className="text-xs">{swahili ? 'Inapakia hali ya hewa…' : 'Loading weather…'}</span>
       </div>
@@ -137,7 +137,7 @@ export function WeatherWidget({ location, country, language = 'en' }: WeatherWid
 
   if (failed || !weather) {
     return (
-      <div className="flex min-w-[10rem] items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-white/75">
+      <div className="flex items-center gap-2 rounded-xl bg-white/10 px-2 py-2 text-white/75">
         <Cloud className="h-4 w-4" />
         <span className="text-xs">{swahili ? 'Hali ya hewa haipatikani' : 'Weather unavailable'}</span>
       </div>
@@ -147,7 +147,7 @@ export function WeatherWidget({ location, country, language = 'en' }: WeatherWid
   const Icon = weatherIcon(weather.code);
   return (
     <div
-      className="flex min-w-[10rem] items-center gap-3 rounded-xl border border-white/15 bg-white/10 px-3 py-2.5 text-white shadow-sm backdrop-blur-sm sm:min-w-[13rem]"
+      className="flex items-center gap-2 rounded-xl bg-white/10 px-2 py-2 text-white shadow-sm backdrop-blur-sm sm:min-w-[13rem] sm:gap-3 sm:px-3 sm:py-2.5"
       title={`${weather.place} · ${conditionText(weather.code, swahili)}`}
       aria-label={`Weather in ${weather.place}: ${Math.round(weather.temperature)} degrees, ${conditionText(weather.code, swahili)}`}
     >
