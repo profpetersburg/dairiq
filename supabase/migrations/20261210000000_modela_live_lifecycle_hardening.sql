@@ -117,7 +117,12 @@ BEGIN
     ELSE v_current
   END;
 
-  IF v_insurer_premium IS NOT NULL AND COALESCE(v_carrier_quote_ref, '') <> '' THEN
+  IF v_is_sandbox AND v_new = 'QUOTATION_AVAILABLE' THEN
+    v_new := CASE
+      WHEN v_current IN ('POLICY_ISSUANCE_PENDING','POLICY_ISSUED','ACTIVE') THEN 'POLICY_ISSUANCE_PENDING'
+      ELSE v_current
+    END;
+  ELSIF NOT v_is_sandbox AND v_insurer_premium IS NOT NULL AND COALESCE(v_carrier_quote_ref, '') <> '' THEN
     v_new := 'QUOTATION_AVAILABLE';
   ELSIF lower(COALESCE(p_modela_status,'')) IN ('submitted','underwriting','quote_pending')
      OR v_carrier_request_status IN ('queued','sent','simulated_quoted') THEN
