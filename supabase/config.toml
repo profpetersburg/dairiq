@@ -81,3 +81,6 @@ verify_jwt = true
 
 [functions.careers-notifications]
 verify_jwt = false
+
+[functions.marketplace-push]
+verify_jwt = false
