@@ -154,14 +154,14 @@ export default function DashboardPage() {
         />
 
         <div className="relative flex flex-col gap-6">
-          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
-            <div>
+          <div className="flex flex-row items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
               <p className="text-sm text-primary-foreground/75">{t(greetingKeyState)}</p>
-              <p className="mt-2 font-display text-2xl font-bold tracking-tight sm:text-3xl lg:text-4xl">
+              <p className="mt-2 break-words font-display text-2xl font-bold tracking-tight sm:text-3xl lg:text-4xl">
                 {farm.name}
               </p>
             </div>
-            <div className="self-start sm:ml-auto">
+            <div className="ml-auto shrink-0">
               <WeatherWidget location={farm.location} country={farm.country} language={language} />
             </div>
           </div>
