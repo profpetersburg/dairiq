@@ -939,7 +939,7 @@ Deno.serve(async (req: Request) => {
       }
 
       const idempotencyKey = "dairiq-insurance-pay-" + applicationId;
-      const res = await modelaFetch(auth, `${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/pay/`, {
+      const res = await fetch(`${MODELA_BASE}/insurance/orders/${appRow.modela_order_id}/pay/`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${auth.token}`,
