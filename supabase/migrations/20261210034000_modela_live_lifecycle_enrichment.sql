@@ -108,12 +108,16 @@ BEGIN
     WHEN 'settlement_pending' THEN 'SETTLEMENT_PENDING'
     WHEN 'issuance_pending' THEN 'POLICY_ISSUANCE_PENDING'
     WHEN 'policy_issuance_pending' THEN 'POLICY_ISSUANCE_PENDING'
-    WHEN 'policy_issued' THEN CASE WHEN v_is_sandbox THEN 'POLICY_ISSUANCE_PENDING' ELSE 'POLICY_ISSUED' END
-    WHEN 'issued' THEN CASE WHEN v_is_sandbox THEN 'POLICY_ISSUANCE_PENDING' ELSE 'POLICY_ISSUED' END
+    WHEN 'policy_issued' THEN CASE
+      WHEN NOT v_is_sandbox AND v_pol_num IS NOT NULL AND v_pol_start IS NOT NULL AND v_pol_end IS NOT NULL
+        THEN 'POLICY_ISSUED' ELSE 'POLICY_ISSUANCE_PENDING' END
+    WHEN 'issued' THEN CASE
+      WHEN NOT v_is_sandbox AND v_pol_num IS NOT NULL AND v_pol_start IS NOT NULL AND v_pol_end IS NOT NULL
+        THEN 'POLICY_ISSUED' ELSE 'POLICY_ISSUANCE_PENDING' END
     WHEN 'active' THEN CASE
       WHEN v_is_sandbox THEN 'POLICY_ISSUANCE_PENDING'
       WHEN v_cover_in_force AND v_pol_num IS NOT NULL AND v_pol_start IS NOT NULL AND v_pol_end IS NOT NULL THEN 'ACTIVE'
-      WHEN v_pol_num IS NOT NULL THEN 'POLICY_ISSUED'
+      WHEN v_pol_num IS NOT NULL AND v_pol_start IS NOT NULL AND v_pol_end IS NOT NULL THEN 'POLICY_ISSUED'
       ELSE 'POLICY_ISSUANCE_PENDING'
     END
     WHEN 'expired' THEN 'EXPIRED'
