@@ -456,3 +456,38 @@ html {
     font-size: 16px !important;
   }
 }
+
+
+/* DairiQ appearance themes: green is the default brand experience; light is the clean daylight option. */
+:root[data-theme='green'] {
+  color-scheme: dark;
+  --background: 158 50% 8%;
+  --foreground: 90 25% 96%;
+  --card: 158 47% 11%;
+  --card-foreground: 90 25% 96%;
+  --popover: 158 47% 11%;
+  --popover-foreground: 90 25% 96%;
+  --primary: 151 40% 54%;
+  --primary-foreground: 158 55% 5%;
+  --secondary: 158 35% 17%;
+  --secondary-foreground: 90 25% 96%;
+  --muted: 158 32% 16%;
+  --muted-foreground: 140 12% 70%;
+  --accent: 42 86% 60%;
+  --accent-foreground: 158 55% 5%;
+  --success: 151 45% 48%;
+  --success-foreground: 158 55% 5%;
+  --warning: 42 86% 60%;
+  --warning-foreground: 158 55% 5%;
+  --border: 158 30% 22%;
+  --input: 158 30% 22%;
+  --ring: 151 40% 54%;
+  --surface: 158 47% 11%;
+  --chart-1: 151 40% 54%;
+  --chart-2: 42 86% 60%;
+  --chart-3: 205 76% 58%;
+  --chart-4: 141 42% 62%;
+  --chart-5: 0 76% 65%;
+  --shadow-color: 158 55% 3%;
+}
+:root[data-theme='light'] { color-scheme: light; }
