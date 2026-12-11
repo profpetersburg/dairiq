@@ -59,6 +59,7 @@ export function WeatherWidget({ location, country, language = 'en' }: WeatherWid
   const [weather, setWeather] = useState<WeatherState | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  const [refreshToken, setRefreshToken] = useState(0);
   const swahili = language === 'sw';
 
   useEffect(() => {
@@ -73,7 +74,7 @@ export function WeatherWidget({ location, country, language = 'en' }: WeatherWid
 
     const loadWeather = async () => {
       try {
-        setLoading(true);
+        if (!weather) setLoading(true);
         setFailed(false);
         const geoUrl = new URL('https://geocoding-api.open-meteo.com/v1/search');
         geoUrl.search = new URLSearchParams({ name: location.split(',')[0].trim(), count: '10', language: 'en', format: 'json' }).toString();
@@ -110,7 +111,7 @@ export function WeatherWidget({ location, country, language = 'en' }: WeatherWid
       } catch (error) {
         if (!cancelled && (error as Error).name !== 'AbortError') {
           setFailed(true);
-          setWeather(null);
+          if (!weather) setWeather(null);
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -124,7 +125,7 @@ export function WeatherWidget({ location, country, language = 'en' }: WeatherWid
       controller.abort();
       window.clearInterval(refresh);
     };
-  }, [location, country, swahili]);
+  }, [location, country, swahili, refreshToken]);
 
   if (loading) {
     return (
@@ -152,7 +153,7 @@ export function WeatherWidget({ location, country, language = 'en' }: WeatherWid
       aria-label={`Weather in ${weather.place}: ${Math.round(weather.temperature)} degrees, ${conditionText(weather.code, swahili)}`}
     >
       <Icon className="h-7 w-7 shrink-0 text-gold-300" aria-hidden="true" />
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-1.5">
           <span className="font-display text-2xl font-bold tabular-nums">{Math.round(weather.temperature)}°</span>
           <span className="truncate text-xs font-medium text-white/90">{conditionText(weather.code, swahili)}</span>
@@ -164,6 +165,16 @@ export function WeatherWidget({ location, country, language = 'en' }: WeatherWid
           <span className="flex items-center gap-1"><Wind className="h-3 w-3" />{Math.round(weather.windSpeed)} km/h</span>
         </div>
       </div>
+      <button
+        type="button"
+        onClick={() => setRefreshToken((value) => value + 1)}
+        disabled={loading}
+        aria-label={swahili ? 'Sasisha hali ya hewa' : 'Refresh weather'}
+        title={swahili ? 'Sasisha hali ya hewa' : 'Refresh weather'}
+        className="ml-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white/70 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-50"
+      >
+        <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+      </button>
     </div>
   );
 }
