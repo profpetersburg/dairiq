@@ -65,7 +65,7 @@ const subscriptionColor = (status: string) =>
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, loading, signOut, twoFactorRequired, twoFactorVerified, twoFactorChecked } = useAuth();
   const {
-    farm, farms, setFarm, refreshFarms, loading: farmLoading, role, isAdmin, canAccessFinance,
+    farm, farms, setFarm, refreshEntitlement, loading: farmLoading, role, isAdmin, canAccessFinance,
     isPlatformAdmin, isSuperAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, isVeterinarian, vetVerificationStatus, activeSupportSession, endSupportSession, subscription, subscriptionAccessRestricted,
   } = useFarm();
   const { isOnline } = useOffline();
@@ -181,7 +181,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!user) return;
     const refreshEntitlement = () => {
-      if (document.visibilityState === 'visible') void refreshFarms();
+      if (document.visibilityState === 'visible') void refreshEntitlement();
     };
     const interval = window.setInterval(refreshEntitlement, 30_000);
     window.addEventListener('focus', refreshEntitlement);
@@ -191,7 +191,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       window.removeEventListener('focus', refreshEntitlement);
       document.removeEventListener('visibilitychange', refreshEntitlement);
     };
-  }, [user?.id, refreshFarms]);
+  }, [user?.id, refreshEntitlement]);
 
   const handleEndSupport = async () => {
     await endSupportSession();
