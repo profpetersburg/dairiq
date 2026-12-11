@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import {
-  Activity, AlertTriangle, ArrowUpRight, Beef, CheckCircle2,
+  AlertTriangle, ArrowUpRight, Beef, CheckCircle2,
   Droplets, HeartPulse, Milk, TrendingUp, Wallet,
 } from 'lucide-react';
 import {
