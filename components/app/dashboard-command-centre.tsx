@@ -11,14 +11,18 @@ import {
 import { usePreferences } from '@/lib/preferences-context';
 import type { DashboardData } from '@/lib/use-dashboard-data';
 import { cn } from '@/lib/utils';
+import { WeatherWidget } from '@/components/app/weather-widget';
 
 type Props = {
   data: DashboardData;
   currency: string;
   canAccessFinance: boolean;
+  farmName: string;
+  farmLocation: string;
+  farmCountry: string;
 };
 
-export function DashboardCommandCentre({ data, currency, canAccessFinance }: Props) {
+export function DashboardCommandCentre({ data, currency, canAccessFinance, farmName, farmLocation, farmCountry }: Props) {
   const { language, t } = usePreferences();
   const locale = language === 'sw' ? 'sw-KE' : 'en-KE';
   const number = (value: number, digits = 0) =>
@@ -51,14 +55,18 @@ export function DashboardCommandCentre({ data, currency, canAccessFinance }: Pro
             <div className="inline-flex items-center gap-2 rounded-full border border-emerald-300/20 bg-emerald-300/[0.08] px-3 py-1 text-[10px] font-bold uppercase tracking-[.16em] text-emerald-100/80">
               <Activity className="h-3.5 w-3.5" /> {language === 'sw' ? 'Kituo cha uendeshaji wa shamba' : 'Farm command centre'}
             </div>
-            <h2 className="mt-3 font-display text-xl font-bold tracking-tight sm:text-2xl">{language === 'sw' ? 'Muonekano wa shamba lako' : 'Your farm, at a glance'}</h2>
+            <h2 className="mt-3 font-display text-xl font-bold tracking-tight sm:text-2xl">{farmName}</h2>
+            <p className="mt-1 text-xs font-semibold text-emerald-200/75">{language === 'sw' ? 'Muonekano wa shamba lako' : 'Your farm, at a glance'}</p>
             <p className="mt-1 max-w-xl text-xs leading-relaxed text-emerald-50/55 sm:text-sm">
               {language === 'sw' ? 'Takwimu zako halisi za uzalishaji, mifugo na biashara.' : 'Your recorded production, herd and business activity in one live view.'}
             </p>
           </div>
-          <div className="flex w-fit items-center gap-2 rounded-xl border border-white/10 bg-white/[0.06] px-3 py-2 text-xs text-emerald-50/70">
+          <div className="flex flex-col items-start gap-2 sm:items-end">
+            <WeatherWidget location={farmLocation} country={farmCountry} language={language} />
+            <div className="flex w-fit items-center gap-2 rounded-xl border border-white/10 bg-white/[0.06] px-3 py-2 text-xs text-emerald-50/70">
             <span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-300 opacity-50 motion-reduce:animate-none" /><span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-300" /></span>
             {language === 'sw' ? 'Takwimu zilizorekodiwa' : 'Recorded farm data'}
+            </div>
           </div>
         </div>
 
