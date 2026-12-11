@@ -997,7 +997,7 @@ export default function PlatformAdminPage() {
                         </Select>
                       </div>
                     )}
-                    {isSuperAdmin && pu.user_id !== user?.id && pu.platform_role !== 'SUPER_ADMIN' && (
+                    {isSuperAdmin && pu.user_id !== user?.id && pu.platform_role !== 'SUPER_ADMIN' && pu.platform_role !== 'SYSTEM_ADMIN' && (
                       <div className="flex w-full flex-wrap gap-2 sm:w-auto">
                         <Button
                           variant="outline"
