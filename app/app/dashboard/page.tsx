@@ -4,7 +4,7 @@
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
-  Beef, Droplets, Heart, AlertCircle, DollarSign, TrendingUp,
+  Beef, Droplets, Heart, DollarSign,
   CheckCircle, Clock, ArrowRight,
   Stethoscope, Wheat, CreditCard, AlertTriangle,
 } from 'lucide-react';
@@ -72,7 +72,7 @@ export default function DashboardPage() {
             <StatTile key={i} label="" value="" loading />
           ))}
         </div>
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid gap-4">
           <div className="h-48 animate-pulse rounded-tile bg-muted" />
           <div className="h-48 animate-pulse rounded-tile bg-muted" />
         </div>
@@ -135,7 +135,7 @@ export default function DashboardPage() {
         </>
       )}
 
-      <DashboardCommandCentre data={d} currency={farm.currency} canAccessFinance={canAccessFinance} />
+      <DashboardCommandCentre data={d} currency={farm.currency} canAccessFinance={canAccessFinance} farmName={farm.name} farmLocation={farm.location} farmCountry={farm.country} />
 
       <section aria-labelledby="quick-actions">
         <SectionHeading title={t('dashboard.quickActions')} />
@@ -158,156 +158,11 @@ export default function DashboardPage() {
       </section>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card variant="interactive">
-          <CardHeader className="pb-3">
-            <CardTitle className="flex items-center gap-2 text-sm font-semibold">
-              <Droplets className="h-4 w-4 text-primary" aria-hidden="true" />
-              {t('dashboard.recentMilk')}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {d.recentMilk.length > 0 ? (
-              <div className="group flex h-40 items-end gap-2">
-                {d.recentMilk.map((r, i) => {
-                  const max = Math.max(...d.recentMilk.map((x) => x.litres), 1);
-                  const h = (r.litres / max) * 100;
-                  const dayName = new Date(r.date + 'T00:00:00').toLocaleDateString(language === 'sw' ? 'sw-KE' : 'en', { weekday: 'short' });
-                  const isLast = i === d.recentMilk.length - 1;
-                  return (
-                    <div key={i} className="flex h-full flex-1 flex-col">
-                      <div className="flex flex-1 items-end">
-                        <div
-                          className={cn(
-                            'relative w-full rounded-t-md bg-gradient-to-t transition-all duration-300',
-                            isLast ? 'from-primary to-brand-400' : 'from-primary/40 to-brand-200'
-                          )}
-                          style={{ height: `${Math.max(h, 2)}%` }}
-                        >
-                          <span className="absolute -top-6 left-1/2 -translate-x-1/2 whitespace-nowrap text-[10px] font-medium tabular-nums opacity-0 transition-opacity group-hover:opacity-100">
-                            {r.litres.toFixed(1)}L
-                          </span>
-                        </div>
-                      </div>
-                      <span className="h-4 pt-1 text-center text-[10px] leading-4 text-muted-foreground">
-                        {dayName}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <EmptyState
-                bordered={false}
-                icon={Droplets}
-                title={t('dashboard.noMilkRecords')}
-                action={
-                  <Button size="sm" variant="outline" asChild>
-                    <Link href="/app/milk">
-                      {t('dashboard.recordMilkCta')}
-                      <ArrowRight className="ml-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                    </Link>
-                  </Button>
-                }
-                className="py-6"
-              />
-            )}
-          </CardContent>
-        </Card>
 
-        <Card variant="interactive">
-          <CardHeader className="pb-3">
-            <CardTitle className="flex items-center gap-2 text-sm font-semibold">
-              <AlertCircle className="h-4 w-4 text-warning" aria-hidden="true" />
-              {t('dashboard.alertsAttention')}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {d.alerts.length > 0 ? (
-              <div className="space-y-2">
-                {d.alerts.map((alert, i) => {
-                  const critical = alert.severity === 'critical';
-                  return (
-                    <div
-                      key={i}
-                      className={cn(
-                        'flex items-start gap-3 rounded-tile border p-3',
-                        critical
-                          ? 'border-danger-500/25 bg-danger-50 text-danger-700'
-                          : 'border-gold-200 bg-gold-50 text-gold-700'
-                      )}
-                    >
-                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium">{alert.title}</p>
-                        <p className="mt-0.5 text-xs opacity-80">{alert.detail}</p>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
-                <CheckCircle className="h-4 w-4 text-success" aria-hidden="true" />
-                {t('dashboard.allClear')}
-              </div>
-            )}
-          </CardContent>
-        </Card>
 
-        <Card variant="interactive">
-          <CardHeader className="pb-3">
-            <CardTitle className="flex items-center gap-2 text-sm font-semibold">
-              <TrendingUp className="h-4 w-4 text-primary" aria-hidden="true" />
-              {t('dashboard.topProducers')}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {d.topProducers.length > 0 ? (
-              <div className="space-y-2.5">
-                {d.topProducers.map((cow, i) => (
-                  <div key={i} className="flex items-center justify-between text-sm">
-                    <div className="flex items-center gap-2.5">
-                      <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-secondary font-mono text-[11px] font-semibold text-secondary-foreground">
-                        {cow.tag}
-                      </span>
-                      <span className="text-muted-foreground">{cow.name}</span>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <span data-numeric className="font-semibold tabular-nums">
-                        {cow.today_milk.toFixed(1)}L
-                      </span>
-                      {cow.avg_milk > 0 && cow.today_milk < cow.avg_milk && (
-                        <span className="text-xs font-medium text-danger-600">
-                          -{((1 - cow.today_milk / cow.avg_milk) * 100).toFixed(0)}%
-                        </span>
-                      )}
-                      {cow.avg_milk > 0 && cow.today_milk >= cow.avg_milk && (
-                        <span className="text-xs font-medium text-leaf-600">
-                          +{((cow.today_milk / cow.avg_milk - 1) * 100).toFixed(0)}%
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <EmptyState
-                bordered={false}
-                icon={Beef}
-                title={t('dashboard.noMilkData')}
-                action={
-                  <Button size="sm" variant="outline" asChild>
-                    <Link href="/app/milk">
-                      {t('dashboard.recordMilkCta')}
-                      <ArrowRight className="ml-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                    </Link>
-                  </Button>
-                }
-                className="py-6"
-              />
-            )}
-          </CardContent>
-        </Card>
+
+
+
 
         <Card variant="interactive">
           <CardHeader className="pb-3">
