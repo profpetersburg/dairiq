@@ -1465,7 +1465,7 @@ export default function PlatformAdminPage() {
 
       {/* Delete Plan Confirmation Dialog */}
       <Dialog open={!!deletePlan} onOpenChange={(open) => !open && setDeletePlan(null)}>
-        <DialogContent>
+        <DialogContent className="w-[calc(100vw-2rem)] max-h-[85dvh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Trash2 className="h-5 w-5 text-destructive" />
