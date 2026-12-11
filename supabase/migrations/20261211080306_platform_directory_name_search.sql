@@ -1,0 +1,1 @@
+-- Include user-facing display names in the restricted platform directory search.
