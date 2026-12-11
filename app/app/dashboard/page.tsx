@@ -18,6 +18,7 @@ import { useFarm } from '@/lib/farm-context';
 import { useDashboardData } from '@/lib/use-dashboard-data';
 import { usePreferences } from '@/lib/preferences-context';
 import { WeatherWidget } from '@/components/app/weather-widget';
+import { DashboardCommandCentre } from '@/components/app/dashboard-command-centre';
 import { useAuth } from '@/lib/auth-context';
 import { cn } from '@/lib/utils';
 
@@ -146,60 +147,7 @@ export default function DashboardPage() {
         </>
       )}
 
-      <div className="relative overflow-hidden rounded-2xl bg-brand-800 p-6 text-white shadow-elevate sm:p-7 lg:p-8">
-        <div className="absolute inset-0 bg-dot opacity-[0.06]" aria-hidden="true" />
-        <div
-          className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full bg-gold-400/10 blur-3xl"
-          aria-hidden="true"
-        />
-
-        <div className="relative flex flex-col gap-6">
-          <div className="flex flex-row items-start justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <p className="text-sm text-primary-foreground/75">{t(greetingKeyState)}</p>
-              <p className="mt-2 break-words font-display text-2xl font-bold tracking-tight sm:text-3xl lg:text-4xl">
-                {farm.name}
-              </p>
-            </div>
-            <div className="ml-auto shrink-0">
-              <WeatherWidget location={farm.location} country={farm.country} language={language} />
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-end gap-x-7 gap-y-4 sm:gap-x-8">
-            <div>
-              <p className="text-xs uppercase tracking-wide text-primary-foreground/70">
-                {t('dashboard.todaysMilk')}
-              </p>
-              <p data-numeric className="font-display text-2xl font-bold tabular-nums">
-                {d.todayMilkTotal.toFixed(1)}L
-              </p>
-            </div>
-            <div className="h-10 w-px bg-primary-foreground/25" aria-hidden="true" />
-            <div>
-              <p className="text-xs uppercase tracking-wide text-primary-foreground/70">
-                {t('dashboard.thisWeek')}
-              </p>
-              <p data-numeric className="font-display text-2xl font-bold tabular-nums">
-                {d.weekMilkTotal.toFixed(0)}L
-              </p>
-            </div>
-            {canAccessFinance && (
-              <>
-                <div className="h-10 w-px bg-primary-foreground/25" aria-hidden="true" />
-                <div>
-                  <p className="text-xs uppercase tracking-wide text-primary-foreground/70">
-                    {t('dashboard.estProfitMtd')}
-                  </p>
-                  <p data-numeric className="font-display text-2xl font-bold tabular-nums">
-                    {farm.currency} {d.estimatedProfit.toLocaleString()}
-                  </p>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-      </div>
+      <DashboardCommandCentre data={d} currency={farm.currency} canAccessFinance={canAccessFinance} />
 
       <section aria-labelledby="quick-actions">
         <SectionHeading title={t('dashboard.quickActions')} />
@@ -217,44 +165,6 @@ export default function DashboardPage() {
                 {t(action.labelKey)}
               </Link>
             )
-          )}
-        </div>
-      </section>
-
-      <section aria-labelledby="milk-production">
-        <SectionHeading title={t('dashboard.milkProduction')} />
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatTile label={t('dashboard.totalHerd')} value={String(d.animalCount)} hint={t('dashboard.lactatingCount', { count: d.lactatingCount })} icon={Beef} tone="primary" />
-          <StatTile label={t('dashboard.today')} value={`${d.todayMilkTotal.toFixed(1)}L`} hint={t('dashboard.fromTodayRecords')} icon={Droplets} tone="info" />
-          <StatTile label={t('dashboard.thisWeek')} value={`${d.weekMilkTotal.toFixed(1)}L`} hint={t('dashboard.last7Days')} icon={TrendingUp} tone="success" />
-          <StatTile label={t('dashboard.thisMonth')} value={`${d.monthMilkTotal.toFixed(1)}L`} hint={t('dashboard.monthToDate')} icon={Calendar} tone="warning" />
-        </div>
-      </section>
-
-      <section aria-labelledby="herd-finances">
-        <SectionHeading title={t('dashboard.herdAndFinances')} />
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatTile label={t('dashboard.pregnant')} value={String(d.pregnantCount)} hint={t('dashboard.cows')} icon={Heart} tone="warning" />
-          <StatTile label={t('dashboard.sick')} value={String(d.sickCount)} hint={t('dashboard.needAttention')} icon={AlertCircle} tone="danger" />
-          {canAccessFinance ? (
-            <StatTile
-              label={t('dashboard.incomeMtd')}
-              value={`${farm.currency} ${d.mtdIncome.toLocaleString()}`}
-              hint={t('dashboard.expenses', { amount: `${farm.currency} ${d.mtdExpenses.toLocaleString()}` })}
-              icon={DollarSign}
-              tone="success"
-            />
-          ) : (
-            <StatTile label={t('dashboard.lactating')} value={String(d.lactatingCount)} hint={t('dashboard.inMilk')} icon={Droplets} tone="info" />
-          )}
-          {canAccessFinance && (
-            <StatTile
-              label={t('dashboard.estProfit')}
-              value={`${farm.currency} ${d.estimatedProfit.toLocaleString()}`}
-              hint={d.estimatedProfit >= 0 ? t('dashboard.profit') : t('dashboard.loss')}
-              icon={TrendingUp}
-              tone={d.estimatedProfit >= 0 ? 'success' : 'danger'}
-            />
           )}
         </div>
       </section>
