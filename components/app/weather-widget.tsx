@@ -144,21 +144,21 @@ export function WeatherWidget({ location, country, language = 'en' }: WeatherWid
   const Icon = weatherIcon(weather.code);
   return (
     <div
-      className="flex min-w-0 max-w-full items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50/90 px-2 py-1.5 text-emerald-950 shadow-sm sm:min-w-[13rem] sm:gap-3 sm:rounded-xl sm:px-3 sm:py-2.5"
+      className="grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 rounded-xl border border-emerald-200/80 bg-card px-3 py-2.5 text-card-foreground shadow-sm sm:w-auto sm:min-w-[17rem] sm:gap-x-3 sm:px-3.5 sm:py-3"
       title={`${weather.place} · ${conditionText(weather.code, swahili)}`}
       aria-label={`Weather in ${weather.place}: ${Math.round(weather.temperature)} degrees, ${conditionText(weather.code, swahili)}`}
     >
-      <Icon className="h-5 w-5 shrink-0 text-emerald-700 sm:h-7 sm:w-7" aria-hidden="true" />
+      <Icon className="h-7 w-7 shrink-0 text-emerald-700 sm:h-8 sm:w-8" aria-hidden="true" />
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-1.5">
-          <span className="font-display text-xl font-bold tabular-nums sm:text-2xl">{Math.round(weather.temperature)}°</span>
+          <span className="font-display text-2xl font-bold tabular-nums text-emerald-800 sm:text-3xl">{Math.round(weather.temperature)}°</span>
           <span className="truncate text-[10px] font-medium text-foreground sm:text-xs">{conditionText(weather.code, swahili)}</span>
         </div>
-        <p className="truncate text-[9px] text-emerald-700 sm:text-[10px]">{weather.place}</p>
-        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-emerald-800">
-          <span className="flex items-center gap-1 whitespace-nowrap"><Droplets className="h-3 w-3" />{weather.humidity}%</span>
-          {weather.precipitationChance !== null && <span className="whitespace-nowrap">{swahili ? 'Mvua' : 'Rain'} {weather.precipitationChance}%</span>}
-          <span className="flex items-center gap-1 whitespace-nowrap"><Wind className="h-3 w-3" />{Math.round(weather.windSpeed)} km/h</span>
+        <p className="truncate text-[10px] text-muted-foreground sm:text-xs">{weather.place}</p>
+        <div className="col-span-3 grid grid-cols-2 gap-x-3 gap-y-1 border-t border-emerald-100 pt-2 text-[10px] text-muted-foreground sm:grid-cols-4 sm:text-[11px]">
+          <span className="flex items-center gap-1 whitespace-nowrap"><Droplets className="h-3 w-3 text-emerald-700" />{weather.humidity}% humidity</span>
+          {weather.precipitationChance !== null && <span className="flex items-center gap-1 whitespace-nowrap"><CloudRain className="h-3 w-3 text-emerald-700" />{swahili ? 'Mvua' : 'Rain'} {weather.precipitationChance}%</span>}
+          <span className="flex items-center gap-1 whitespace-nowrap"><Wind className="h-3 w-3 text-emerald-700" />{Math.round(weather.windSpeed)} km/h</span><span className="flex items-center gap-1 whitespace-nowrap">{swahili ? 'Hisia' : 'Feels like'} {Math.round(weather.feelsLike)}°</span>
         </div>
       </div>
       <button
@@ -167,7 +167,7 @@ export function WeatherWidget({ location, country, language = 'en' }: WeatherWid
         disabled={loading}
         aria-label={swahili ? 'Sasisha hali ya hewa' : 'Refresh weather'}
         title={swahili ? 'Sasisha hali ya hewa' : 'Refresh weather'}
-        className="ml-0 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-muted-foreground sm:ml-1 sm:h-8 sm:w-8 transition-colors hover:bg-emerald-100 hover:text-emerald-950 disabled:opacity-50"
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-emerald-700 transition-colors hover:bg-emerald-50 hover:text-emerald-900 disabled:opacity-50"
       >
         <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
       </button>
