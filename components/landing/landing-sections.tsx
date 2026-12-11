@@ -12,12 +12,14 @@ import { DocumentLang } from './document-lang';
 import { LandingSupportChat } from './support-chat';
 import { CookieConsentProvider } from '@/lib/cookie-consent';
 import { CookieBanner } from './cookie-banner';
+import { ChristmasSeasonalAccent } from '@/components/seasonal/christmas-seasonal-accent';
 
 export function LandingSections({ lang }: { lang: Language }) {
   return (
     <CookieConsentProvider>
       <DocumentLang lang={lang} />
       <Navbar lang={lang} />
+      <ChristmasSeasonalAccent variant="landing" />
       <PromoBanner lang={lang} />
       <main>
         <Hero lang={lang} />
