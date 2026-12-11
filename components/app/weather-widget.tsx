@@ -136,7 +136,7 @@ export function WeatherWidget({ location, country, language = 'en' }: WeatherWid
     );
   }
 
-  if (failed || !weather) {
+  if (!weather) {
     return (
       <div className="flex items-center gap-2 rounded-xl bg-white/10 px-2 py-2 text-white/75">
         <Cloud className="h-4 w-4" />
