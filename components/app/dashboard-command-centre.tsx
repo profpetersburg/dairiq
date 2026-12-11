@@ -38,33 +38,33 @@ export function DashboardCommandCentre({ data, currency, canAccessFinance, farmN
   const healthShare = data.animalCount > 0 ? (healthCount / data.animalCount) * 100 : 0;
   const metrics = [
     { label: t('dashboard.totalHerd'), value: number(data.animalCount), detail: t('dashboard.lactatingCount', { count: data.lactatingCount }), icon: Beef, tone: 'text-primary' },
-    { label: t('dashboard.todaysMilk'), value: number(data.todayMilkTotal, 1) + ' L', detail: t('dashboard.fromTodayRecords'), icon: Droplets, tone: 'text-sky-600' },
+    { label: t('dashboard.todaysMilk'), value: number(data.todayMilkTotal, 1) + ' L', detail: t('dashboard.fromTodayRecords'), icon: Droplets, tone: 'text-emerald-700' },
     { label: t('dashboard.sick'), value: number(data.sickCount), detail: t('dashboard.needAttention'), icon: HeartPulse, tone: data.sickCount > 0 ? 'text-amber-600' : 'text-primary' },
     ...(canAccessFinance ? [{ label: t('dashboard.estProfitMtd'), value: currency + ' ' + number(data.estimatedProfit), detail: t('dashboard.monthToDate'), icon: Wallet, tone: 'text-amber-600' }] : []),
   ];
 
   return (
-    <section aria-label="Farm overview" className="relative isolate overflow-hidden rounded-2xl border border-border/80 bg-card text-foreground shadow-[0_8px_30px_rgba(15,61,46,0.06)]">
+    <section aria-label="Farm overview" className="relative isolate overflow-hidden rounded-2xl border border-emerald-200/80 bg-card text-foreground shadow-[0_8px_30px_rgba(15,61,46,0.06)]">
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div className="absolute -right-24 -top-32 h-80 w-80 rounded-full bg-primary/[0.045] blur-3xl" />
-        <div className="absolute -bottom-36 left-1/3 h-80 w-80 rounded-full bg-accent/[0.06] blur-3xl" />
+        <div className="absolute -right-24 -top-32 h-80 w-80 rounded-full bg-emerald-500/[0.07] blur-3xl" />
+        <div className="absolute -bottom-36 left-1/3 h-80 w-80 rounded-full bg-emerald-400/[0.06] blur-3xl" />
         <div className="absolute inset-0 bg-[linear-gradient(rgba(15,61,46,.025)_1px,transparent_1px),linear-gradient(90deg,rgba(15,61,46,.025)_1px,transparent_1px)] bg-[size:34px_34px]" />
       </div>
 
       <div className="relative p-4 sm:p-6 lg:p-7">
-        <div className="flex flex-row items-start justify-between gap-2 sm:gap-4">
+        <div className="flex flex-col items-stretch gap-3 min-[420px]:flex-row min-[420px]:items-start min-[420px]:justify-between sm:gap-4">
           <div className="min-w-0 flex-1">
             <p className="text-sm font-medium text-muted-foreground">{greeting}</p>
             <h2 className="mt-1 break-words font-display text-xl font-bold tracking-tight text-foreground sm:text-3xl">{farmName}</h2>
           </div>
-          <div className="ml-auto shrink-0">
+          <div className="ml-auto w-full min-w-0 max-w-full min-[420px]:w-auto min-[420px]:shrink-0">
             <WeatherWidget location={farmLocation} country={farmCountry} language={language} />
           </div>
         </div>
 
         <div className={cn('mt-6 grid grid-cols-2 gap-2.5', canAccessFinance ? 'xl:grid-cols-4' : 'sm:grid-cols-3')}>
           {metrics.map((metric) => (
-            <div key={metric.label} className="min-w-0 rounded-xl border border-border/70 bg-background/85 p-3 sm:p-4">
+            <div key={metric.label} className="min-w-0 rounded-xl border border-emerald-100 bg-emerald-50/55 p-3 sm:p-4">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[9px] font-bold uppercase tracking-[.12em] text-muted-foreground sm:text-[10px]">{metric.label}</span>
                 <metric.icon className={cn('h-4 w-4 shrink-0', metric.tone)} />
@@ -76,7 +76,7 @@ export function DashboardCommandCentre({ data, currency, canAccessFinance, farmN
         </div>
 
         <div className="mt-3 grid gap-3 lg:grid-cols-[1.55fr_1fr]">
-          <div className="min-w-0 rounded-xl border border-border/70 bg-background/85 p-4 sm:p-5">
+          <div className="min-w-0 rounded-xl border border-emerald-100 bg-emerald-50/45 p-4 sm:p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-[.14em] text-muted-foreground">{t('dashboard.milkProduction')}</p>
@@ -110,7 +110,7 @@ export function DashboardCommandCentre({ data, currency, canAccessFinance, farmN
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
-            <div className="rounded-xl border border-border/70 bg-background/85 p-4">
+            <div className="rounded-xl border border-emerald-100 bg-emerald-50/45 p-4">
               <div className="flex items-center justify-between gap-3">
                 <p className="text-[10px] font-bold uppercase tracking-[.13em] text-muted-foreground">{language === 'sw' ? 'Hali ya mifugo' : 'Herd status'}</p>
                 {data.sickCount === 0 ? <CheckCircle2 className="h-4 w-4 text-primary" /> : <AlertTriangle className="h-4 w-4 text-amber-600" />}
@@ -123,8 +123,8 @@ export function DashboardCommandCentre({ data, currency, canAccessFinance, farmN
               <p className="mt-2 text-[10px] text-muted-foreground">{number(data.sickCount)} {language === 'sw' ? 'wanahitaji uangalizi' : 'reported sick'}</p>
             </div>
 
-            <div className="rounded-xl border border-border/70 bg-background/85 p-4">
-              <div className="flex items-center justify-between gap-2"><p className="text-[10px] font-bold uppercase tracking-[.13em] text-muted-foreground">{language === 'sw' ? 'Wazalishaji wakuu leo' : 'Top producers today'}</p><TrendingUp className="h-4 w-4 text-sky-600" /></div>
+            <div className="rounded-xl border border-emerald-100 bg-emerald-50/45 p-4">
+              <div className="flex items-center justify-between gap-2"><p className="text-[10px] font-bold uppercase tracking-[.13em] text-muted-foreground">{language === 'sw' ? 'Wazalishaji wakuu leo' : 'Top producers today'}</p><TrendingUp className="h-4 w-4 text-emerald-700" /></div>
               {data.topProducers.length ? (
                 <div className="mt-3 space-y-2.5">
                   {data.topProducers.slice(0, 3).map((cow, index) => (
