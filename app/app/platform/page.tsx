@@ -420,7 +420,7 @@ export default function PlatformAdminPage() {
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <Card>
             <CardHeader className="pb-2"><CardTitle className="text-sm">Platform operations</CardTitle><CardDescription>Organisations and commercial administration</CardDescription></CardHeader>
-            <CardContent className="grid grid-cols-2 gap-2">
+            <CardContent className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {[
                 ['organisations', 'Organisations'],
                 ['subscriptions', 'Subscriptions'],
@@ -431,7 +431,7 @@ export default function PlatformAdminPage() {
           </Card>
           <Card>
             <CardHeader className="pb-2"><CardTitle className="text-sm">Users and security</CardTitle><CardDescription>Platform access, protection and oversight</CardDescription></CardHeader>
-            <CardContent className="grid grid-cols-2 gap-2">
+            <CardContent className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <Button size="sm" variant="outline" className="justify-start" onClick={() => setActiveTab('superusers')}>Super users</Button>
               {canManagePlatformUsers && <Button size="sm" variant="outline" className="justify-start" onClick={() => setActiveTab('users')}>All users</Button>}
               <Button size="sm" variant="outline" className="justify-start" onClick={() => setActiveTab('security')}>Security &amp; 2FA</Button>
