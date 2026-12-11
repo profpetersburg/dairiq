@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, ReactNode } from 'react';
 import { supabase } from '@/lib/supabase';
 import type { VetVerificationStatus } from '@/lib/vet';
 import { useAuth } from '@/lib/auth-context';
@@ -51,6 +51,7 @@ type FarmContextType = {
   loading: boolean;
   setFarm: (farm: Farm) => Promise<void>;
   refreshFarms: () => Promise<void>;
+  refreshEntitlement: () => Promise<void>;
   role: FarmRole | null;
   isAdmin: boolean;
   isOwner: boolean;
@@ -82,6 +83,7 @@ const FarmContext = createContext<FarmContextType>({
   loading: true,
   setFarm: async () => {},
   refreshFarms: async () => {},
+  refreshEntitlement: async () => {},
   role: null,
   isAdmin: false,
   isOwner: false,
@@ -397,6 +399,23 @@ export function FarmProvider({ children }: { children: ReactNode }) {
     await loadFarms();
   };
 
+  // Refresh only the subscription entitlement. Do not reload farm identity,
+  // memberships or farm objects: those updates remount dashboard data and
+  // cause the entire dashboard to flash its loading skeleton.
+  const refreshEntitlement = useCallback(async () => {
+    const orgId = farm?.org_id;
+    if (!orgId) {
+      setSubscriptionAccessRestricted(true);
+      return;
+    }
+    const { data: entitlement, error } = await supabase.rpc('check_subscription_entitlement', {
+      p_org_id: orgId,
+    });
+    const hasAccess = !error && entitlement?.has_access === true;
+    setSubscription((current) => current ? { ...current, has_access: hasAccess } : current);
+    setSubscriptionAccessRestricted(!hasAccess);
+  }, [farm?.org_id]);
+
   const isAdmin = role === 'FARM_OWNER' || role === 'FARM_ADMIN';
   const isOwner = role === 'FARM_OWNER';
   const canAccessFinance = isAdmin || role === 'ACCOUNTANT';
@@ -425,7 +444,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
 
   return (
     <FarmContext.Provider value={{
-      farm, farms, supportFarms, loading: isLoading, setFarm, refreshFarms,
+      farm, farms, supportFarms, loading: isLoading, setFarm, refreshFarms, refreshEntitlement,
       role, isAdmin, isOwner, canAccessFinance, canManageUsers,
       platformRole, isPlatformAdmin, isSuperAdmin, isSystemAdmin,
       isMarketplaceAdmin, isInsuranceAdmin, canManagePlatformUsers,
