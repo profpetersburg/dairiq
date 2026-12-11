@@ -438,7 +438,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="min-h-screen bg-[hsl(var(--background))]">
+    <div data-app-theme={theme} style={{ colorScheme: theme === 'green' ? 'dark' : 'light' }} className="min-h-screen bg-[hsl(var(--background))]">
       {!isDriverOnlyAccount && <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />}
       <Toaster richColors position="top-center" />
       <DriverJobRequestListener enabled={isDriver} />
