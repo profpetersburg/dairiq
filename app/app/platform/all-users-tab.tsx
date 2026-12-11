@@ -32,6 +32,7 @@ type DirectoryUser = {
 
 const PAGE_SIZE = 25;
 const accountLabels: Record<string, string> = {
+  ACCOUNT: 'Registered account',
   PLATFORM: 'Platform staff',
   ORGANISATION: 'Organisation member',
   FARM: 'Farm member',
@@ -140,7 +141,7 @@ export default function AllUsersTab({
                       <p className="break-words font-medium">{person.display_name || person.email || `User ${person.user_id.slice(0, 8)}`}</p>
                       <p className="break-all text-sm text-muted-foreground">{person.email || 'No email address'}</p>
                       <div className="mt-2 flex flex-wrap gap-1.5">
-                        {(person.account_types || []).map((type) => <Badge key={type} variant="outline">{accountLabels[type] || type}</Badge>)}
+                        {(person.account_types?.length ? person.account_types : ['ACCOUNT']).map((type) => <Badge key={type} variant="outline">{accountLabels[type] || type}</Badge>)}
                         {person.platform_role && <Badge variant="default">{person.platform_role.replaceAll('_', ' ')}</Badge>}
                         {person.email_confirmed_at ? <Badge variant="secondary">Email verified</Badge> : <Badge variant="outline">Email unverified</Badge>}
                         {person.is_banned && <Badge variant="destructive">Auth access blocked</Badge>}
