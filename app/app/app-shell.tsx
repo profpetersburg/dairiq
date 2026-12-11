@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
 import {
-  Menu, X, LogOut, ChevronDown, Plus, ShieldCheck, MoreHorizontal,
+  Menu, X, LogOut, ChevronDown, Plus, ShieldCheck, MoreHorizontal, Sun, Sprout,
   AlertTriangle, XCircle, Loader2, KeyRound, User, Search, Compass,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -69,7 +69,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     isPlatformAdmin, isSuperAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, isVeterinarian, vetVerificationStatus, activeSupportSession, endSupportSession, subscription, subscriptionAccessRestricted,
   } = useFarm();
   const { isOnline } = useOffline();
-  const { t, startTour } = usePreferences();
+  const { t, startTour, theme, setTheme } = usePreferences();
   const router = useRouter();
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -565,6 +565,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               {isOnline ? t('shell.online') : t('shell.offline')}
             </span>
 
+            <div className="flex items-center rounded-full border border-border bg-muted/70 p-0.5" role="group" aria-label="Appearance theme">
+              <button type="button" onClick={() => setTheme('green')} aria-pressed={theme === 'green'} title="Green theme" className={cn('flex h-8 w-8 items-center justify-center rounded-full transition-colors', theme === 'green' ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}><Sprout className="h-4 w-4" /></button>
+              <button type="button" onClick={() => setTheme('light')} aria-pressed={theme === 'light'} title="Light theme" className={cn('flex h-8 w-8 items-center justify-center rounded-full transition-colors', theme === 'light' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}><Sun className="h-4 w-4" /></button>
+            </div>
             {!isDriverOnlyAccount && <div className="hidden sm:block"><LanguageSwitcher /></div>}
             <div className="hidden sm:block"><NotificationSoundControl enabled={isSupplier || isDriver} /></div>
 
