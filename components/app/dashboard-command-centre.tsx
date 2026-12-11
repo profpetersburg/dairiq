@@ -64,7 +64,7 @@ export function DashboardCommandCentre({ data, currency, canAccessFinance, farmN
 
         <div className={cn('mt-6 grid grid-cols-2 gap-2.5', canAccessFinance ? 'xl:grid-cols-4' : 'sm:grid-cols-3')}>
           {metrics.map((metric) => (
-            <div key={metric.label} className="min-w-0 rounded-xl border border-emerald-100 bg-emerald-50/55 p-3 sm:p-4">
+            <div key={metric.label} className="min-w-0 rounded-xl border border-emerald-200/70 bg-card p-3 sm:p-4">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[9px] font-bold uppercase tracking-[.12em] text-muted-foreground sm:text-[10px]">{metric.label}</span>
                 <metric.icon className={cn('h-4 w-4 shrink-0', metric.tone)} />
@@ -76,7 +76,7 @@ export function DashboardCommandCentre({ data, currency, canAccessFinance, farmN
         </div>
 
         <div className="mt-3 grid gap-3 lg:grid-cols-[1.55fr_1fr]">
-          <div className="min-w-0 rounded-xl border border-emerald-100 bg-emerald-50/45 p-4 sm:p-5">
+          <div className="min-w-0 rounded-xl border border-emerald-200/70 bg-card p-4 sm:p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-[.14em] text-muted-foreground">{t('dashboard.milkProduction')}</p>
@@ -110,7 +110,7 @@ export function DashboardCommandCentre({ data, currency, canAccessFinance, farmN
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
-            <div className="rounded-xl border border-emerald-100 bg-emerald-50/45 p-4">
+            <div className="rounded-xl border border-emerald-200/70 bg-card p-4">
               <div className="flex items-center justify-between gap-3">
                 <p className="text-[10px] font-bold uppercase tracking-[.13em] text-muted-foreground">{language === 'sw' ? 'Hali ya mifugo' : 'Herd status'}</p>
                 {data.sickCount === 0 ? <CheckCircle2 className="h-4 w-4 text-primary" /> : <AlertTriangle className="h-4 w-4 text-amber-600" />}
@@ -123,7 +123,7 @@ export function DashboardCommandCentre({ data, currency, canAccessFinance, farmN
               <p className="mt-2 text-[10px] text-muted-foreground">{number(data.sickCount)} {language === 'sw' ? 'wanahitaji uangalizi' : 'reported sick'}</p>
             </div>
 
-            <div className="rounded-xl border border-emerald-100 bg-emerald-50/45 p-4">
+            <div className="rounded-xl border border-emerald-100 bg-card p-4">
               <div className="flex items-center justify-between gap-2"><p className="text-[10px] font-bold uppercase tracking-[.13em] text-muted-foreground">{language === 'sw' ? 'Wazalishaji wakuu leo' : 'Top producers today'}</p><TrendingUp className="h-4 w-4 text-emerald-700" /></div>
               {data.topProducers.length ? (
                 <div className="mt-3 space-y-2.5">
