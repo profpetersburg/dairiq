@@ -169,7 +169,7 @@ export default function PlatformAdminPage() {
   const [platformUsers, setPlatformUsers] = useState<PlatformUserRow[]>([]);
   const [orgMembers2fa, setOrgMembers2fa] = useState<OrgMemberRow[]>([]);
   const [farmMembers2fa, setFarmMembers2fa] = useState<FarmMemberRow[]>([]);
-  const [adminGrants, setAdminGrants] = useState<{ user_id: string; grant_type: string; granted_by_name: string; granted_at: string }[]>([]);
+  const [adminGrants, setAdminGrants] = useState<{ user_id: string; grant_type: string; granted_by_name: string; granted_at: string; revoked_at: string | null }[]>([]);
   const [addPlatformUserOpen, setAddPlatformUserOpen] = useState(false);
   const [newPlatformEmail, setNewPlatformEmail] = useState('');
   const [newPlatformRole, setNewPlatformRole] = useState('PLATFORM_SUPPORT');
@@ -213,8 +213,8 @@ export default function PlatformAdminPage() {
       const grants = (adminGrantsRes.data || []) as any[];
       const enriched = platformUsersRes.data.map((pu: any) => ({
         ...pu,
-        has_marketplace_admin: grants.some((g: any) => g.user_id === pu.user_id && g.grant_type === 'MARKETPLACE_ADMIN'),
-        has_insurance_admin: grants.some((g: any) => g.user_id === pu.user_id && g.grant_type === 'INSURANCE_ADMIN'),
+        has_marketplace_admin: grants.some((g: any) => g.user_id === pu.user_id && g.grant_type === 'MARKETPLACE_ADMIN' && !g.revoked_at),
+        has_insurance_admin: grants.some((g: any) => g.user_id === pu.user_id && g.grant_type === 'INSURANCE_ADMIN' && !g.revoked_at),
       }));
       setPlatformUsers(enriched as PlatformUserRow[]);
     } else {
@@ -999,54 +999,46 @@ export default function PlatformAdminPage() {
                       </div>
                     )}
                     {isSuperAdmin && pu.user_id !== user?.id && pu.platform_role !== 'SUPER_ADMIN' && (
-                      <>
+                      <div className="flex w-full flex-wrap gap-2 sm:w-auto">
                         <Button
                           variant="outline"
                           size="sm"
-                          disabled={pu.platform_role === 'SYSTEM_ADMIN'}
                           onClick={async () => {
-                            const { error } = await supabase.rpc('grant_platform_admin', {
-                              p_target_user_id: pu.user_id,
-                              p_grant_type: pu.has_marketplace_admin ? 'INSURANCE_ADMIN' : 'MARKETPLACE_ADMIN',
-                            });
-                            if (error) {
-                              setPlatformUserError(error.message);
+                            const grantType = 'MARKETPLACE_ADMIN';
+                            const { data, error } = await supabase.rpc(
+                              pu.has_marketplace_admin ? 'revoke_platform_admin' : 'grant_platform_admin',
+                              { p_target_user_id: pu.user_id, p_grant_type: grantType },
+                            );
+                            if (error || data?.success === false) {
+                              setPlatformUserError(data?.error || error?.message || 'Could not update Marketplace Admin access.');
                               return;
                             }
-                            toast.success(t('platform.toast.grantAdded', {
-                              grant: t(`platform.role.${pu.has_marketplace_admin ? 'insuranceAdmin' : 'marketplaceAdmin'}`),
-                            }));
+                            toast.success(pu.has_marketplace_admin ? 'Marketplace Admin access revoked.' : 'Marketplace Admin access granted.');
                             fetchAll();
                           }}
                         >
-                          {pu.has_marketplace_admin
-                            ? t('platform.grant.insuranceAdmin')
-                            : t('platform.grant.marketplaceAdmin')}
+                          {pu.has_marketplace_admin ? 'Revoke Marketplace' : 'Grant Marketplace'}
                         </Button>
-                        {(pu.has_marketplace_admin || pu.has_insurance_admin) && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="text-muted-foreground"
-                            onClick={async () => {
-                              const grants = [
-                                ...(pu.has_marketplace_admin ? ['MARKETPLACE_ADMIN'] : []),
-                                ...(pu.has_insurance_admin ? ['INSURANCE_ADMIN'] : []),
-                              ];
-                              for (const g of grants) {
-                                await supabase.rpc('revoke_platform_admin', {
-                                  p_target_user_id: pu.user_id,
-                                  p_grant_type: g,
-                                });
-                              }
-                              toast.success(t('platform.toast.grantRevoked'));
-                              fetchAll();
-                            }}
-                          >
-                            {t('platform.revokeGrants')}
-                          </Button>
-                        )}
-                      </>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={async () => {
+                            const grantType = 'INSURANCE_ADMIN';
+                            const { data, error } = await supabase.rpc(
+                              pu.has_insurance_admin ? 'revoke_platform_admin' : 'grant_platform_admin',
+                              { p_target_user_id: pu.user_id, p_grant_type: grantType },
+                            );
+                            if (error || data?.success === false) {
+                              setPlatformUserError(data?.error || error?.message || 'Could not update Insurance Admin access.');
+                              return;
+                            }
+                            toast.success(pu.has_insurance_admin ? 'Insurance Admin access revoked.' : 'Insurance Admin access granted.');
+                            fetchAll();
+                          }}
+                        >
+                          {pu.has_insurance_admin ? 'Revoke Insurance' : 'Grant Insurance'}
+                        </Button>
+                      </div>
                     )}
                     {canManagePlatformUsers && pu.user_id !== user?.id && pu.platform_role !== 'SUPER_ADMIN' && (
                       <Button
