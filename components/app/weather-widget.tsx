@@ -134,7 +134,7 @@ export function WeatherWidget({ location, country, language = 'en' }: WeatherWid
 
   if (!weather) {
     return (
-      <div className="flex items-center gap-2 rounded-xl border border-border/70 bg-muted/70 px-2 py-2 text-muted-foreground">
+      <div className="flex min-w-0 max-w-full items-center gap-1.5 rounded-lg border border-border/70 bg-muted/70 px-2 py-1.5 text-muted-foreground sm:gap-2 sm:rounded-xl sm:py-2">
         <Cloud className="h-4 w-4" />
         <span className="truncate text-[10px] sm:text-xs">{swahili ? 'Hali ya hewa haipatikani' : 'Weather unavailable'}</span>
       </div>
