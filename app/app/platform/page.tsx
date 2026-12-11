@@ -169,7 +169,6 @@ export default function PlatformAdminPage() {
   const [platformUsers, setPlatformUsers] = useState<PlatformUserRow[]>([]);
   const [orgMembers2fa, setOrgMembers2fa] = useState<OrgMemberRow[]>([]);
   const [farmMembers2fa, setFarmMembers2fa] = useState<FarmMemberRow[]>([]);
-  const [adminGrants, setAdminGrants] = useState<{ user_id: string; grant_type: string; granted_by_name: string; granted_at: string; revoked_at: string | null }[]>([]);
   const [addPlatformUserOpen, setAddPlatformUserOpen] = useState(false);
   const [newPlatformEmail, setNewPlatformEmail] = useState('');
   const [newPlatformRole, setNewPlatformRole] = useState('PLATFORM_SUPPORT');
