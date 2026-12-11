@@ -906,7 +906,6 @@ export default function PlatformAdminPage() {
             <AllUsersTab
               onOpenPlatformUsers={() => setActiveTab('superusers')}
               onOpenSecurity={() => setActiveTab('security')}
-              onOpenOrganisations={() => setActiveTab('organisations')}
             />
           </TabsContent>
         )}
@@ -1143,7 +1142,7 @@ export default function PlatformAdminPage() {
 
       {/* Add Platform User Dialog */}
       <Dialog open={addPlatformUserOpen} onOpenChange={setAddPlatformUserOpen}>
-        <DialogContent>
+        <DialogContent className="w-[calc(100vw-2rem)] max-h-[85dvh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <UserPlus className="h-5 w-5 text-primary" />
@@ -2217,7 +2216,8 @@ function PlatformSecurityTab({ platformUsers, orgMembers, farmMembers, platformR
       <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">{t('platform.security.perUser')}</p>
 
       <Tabs value={activeSection} onValueChange={(v) => setActiveSection(v as 'platform' | 'organisation' | 'farm')}>
-        <TabsList className="w-full">
+        <div className="w-full overflow-x-auto pb-2">
+        <TabsList className="inline-flex min-w-max sm:min-w-full">
           <TabsTrigger value="platform" className="flex-1">
             <Shield className="h-3.5 w-3.5 mr-1.5" />
             {t('platform.security.tab.platform', { count: platformUsers.length })}
@@ -2231,6 +2231,7 @@ function PlatformSecurityTab({ platformUsers, orgMembers, farmMembers, platformR
             {t('platform.security.tab.farm', { count: farmMembers.length })}
           </TabsTrigger>
         </TabsList>
+        </div>
 
         {/* Platform Users */}
         <TabsContent value="platform" className="space-y-3 mt-3">
