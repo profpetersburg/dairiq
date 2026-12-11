@@ -114,12 +114,9 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     };
   }, [user]);
 
-  // Apply the selected visual theme without a page reload.
-  useEffect(() => {
-    if (typeof document === 'undefined') return;
-    document.documentElement.dataset.theme = theme;
-    document.documentElement.style.colorScheme = theme === 'green' ? 'dark' : 'light';
-  }, [theme]);
+  // The selected theme is applied only by the authenticated AppShell.
+  // Do not write theme attributes or color-scheme to the document root: the
+  // public marketing site must retain its original brand appearance.
 
   const setTheme = useCallback((next: AppTheme) => {
     setThemeState(next);

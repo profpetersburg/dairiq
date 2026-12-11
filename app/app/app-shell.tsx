@@ -75,6 +75,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
 
+  // Apply the selected appearance to the authenticated app's portal host.
+  // Radix overlays render under document.body, so body must share the theme
+  // tokens while AppShell is mounted. Public routes remain untouched.
+  useEffect(() => {
+    const body = document.body;
+    const previousTheme = body.getAttribute('data-app-theme');
+    const previousColorScheme = body.style.colorScheme;
+    body.setAttribute('data-app-theme', theme);
+    body.style.colorScheme = theme === 'green' ? 'dark' : 'light';
+    return () => {
+      if (previousTheme === null) body.removeAttribute('data-app-theme');
+      else body.setAttribute('data-app-theme', previousTheme);
+      body.style.colorScheme = previousColorScheme;
+    };
+  }, [theme]);
+
   // Keep mobile layouts in sync with the actual visible viewport. This handles
   // browser chrome, rotation, PWA resume and the virtual keyboard after edits.
   useEffect(() => {
@@ -180,16 +196,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // without requiring a sign-out or a fresh login.
   useEffect(() => {
     if (!user) return;
-    const refreshEntitlement = () => {
+    const refreshEntitlementIfVisible = () => {
       if (document.visibilityState === 'visible') void refreshEntitlement();
     };
-    const interval = window.setInterval(refreshEntitlement, 30_000);
-    window.addEventListener('focus', refreshEntitlement);
-    document.addEventListener('visibilitychange', refreshEntitlement);
+    const interval = window.setInterval(refreshEntitlementIfVisible, 30_000);
+    window.addEventListener('focus', refreshEntitlementIfVisible);
+    document.addEventListener('visibilitychange', refreshEntitlementIfVisible);
     return () => {
       window.clearInterval(interval);
-      window.removeEventListener('focus', refreshEntitlement);
-      document.removeEventListener('visibilitychange', refreshEntitlement);
+      window.removeEventListener('focus', refreshEntitlementIfVisible);
+      document.removeEventListener('visibilitychange', refreshEntitlementIfVisible);
     };
   }, [user?.id, refreshEntitlement]);
 
@@ -438,7 +454,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="min-h-screen bg-[hsl(var(--background))]">
+    <div data-app-theme={theme} style={{ colorScheme: theme === 'green' ? 'dark' : 'light' }} className="min-h-screen bg-[hsl(var(--background))]">
       {!isDriverOnlyAccount && <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />}
       <Toaster richColors position="top-center" />
       <DriverJobRequestListener enabled={isDriver} />
