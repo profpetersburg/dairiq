@@ -459,7 +459,7 @@ html {
 
 
 /* DairiQ appearance themes: green is the default brand experience; light is the clean daylight option. */
-:root[data-theme='green'] {
+[data-app-theme='green'] {
   color-scheme: dark;
   --background: 158 50% 8%;
   --foreground: 90 25% 96%;
@@ -490,4 +490,4 @@ html {
   --chart-5: 0 76% 65%;
   --shadow-color: 158 55% 3%;
 }
-:root[data-theme='light'] { color-scheme: light; }
+[data-app-theme='light'] { color-scheme: light; }
