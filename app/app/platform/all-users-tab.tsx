@@ -47,11 +47,9 @@ function dateLabel(value: string | null) {
 export default function AllUsersTab({
   onOpenPlatformUsers,
   onOpenSecurity,
-  onOpenOrganisations,
 }: {
   onOpenPlatformUsers: () => void;
   onOpenSecurity: () => void;
-  onOpenOrganisations: () => void;
 }) {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
