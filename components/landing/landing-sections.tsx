@@ -2,7 +2,6 @@ import type { Language } from '@/lib/i18n/dictionary';
 import { Navbar } from './navbar';
 import { PromoBanner } from './promo-banner';
 import { Hero } from './hero';
-import { FarmTelemetry } from './farm-telemetry';
 import { Features } from './features';
 import { Demo } from './demo-lazy';
 import { HowItWorks } from './how-it-works';
@@ -22,7 +21,6 @@ export function LandingSections({ lang }: { lang: Language }) {
       <PromoBanner lang={lang} />
       <main>
         <Hero lang={lang} />
-        <FarmTelemetry lang={lang} />
         <Features lang={lang} />
         <Demo lang={lang} />
         <HowItWorks lang={lang} />
