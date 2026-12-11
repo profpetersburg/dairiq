@@ -12,8 +12,6 @@ type FarmTelemetryPanelProps = {
 
 const copy = {
   en: {
-    eyebrow: 'FARM TELEMETRY',
-    title: 'Your farm, at a glance',
     range: 'Last 7 days',
     daily: 'Daily milk production',
     monthMilk: 'Milk this month',
@@ -31,8 +29,6 @@ const copy = {
     perDay: 'Litres per day',
   },
   sw: {
-    eyebrow: 'TAKWIMU ZA SHAMBA',
-    title: 'Muhtasari wa shamba lako',
     range: 'Siku 7 zilizopita',
     daily: 'Uzalishaji wa maziwa kwa siku',
     monthMilk: 'Maziwa mwezi huu',
@@ -105,18 +101,7 @@ export function FarmTelemetryPanel({ data, currency, canAccessFinance, language 
   ];
 
   return (
-    <section aria-labelledby="farm-telemetry-heading" className="space-y-3">
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-primary/70">{words.eyebrow}</p>
-          <h2 id="farm-telemetry-heading" className="mt-1 font-display text-lg font-bold tracking-tight sm:text-xl">{words.title}</h2>
-        </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-card px-2.5 py-1 text-[11px] font-medium text-muted-foreground">
-          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-          {words.range}
-        </span>
-      </div>
-
+    <section aria-label={words.daily} className="space-y-3">
       <div className="grid gap-3 xl:grid-cols-[minmax(0,1.25fr)_minmax(18rem,0.75fr)]">
         <div className="overflow-hidden rounded-2xl border border-border/80 bg-card p-4 shadow-[0_2px_12px_rgba(15,61,46,0.035)] sm:p-5">
           <div className="flex items-start justify-between gap-3">
@@ -138,12 +123,25 @@ export function FarmTelemetryPanel({ data, currency, canAccessFinance, language 
                   {[20, 48, 76, 104].map((y) => (
                     <line key={y} x1="8" y1={y} x2="292" y2={y} stroke="currentColor" strokeOpacity="0.10" strokeDasharray="3 4" />
                   ))}
-                  <polyline
-                    points={data.recentMilk.map((day, index) => {
-                      const x = data.recentMilk.length === 1 ? 150 : 10 + (index / (data.recentMilk.length - 1)) * 280;
-                      const y = 96 - (day.litres / maxMilk) * 72;
-                      return `${x},${y}`;
-                    }).join(' ')}
+                  <path
+                    d={(() => {
+                      const points = data.recentMilk.map((day, index) => ({
+                        x: data.recentMilk.length === 1 ? 150 : 10 + (index / (data.recentMilk.length - 1)) * 280,
+                        y: 96 - (day.litres / maxMilk) * 72,
+                      }));
+                      if (points.length === 1) return `M ${points[0].x} ${points[0].y}`;
+                      return points.reduce((path, point, index) => {
+                        if (index === 0) return `M ${point.x} ${point.y}`;
+                        const previous = points[index - 1];
+                        const before = points[Math.max(0, index - 2)];
+                        const after = points[Math.min(points.length - 1, index + 1)];
+                        const c1x = previous.x + (point.x - before.x) / 6;
+                        const c1y = previous.y + (point.y - before.y) / 6;
+                        const c2x = point.x - (after.x - previous.x) / 6;
+                        const c2y = point.y - (after.y - previous.y) / 6;
+                        return `${path} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${point.x} ${point.y}`;
+                      }, '');
+                    })()}
                     fill="none"
                     stroke="currentColor"
                     strokeWidth="3"
