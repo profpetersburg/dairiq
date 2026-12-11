@@ -14,9 +14,18 @@ import { useAuth } from '@/lib/auth-context';
 import { translate, type Language } from '@/lib/i18n/dictionary';
 
 const STORAGE_KEY = 'dairiq_language';
+const THEME_STORAGE_KEY = 'dairiq_theme';
+export type AppTheme = 'green' | 'light';
+
+function readStoredTheme(): AppTheme {
+  if (typeof window === 'undefined') return 'green';
+  return window.localStorage.getItem(THEME_STORAGE_KEY) === 'light' ? 'light' : 'green';
+}
 
 type PreferencesContextType = {
   language: Language;
+  theme: AppTheme;
+  setTheme: (theme: AppTheme) => void;
   setLanguage: (language: Language) => Promise<void>;
   t: (key: string, params?: Record<string, string | number> | string, fallback?: string) => string;
   preferencesLoaded: boolean;
@@ -29,6 +38,8 @@ type PreferencesContextType = {
 
 const PreferencesContext = createContext<PreferencesContextType>({
   language: 'en',
+  theme: 'green',
+  setTheme: () => {},
   setLanguage: async () => {},
   t: (key, params, fallback) => translate('en', key, params, fallback),
   preferencesLoaded: false,
@@ -48,6 +59,7 @@ function readStoredLanguage(): Language {
 export function PreferencesProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const [language, setLanguageState] = useState<Language>(readStoredLanguage);
+  const [theme, setThemeState] = useState<AppTheme>(readStoredTheme);
   const [tourCompleted, setTourCompleted] = useState(true);
   const [tourOpen, setTourOpen] = useState(false);
   const [preferencesLoaded, setPreferencesLoaded] = useState(false);
@@ -101,6 +113,18 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       cancelled = true;
     };
   }, [user]);
+
+  // Apply the selected visual theme without a page reload.
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.style.colorScheme = theme === 'green' ? 'dark' : 'light';
+  }, [theme]);
+
+  const setTheme = useCallback((next: AppTheme) => {
+    setThemeState(next);
+    if (typeof window !== 'undefined') window.localStorage.setItem(THEME_STORAGE_KEY, next);
+  }, []);
 
   // Keep the document language attribute in sync for accessibility
   useEffect(() => {
@@ -163,6 +187,8 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     () => ({
       language,
       setLanguage,
+      theme,
+      setTheme,
       t,
       preferencesLoaded,
       tourCompleted,
@@ -171,7 +197,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       closeTour,
       completeTour,
     }),
-    [language, setLanguage, t, preferencesLoaded, tourCompleted, tourOpen, startTour, closeTour, completeTour]
+    [language, setLanguage, theme, setTheme, t, preferencesLoaded, tourCompleted, tourOpen, startTour, closeTour, completeTour]
   );
 
   return <PreferencesContext.Provider value={value}>{children}</PreferencesContext.Provider>;
