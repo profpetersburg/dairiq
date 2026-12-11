@@ -26,7 +26,7 @@ export function DashboardCommandCentre({ data, currency, canAccessFinance, farmN
   const { language, t } = usePreferences();
   const locale = language === 'sw' ? 'sw-KE' : 'en-KE';
   const hour = new Date().getHours();
-  const greeting = language === 'sw' ? (hour < 12 ? 'Habari za asubuhi' : 'Habari za jioni') : (hour < 12 ? 'Good morning' : 'Good evening');
+  const greeting = language === 'sw' ? (hour < 12 ? 'Habari za asubuhi' : hour < 17 ? 'Habari za mchana' : 'Habari za jioni') : (hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening');
   const number = (value: number, digits = 0) =>
     value.toLocaleString(locale, { maximumFractionDigits: digits, minimumFractionDigits: digits });
   const chartData = data.recentMilk.map((item) => ({
