@@ -57,7 +57,7 @@ export function DashboardCommandCentre({ data, currency, canAccessFinance, farmN
             <p className="text-sm font-medium text-muted-foreground">{greeting}</p>
             <h2 className="mt-1 break-words font-display text-xl font-bold tracking-tight text-foreground sm:text-3xl">{farmName}</h2>
           </div>
-          <div className="flex w-auto max-w-[58%] shrink-0 justify-end sm:max-w-none">
+          <div className="ml-auto shrink-0">
             <WeatherWidget location={farmLocation} country={farmCountry} language={language} />
           </div>
         </div>
