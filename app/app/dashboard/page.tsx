@@ -17,7 +17,6 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { useFarm } from '@/lib/farm-context';
 import { useDashboardData } from '@/lib/use-dashboard-data';
 import { usePreferences } from '@/lib/preferences-context';
-import { WeatherWidget } from '@/components/app/weather-widget';
 import { DashboardCommandCentre } from '@/components/app/dashboard-command-centre';
 import { cn } from '@/lib/utils';
 
