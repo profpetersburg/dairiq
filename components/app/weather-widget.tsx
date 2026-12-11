@@ -58,14 +58,12 @@ const conditionText = (code: number, swahili: boolean) => {
 export function WeatherWidget({ location, country, language = 'en' }: WeatherWidgetProps) {
   const [weather, setWeather] = useState<WeatherState | null>(null);
   const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
   const [refreshToken, setRefreshToken] = useState(0);
   const swahili = language === 'sw';
 
   useEffect(() => {
     if (!location?.trim()) {
       setLoading(false);
-      setFailed(true);
       return;
     }
 
@@ -75,7 +73,6 @@ export function WeatherWidget({ location, country, language = 'en' }: WeatherWid
     const loadWeather = async () => {
       try {
         if (!weather) setLoading(true);
-        setFailed(false);
         const geoUrl = new URL('https://geocoding-api.open-meteo.com/v1/search');
         geoUrl.search = new URLSearchParams({ name: location.split(',')[0].trim(), count: '10', language: 'en', format: 'json' }).toString();
         const geoResponse = await fetch(geoUrl.toString(), { signal: controller.signal });
@@ -110,7 +107,6 @@ export function WeatherWidget({ location, country, language = 'en' }: WeatherWid
         }
       } catch (error) {
         if (!cancelled && (error as Error).name !== 'AbortError') {
-          setFailed(true);
           if (!weather) setWeather(null);
         }
       } finally {
