@@ -1,12 +1,12 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
   Beef, Droplets, Heart, AlertCircle, DollarSign, TrendingUp,
-  Calendar, CheckCircle, Clock, ArrowRight,
-  Plus, Stethoscope, Wheat, CreditCard, AlertTriangle,
+  CheckCircle, Clock, ArrowRight,
+  Stethoscope, Wheat, CreditCard, AlertTriangle,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -19,7 +19,6 @@ import { useDashboardData } from '@/lib/use-dashboard-data';
 import { usePreferences } from '@/lib/preferences-context';
 import { WeatherWidget } from '@/components/app/weather-widget';
 import { DashboardCommandCentre } from '@/components/app/dashboard-command-centre';
-import { useAuth } from '@/lib/auth-context';
 import { cn } from '@/lib/utils';
 
 const quickActions = [
@@ -30,22 +29,11 @@ const quickActions = [
   { href: '/app/herd', labelKey: 'dashboard.addAnimal', icon: Beef },
 ];
 
-function greetingKey(hour: number) {
-  if (hour < 12) return 'dashboard.goodMorning';
-  if (hour < 17) return 'dashboard.goodAfternoon';
-  return 'dashboard.goodEvening';
-}
-
 export default function DashboardPage() {
   const { language, t } = usePreferences();
   const { farm, canAccessFinance, subscription, isSupplier, isDriver } = useFarm();
   const { data, loading } = useDashboardData();
-  const [greetingKeyState, setGreetingKeyState] = useState('dashboard.welcomeBack');
   const router = useRouter();
-
-  useEffect(() => {
-    setGreetingKeyState(greetingKey(new Date().getHours()));
-  }, []);
 
   const trialDaysLeft = subscription?.trial_ends_at
     ? Math.max(0, Math.ceil((new Date(subscription.trial_ends_at).getTime() - Date.now()) / 86400000))
