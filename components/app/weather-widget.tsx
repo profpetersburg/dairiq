@@ -129,7 +129,7 @@ export function WeatherWidget({ location, country, language = 'en' }: WeatherWid
 
   if (loading) {
     return (
-      <div className="flex items-center gap-2 rounded-xl bg-white/10 px-2 py-2 text-white/80">
+      <div className="flex items-center gap-2 rounded-xl border border-border/70 bg-muted/70 px-2 py-2 text-muted-foreground">
         <RefreshCw className="h-4 w-4 animate-spin" />
         <span className="text-xs">{swahili ? 'Inapakia hali ya hewa…' : 'Loading weather…'}</span>
       </div>
@@ -138,7 +138,7 @@ export function WeatherWidget({ location, country, language = 'en' }: WeatherWid
 
   if (!weather) {
     return (
-      <div className="flex items-center gap-2 rounded-xl bg-white/10 px-2 py-2 text-white/75">
+      <div className="flex items-center gap-2 rounded-xl border border-border/70 bg-muted/70 px-2 py-2 text-muted-foreground">
         <Cloud className="h-4 w-4" />
         <span className="text-xs">{swahili ? 'Hali ya hewa haipatikani' : 'Weather unavailable'}</span>
       </div>
@@ -148,18 +148,18 @@ export function WeatherWidget({ location, country, language = 'en' }: WeatherWid
   const Icon = weatherIcon(weather.code);
   return (
     <div
-      className="flex items-center gap-2 rounded-xl bg-white/10 px-2 py-2 text-white shadow-sm backdrop-blur-sm sm:min-w-[13rem] sm:gap-3 sm:px-3 sm:py-2.5"
+      className="flex items-center gap-2 rounded-xl border border-border/70 bg-muted/70 px-2 py-2 text-foreground shadow-sm sm:min-w-[13rem] sm:gap-3 sm:px-3 sm:py-2.5"
       title={`${weather.place} · ${conditionText(weather.code, swahili)}`}
       aria-label={`Weather in ${weather.place}: ${Math.round(weather.temperature)} degrees, ${conditionText(weather.code, swahili)}`}
     >
-      <Icon className="h-7 w-7 shrink-0 text-gold-300" aria-hidden="true" />
+      <Icon className="h-7 w-7 shrink-0 text-amber-600" aria-hidden="true" />
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-1.5">
           <span className="font-display text-2xl font-bold tabular-nums">{Math.round(weather.temperature)}°</span>
-          <span className="truncate text-xs font-medium text-white/90">{conditionText(weather.code, swahili)}</span>
+          <span className="truncate text-xs font-medium text-foreground">{conditionText(weather.code, swahili)}</span>
         </div>
-        <p className="truncate text-[10px] text-white/65">{weather.place}</p>
-        <div className="mt-1 flex items-center gap-3 text-[10px] text-white/75">
+        <p className="truncate text-[10px] text-muted-foreground">{weather.place}</p>
+        <div className="mt-1 flex items-center gap-3 text-[10px] text-muted-foreground">
           <span className="flex items-center gap-1"><Droplets className="h-3 w-3" />{weather.humidity}%</span>
           {weather.precipitationChance !== null && <span>{swahili ? 'Mvua' : 'Rain'} {weather.precipitationChance}%</span>}
           <span className="flex items-center gap-1"><Wind className="h-3 w-3" />{Math.round(weather.windSpeed)} km/h</span>
@@ -171,7 +171,7 @@ export function WeatherWidget({ location, country, language = 'en' }: WeatherWid
         disabled={loading}
         aria-label={swahili ? 'Sasisha hali ya hewa' : 'Refresh weather'}
         title={swahili ? 'Sasisha hali ya hewa' : 'Refresh weather'}
-        className="ml-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white/70 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-50"
+        className="ml-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-background hover:text-foreground disabled:opacity-50"
       >
         <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
       </button>
