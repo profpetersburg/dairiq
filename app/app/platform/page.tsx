@@ -614,7 +614,7 @@ export default function PlatformAdminPage() {
               const pendingPlan = plans.find((p) => p.id === sub.pending_plan_id);
               return (
               <Card key={sub.id} className="p-4">
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0 flex-1">
                     <p className="font-medium truncate">
                       {sub.organisations?.name || t('platform.unknownOrg')}
@@ -789,7 +789,7 @@ export default function PlatformAdminPage() {
           )}
           {plans.map((plan) => (
             <Card key={plan.id} className="p-4">
-              <div className="flex items-start justify-between gap-3">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div>
                   <div className="flex items-center gap-2">
                     <p className="font-medium">{plan.name}</p>
@@ -861,7 +861,7 @@ export default function PlatformAdminPage() {
             }
             return filtered.map((pay) => (
               <Card key={pay.id} className="p-4">
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0">
                     <p className="font-medium truncate">
                       {pay.organisations?.name || t('platform.unknownOrg')}
@@ -928,7 +928,7 @@ export default function PlatformAdminPage() {
           ) : (
             platformUsers.map((pu) => (
               <Card key={pu.id} className="p-4">
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 shrink-0">
                       {pu.platform_role === 'SUPER_ADMIN' ? (
@@ -1262,7 +1262,7 @@ export default function PlatformAdminPage() {
           </DialogHeader>
           {editPlan && (
             <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="plan-name">{t('platform.planName')}</Label>
                   <Input
@@ -1299,7 +1299,7 @@ export default function PlatformAdminPage() {
                   placeholder={t('platform.planDescPlaceholder')}
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="plan-monthly">{t('platform.monthlyPrice')}</Label>
                   <Input
@@ -1334,7 +1334,7 @@ export default function PlatformAdminPage() {
 
               {/* Entitlements Editor */}
               <div className="space-y-3">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                   <Label>{t('platform.planFeatures')}</Label>
                   <Button
                     variant="outline"
@@ -1640,7 +1640,7 @@ function ContactSettings({ canEdit }: { canEdit: boolean }) {
         </CardHeader>
         <CardContent>
           <div className="space-y-4">
-            <div className="flex items-center justify-between rounded-lg border border-border p-3">
+            <div className="flex flex-col gap-3 rounded-lg border border-border p-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <p className="font-medium text-sm">{t('platform.promo.showLabel')}</p>
                 <p className="text-xs text-muted-foreground mt-0.5">{t('platform.promo.showHint')}</p>
@@ -1794,7 +1794,7 @@ function ContactSettings({ canEdit }: { canEdit: boolean }) {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="flex items-center justify-between rounded-lg border border-border p-3">
+          <div className="flex flex-col gap-3 rounded-lg border border-border p-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="font-medium text-sm">{t('platform.receipts.toggleLabel')}</p>
               <p className="text-xs text-muted-foreground mt-0.5">{t('platform.receipts.toggleHint')}</p>
@@ -2118,7 +2118,7 @@ function PlatformSecurityTab({ platformUsers, orgMembers, farmMembers, platformR
                     const required = isRoleRequired('platform', role);
                     const key = `platform:${role}`;
                     return (
-                      <div key={key} className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
+                      <div key={key} className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2">
                         <div className="min-w-0">
                           <p className="text-sm font-medium truncate">{t(platformRoleKeys[role], role)}</p>
                           <p className="text-xs text-muted-foreground">{t('platform.security.layer.platform')}</p>
@@ -2146,7 +2146,7 @@ function PlatformSecurityTab({ platformUsers, orgMembers, farmMembers, platformR
                     const required = isRoleRequired('organisation', role);
                     const key = `organisation:${role}`;
                     return (
-                      <div key={key} className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
+                      <div key={key} className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2">
                         <div className="min-w-0">
                           <p className="text-sm font-medium truncate">{t(orgRoleKeys[role], role)}</p>
                           <p className="text-xs text-muted-foreground">{t('platform.security.layer.organisation')}</p>
@@ -2174,7 +2174,7 @@ function PlatformSecurityTab({ platformUsers, orgMembers, farmMembers, platformR
                     const required = isRoleRequired('farm', role);
                     const key = `farm:${role}`;
                     return (
-                      <div key={key} className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
+                      <div key={key} className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2">
                         <div className="min-w-0">
                           <p className="text-sm font-medium truncate">{t(farmRoleKeys[role], role)}</p>
                           <p className="text-xs text-muted-foreground">{t('platform.security.layer.farm')}</p>
@@ -2270,7 +2270,7 @@ function PlatformSecurityTab({ platformUsers, orgMembers, farmMembers, platformR
           ) : (
             platformUsers.map((pu) => (
               <Card key={pu.id} className="p-4">
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 shrink-0">
                       {pu.platform_role === 'SUPER_ADMIN' ? (
@@ -2338,7 +2338,7 @@ function PlatformSecurityTab({ platformUsers, orgMembers, farmMembers, platformR
           ) : (
             orgMembers.map((om) => (
               <Card key={`${om.org_id}:${om.user_id}`} className="p-4">
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 shrink-0">
                       <Building2 className="h-5 w-5 text-primary" />
@@ -2396,7 +2396,7 @@ function PlatformSecurityTab({ platformUsers, orgMembers, farmMembers, platformR
           ) : (
             farmMembers.map((fm) => (
               <Card key={`${fm.farm_id}:${fm.user_id}`} className="p-4">
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 shrink-0">
                       <Beef className="h-5 w-5 text-primary" />
