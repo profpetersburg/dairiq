@@ -1209,7 +1209,7 @@ export default function PlatformAdminPage() {
 
       {/* Reinstate Subscription Dialog */}
       <Dialog open={!!reinstateSub} onOpenChange={(open) => !open && setReinstateSub(null)}>
-        <DialogContent>
+        <DialogContent className="w-[calc(100vw-2rem)] max-h-[85dvh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <RotateCcw className="h-5 w-5 text-success" />
@@ -1249,7 +1249,7 @@ export default function PlatformAdminPage() {
 
       {/* Edit Plan Dialog */}
       <Dialog open={!!editPlan} onOpenChange={(open) => !open && setEditPlan(null)}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="w-[calc(100vw-2rem)] max-h-[85dvh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Pencil className="h-5 w-5 text-primary" />
@@ -1487,7 +1487,7 @@ export default function PlatformAdminPage() {
 
       {/* Support Mode Dialog */}
       <Dialog open={supportOpen} onOpenChange={setSupportOpen}>
-        <DialogContent>
+        <DialogContent className="w-[calc(100vw-2rem)] max-h-[85dvh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <AlertTriangle className="h-5 w-5 text-warning" />
