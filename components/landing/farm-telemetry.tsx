@@ -2,8 +2,8 @@
 
 import { useState } from 'react';
 import {
-  Activity, AlertTriangle, ArrowDownRight, ArrowUpRight, CloudSun,
-  Droplets, HeartPulse, Leaf, Milk, Radio, Sparkles, Thermometer,
+  Activity, AlertTriangle, ArrowUpRight, CloudSun,
+  Droplets, HeartPulse, Leaf, Milk, Sparkles, Thermometer,
   TrendingUp, Wifi, Zap,
 } from 'lucide-react';
 import type { Language } from '@/lib/i18n/dictionary';
