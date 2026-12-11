@@ -5,8 +5,8 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
   Beef, Droplets, Heart, AlertCircle, DollarSign, TrendingUp,
-  Calendar, CheckCircle, Clock, ArrowRight,
-  Plus, Stethoscope, Wheat, CreditCard, AlertTriangle,
+  CheckCircle, Clock, ArrowRight,
+  Stethoscope, Wheat, CreditCard, AlertTriangle,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
