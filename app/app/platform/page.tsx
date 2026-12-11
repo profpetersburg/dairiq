@@ -10,6 +10,7 @@ import {
   ShieldCheck, KeyRound, Lock, Sparkles, ExternalLink, Receipt, Info, Send, Stethoscope,
 } from 'lucide-react';
 import MessageTester from './message-tester';
+import AllUsersTab from './all-users-tab';
 import CorporateContentSettings from './corporate-content-settings';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -397,7 +398,7 @@ export default function PlatformAdminPage() {
   };
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto">
+    <div className="mx-auto w-full min-w-0 max-w-6xl space-y-6">
       <div>
         <h1 className="font-display text-2xl font-bold flex items-center gap-2">
           <Globe className="h-6 w-6 text-primary" />
@@ -434,6 +435,7 @@ export default function PlatformAdminPage() {
             <CardHeader className="pb-2"><CardTitle className="text-sm">Users and security</CardTitle><CardDescription>Platform access, protection and oversight</CardDescription></CardHeader>
             <CardContent className="grid grid-cols-2 gap-2">
               <Button size="sm" variant="outline" className="justify-start" onClick={() => setActiveTab('superusers')}>Super users</Button>
+              {canManagePlatformUsers && <Button size="sm" variant="outline" className="justify-start" onClick={() => setActiveTab('users')}>All users</Button>}
               <Button size="sm" variant="outline" className="justify-start" onClick={() => setActiveTab('security')}>Security &amp; 2FA</Button>
               <Button size="sm" variant="outline" className="justify-start" onClick={() => setActiveTab('audit')}>Platform audit</Button>
               {isAdmin && <Button size="sm" variant="outline" className="justify-start" asChild><Link href="/app/admin">Farm administration</Link></Button>}
@@ -525,6 +527,7 @@ export default function PlatformAdminPage() {
           <TabsTrigger value="subscriptions">{t('platform.tab.subscriptions')}</TabsTrigger>
           <TabsTrigger value="plans">{t('platform.tab.plans')}</TabsTrigger>
           <TabsTrigger value="payments">{t('platform.tab.payments')}</TabsTrigger>
+          {canManagePlatformUsers && <TabsTrigger value="users">All users</TabsTrigger>}
           <TabsTrigger value="superusers">{t('platform.tab.superUsers')}</TabsTrigger>
           <TabsTrigger value="security">{t('platform.tab.security')}</TabsTrigger>
           <TabsTrigger value="site-settings">{t('platform.tab.siteSettings')}</TabsTrigger>
@@ -555,7 +558,7 @@ export default function PlatformAdminPage() {
           ) : (
             filteredOrgs.map((org) => (
               <Card key={org.id} className="p-4">
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0">
                     <p className="font-medium truncate">{org.name}</p>
                     <div className="flex items-center gap-2 mt-0.5">
@@ -571,7 +574,7 @@ export default function PlatformAdminPage() {
                       </span>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
                     <Button
                       variant="outline"
                       size="sm"
@@ -898,9 +901,19 @@ export default function PlatformAdminPage() {
           })()}
         </TabsContent>
 
+        {canManagePlatformUsers && (
+          <TabsContent value="users" className="space-y-3">
+            <AllUsersTab
+              onOpenPlatformUsers={() => setActiveTab('superusers')}
+              onOpenSecurity={() => setActiveTab('security')}
+              onOpenOrganisations={() => setActiveTab('organisations')}
+            />
+          </TabsContent>
+        )}
+
         {/* Super Users */}
         <TabsContent value="superusers" className="space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="text-sm text-muted-foreground">{t('platform.superUsers.desc')}</p>
             </div>
@@ -955,7 +968,37 @@ export default function PlatformAdminPage() {
                       </div>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:shrink-0">
+                    {canManagePlatformUsers && pu.user_id !== user?.id && pu.platform_role !== 'SUPER_ADMIN' && (
+                      <div className="w-full sm:w-44">
+                        <Select
+                          value={pu.platform_role}
+                          onValueChange={async (nextRole) => {
+                            setPlatformUserError('');
+                            const { data, error } = await supabase.rpc('change_platform_user_role', {
+                              p_target_user_id: pu.user_id,
+                              p_new_role: nextRole,
+                            });
+                            if (error || data?.success === false) {
+                              setPlatformUserError(data?.error || error?.message || 'Could not update platform role.');
+                              return;
+                            }
+                            toast.success('Platform role updated.');
+                            fetchAll();
+                          }}
+                        >
+                          <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="PLATFORM_SUPPORT">Platform Support</SelectItem>
+                            <SelectItem value="PLATFORM_BILLING">Platform Billing</SelectItem>
+                            <SelectItem value="PLATFORM_OPERATIONS">Platform Operations</SelectItem>
+                            <SelectItem value="PLATFORM_ANALYST">Platform Analyst</SelectItem>
+                            {isSuperAdmin && <SelectItem value="SYSTEM_ADMIN">System Admin</SelectItem>}
+                            {isSuperAdmin && <SelectItem value="SUPER_ADMIN">Super Admin</SelectItem>}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    )}
                     {isSuperAdmin && pu.user_id !== user?.id && pu.platform_role !== 'SUPER_ADMIN' && (
                       <>
                         <Button
@@ -1012,18 +1055,14 @@ export default function PlatformAdminPage() {
                         size="sm"
                         className="text-destructive hover:text-destructive"
                         onClick={async () => {
-                          const { error } = await supabase.from('platform_users').delete().eq('id', pu.id);
-                          if (error) {
-                            setPlatformUserError(error.message);
+                          const { data, error } = await supabase.rpc('remove_platform_user', {
+                            p_target_user_id: pu.user_id,
+                          });
+                          if (error || data?.success === false) {
+                            setPlatformUserError(data?.error || error?.message || 'Could not remove platform access.');
                             return;
                           }
-                          await supabase.from('platform_audit_log').insert({
-                            user_id: user?.id,
-                            action: 'PLATFORM_USER_REMOVED',
-                            entity_type: 'platform_users',
-                            entity_id: pu.id,
-                            reason: `Removed ${pu.email || pu.user_id} (${pu.platform_role})`,
-                          });
+                          toast.success('Platform access removed.');
                           fetchAll();
                         }}
                       >
@@ -2262,7 +2301,7 @@ function PlatformSecurityTab({ platformUsers, orgMembers, farmMembers, platformR
                       </div>
                     </div>
                   </div>
-                  <div className="flex items-center gap-3 shrink-0">
+                  <div className="flex flex-wrap items-center gap-3 sm:shrink-0">
                     {isSuperAdmin && pu.user_id !== user?.id ? (
                       <Button
                         variant={pu.two_factor_required ? 'default' : 'outline'}
