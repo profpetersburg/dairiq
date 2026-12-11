@@ -220,7 +220,6 @@ export default function PlatformAdminPage() {
     } else {
       setPlatformUsers([]);
     }
-    setAdminGrants((adminGrantsRes.data || []) as any[]);
 
     // Fetch platform stats via SECURITY DEFINER function (bypasses RLS)
     setStatsLoading(true);
