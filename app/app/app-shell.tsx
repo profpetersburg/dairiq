@@ -36,6 +36,7 @@ import { cn } from '@/lib/utils';
 import { DriverJobRequestListener } from '@/components/driver/driver-job-request-listener';
 import { SupplierOrderNotificationListener } from '@/components/app/supplier-order-notification-listener';
 import { NotificationSoundControl } from '@/components/app/notification-sound-control';
+import { ChristmasSeasonalAccent } from '@/components/seasonal/christmas-seasonal-accent';
 
 const roleBadgeConfig: Record<FarmRole, { labelKey: string; color: string }> = {
   FARM_OWNER: { labelKey: 'role.owner', color: 'bg-warning/10 text-warning border-warning/20' },
@@ -607,6 +608,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </header>
 
         <main id="main-content" className="min-w-0 flex-1 overflow-x-hidden px-4 py-5 pb-[calc(6.5rem+env(safe-area-inset-bottom))] sm:px-6 sm:py-6 lg:px-8 lg:py-8 lg:pb-20">
+          <ChristmasSeasonalAccent variant="app" />
           {activeSupportSession && (
             <div className="mb-4 flex items-center gap-3 rounded-xl border border-warning/30 bg-warning/5 px-4 py-3">
               <AlertTriangle className="h-4 w-4 shrink-0 text-warning" />
