@@ -82,7 +82,10 @@ html,body,#map{height:100%;width:100%;margin:0;background:#eef3ef}
  const points = ${safePoints};
  const map = L.map('map',{scrollWheelZoom:false}).setView([0.2,37.9],6);
  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
-   maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+   maxZoom:19,
+   updateWhenIdle:true,
+   keepBuffer:2,
+   attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · <a href="https://operations.osmfoundation.org/policies/tiles/">Tile usage policy</a>'
  }).addTo(map);
  const bounds=[];
  points.forEach(function(p){
@@ -232,7 +235,6 @@ export default function SuperAdminCommandCentrePage() {
               title="Live map of approved suppliers and active drivers"
               className="h-[520px] w-full rounded-xl border border-border"
               sandbox="allow-scripts"
-              referrerPolicy="no-referrer"
               srcDoc={buildMapDocument(mapPoints)}
             />
           )}
