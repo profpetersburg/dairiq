@@ -1,7 +1,7 @@
 name: Deploy DairiQ staging database
 # Staging-only workflow; push performs a dry-run, manual approval input applies migrations.
-# The two direct-applied migrations were recorded under generated timestamps.
-# Reconcile only those four exact history entries before previewing; this does not run SQL.
+# Direct-applied migrations are recorded under generated timestamps.
+# Reconcile only these exact history entries before previewing; this does not run SQL.
 # Keep this workflow locked to the staging branch and staging project ref.
 
 on:
@@ -72,8 +72,8 @@ jobs:
           set -euo pipefail
           # These remote versions are confirmed to be the two direct-applied migrations.
           # Revert only the generated timestamps, then register their repository versions.
-          supabase migration repair 20261212151820 20261212151824 --status reverted --yes --remote
-          supabase migration repair 20261209150000 20261209151000 --status applied --yes --remote
+          supabase migration repair 20261212151820 20261212151824 20261212184720 --status reverted --yes --remote
+          supabase migration repair 20261209150000 20261209151000 20261212150000 --status applied --yes --remote
 
       - name: Preview pending database migrations (no changes applied)
         if: env.SUPABASE_ACCESS_TOKEN != '' && env.SUPABASE_DB_PASSWORD != ''
