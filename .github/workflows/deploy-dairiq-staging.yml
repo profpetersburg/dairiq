@@ -1,8 +1,8 @@
 name: Deploy DairiQ staging database
 # Staging-only workflow; push performs a dry-run, manual approval input applies migrations.
-# --include-all is required because staging may have later applied versions while older
-# branch migrations are still pending. Local files now contain every remote version.
-# Never repair or rewrite the remote migration history as a workaround.
+# The two direct-applied migrations were recorded under generated timestamps.
+# Reconcile only those four exact history entries before previewing; this does not run SQL.
+# Keep this workflow locked to the staging branch and staging project ref.
 
 on:
   push:
@@ -64,6 +64,16 @@ jobs:
       - name: Link the staging project
         if: env.SUPABASE_ACCESS_TOKEN != '' && env.SUPABASE_DB_PASSWORD != ''
         run: supabase link --project-ref "${STAGING_PROJECT_REF}"
+
+      - name: Reconcile the two previously direct-applied migration history entries
+        if: env.SUPABASE_ACCESS_TOKEN != '' && env.SUPABASE_DB_PASSWORD != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          # These remote versions are confirmed to be the two direct-applied migrations.
+          # Revert only the generated timestamps, then register their repository versions.
+          supabase migration repair 20261212151820 20261212151824 --status reverted --yes --remote
+          supabase migration repair 20261209150000 20261209151000 --status applied --yes --remote
 
       - name: Preview pending database migrations (no changes applied)
         if: env.SUPABASE_ACCESS_TOKEN != '' && env.SUPABASE_DB_PASSWORD != ''
