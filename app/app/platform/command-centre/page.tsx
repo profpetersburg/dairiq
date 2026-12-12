@@ -1,0 +1,271 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import {
+  Activity, AlertCircle, ArrowLeft, Clock3, MapPin, RefreshCw, Store, Truck,
+} from 'lucide-react';
+import { useFarm } from '@/lib/farm-context';
+import { supabase } from '@/lib/supabase';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+
+type SupplierLocation = {
+  id: string;
+  name: string;
+  county: string | null;
+  town: string | null;
+  address: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  location_available: boolean;
+};
+
+type DriverLocation = {
+  id: string;
+  name: string;
+  vehicle_type: string;
+  vehicle_registration: string | null;
+  availability: 'AVAILABLE' | 'BUSY' | 'OFF_DUTY';
+  assignment_status: string | null;
+  journey_stage: string | null;
+  order_number: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  location_updated_at: string | null;
+  has_live_location: boolean;
+  is_on_the_move: boolean;
+};
+
+type OperationsSnapshot = {
+  generated_at: string;
+  suppliers: SupplierLocation[];
+  drivers: DriverLocation[];
+};
+
+type MapPoint = {
+  id: string;
+  label: string;
+  detail: string;
+  latitude: number;
+  longitude: number;
+  kind: 'supplier' | 'on_move' | 'active';
+};
+
+function buildMapDocument(points: MapPoint[]): string {
+  const safePoints = JSON.stringify(points).replace(/</g, '\\u003c');
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+html,body,#map{height:100%;width:100%;margin:0;background:#eef3ef}
+.leaflet-container{font:13px ui-sans-serif,system-ui,sans-serif}
+.legend{position:absolute;z-index:1000;left:12px;bottom:24px;background:#fff;padding:10px 12px;border-radius:10px;box-shadow:0 2px 14px #0f2a2020;line-height:1.8;color:#18352a}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px}
+.leaflet-popup-content{line-height:1.5}
+</style>
+</head>
+<body>
+<div id="map" role="application" aria-label="Live map of approved suppliers and active drivers"></div>
+<div class="legend">
+<div><span class="dot" style="background:#16834a"></span>Approved supplier</div>
+<div><span class="dot" style="background:#e87922"></span>Driver on the move</div>
+<div><span class="dot" style="background:#2876c7"></span>Active driver</div>
+</div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(function(){
+ const points = ${safePoints};
+ const map = L.map('map',{scrollWheelZoom:false}).setView([0.2,37.9],6);
+ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+   maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+ }).addTo(map);
+ const bounds=[];
+ points.forEach(function(p){
+   const color=p.kind==='supplier'?'#16834a':p.kind==='on_move'?'#e87922':'#2876c7';
+   const marker=L.circleMarker([p.latitude,p.longitude],{
+     radius:p.kind==='supplier'?8:7,color:'#ffffff',weight:2,fillColor:color,fillOpacity:1
+   }).addTo(map);
+   const popup=document.createElement('div');
+   const title=document.createElement('strong');title.textContent=p.label;popup.appendChild(title);
+   const detail=document.createElement('div');detail.textContent=p.detail;popup.appendChild(detail);
+   marker.bindPopup(popup);
+   bounds.push([p.latitude,p.longitude]);
+ });
+ if(bounds.length===1) map.setView(bounds[0],13);
+ else if(bounds.length>1) map.fitBounds(bounds,{padding:[28,28],maxZoom:12});
+})();
+</script>
+</body>
+</html>`;
+}
+
+function formatAge(value: string | null): string {
+  if (!value) return 'No recent GPS';
+  const seconds = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 1000));
+  if (seconds < 60) return `${seconds}s ago`;
+  return `${Math.floor(seconds / 60)}m ago`;
+}
+
+function vehicleLabel(value: string): string {
+  return value.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+export default function SuperAdminCommandCentrePage() {
+  const { isSuperAdmin } = useFarm();
+  const [snapshot, setSnapshot] = useState<OperationsSnapshot | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState('');
+
+  const load = useCallback(async (quiet = false) => {
+    if (quiet) setRefreshing(true);
+    else setLoading(true);
+    setError('');
+    const { data, error: queryError } = await supabase.rpc('get_super_admin_live_operations');
+    if (queryError) {
+      setError(queryError.message || 'Could not load live operations.');
+      if (!quiet) setLoading(false);
+      setRefreshing(false);
+      return;
+    }
+    setSnapshot(data as OperationsSnapshot);
+    setLoading(false);
+    setRefreshing(false);
+  }, []);
+
+  useEffect(() => {
+    if (!isSuperAdmin) return;
+    void load();
+    const timer = window.setInterval(() => void load(true), 30000);
+    return () => window.clearInterval(timer);
+  }, [isSuperAdmin, load]);
+
+  const drivers = snapshot?.drivers ?? [];
+  const suppliers = snapshot?.suppliers ?? [];
+  const movingDrivers = drivers.filter((driver) => driver.is_on_the_move);
+  const activeDrivers = drivers.filter((driver) => !driver.is_on_the_move);
+  const suppliersWithLocation = suppliers.filter((supplier) => supplier.location_available && supplier.latitude != null && supplier.longitude != null);
+  const mapPoints = useMemo<MapPoint[]>(() => [
+    ...suppliersWithLocation.map((supplier) => ({
+      id: supplier.id,
+      label: supplier.name,
+      detail: [supplier.town, supplier.county, 'Approved supplier'].filter(Boolean).join(' · '),
+      latitude: Number(supplier.latitude),
+      longitude: Number(supplier.longitude),
+      kind: 'supplier' as const,
+    })),
+    ...drivers.filter((driver) => driver.has_live_location && driver.latitude != null && driver.longitude != null).map((driver) => ({
+      id: driver.id,
+      label: driver.name,
+      detail: `${driver.is_on_the_move ? 'On the move' : 'Active driver'} · ${vehicleLabel(driver.vehicle_type)} · ${formatAge(driver.location_updated_at)}`,
+      latitude: Number(driver.latitude),
+      longitude: Number(driver.longitude),
+      kind: driver.is_on_the_move ? 'on_move' as const : 'active' as const,
+    })),
+  ], [suppliersWithLocation, drivers]);
+
+  if (!isSuperAdmin) {
+    return (
+      <div className="mx-auto max-w-3xl py-16 text-center">
+        <AlertCircle className="mx-auto mb-3 h-10 w-10 text-muted-foreground" />
+        <h1 className="font-display text-xl font-semibold">Super Admin access required</h1>
+        <p className="mt-2 text-sm text-muted-foreground">The live operations command centre is restricted to Super Admins.</p>
+        <Button asChild className="mt-5"><Link href="/app/platform">Return to platform administration</Link></Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-7xl space-y-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <Button asChild variant="ghost" size="sm" className="-ml-2 mb-2">
+            <Link href="/app/platform"><ArrowLeft className="mr-2 h-4 w-4" />Platform administration</Link>
+          </Button>
+          <div className="flex items-center gap-2">
+            <Activity className="h-6 w-6 text-primary" />
+            <h1 className="font-display text-2xl font-bold">Super Admin Command Centre</h1>
+          </div>
+          <p className="mt-1 text-sm text-muted-foreground">Live marketplace footprint across approved suppliers and verified drivers on duty.</p>
+        </div>
+        <Button variant="outline" onClick={() => void load(true)} disabled={loading || refreshing}>
+          <RefreshCw className={`mr-2 h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />Refresh live data
+        </Button>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Card><CardContent className="flex items-center gap-3 p-4">
+          <span className="rounded-xl bg-emerald-500/10 p-2.5 text-emerald-700"><Store className="h-5 w-5" /></span>
+          <div><p className="text-xs text-muted-foreground">Approved suppliers</p><p className="font-display text-2xl font-bold">{loading ? '—' : suppliers.length}</p><p className="text-xs text-muted-foreground">{suppliersWithLocation.length} with map location</p></div>
+        </CardContent></Card>
+        <Card><CardContent className="flex items-center gap-3 p-4">
+          <span className="rounded-xl bg-orange-500/10 p-2.5 text-orange-700"><Truck className="h-5 w-5" /></span>
+          <div><p className="text-xs text-muted-foreground">Drivers on the move</p><p className="font-display text-2xl font-bold">{loading ? '—' : movingDrivers.length}</p><p className="text-xs text-muted-foreground">Fresh, consented delivery GPS</p></div>
+        </CardContent></Card>
+        <Card><CardContent className="flex items-center gap-3 p-4">
+          <span className="rounded-xl bg-blue-500/10 p-2.5 text-blue-700"><Activity className="h-5 w-5" /></span>
+          <div><p className="text-xs text-muted-foreground">Active drivers</p><p className="font-display text-2xl font-bold">{loading ? '—' : activeDrivers.length}</p><p className="text-xs text-muted-foreground">Verified and on duty</p></div>
+        </CardContent></Card>
+        <Card><CardContent className="flex items-center gap-3 p-4">
+          <span className="rounded-xl bg-muted p-2.5 text-muted-foreground"><MapPin className="h-5 w-5" /></span>
+          <div><p className="text-xs text-muted-foreground">Live map points</p><p className="font-display text-2xl font-bold">{loading ? '—' : mapPoints.length}</p><p className="text-xs text-muted-foreground">Locations updated in the last 5 minutes</p></div>
+        </CardContent></Card>
+      </div>
+
+      {error && <Card className="border-destructive/40"><CardContent className="flex items-center gap-3 p-4 text-sm text-destructive"><AlertCircle className="h-4 w-4 shrink-0" /><span>{error}</span><Button variant="outline" size="sm" className="ml-auto" onClick={() => void load()}>Retry</Button></CardContent></Card>}
+
+      <Card>
+        <CardHeader className="pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div><CardTitle className="text-base">Live supplier and driver map</CardTitle><p className="mt-1 text-sm text-muted-foreground">Approved suppliers are green, drivers on the move are orange, and active drivers are blue.</p></div>
+            <Badge variant="outline"><Clock3 className="mr-1 h-3 w-3" />Auto-refresh · 30 seconds</Badge>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {loading && !snapshot ? <div className="flex h-80 items-center justify-center text-sm text-muted-foreground">Loading live map…</div> : (
+            <iframe
+              title="Live map of approved suppliers and active drivers"
+              className="h-[520px] w-full rounded-xl border border-border"
+              sandbox="allow-scripts"
+              referrerPolicy="no-referrer"
+              srcDoc={buildMapDocument(mapPoints)}
+            />
+          )}
+          <p className="mt-2 text-xs text-muted-foreground">Driver markers require location-sharing consent and a GPS update within five minutes. Drivers without a fresh location remain visible in the roster below, but are not plotted.</p>
+        </CardContent>
+      </Card>
+
+      <div className="grid gap-5 xl:grid-cols-2">
+        <Card>
+          <CardHeader><CardTitle className="flex items-center gap-2 text-base"><Store className="h-4 w-4 text-emerald-700" />Approved suppliers <Badge variant="secondary">{suppliers.length}</Badge></CardTitle></CardHeader>
+          <CardContent className="space-y-2">
+            {loading && !snapshot ? <p className="py-6 text-sm text-muted-foreground">Loading suppliers…</p> : suppliers.length === 0 ? <p className="py-6 text-sm text-muted-foreground">No approved suppliers found.</p> : suppliers.map((supplier) => (
+              <div key={supplier.id} className="flex items-start justify-between gap-3 rounded-lg border border-border p-3">
+                <div className="min-w-0"><p className="truncate text-sm font-medium">{supplier.name}</p><p className="mt-0.5 text-xs text-muted-foreground">{[supplier.town, supplier.county].filter(Boolean).join(', ') || supplier.address || 'Location not provided'}</p></div>
+                <Badge variant="outline" className="shrink-0 border-emerald-600/30 text-emerald-700">{supplier.location_available ? 'Mapped' : 'No GPS'}</Badge>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader><CardTitle className="flex items-center gap-2 text-base"><Truck className="h-4 w-4" />Drivers on duty <Badge variant="secondary">{drivers.length}</Badge></CardTitle></CardHeader>
+          <CardContent className="space-y-2">
+            {loading && !snapshot ? <p className="py-6 text-sm text-muted-foreground">Loading drivers…</p> : drivers.length === 0 ? <p className="py-6 text-sm text-muted-foreground">No verified drivers currently on duty with location-sharing consent.</p> : drivers.map((driver) => (
+              <div key={driver.id} className="flex items-start justify-between gap-3 rounded-lg border border-border p-3">
+                <div className="min-w-0"><p className="truncate text-sm font-medium">{driver.name}</p><p className="mt-0.5 text-xs text-muted-foreground">{vehicleLabel(driver.vehicle_type)}{driver.vehicle_registration ? ` · ${driver.vehicle_registration}` : ''}{driver.order_number ? ` · Order ${driver.order_number}` : ''}</p><p className="mt-1 text-xs text-muted-foreground">{driver.has_live_location ? `GPS ${formatAge(driver.location_updated_at)}` : 'No fresh GPS location'}</p></div>
+                <div className="flex shrink-0 flex-col items-end gap-1"><Badge variant="outline" className={driver.is_on_the_move ? 'border-orange-500/40 text-orange-700' : 'border-blue-500/40 text-blue-700'}>{driver.is_on_the_move ? 'On the move' : 'Active'}</Badge><span className="text-[11px] text-muted-foreground">{driver.availability.replace(/_/g, ' ')}</span></div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      </div>
+      <p className="flex items-center gap-2 text-xs text-muted-foreground"><MapPin className="h-3.5 w-3.5" />Only the latest consented driver position is shown. No historical route or location trail is displayed in this command centre.</p>
+    </div>
+  );
+}
