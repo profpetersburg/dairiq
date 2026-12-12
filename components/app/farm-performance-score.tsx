@@ -38,14 +38,17 @@ export function FarmPerformanceScore({ data, language }: FarmPerformanceScorePro
     });
   }
 
-  indicators.push({
-    label: sw ? 'Rekodi za maziwa' : 'Milk recording',
-    detail: sw ? `${recordedDays} kati ya siku 7 zimeandikwa` : `${recordedDays} of 7 days recorded`,
-    score: Math.round((recordedDays / 7) * 100),
-    weight: 35,
-    href: '/app/milk',
-    icon: Droplets,
-  });
+  // Milk recording is only applicable when the farm has lactating animals.
+  if (data.lactatingCount > 0) {
+    indicators.push({
+      label: sw ? 'Rekodi za maziwa' : 'Milk recording',
+      detail: sw ? `${recordedDays} kati ya siku 7 zimeandikwa` : `${recordedDays} of 7 days recorded`,
+      score: Math.round((recordedDays / 7) * 100),
+      weight: 35,
+      href: '/app/milk',
+      icon: Droplets,
+    });
+  }
 
   if (data.feedInventoryCount > 0) {
     const readyShare = Math.max(0, 1 - data.lowStockFeedCount / data.feedInventoryCount);
