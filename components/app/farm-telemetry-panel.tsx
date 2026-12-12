@@ -28,7 +28,7 @@ const copy = {
     noMilk: 'No milk recorded in this period',
     perDay: 'Litres per day',
     litres: 'litres',
-    interactionHint: '{words.interactionHint}',
+    interactionHint: 'Select or hover over a point to inspect its daily total.',
   },
   sw: {
     range: 'Siku 7 zilizopita',
