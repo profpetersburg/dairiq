@@ -282,7 +282,7 @@ export default function SuperAdminCommandCentrePage() {
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Card><CardContent className="flex items-center gap-3 p-4">
           <span className="rounded-xl bg-emerald-500/10 p-2.5 text-emerald-700"><Store className="h-5 w-5" /></span>
-          <div><p className="text-xs text-muted-foreground">Approved suppliers</p><p className="font-display text-2xl font-bold">{loading ? '—' : suppliers.length}</p><p className="text-xs text-muted-foreground">{suppliersWithLocation.length} with map location</p></div>
+          <div><p className="text-xs text-muted-foreground">Approved suppliers</p><p className="font-display text-2xl font-bold">{loading ? '—' : filteredSuppliers.length}</p><p className="text-xs text-muted-foreground">{suppliersWithLocation.length} with map location</p></div>
         </CardContent></Card>
         <Card><CardContent className="flex items-center gap-3 p-4">
           <span className="rounded-xl bg-orange-500/10 p-2.5 text-orange-700"><Truck className="h-5 w-5" /></span>
