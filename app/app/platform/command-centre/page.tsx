@@ -3,13 +3,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
-  Activity, AlertCircle, ArrowLeft, Clock3, MapPin, RefreshCw, Store, Truck,
+  Activity, AlertCircle, ArrowLeft, Clock3, Filter, MapPin, RefreshCw, Search, Store, Truck, X,
 } from 'lucide-react';
 import { useFarm } from '@/lib/farm-context';
 import { supabase } from '@/lib/supabase';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+
+const KENYA_COUNTIES = [
+  'Baringo', 'Bomet', 'Bungoma', 'Busia', 'Elgeyo-Marakwet', 'Embu', 'Garissa',
+  'Homa Bay', 'Isiolo', 'Kajiado', 'Kakamega', 'Kericho', 'Kiambu', 'Kilifi',
+  'Kirinyaga', 'Kisii', 'Kisumu', 'Kitui', 'Kwale', 'Laikipia', 'Lamu',
+  'Machakos', 'Makueni', 'Mandera', 'Marsabit', 'Meru', 'Migori', 'Mombasa',
+  "Murang'a", 'Nairobi', 'Nakuru', 'Nandi', 'Narok', 'Nyamira', 'Nyandarua',
+  'Nyeri', 'Samburu', 'Siaya', 'Taita-Taveta', 'Tana River', 'Tharaka-Nithi',
+  'Trans Nzoia', 'Turkana', 'Uasin Gishu', 'Vihiga', 'Wajir', 'West Pokot',
+] as const;
 
 type SupplierLocation = {
   id: string;
@@ -27,6 +37,8 @@ type DriverLocation = {
   name: string;
   vehicle_type: string;
   vehicle_registration: string | null;
+  base_county: string | null;
+  base_town: string | null;
   availability: 'AVAILABLE' | 'BUSY' | 'OFF_DUTY';
   assignment_status: string | null;
   journey_stage: string | null;
@@ -167,6 +179,10 @@ export default function SuperAdminCommandCentrePage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
+  const [entityType, setEntityType] = useState<'all' | 'suppliers' | 'drivers'>('all');
+  const [selectedCounty, setSelectedCounty] = useState('');
+  const [selectedTown, setSelectedTown] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
 
   const load = useCallback(async (quiet = false) => {
     if (quiet) setRefreshing(true);
@@ -193,9 +209,28 @@ export default function SuperAdminCommandCentrePage() {
 
   const drivers = snapshot?.drivers ?? [];
   const suppliers = snapshot?.suppliers ?? [];
-  const movingDrivers = drivers.filter((driver) => driver.is_on_the_move);
-  const activeDrivers = drivers.filter((driver) => !driver.is_on_the_move);
-  const suppliersWithLocation = suppliers.filter((supplier) => supplier.location_available && supplier.latitude != null && supplier.longitude != null);
+  const normaliseLocation = (value: string | null | undefined) => (value ?? '').trim().toLocaleLowerCase();
+  const countyOptions = KENYA_COUNTIES;
+  const townOptions = Array.from(new Set([
+    ...(entityType !== 'drivers' ? suppliers.filter((supplier) => !selectedCounty || normaliseLocation(supplier.county) === normaliseLocation(selectedCounty)).map((supplier) => supplier.town) : []),
+    ...(entityType !== 'suppliers' ? drivers.filter((driver) => !selectedCounty || normaliseLocation(driver.base_county) === normaliseLocation(selectedCounty)).map((driver) => driver.base_town) : []),
+  ].filter((value): value is string => Boolean(value?.trim())))).sort((a, b) => a.localeCompare(b));
+  const query = searchQuery.trim().toLocaleLowerCase();
+  const filteredSuppliers = suppliers.filter((supplier) => (
+    entityType !== 'drivers'
+    && (!selectedCounty || normaliseLocation(supplier.county) === normaliseLocation(selectedCounty))
+    && (!selectedTown || normaliseLocation(supplier.town) === normaliseLocation(selectedTown))
+    && (!query || [supplier.name, supplier.county, supplier.town, supplier.address].some((value) => normaliseLocation(value).includes(query)))
+  ));
+  const filteredDrivers = drivers.filter((driver) => (
+    entityType !== 'suppliers'
+    && (!selectedCounty || normaliseLocation(driver.base_county) === normaliseLocation(selectedCounty))
+    && (!selectedTown || normaliseLocation(driver.base_town) === normaliseLocation(selectedTown))
+    && (!query || [driver.name, driver.base_county, driver.base_town, driver.vehicle_type, driver.vehicle_registration].some((value) => normaliseLocation(value).includes(query)))
+  ));
+  const movingDrivers = filteredDrivers.filter((driver) => driver.is_on_the_move);
+  const activeDrivers = filteredDrivers.filter((driver) => !driver.is_on_the_move);
+  const suppliersWithLocation = filteredSuppliers.filter((supplier) => supplier.location_available && supplier.latitude != null && supplier.longitude != null);
   const mapPoints = useMemo<MapPoint[]>(() => [
     ...suppliersWithLocation.map((supplier) => ({
       id: supplier.id,
@@ -205,15 +240,15 @@ export default function SuperAdminCommandCentrePage() {
       longitude: Number(supplier.longitude),
       kind: 'supplier' as const,
     })),
-    ...drivers.filter((driver) => driver.has_live_location && driver.latitude != null && driver.longitude != null).map((driver) => ({
+    ...filteredDrivers.filter((driver) => driver.has_live_location && driver.latitude != null && driver.longitude != null).map((driver) => ({
       id: driver.id,
       label: driver.name,
-      detail: `${driver.is_on_the_move ? 'On the move' : 'Active driver'} · ${vehicleLabel(driver.vehicle_type)} · ${formatAge(driver.location_updated_at)}`,
+      detail: [driver.is_on_the_move ? 'On the move' : 'Active driver', vehicleLabel(driver.vehicle_type), driver.base_town, driver.base_county, formatAge(driver.location_updated_at)].filter(Boolean).join(' · '),
       latitude: Number(driver.latitude),
       longitude: Number(driver.longitude),
       kind: driver.is_on_the_move ? 'on_move' as const : 'active' as const,
     })),
-  ], [suppliersWithLocation, drivers]);
+  ], [suppliersWithLocation, filteredDrivers]);
 
   if (!isSuperAdmin) {
     return (
@@ -247,7 +282,7 @@ export default function SuperAdminCommandCentrePage() {
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Card><CardContent className="flex items-center gap-3 p-4">
           <span className="rounded-xl bg-emerald-500/10 p-2.5 text-emerald-700"><Store className="h-5 w-5" /></span>
-          <div><p className="text-xs text-muted-foreground">Approved suppliers</p><p className="font-display text-2xl font-bold">{loading ? '—' : suppliers.length}</p><p className="text-xs text-muted-foreground">{suppliersWithLocation.length} with map location</p></div>
+          <div><p className="text-xs text-muted-foreground">Approved suppliers</p><p className="font-display text-2xl font-bold">{loading ? '—' : filteredSuppliers.length}</p><p className="text-xs text-muted-foreground">{suppliersWithLocation.length} with map location</p></div>
         </CardContent></Card>
         <Card><CardContent className="flex items-center gap-3 p-4">
           <span className="rounded-xl bg-orange-500/10 p-2.5 text-orange-700"><Truck className="h-5 w-5" /></span>
@@ -264,6 +299,43 @@ export default function SuperAdminCommandCentrePage() {
       </div>
 
       {error && <Card className="border-destructive/40"><CardContent className="flex items-center gap-3 p-4 text-sm text-destructive"><AlertCircle className="h-4 w-4 shrink-0" /><span>{error}</span><Button variant="outline" size="sm" className="ml-auto" onClick={() => void load()}>Retry</Button></CardContent></Card>}
+
+      <Card className="border-primary/15">
+        <CardHeader className="pb-3">
+          <div className="flex items-center gap-2"><Filter className="h-4 w-4 text-primary" /><CardTitle className="text-base">Geographic filters</CardTitle></div>
+          <p className="text-sm text-muted-foreground">Drill down from all operators to a county, town or individual supplier/driver. The map and rosters update together.</p>
+        </CardHeader>
+        <CardContent className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+          <label className="space-y-1.5 text-sm font-medium">
+            <span>Operator type</span>
+            <select value={entityType} onChange={(event) => { setEntityType(event.target.value as 'all' | 'suppliers' | 'drivers'); setSelectedTown(''); }} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
+              <option value="all">Suppliers and drivers</option><option value="suppliers">Suppliers only</option><option value="drivers">Drivers only</option>
+            </select>
+          </label>
+          <label className="space-y-1.5 text-sm font-medium">
+            <span>County</span>
+            <select value={selectedCounty} onChange={(event) => { setSelectedCounty(event.target.value); setSelectedTown(''); }} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
+              <option value="">All counties</option>{countyOptions.map((county) => <option key={county} value={county}>{county}</option>)}
+            </select>
+          </label>
+          <label className="space-y-1.5 text-sm font-medium">
+            <span>Town</span>
+            <select value={selectedTown} onChange={(event) => setSelectedTown(event.target.value)} disabled={townOptions.length === 0} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm disabled:opacity-50">
+              <option value="">All towns</option>{townOptions.map((town) => <option key={town} value={town}>{town}</option>)}
+            </select>
+          </label>
+          <label className="space-y-1.5 text-sm font-medium">
+            <span>Find an operator</span>
+            <span className="relative block"><Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" /><input value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Name, vehicle, town…" className="h-10 w-full rounded-md border border-input bg-background pl-9 pr-3 text-sm font-normal" /></span>
+          </label>
+          <div className="flex flex-wrap items-center gap-2 md:col-span-2 xl:col-span-4">
+            <Badge variant="secondary">{filteredSuppliers.length} suppliers</Badge>
+            <Badge variant="secondary">{filteredDrivers.length} drivers</Badge>
+            <Badge variant="outline">{mapPoints.length} plotted locations</Badge>
+            <Button type="button" variant="ghost" size="sm" className="ml-auto" onClick={() => { setEntityType('all'); setSelectedCounty(''); setSelectedTown(''); setSearchQuery(''); }}><X className="mr-1 h-3.5 w-3.5" />Clear filters</Button>
+          </div>
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader className="pb-3">
@@ -282,9 +354,9 @@ export default function SuperAdminCommandCentrePage() {
 
       <div className="grid gap-5 xl:grid-cols-2">
         <Card>
-          <CardHeader><CardTitle className="flex items-center gap-2 text-base"><Store className="h-4 w-4 text-emerald-700" />Approved suppliers <Badge variant="secondary">{suppliers.length}</Badge></CardTitle></CardHeader>
+          <CardHeader><CardTitle className="flex items-center gap-2 text-base"><Store className="h-4 w-4 text-emerald-700" />Suppliers <Badge variant="secondary">{filteredSuppliers.length}</Badge></CardTitle></CardHeader>
           <CardContent className="space-y-2">
-            {loading && !snapshot ? <p className="py-6 text-sm text-muted-foreground">Loading suppliers…</p> : suppliers.length === 0 ? <p className="py-6 text-sm text-muted-foreground">No approved suppliers found.</p> : suppliers.map((supplier) => (
+            {loading && !snapshot ? <p className="py-6 text-sm text-muted-foreground">Loading suppliers…</p> : filteredSuppliers.length === 0 ? <p className="py-6 text-sm text-muted-foreground">No suppliers match the selected filters.</p> : filteredSuppliers.map((supplier) => (
               <div key={supplier.id} className="flex items-start justify-between gap-3 rounded-lg border border-border p-3">
                 <div className="min-w-0"><p className="truncate text-sm font-medium">{supplier.name}</p><p className="mt-0.5 text-xs text-muted-foreground">{[supplier.town, supplier.county].filter(Boolean).join(', ') || supplier.address || 'Location not provided'}</p></div>
                 <Badge variant="outline" className="shrink-0 border-emerald-600/30 text-emerald-700">{supplier.location_available ? 'Mapped' : 'No GPS'}</Badge>
@@ -294,11 +366,11 @@ export default function SuperAdminCommandCentrePage() {
         </Card>
 
         <Card>
-          <CardHeader><CardTitle className="flex items-center gap-2 text-base"><Truck className="h-4 w-4" />Drivers on duty <Badge variant="secondary">{drivers.length}</Badge></CardTitle></CardHeader>
+          <CardHeader><CardTitle className="flex items-center gap-2 text-base"><Truck className="h-4 w-4" />Drivers <Badge variant="secondary">{filteredDrivers.length}</Badge></CardTitle></CardHeader>
           <CardContent className="space-y-2">
-            {loading && !snapshot ? <p className="py-6 text-sm text-muted-foreground">Loading drivers…</p> : drivers.length === 0 ? <p className="py-6 text-sm text-muted-foreground">No verified drivers currently on duty with location-sharing consent.</p> : drivers.map((driver) => (
+            {loading && !snapshot ? <p className="py-6 text-sm text-muted-foreground">Loading drivers…</p> : filteredDrivers.length === 0 ? <p className="py-6 text-sm text-muted-foreground">No drivers match the selected filters.</p> : filteredDrivers.map((driver) => (
               <div key={driver.id} className="flex items-start justify-between gap-3 rounded-lg border border-border p-3">
-                <div className="min-w-0"><p className="truncate text-sm font-medium">{driver.name}</p><p className="mt-0.5 text-xs text-muted-foreground">{vehicleLabel(driver.vehicle_type)}{driver.vehicle_registration ? ` · ${driver.vehicle_registration}` : ''}{driver.order_number ? ` · Order ${driver.order_number}` : ''}</p><p className="mt-1 text-xs text-muted-foreground">{driver.has_live_location ? `GPS ${formatAge(driver.location_updated_at)}` : 'No fresh GPS location'}</p></div>
+                <div className="min-w-0"><p className="truncate text-sm font-medium">{driver.name}</p><p className="mt-0.5 text-xs text-muted-foreground">{vehicleLabel(driver.vehicle_type)}{driver.vehicle_registration ? ` · ${driver.vehicle_registration}` : ''}{driver.base_town || driver.base_county ? ` · ${[driver.base_town, driver.base_county].filter(Boolean).join(', ')}` : ' · Base location not provided'}{driver.order_number ? ` · Order ${driver.order_number}` : ''}</p><p className="mt-1 text-xs text-muted-foreground">{driver.has_live_location ? `GPS ${formatAge(driver.location_updated_at)}` : 'No fresh GPS location'}</p></div>
                 <div className="flex shrink-0 flex-col items-end gap-1"><Badge variant="outline" className={driver.is_on_the_move ? 'border-orange-500/40 text-orange-700' : 'border-blue-500/40 text-blue-700'}>{driver.is_on_the_move ? 'On the move' : 'Active'}</Badge><span className="text-[11px] text-muted-foreground">{driver.availability.replace(/_/g, ' ')}</span></div>
               </div>
             ))}
