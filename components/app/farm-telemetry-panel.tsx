@@ -49,6 +49,7 @@ const copy = {
 
 export function FarmTelemetryPanel({ data, currency, canAccessFinance, language }: FarmTelemetryPanelProps) {
   const [activeDay, setActiveDay] = useState<number | null>(null);
+  const [selectedDay, setSelectedDay] = useState<number | null>(null);
   const chart = useMemo(() => {
     const max = Math.max(...data.recentMilk.map((day) => day.litres), 1);
     const ceiling = Math.ceil(max / 5) * 5 || 5;
@@ -65,7 +66,7 @@ export function FarmTelemetryPanel({ data, currency, canAccessFinance, language 
     }, '');
     return { points, path, ceiling };
   }, [data.recentMilk]);
-  const selectedPoint = activeDay === null ? null : chart.points[activeDay];
+  const selectedPoint = selectedDay !== null ? chart.points[selectedDay] : activeDay === null ? null : chart.points[activeDay];
   const words = language === 'sw' ? copy.sw : copy.en;
   const maxMilk = Math.max(...data.recentMilk.map((day) => day.litres), 1);
   const lactatingShare = data.animalCount > 0 ? Math.round((data.lactatingCount / data.animalCount) * 100) : 0;
@@ -184,11 +185,11 @@ export function FarmTelemetryPanel({ data, currency, canAccessFinance, language 
                           onMouseLeave={() => setActiveDay(null)}
                           onFocus={() => setActiveDay(index)}
                           onBlur={() => setActiveDay(null)}
-                          onClick={() => setActiveDay(activeDay === index ? null : index)}
+                          onClick={() => setSelectedDay(selectedDay === index ? null : index)}
                           onKeyDown={(event) => {
                             if (event.key === 'Enter' || event.key === ' ') {
                               event.preventDefault();
-                              setActiveDay(activeDay === index ? null : index);
+                              setSelectedDay(selectedDay === index ? null : index);
                             }
                           }}
                           className="cursor-pointer outline-none focus-visible:stroke-primary focus-visible:stroke-2"
