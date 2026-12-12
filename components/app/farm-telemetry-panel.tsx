@@ -208,7 +208,7 @@ export function FarmTelemetryPanel({ data, currency, canAccessFinance, language 
                 </svg>
                 </div>
               </div>
-              <p className="mt-1 text-center text-[10px] text-muted-foreground">Select or hover over a point to inspect its daily total.</p>
+              <p className="mt-1 text-center text-[10px] text-muted-foreground">{words.interactionHint}</p>
             </div>
           ) : (
             <div className="mt-5 flex h-28 items-center justify-center rounded-xl bg-muted/40 px-4 text-center text-xs text-muted-foreground">
