@@ -660,7 +660,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         className="fixed inset-x-0 bottom-0 z-30 grid min-h-[4.5rem] border-t border-border/80 bg-card/95 px-1 pt-1 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_18px_rgba(15,61,46,0.06)] backdrop-blur-xl lg:hidden"
       >
         {mobileNavItems.map((item) => {
-          const active = isNavItemActive(item.href);`${item.href}/`);
+          const active = isNavItemActive(item.href);
           return (
             <Link
               key={item.href}
