@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   Activity, AlertCircle, ArrowLeft, Clock3, MapPin, RefreshCw, Store, Truck,
@@ -53,58 +53,103 @@ type MapPoint = {
   kind: 'supplier' | 'on_move' | 'active';
 };
 
-function buildMapDocument(points: MapPoint[]): string {
-  const safePoints = JSON.stringify(points).replace(/</g, '\\u003c');
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width,initial-scale=1" />
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-<style>
-html,body,#map{height:100%;width:100%;margin:0;background:#eef3ef}
-.leaflet-container{font:13px ui-sans-serif,system-ui,sans-serif}
-.legend{position:absolute;z-index:1000;left:12px;bottom:24px;background:#fff;padding:10px 12px;border-radius:10px;box-shadow:0 2px 14px #0f2a2020;line-height:1.8;color:#18352a}
-.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px}
-.leaflet-popup-content{line-height:1.5}
-</style>
-</head>
-<body>
-<div id="map" role="application" aria-label="Live map of approved suppliers and active drivers"></div>
-<div class="legend">
-<div><span class="dot" style="background:#16834a"></span>Approved supplier</div>
-<div><span class="dot" style="background:#e87922"></span>Driver on the move</div>
-<div><span class="dot" style="background:#2876c7"></span>Active driver</div>
-</div>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script>
-(function(){
- const points = ${safePoints};
- const map = L.map('map',{scrollWheelZoom:false}).setView([0.2,37.9],6);
- L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
-   maxZoom:19,
-   updateWhenIdle:true,
-   keepBuffer:2,
-   attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · <a href="https://operations.osmfoundation.org/policies/tiles/">Tile usage policy</a>'
- }).addTo(map);
- const bounds=[];
- points.forEach(function(p){
-   const color=p.kind==='supplier'?'#16834a':p.kind==='on_move'?'#e87922':'#2876c7';
-   const marker=L.circleMarker([p.latitude,p.longitude],{
-     radius:p.kind==='supplier'?8:7,color:'#ffffff',weight:2,fillColor:color,fillOpacity:1
-   }).addTo(map);
-   const popup=document.createElement('div');
-   const title=document.createElement('strong');title.textContent=p.label;popup.appendChild(title);
-   const detail=document.createElement('div');detail.textContent=p.detail;popup.appendChild(detail);
-   marker.bindPopup(popup);
-   bounds.push([p.latitude,p.longitude]);
- });
- if(bounds.length===1) map.setView(bounds[0],13);
- else if(bounds.length>1) map.fitBounds(bounds,{padding:[28,28],maxZoom:12});
-})();
-</script>
-</body>
-</html>`;
+type LeafletLayer = { addTo(map: LeafletMap): LeafletLayer; bindPopup(content: HTMLElement): LeafletLayer };
+type LeafletMap = {
+  setView(center: [number, number], zoom: number): LeafletMap;
+  fitBounds(bounds: [number, number][], options: { padding: [number, number]; maxZoom: number }): LeafletMap;
+  remove(): void;
+  invalidateSize(): void;
+};
+type LeafletApi = {
+  map(element: HTMLElement, options: { scrollWheelZoom: boolean }): LeafletMap;
+  tileLayer(url: string, options: { maxZoom: number; attribution: string }): LeafletLayer;
+  circleMarker(center: [number, number], options: Record<string, string | number>): LeafletLayer;
+};
+
+declare global {
+  interface Window { L?: LeafletApi }
+}
+
+function LiveOperationsMap({ points }: { points: MapPoint[] }) {
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let map: LeafletMap | null = null;
+    let cancelled = false;
+
+    const initialise = () => {
+      if (cancelled || !containerRef.current || !window.L) return;
+      const L = window.L;
+      map = L.map(containerRef.current, { scrollWheelZoom: false }).setView([0.2, 37.9], 6);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>',
+      }).addTo(map);
+
+      const bounds: [number, number][] = [];
+      points.forEach((point) => {
+        const color = point.kind === 'supplier' ? '#16834a' : point.kind === 'on_move' ? '#e87922' : '#2876c7';
+        const marker = L.circleMarker([point.latitude, point.longitude], {
+          radius: point.kind === 'supplier' ? 8 : 7,
+          color: '#ffffff',
+          weight: 2,
+          fillColor: color,
+          fillOpacity: 1,
+        }).addTo(map as LeafletMap);
+        const popup = document.createElement('div');
+        const title = document.createElement('strong');
+        title.textContent = point.label;
+        popup.appendChild(title);
+        const detail = document.createElement('div');
+        detail.textContent = point.detail;
+        popup.appendChild(detail);
+        marker.bindPopup(popup);
+        bounds.push([point.latitude, point.longitude]);
+      });
+
+      if (bounds.length === 1) map.setView(bounds[0], 13);
+      else if (bounds.length > 1) map.fitBounds(bounds, { padding: [28, 28], maxZoom: 12 });
+    };
+
+    const cssId = 'dairiq-leaflet-css';
+    if (!document.getElementById(cssId)) {
+      const link = document.createElement('link');
+      link.id = cssId;
+      link.rel = 'stylesheet';
+      link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+      document.head.appendChild(link);
+    }
+
+    if (window.L) initialise();
+    else {
+      const existingScript = document.querySelector<HTMLScriptElement>('script[data-dairiq-leaflet]');
+      if (existingScript) existingScript.addEventListener('load', initialise, { once: true });
+      else {
+        const script = document.createElement('script');
+        script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+        script.async = true;
+        script.dataset.dairiqLeaflet = 'true';
+        script.onload = initialise;
+        document.head.appendChild(script);
+      }
+    }
+
+    return () => {
+      cancelled = true;
+      map?.remove();
+    };
+  }, [points]);
+
+  return (
+    <div className="relative">
+      <div ref={containerRef} className="h-[520px] w-full rounded-xl bg-[#eef3ef]" role="application" aria-label="Live map of approved suppliers and active drivers" />
+      <div className="absolute bottom-6 left-3 z-[500] rounded-lg bg-white px-3 py-2 text-xs leading-6 text-[#18352a] shadow-md">
+        <div><span className="mr-2 inline-block h-2 w-2 rounded-full bg-[#16834a]" />Approved supplier</div>
+        <div><span className="mr-2 inline-block h-2 w-2 rounded-full bg-[#e87922]" />Driver on the move</div>
+        <div><span className="mr-2 inline-block h-2 w-2 rounded-full bg-[#2876c7]" />Active driver</div>
+      </div>
+    </div>
+  );
 }
 
 function formatAge(value: string | null): string {
@@ -231,12 +276,7 @@ export default function SuperAdminCommandCentrePage() {
         </CardHeader>
         <CardContent>
           {loading && !snapshot ? <div className="flex h-80 items-center justify-center text-sm text-muted-foreground">Loading live map…</div> : (
-            <iframe
-              title="Live map of approved suppliers and active drivers"
-              className="h-[520px] w-full rounded-xl border border-border"
-              sandbox="allow-scripts"
-              srcDoc={buildMapDocument(mapPoints)}
-            />
+            <LiveOperationsMap points={mapPoints} />
           )}
           <p className="mt-2 text-xs text-muted-foreground">Driver markers require location-sharing consent and a GPS update within five minutes. Drivers without a fresh location remain visible in the roster below, but are not plotted.</p>
         </CardContent>
