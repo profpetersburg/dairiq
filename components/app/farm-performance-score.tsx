@@ -24,13 +24,13 @@ export function FarmPerformanceScore({ data, language }: FarmPerformanceScorePro
   const recordedDays = data.recentMilk.filter((day) => day.litres > 0).length;
   const indicators: Indicator[] = [];
 
-  if (data.animalCount > 0) {
-    const healthyShare = Math.max(0, 1 - data.sickCount / data.animalCount);
+  if (data.activeAnimalCount > 0) {
+    const healthyShare = Math.max(0, 1 - data.sickCount / data.activeAnimalCount);
     indicators.push({
       label: sw ? 'Afya ya mifugo' : 'Herd health',
       detail: sw
-        ? `${data.sickCount} kati ya ${data.animalCount} wanahitaji uangalizi`
-        : `${data.sickCount} of ${data.animalCount} animals flagged as sick`,
+        ? `${data.sickCount} kati ya ${data.activeAnimalCount} wanahitaji uangalizi`
+        : `${data.sickCount} of ${data.activeAnimalCount} active animals flagged as sick`,
       score: Math.round(healthyShare * 100),
       weight: 40,
       href: '/app/health',
