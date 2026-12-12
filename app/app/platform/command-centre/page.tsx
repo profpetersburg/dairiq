@@ -308,7 +308,7 @@ export default function SuperAdminCommandCentrePage() {
         <CardContent className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
           <label className="space-y-1.5 text-sm font-medium">
             <span>Operator type</span>
-            <select value={entityType} onChange={(event) => setEntityType(event.target.value as 'all' | 'suppliers' | 'drivers')} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
+            <select value={entityType} onChange={(event) => { setEntityType(event.target.value as 'all' | 'suppliers' | 'drivers'); setSelectedTown(''); }} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
               <option value="all">Suppliers and drivers</option><option value="suppliers">Suppliers only</option><option value="drivers">Drivers only</option>
             </select>
           </label>
