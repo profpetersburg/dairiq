@@ -36,6 +36,7 @@ import { cn } from '@/lib/utils';
 import { DriverJobRequestListener } from '@/components/driver/driver-job-request-listener';
 import { SupplierOrderNotificationListener } from '@/components/app/supplier-order-notification-listener';
 import { NotificationSoundControl } from '@/components/app/notification-sound-control';
+import { NotificationHub } from '@/components/app/notification-hub';
 
 const roleBadgeConfig: Record<FarmRole, { labelKey: string; color: string }> = {
   FARM_OWNER: { labelKey: 'role.owner', color: 'bg-warning/10 text-warning border-warning/20' },
@@ -618,6 +619,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </span>
 
             {!isDriverOnlyAccount && <div className="hidden sm:block"><LanguageSwitcher /></div>}
+            <NotificationHub
+              isSupplier={isSupplier}
+              isDriver={isDriver}
+              isVeterinarian={isVeterinarian}
+              isPlatformAdmin={isPlatformAdmin}
+              isFarmMember={isFarmMember}
+              canManageFarmAlerts={isAdmin}
+            />
             <div className="hidden sm:block"><NotificationSoundControl enabled={isSupplier || isDriver} /></div>
 
             <DropdownMenu>
