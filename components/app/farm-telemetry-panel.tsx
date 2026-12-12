@@ -140,7 +140,7 @@ export function FarmTelemetryPanel({ data, currency, canAccessFinance, language 
 
           {data.recentMilk.some((day) => day.litres > 0) ? (
             <div className="mt-4">
-              <div className="relative">
+              <div className="relative overflow-x-auto overscroll-x-contain">
                 {selectedPoint && (
                   <div className="pointer-events-none absolute right-2 top-1 z-10 rounded-lg border border-border bg-card/95 px-3 py-2 text-right shadow-md">
                     <p className="text-[10px] font-medium text-muted-foreground">
@@ -151,7 +151,7 @@ export function FarmTelemetryPanel({ data, currency, canAccessFinance, language 
                 )}
                 <svg
                   viewBox="0 0 700 250"
-                  className="h-[220px] w-full overflow-visible sm:h-[250px]"
+                  className="h-[250px] w-full min-w-[700px] overflow-visible"
                   role="group"
                   aria-label={`${words.perDay}, ${data.recentMilk.map((day) => `${day.date}: ${day.litres.toFixed(1)} litres`).join('; ')}`}
                 >
@@ -168,15 +168,15 @@ export function FarmTelemetryPanel({ data, currency, canAccessFinance, language 
                   <path d={chart.path} fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" className="text-primary" vectorEffect="non-scaling-stroke" />
                   {chart.points.map((point, index) => {
                     const isToday = point.date === new Date().toLocaleDateString('en-CA');
-                    const selected = activeDay === index;
+                    const selected = selectedDay === index || activeDay === index;
                     return (
                       <g key={point.date}>
                         <text x={point.x} y={Math.max(15, point.y - 17)} textAnchor="middle" fontSize="12" fontWeight="700" fill="currentColor" className="text-foreground">
                           {point.litres.toFixed(1)}
                         </text>
-                        <circle cx={point.x} cy={point.y} r={selected ? 9 : isToday ? 7 : 6} fill="currentColor" stroke="hsl(var(--card))" strokeWidth="3" className="text-primary" />
+                        <circle cx={point.x} cy={point.y} r={selected ? 10 : isToday ? 7 : 6} fill="currentColor" stroke="hsl(var(--card))" strokeWidth="3" className="text-primary" />
                         <circle
-                          cx={point.x} cy={point.y} r="18"
+                          cx={point.x} cy={point.y} r="22"
                           fill="transparent"
                           tabIndex={0}
                           role="button"
