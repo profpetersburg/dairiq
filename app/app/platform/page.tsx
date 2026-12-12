@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
   Shield, Building2, Users, Loader2, Ban, CheckCircle2, Search, Clock,
@@ -145,6 +145,7 @@ export default function PlatformAdminPage() {
   const { isPlatformAdmin, platformRole, isSuperAdmin, isSystemAdmin, isMarketplaceAdmin, isInsuranceAdmin, isAdmin, canManagePlatformUsers, setFarm, refreshFarms } = useFarm();
   const { user } = useAuth();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [orgs, setOrgs] = useState<OrgRow[]>([]);
   const [plans, setPlans] = useState<PlanRow[]>([]);
   const [subscriptions, setSubscriptions] = useState<SubscriptionRow[]>([]);
@@ -244,6 +245,12 @@ export default function PlatformAdminPage() {
   }, []);
 
   useEffect(() => { if (isPlatformAdmin) fetchAll(); }, [fetchAll, isPlatformAdmin]);
+
+  useEffect(() => {
+    const section = searchParams.get('section');
+    const availableSections = ['organisations', 'subscriptions', 'plans', 'payments', 'users', 'superusers', 'security', 'site-settings', 'corporate-content', 'audit', 'messages'];
+    if (section && availableSections.includes(section)) setActiveTab(section);
+  }, [searchParams]);
 
   if (!isPlatformAdmin) {
     return (
