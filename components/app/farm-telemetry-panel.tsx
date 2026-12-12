@@ -27,6 +27,8 @@ const copy = {
     allClear: 'No active health flags',
     noMilk: 'No milk recorded in this period',
     perDay: 'Litres per day',
+    litres: 'litres',
+    interactionHint: '{words.interactionHint}',
   },
   sw: {
     range: 'Siku 7 zilizopita',
@@ -44,6 +46,8 @@ const copy = {
     allClear: 'Hakuna tahadhari za afya',
     noMilk: 'Hakuna maziwa yaliyorekodiwa katika kipindi hiki',
     perDay: 'Lita kwa siku',
+    litres: 'lita',
+    interactionHint: 'Chagua au elekeza kishale kwenye nukta kuona jumla ya maziwa ya siku hiyo.',
   },
 };
 
@@ -154,7 +158,7 @@ export function FarmTelemetryPanel({ data, currency, canAccessFinance, language 
                   viewBox="0 0 700 250"
                   className="h-[250px] w-full min-w-[700px] overflow-visible"
                   role="group"
-                  aria-label={`${words.perDay}, ${data.recentMilk.map((day) => `${day.date}: ${day.litres.toFixed(1)} litres`).join('; ')}`}
+                  aria-label={`${words.perDay}, ${data.recentMilk.map((day) => `${day.date}: ${day.litres.toFixed(1)} ${words.litres}`).join('; ')}`}
                 >
                   {[0, 1, 2, 3].map((tick) => {
                     const y = 184 - tick * (142 / 3);
@@ -181,7 +185,7 @@ export function FarmTelemetryPanel({ data, currency, canAccessFinance, language 
                           fill="transparent"
                           tabIndex={0}
                           role="button"
-                          aria-label={`${point.date}: ${point.litres.toFixed(1)} litres`}
+                          aria-label={`${point.date}: ${point.litres.toFixed(1)} ${words.litres}`}
                           onMouseEnter={() => setActiveDay(index)}
                           onMouseLeave={() => setActiveDay(null)}
                           onFocus={() => setActiveDay(index)}
