@@ -50,12 +50,12 @@ BEGIN
           'latitude', COALESCE(last_delivery_location.latitude, presence.latitude),
           'longitude', COALESCE(last_delivery_location.longitude, presence.longitude),
           'location_updated_at', COALESCE(last_delivery_location.recorded_at, presence.recorded_at),
-          'has_live_location', COALESCE(last_delivery_location.recorded_at, presence.recorded_at) >= now() - interval '5 minutes',
+          'has_live_location', COALESCE(COALESCE(last_delivery_location.recorded_at, presence.recorded_at) >= now() - interval '5 minutes', false),
           'is_on_the_move',
             active_assignment.id IS NOT NULL
             AND active_assignment.status IN ('ACCEPTED', 'IN_TRANSIT', 'ARRIVED')
             AND active_assignment.journey_stage IN ('TO_SUPPLIER', 'TO_BUYER')
-            AND COALESCE(last_delivery_location.recorded_at, presence.recorded_at) >= now() - interval '2 minutes'
+            AND COALESCE(COALESCE(last_delivery_location.recorded_at, presence.recorded_at) >= now() - interval '2 minutes', false)
         )
         ORDER BY
           CASE
