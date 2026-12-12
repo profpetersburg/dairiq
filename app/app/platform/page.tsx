@@ -450,6 +450,7 @@ export default function PlatformAdminPage() {
           <Card>
             <CardHeader className="pb-2"><CardTitle className="text-sm">Specialist administration</CardTitle><CardDescription>Dedicated operational workspaces</CardDescription></CardHeader>
             <CardContent className="grid grid-cols-1 gap-2">
+              {isSuperAdmin && <Button size="sm" variant="outline" className="justify-start" asChild><Link href="/app/platform/command-centre"><Globe className="mr-2 h-3.5 w-3.5" />Super Admin Command Centre</Link></Button>}
               {(isSuperAdmin || isSystemAdmin) && <Button size="sm" variant="outline" className="justify-start" asChild><Link href="/app/platform/vet-admin">Veterinary administration</Link></Button>}
               {isPlatformAdmin && <Button size="sm" variant="outline" className="justify-start" asChild><Link href="/app/platform/vet-verification">Veterinarian verification</Link></Button>}
               {isMarketplaceAdmin && <Button size="sm" variant="outline" className="justify-start" asChild><Link href="/app/platform/marketplace">Marketplace administration</Link></Button>}
