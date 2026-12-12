@@ -8,6 +8,7 @@ export type DashboardData = {
   animalCount: number;
   activeAnimalCount: number;
   lactatingCount: number;
+  milkRecordingAnimalCount: number;
   pregnantCount: number;
   sickCount: number;
   feedInventoryCount: number;
@@ -108,6 +109,8 @@ export function useDashboardData() {
     const monthMilkTotal = monthMilkRecords.reduce((s, r) => s + (Number(r.litres) || 0), 0);
 
     const lactatingCount = animals.filter((a) => a.status === 'Lactating').length;
+    // Sick animals remain eligible for milk recording in the milk-recording workflow.
+    const milkRecordingAnimalCount = animals.filter((a) => a.status === 'Lactating' || a.status === 'Sick').length;
     const pregnantCount = animals.filter((a) => a.pregnant).length;
     const activeAnimals = animals.filter((a) => a.status !== 'Sold' && a.status !== 'Deceased');
     const sickCount = activeAnimals.filter((a) => a.status === 'Sick').length;
@@ -164,6 +167,7 @@ export function useDashboardData() {
       animalCount: animals.length,
       activeAnimalCount: activeAnimals.length,
       lactatingCount,
+      milkRecordingAnimalCount,
       pregnantCount,
       sickCount,
       feedInventoryCount: feedItems.filter((f: any) => Number(f.reorder_level) > 0).length,
