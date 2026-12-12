@@ -9,6 +9,8 @@ export type DashboardData = {
   lactatingCount: number;
   pregnantCount: number;
   sickCount: number;
+  feedInventoryCount: number;
+  lowStockFeedCount: number;
   todayMilkTotal: number;
   weekMilkTotal: number;
   monthMilkTotal: number;
@@ -161,6 +163,8 @@ export function useDashboardData() {
       lactatingCount,
       pregnantCount,
       sickCount,
+      feedInventoryCount: feedItems.filter((f: any) => Number(f.reorder_level) > 0).length,
+      lowStockFeedCount: feedItems.filter((f: any) => Number(f.reorder_level) > 0 && Number(f.current_stock) <= Number(f.reorder_level)).length,
       todayMilkTotal,
       weekMilkTotal,
       monthMilkTotal,
