@@ -72,8 +72,8 @@ jobs:
           set -euo pipefail
           # These remote versions are confirmed to be the two direct-applied migrations.
           # Revert only the generated timestamps, then register their repository versions.
-          supabase migration repair 20261212151820 20261212151824 20261212184720 --status reverted --yes --remote
-          supabase migration repair 20261209150000 20261209151000 20261212150000 --status applied --yes --remote
+          supabase migration repair 20261212151820 20261212151824 20261212184720 20261212230606 --status reverted --yes --remote
+          supabase migration repair 20261209150000 20261209151000 20261212150000 20261212231500 --status applied --yes --remote
 
       - name: Preview pending database migrations (no changes applied)
         if: env.SUPABASE_ACCESS_TOKEN != '' && env.SUPABASE_DB_PASSWORD != ''
