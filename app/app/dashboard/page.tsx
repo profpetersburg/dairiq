@@ -19,6 +19,7 @@ import { useDashboardData } from '@/lib/use-dashboard-data';
 import { usePreferences } from '@/lib/preferences-context';
 import { WeatherWidget } from '@/components/app/weather-widget';
 import { FarmTelemetryPanel } from '@/components/app/farm-telemetry-panel';
+import { FarmPerformanceScore } from '@/components/app/farm-performance-score';
 import { useAuth } from '@/lib/auth-context';
 import { cn } from '@/lib/utils';
 
@@ -208,6 +209,8 @@ export default function DashboardPage() {
         canAccessFinance={canAccessFinance}
         language={language}
       />
+
+      <FarmPerformanceScore data={d} language={language} />
 
       <section aria-labelledby="quick-actions">
         <SectionHeading title={t('dashboard.quickActions')} />
