@@ -101,18 +101,52 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     };
   }, [pathname]);
 
-  // Keep the mobile drawer modal: prevent background scrolling and support Escape.
+  // Keep the mobile drawer modal, trap keyboard focus inside it and return
+  // focus to the menu trigger when it closes.
   useEffect(() => {
     if (!sidebarOpen) return;
     const previousOverflow = document.body.style.overflow;
+    const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     document.body.style.overflow = 'hidden';
+
+    const drawer = document.getElementById('mobile-navigation-drawer');
+    const getFocusable = () =>
+      drawer?.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      ) ?? [];
+    const focusFrame = window.requestAnimationFrame(() => {
+      (getFocusable()[0] ?? drawer)?.focus();
+    });
+
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setSidebarOpen(false);
+      if (event.key === 'Escape') {
+        setSidebarOpen(false);
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const focusable = Array.from(getFocusable()).filter((element) => element.offsetParent !== null);
+      if (focusable.length === 0) {
+        event.preventDefault();
+        drawer?.focus();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
     };
+
     window.addEventListener('keydown', handleKeyDown);
     return () => {
+      window.cancelAnimationFrame(focusFrame);
       document.body.style.overflow = previousOverflow;
       window.removeEventListener('keydown', handleKeyDown);
+      previouslyFocused?.focus();
     };
   }, [sidebarOpen]);
 
@@ -144,6 +178,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   // A small, role-aware set of high-frequency destinations. Everything else
   // remains available through the full navigation drawer.
+  const isNavItemActive = (href: string) => {
+    if (pathname === href) return true;
+    if (!pathname.startsWith(`${href}/`)) return false;
+    // Only highlight the most specific matching destination when nested
+    // workspaces (for example supplier orders) are open.
+    return !visibleGroups
+      .flatMap((group) => group.items)
+      .some((item) => item.href !== href && item.href.startsWith(`${href}/`) &&
+        (pathname === item.href || pathname.startsWith(`${item.href}/`)));
+  };
+
   const mobileNavItems = useMemo(() => {
     const preferred = isDriverOnlyAccount
       ? ['/app/driver', '/app/settings']
@@ -332,7 +377,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </p>
           <div className="space-y-1">
             {group.items.map((item) => {
-              const active = pathname === item.href;
+              const active = isNavItemActive(item.href);
               return (
                 <Link
                   key={item.href}
@@ -439,6 +484,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen bg-[hsl(var(--background))]">
+      <a
+        href="#main-content"
+        className="sr-only z-[100] rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
+      >
+        Skip to content
+      </a>
       {!isDriverOnlyAccount && <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />}
       <Toaster richColors position="top-center" />
       <DriverJobRequestListener enabled={isDriver} />
@@ -469,6 +520,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             id="mobile-navigation-drawer"
             role="dialog"
             aria-modal="true"
+            tabIndex={-1}
             aria-label="Navigation menu"
             className="relative flex h-[100dvh] w-[min(17rem,86vw)] animate-slide-in-right flex-col border-r border-border/80 bg-card shadow-float"
           >
@@ -631,17 +683,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         id="tour-mobile-navigation"
         aria-label="Primary mobile navigation"
         style={{ gridTemplateColumns: `repeat(${mobileNavItems.length + 1}, minmax(0, 1fr))` }}
-        className="fixed inset-x-0 bottom-0 z-30 grid min-h-[4.25rem] border-t border-border/80 bg-card/95 px-1 pt-1 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_18px_rgba(15,61,46,0.06)] backdrop-blur-xl lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid min-h-[4.5rem] border-t border-border/80 bg-card/95 px-1 pt-1 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_18px_rgba(15,61,46,0.06)] backdrop-blur-xl lg:hidden"
       >
         {mobileNavItems.map((item) => {
-          const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+          const active = isNavItemActive(item.href);
           return (
             <Link
               key={item.href}
               href={item.href}
               aria-current={active ? 'page' : undefined}
               className={cn(
-                'flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 text-center transition-colors',
+                'flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 text-center transition-colors',
                 active ? 'text-primary' : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground'
               )}
             >
@@ -657,7 +709,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           aria-expanded={sidebarOpen}
           aria-controls="mobile-navigation-drawer"
           className={cn(
-            'flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground',
+            'flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground',
             sidebarOpen && 'bg-primary/10 text-primary'
           )}
         >
