@@ -1,8 +1,8 @@
 'use client';
 
+import { useMemo, useState } from 'react';
 import { Activity, Beef, Droplets, HeartPulse, Wallet, Baby, Receipt } from 'lucide-react';
 import type { DashboardData } from '@/lib/use-dashboard-data';
-
 type FarmTelemetryPanelProps = {
   data: DashboardData;
   currency: string;
@@ -48,6 +48,24 @@ const copy = {
 };
 
 export function FarmTelemetryPanel({ data, currency, canAccessFinance, language }: FarmTelemetryPanelProps) {
+  const [activeDay, setActiveDay] = useState<number | null>(null);
+  const chart = useMemo(() => {
+    const max = Math.max(...data.recentMilk.map((day) => day.litres), 1);
+    const ceiling = Math.ceil(max / 5) * 5 || 5;
+    const points = data.recentMilk.map((day, index) => ({
+      ...day,
+      x: 48 + (index / Math.max(data.recentMilk.length - 1, 1)) * 604,
+      y: 184 - (day.litres / ceiling) * 142,
+    }));
+    const path = points.reduce((result, point, index) => {
+      if (index === 0) return `M ${point.x} ${point.y}`;
+      const prev = points[index - 1];
+      const mid = (prev.x + point.x) / 2;
+      return `${result} C ${mid} ${prev.y}, ${mid} ${point.y}, ${point.x} ${point.y}`;
+    }, '');
+    return { points, path, ceiling };
+  }, [data.recentMilk]);
+  const selectedPoint = activeDay === null ? null : chart.points[activeDay];
   const words = language === 'sw' ? copy.sw : copy.en;
   const maxMilk = Math.max(...data.recentMilk.map((day) => day.litres), 1);
   const lactatingShare = data.animalCount > 0 ? Math.round((data.lactatingCount / data.animalCount) * 100) : 0;
@@ -104,83 +122,86 @@ export function FarmTelemetryPanel({ data, currency, canAccessFinance, language 
     <section aria-label={words.daily} className="space-y-3">
       <div className="grid gap-3 xl:grid-cols-[minmax(0,1.25fr)_minmax(18rem,0.75fr)]">
         <div className="overflow-hidden rounded-2xl border border-border/80 bg-card p-4 shadow-[0_2px_12px_rgba(15,61,46,0.035)] sm:p-5">
-          <div className="flex items-start justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="text-sm font-semibold text-foreground">{words.daily}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{words.perDay}</p>
             </div>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/8 text-primary">
-              <Activity className="h-4 w-4" aria-hidden="true" />
+            <div className="flex items-center gap-2">
+              <span className="rounded-full border border-primary/15 bg-primary/5 px-3 py-1.5 text-[11px] font-semibold text-primary">
+                {words.range}
+              </span>
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/8 text-primary">
+                <Activity className="h-4 w-4" aria-hidden="true" />
+              </div>
             </div>
           </div>
 
           {data.recentMilk.some((day) => day.litres > 0) ? (
-            <div className="mt-5">
-              <div
-                role="img"
-                aria-label={`${words.perDay}: ${data.recentMilk.map((day) => `${day.date}: ${day.litres} litres`).join(', ')}`}
-              >
-                <svg viewBox="0 0 300 116" className="h-32 w-full overflow-visible" preserveAspectRatio="none" aria-hidden="true">
-                  {[20, 48, 76, 104].map((y) => (
-                    <line key={y} x1="8" y1={y} x2="292" y2={y} stroke="currentColor" strokeOpacity="0.10" strokeDasharray="3 4" />
-                  ))}
-                  <path
-                    d={(() => {
-                      const points = data.recentMilk.map((day, index) => ({
-                        x: data.recentMilk.length === 1 ? 150 : 10 + (index / (data.recentMilk.length - 1)) * 280,
-                        y: 96 - (day.litres / maxMilk) * 72,
-                      }));
-                      if (points.length === 1) return `M ${points[0].x} ${points[0].y}`;
-                      return points.reduce((path, point, index) => {
-                        if (index === 0) return `M ${point.x} ${point.y}`;
-                        const previous = points[index - 1];
-                        const before = points[Math.max(0, index - 2)];
-                        const after = points[Math.min(points.length - 1, index + 1)];
-                        const c1x = previous.x + (point.x - before.x) / 6;
-                        const c1y = previous.y + (point.y - before.y) / 6;
-                        const c2x = point.x - (after.x - previous.x) / 6;
-                        const c2y = point.y - (after.y - previous.y) / 6;
-                        return `${path} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${point.x} ${point.y}`;
-                      }, '');
-                    })()}
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="3"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    className="text-primary"
-                    vectorEffect="non-scaling-stroke"
-                  />
-                  {data.recentMilk.map((day, index) => {
-                    const x = data.recentMilk.length === 1 ? 150 : 10 + (index / (data.recentMilk.length - 1)) * 280;
-                    const y = 96 - (day.litres / maxMilk) * 72;
-                    const isToday = day.date === new Date().toLocaleDateString('en-CA');
+            <div className="mt-4">
+              <div className="relative">
+                {selectedPoint && (
+                  <div className="pointer-events-none absolute right-2 top-1 z-10 rounded-lg border border-border bg-card/95 px-3 py-2 text-right shadow-md">
+                    <p className="text-[10px] font-medium text-muted-foreground">
+                      {dayFormatter.format(new Date(`${selectedPoint.date}T12:00:00`))} · {selectedPoint.date}
+                    </p>
+                    <p className="text-sm font-bold tabular-nums text-foreground">{selectedPoint.litres.toFixed(1)} L</p>
+                  </div>
+                )}
+                <svg
+                  viewBox="0 0 700 250"
+                  className="h-[220px] w-full overflow-visible sm:h-[250px]"
+                  role="group"
+                  aria-label={`${words.perDay}, ${data.recentMilk.map((day) => `${day.date}: ${day.litres.toFixed(1)} litres`).join('; ')}`}
+                >
+                  {[0, 1, 2, 3].map((tick) => {
+                    const y = 184 - tick * (142 / 3);
+                    const value = (chart.ceiling * tick) / 3;
                     return (
-                      <circle
-                        key={day.date}
-                        cx={x}
-                        cy={y}
-                        r={isToday ? 5 : 4}
-                        fill="currentColor"
-                        stroke="white"
-                        strokeWidth="2"
-                        className="text-primary"
-                      >
-                        <title>{`${day.litres.toFixed(1)}L`}</title>
-                      </circle>
+                      <g key={tick}>
+                        <line x1="42" y1={y} x2="660" y2={y} stroke="currentColor" strokeOpacity="0.12" strokeDasharray="4 6" />
+                        <text x="34" y={y + 4} textAnchor="end" fontSize="11" fill="currentColor" opacity="0.55">{value.toFixed(0)}</text>
+                      </g>
+                    );
+                  })}
+                  <path d={chart.path} fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" className="text-primary" vectorEffect="non-scaling-stroke" />
+                  {chart.points.map((point, index) => {
+                    const isToday = point.date === new Date().toLocaleDateString('en-CA');
+                    const selected = activeDay === index;
+                    return (
+                      <g key={point.date}>
+                        <text x={point.x} y={Math.max(15, point.y - 17)} textAnchor="middle" fontSize="12" fontWeight="700" fill="currentColor" className="text-foreground">
+                          {point.litres.toFixed(1)}
+                        </text>
+                        <circle cx={point.x} cy={point.y} r={selected ? 9 : isToday ? 7 : 6} fill="currentColor" stroke="hsl(var(--card))" strokeWidth="3" className="text-primary" />
+                        <circle
+                          cx={point.x} cy={point.y} r="18"
+                          fill="transparent"
+                          tabIndex={0}
+                          role="button"
+                          aria-label={`${point.date}: ${point.litres.toFixed(1)} litres`}
+                          onMouseEnter={() => setActiveDay(index)}
+                          onMouseLeave={() => setActiveDay(null)}
+                          onFocus={() => setActiveDay(index)}
+                          onBlur={() => setActiveDay(null)}
+                          onClick={() => setActiveDay(activeDay === index ? null : index)}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter' || event.key === ' ') {
+                              event.preventDefault();
+                              setActiveDay(activeDay === index ? null : index);
+                            }
+                          }}
+                          className="cursor-pointer outline-none focus-visible:stroke-primary focus-visible:stroke-2"
+                        />
+                        <text x={point.x} y="220" textAnchor="middle" fontSize="12" fontWeight={isToday ? "700" : "500"} fill="currentColor" opacity={isToday ? 1 : 0.6}>
+                          {dayFormatter.format(new Date(`${point.date}T12:00:00`))}
+                        </text>
+                      </g>
                     );
                   })}
                 </svg>
-                <div className="mt-1 flex justify-between gap-1">
-                  {data.recentMilk.map((day) => {
-                    const isToday = day.date === new Date().toLocaleDateString('en-CA');
-                    return (
-                      <span key={day.date} className={`text-[10px] font-medium ${isToday ? 'text-primary' : 'text-muted-foreground'}`}>
-                        {dayFormatter.format(new Date(`${day.date}T12:00:00`))}
-                      </span>
-                    );
-                  })}
-                </div>
               </div>
+              <p className="mt-1 text-center text-[10px] text-muted-foreground">Select or hover over a point to inspect its daily total.</p>
             </div>
           ) : (
             <div className="mt-5 flex h-28 items-center justify-center rounded-xl bg-muted/40 px-4 text-center text-xs text-muted-foreground">
