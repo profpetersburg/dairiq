@@ -407,71 +407,69 @@ export default function PlatformAdminPage() {
         </p>
       </div>
 
-      {/* A visible administration directory prevents platform controls from being hidden
-          inside the long tab strip or behind the mobile navigation drawer. */}
-      <section aria-label="Administration sections" className="space-y-3">
-        <div className="flex flex-wrap items-end justify-between gap-2">
+      <section aria-label="Platform administration menu" className="rounded-2xl border border-border bg-card p-3 sm:p-4">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="font-display text-lg font-semibold">Administration sections</h2>
-            <p className="text-sm text-muted-foreground">Direct access to platform operations, configuration, security and specialist admin workspaces.</p>
+            <h2 className="font-display text-base font-semibold">Platform workspace</h2>
+            <p className="text-sm text-muted-foreground">Expand a section to access its tools. Your existing permissions are retained.</p>
           </div>
           <Badge variant="outline">{isSuperAdmin ? 'Super Admin' : isSystemAdmin ? 'System Admin' : 'Platform Admin'}</Badge>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <Card>
-            <CardHeader className="pb-2"><CardTitle className="text-sm">Platform operations</CardTitle><CardDescription>Organisations and commercial administration</CardDescription></CardHeader>
-            <CardContent className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <div className="grid gap-2 md:grid-cols-2">
+          <details className="group rounded-xl border border-border bg-background" open>
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 py-3 font-medium hover:bg-muted/50 [&::-webkit-details-marker]:hidden">
+              <span className="flex items-center gap-2"><Building2 className="h-4 w-4 text-primary" />Platform operations</span>
+              <span className="text-xs text-muted-foreground group-open:rotate-180 transition-transform">⌄</span>
+            </summary>
+            <div className="grid gap-2 border-t border-border p-3 sm:grid-cols-2">
               {[
                 ['organisations', 'Organisations'],
                 ['subscriptions', 'Subscriptions'],
                 ['plans', 'Subscription plans'],
                 ['payments', 'Payments'],
               ].map(([tab, label]) => <Button key={tab} size="sm" variant="outline" className="justify-start" onClick={() => setActiveTab(tab)}>{label}</Button>)}
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2"><CardTitle className="text-sm">Users and security</CardTitle><CardDescription>Platform access, protection and oversight</CardDescription></CardHeader>
-            <CardContent className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            </div>
+          </details>
+          <details className="group rounded-xl border border-border bg-background">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 py-3 font-medium hover:bg-muted/50 [&::-webkit-details-marker]:hidden">
+              <span className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-primary" />Users and security</span>
+              <span className="text-xs text-muted-foreground group-open:rotate-180 transition-transform">⌄</span>
+            </summary>
+            <div className="grid gap-2 border-t border-border p-3 sm:grid-cols-2">
               <Button size="sm" variant="outline" className="justify-start" onClick={() => setActiveTab('superusers')}>Super users</Button>
               {canManagePlatformUsers && <Button size="sm" variant="outline" className="justify-start" onClick={() => setActiveTab('users')}>All users</Button>}
               <Button size="sm" variant="outline" className="justify-start" onClick={() => setActiveTab('security')}>Security &amp; 2FA</Button>
               <Button size="sm" variant="outline" className="justify-start" onClick={() => setActiveTab('audit')}>Platform audit</Button>
               {isAdmin && <Button size="sm" variant="outline" className="justify-start" asChild><Link href="/app/admin">Farm administration</Link></Button>}
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2"><CardTitle className="text-sm">Platform settings</CardTitle><CardDescription>Public site, company content and messaging</CardDescription></CardHeader>
-            <CardContent className="grid grid-cols-1 gap-2">
+            </div>
+          </details>
+          <details className="group rounded-xl border border-border bg-background">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 py-3 font-medium hover:bg-muted/50 [&::-webkit-details-marker]:hidden">
+              <span className="flex items-center gap-2"><Globe className="h-4 w-4 text-primary" />Platform settings</span>
+              <span className="text-xs text-muted-foreground group-open:rotate-180 transition-transform">⌄</span>
+            </summary>
+            <div className="grid gap-2 border-t border-border p-3 sm:grid-cols-2">
               <Button size="sm" variant="outline" className="justify-start" onClick={() => setActiveTab('site-settings')}>Platform settings</Button>
               <Button size="sm" variant="outline" className="justify-start" onClick={() => setActiveTab('corporate-content')}>Partners &amp; careers</Button>
               <Button size="sm" variant="outline" className="justify-start" onClick={() => setActiveTab('messages')}>Message delivery tools</Button>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2"><CardTitle className="text-sm">Specialist administration</CardTitle><CardDescription>Dedicated operational workspaces</CardDescription></CardHeader>
-            <CardContent className="grid grid-cols-1 gap-2">
-              {isSuperAdmin && <Button size="sm" variant="outline" className="justify-start" asChild><Link href="/app/platform/command-centre"><Globe className="mr-2 h-3.5 w-3.5" />Super Admin Command Centre</Link></Button>}
+            </div>
+          </details>
+          <details className="group rounded-xl border border-border bg-background">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 py-3 font-medium hover:bg-muted/50 [&::-webkit-details-marker]:hidden">
+              <span className="flex items-center gap-2"><ClipboardList className="h-4 w-4 text-primary" />Specialist operations</span>
+              <span className="text-xs text-muted-foreground group-open:rotate-180 transition-transform">⌄</span>
+            </summary>
+            <div className="grid gap-2 border-t border-border p-3 sm:grid-cols-2">
+              {isSuperAdmin && <Button size="sm" variant="outline" className="justify-start" asChild><Link href="/app/platform/command-centre">Live operations command centre</Link></Button>}
               {(isSuperAdmin || isSystemAdmin) && <Button size="sm" variant="outline" className="justify-start" asChild><Link href="/app/platform/vet-admin">Veterinary administration</Link></Button>}
               {isPlatformAdmin && <Button size="sm" variant="outline" className="justify-start" asChild><Link href="/app/platform/vet-verification">Veterinarian verification</Link></Button>}
               {isMarketplaceAdmin && <Button size="sm" variant="outline" className="justify-start" asChild><Link href="/app/platform/marketplace">Marketplace administration</Link></Button>}
               {isInsuranceAdmin && <Button size="sm" variant="outline" className="justify-start" asChild><Link href="/app/platform/insurance">Insurance administration</Link></Button>}
               {isInsuranceAdmin && <Button size="sm" variant="outline" className="justify-start" asChild><Link href="/app/platform/insurance/logs">Insurance integration logs</Link></Button>}
-            </CardContent>
-          </Card>
+            </div>
+          </details>
         </div>
       </section>
-
-      {(isSuperAdmin || isSystemAdmin) && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
-          <div>
-            <h2 className="font-semibold">Vet Admin</h2>
-            <p className="text-sm text-muted-foreground">Manage veterinary billing, pricing, vet applications, clinics and payouts.</p>
-          </div>
-          <Button asChild>
-            <Link href="/app/platform/vet-admin"><Stethoscope className="mr-2 h-4 w-4" />Open Vet Admin</Link>
-          </Button>
-        </div>
-      )}
 
       {/* Stats */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
@@ -520,22 +518,6 @@ export default function PlatformAdminPage() {
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <div className="w-full overflow-x-auto pb-2">
-        <TabsList className="inline-flex w-max min-w-full flex-nowrap">
-          <TabsTrigger value="organisations">{t('platform.tab.organisations')}</TabsTrigger>
-          <TabsTrigger value="subscriptions">{t('platform.tab.subscriptions')}</TabsTrigger>
-          <TabsTrigger value="plans">{t('platform.tab.plans')}</TabsTrigger>
-          <TabsTrigger value="payments">{t('platform.tab.payments')}</TabsTrigger>
-          {canManagePlatformUsers && <TabsTrigger value="users">All users</TabsTrigger>}
-          <TabsTrigger value="superusers">{t('platform.tab.superUsers')}</TabsTrigger>
-          <TabsTrigger value="security">{t('platform.tab.security')}</TabsTrigger>
-          <TabsTrigger value="site-settings">{t('platform.tab.siteSettings')}</TabsTrigger>
-          <TabsTrigger value="corporate-content">Partners & Careers</TabsTrigger>
-          <TabsTrigger value="audit">{t('platform.tab.audit')}</TabsTrigger>
-          <TabsTrigger value="messages">{t('platform.tab.messages')}</TabsTrigger>
-        </TabsList>
-        </div>
-
         {/* Organisations */}
         <TabsContent value="organisations" className="space-y-3">
           <div className="flex items-center gap-2">
