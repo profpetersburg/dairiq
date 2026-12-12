@@ -396,7 +396,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         ['Platform settings', '/app/platform?section=site-settings'],
                         ['Platform audit', '/app/platform?section=audit'],
                         ...(isSuperAdmin ? [['Live operations command centre', '/app/platform/command-centre']] : []),
-                        ...((isSuperAdmin || isSystemAdmin) ? [['Veterinary administration', '/app/platform/vet-admin']] : []),
+                        ...(isSuperAdmin ? [['Veterinary administration', '/app/platform/vet-admin']] : []),
                         ...(isMarketplaceAdmin ? [['Marketplace administration', '/app/platform/marketplace']] : []),
                         ...(isInsuranceAdmin ? [['Insurance administration', '/app/platform/insurance']] : []),
                       ].map(([label, href]) => <Link key={href} href={href} onClick={onNavClick} className="flex min-h-9 items-center rounded-lg px-3 py-2 text-xs font-medium text-muted-foreground hover:bg-muted/70 hover:text-foreground">{label}</Link>)}
