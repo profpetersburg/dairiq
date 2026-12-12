@@ -55,8 +55,8 @@ type MapPoint = {
 
 type LeafletLayer = { addTo(map: LeafletMap): LeafletLayer; bindPopup(content: HTMLElement): LeafletLayer };
 type LeafletMap = {
-  setView(center: [number, number], zoom: number): LeafletMap;
-  fitBounds(bounds: [number, number][], options: { padding: [number, number]; maxZoom: number }): LeafletMap;
+  setView(center: [number, number], zoom: number): void;
+  fitBounds(bounds: [number, number][], options: { padding: [number, number]; maxZoom: number }): void;
   remove(): void;
   invalidateSize(): void;
 };
@@ -66,10 +66,6 @@ type LeafletApi = {
   circleMarker(center: [number, number], options: Record<string, string | number>): LeafletLayer;
 };
 
-declare global {
-  interface Window { L?: LeafletApi }
-}
-
 function LiveOperationsMap({ points }: { points: MapPoint[] }) {
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -78,13 +74,15 @@ function LiveOperationsMap({ points }: { points: MapPoint[] }) {
     let cancelled = false;
 
     const initialise = () => {
-      if (cancelled || !containerRef.current || !window.L) return;
-      const L = window.L;
-      map = L.map(containerRef.current, { scrollWheelZoom: false }).setView([0.2, 37.9], 6);
+      const L = (window as unknown as { L?: LeafletApi }).L;
+      if (cancelled || !containerRef.current || !L) return;
+      const mapInstance = L.map(containerRef.current, { scrollWheelZoom: false });
+      map = mapInstance;
+      mapInstance.setView([0.2, 37.9], 6);
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>',
-      }).addTo(map);
+      }).addTo(mapInstance);
 
       const bounds: [number, number][] = [];
       points.forEach((point) => {
@@ -95,7 +93,7 @@ function LiveOperationsMap({ points }: { points: MapPoint[] }) {
           weight: 2,
           fillColor: color,
           fillOpacity: 1,
-        }).addTo(map as LeafletMap);
+        }).addTo(mapInstance);
         const popup = document.createElement('div');
         const title = document.createElement('strong');
         title.textContent = point.label;
@@ -107,8 +105,8 @@ function LiveOperationsMap({ points }: { points: MapPoint[] }) {
         bounds.push([point.latitude, point.longitude]);
       });
 
-      if (bounds.length === 1) map.setView(bounds[0], 13);
-      else if (bounds.length > 1) map.fitBounds(bounds, { padding: [28, 28], maxZoom: 12 });
+      if (bounds.length === 1) mapInstance.setView(bounds[0], 13);
+      else if (bounds.length > 1) mapInstance.fitBounds(bounds, { padding: [28, 28], maxZoom: 12 });
     };
 
     const cssId = 'dairiq-leaflet-css';
@@ -120,7 +118,7 @@ function LiveOperationsMap({ points }: { points: MapPoint[] }) {
       document.head.appendChild(link);
     }
 
-    if (window.L) initialise();
+    if ((window as unknown as { L?: LeafletApi }).L) initialise();
     else {
       const existingScript = document.querySelector<HTMLScriptElement>('script[data-dairiq-leaflet]');
       if (existingScript) existingScript.addEventListener('load', initialise, { once: true });
