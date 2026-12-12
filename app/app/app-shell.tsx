@@ -75,6 +75,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [platformMenuOpen, setPlatformMenuOpen] = useState(pathname.startsWith('/app/platform'));
 
   // Keep mobile layouts in sync with the actual visible viewport. This handles
   // browser chrome, rotation, PWA resume and the virtual keyboard after edits.
@@ -196,6 +197,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     setSidebarOpen(false);
+    if (pathname.startsWith('/app/platform')) setPlatformMenuOpen(true);
   }, [pathname]);
 
   // Re-check server-side entitlement while the app is open and whenever the
@@ -356,9 +358,31 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="space-y-1">
             {group.items.map((item) => {
               const active = isNavItemActive(item.href);
+              if (item.href === '/app/platform' && isPlatformAdmin) {
+                return (
+                  <div key={item.href} className="space-y-1">
+                    <button type="button" onClick={() => setPlatformMenuOpen((open) => !open)} aria-expanded={platformMenuOpen} aria-controls="platform-navigation-submenu" className={cn('flex min-h-touch w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium', active || platformMenuOpen ? 'bg-brand-50 text-brand-800 ring-1 ring-inset ring-brand-200/70' : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground')}>
+                      <item.icon aria-hidden="true" className="h-4 w-4 shrink-0" />
+                      <span className="min-w-0 flex-1 truncate">{t(item.labelKey)}</span>
+                      <ChevronDown className={cn('h-4 w-4 shrink-0 transition-transform', platformMenuOpen && 'rotate-180')} />
+                    </button>
+                    {platformMenuOpen && <div id="platform-navigation-submenu" className="ml-4 space-y-1 border-l border-border pl-3">
+                      {[
+                        ['Platform operations', '/app/platform?section=organisations'],
+                        ['Users and security', '/app/platform?section=superusers'],
+                        ['Platform settings', '/app/platform?section=site-settings'],
+                        ['Platform audit', '/app/platform?section=audit'],
+                        ...(isSuperAdmin ? [['Live operations command centre', '/app/platform/command-centre']] : []),
+                        ...(isSuperAdmin ? [['Veterinary administration', '/app/platform/vet-admin']] : []),
+                        ...(isMarketplaceAdmin ? [['Marketplace administration', '/app/platform/marketplace']] : []),
+                        ...(isInsuranceAdmin ? [['Insurance administration', '/app/platform/insurance']] : []),
+                      ].map(([label, href]) => <Link key={href} href={href} onClick={onNavClick} className="flex min-h-9 items-center rounded-lg px-3 py-2 text-xs font-medium text-muted-foreground hover:bg-muted/70 hover:text-foreground">{label}</Link>)}
+                    </div>}
+                  </div>
+                );
+              }
               return (
-                <Link
-                  key={item.href}
+                <Link                  key={item.href}
                   href={item.href}
                   onClick={onNavClick}
                   id={`tour-nav-${item.href.replace(/^\/app\//, '').replaceAll('/', '-')}`}
