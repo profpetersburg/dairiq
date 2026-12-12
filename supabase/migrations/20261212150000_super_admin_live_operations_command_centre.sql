@@ -1,5 +1,5 @@
 -- Super Admin live operations command centre.
--- Returns approved supplier locations and consented, active driver positions only.
+-- Returns approved supplier locations and the active driver roster; GPS is returned only where the driver has consented.
 -- No raw GPS history is exposed; driver positions are limited to the latest five-minute window.
 
 CREATE OR REPLACE FUNCTION public.get_super_admin_live_operations()
@@ -110,4 +110,4 @@ REVOKE ALL ON FUNCTION public.get_super_admin_live_operations() FROM PUBLIC, ano
 GRANT EXECUTE ON FUNCTION public.get_super_admin_live_operations() TO authenticated;
 
 COMMENT ON FUNCTION public.get_super_admin_live_operations() IS
-  'Super Admin-only operational snapshot of approved suppliers and verified, active, location-consenting drivers. Exposes only recent positions, not location history.';
+  'Super Admin-only operational snapshot of approved suppliers and verified, on-duty drivers. Driver GPS is returned only with consent and only when recent; no location history is exposed.';
