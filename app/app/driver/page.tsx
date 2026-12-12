@@ -1376,12 +1376,34 @@ export default function DriverPortalPage() {
               </CardContent>
             </Card>
           ) : earnings ? (
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
               <Card>
                 <CardContent className="flex items-center gap-3 p-4">
                   <Wallet className="h-5 w-5 shrink-0 text-primary" aria-hidden />
                   <div>
-                    <p className="text-xs text-muted-foreground">{t('mp.drv.totalEarnings')}</p>
+                    <p className="text-xs text-muted-foreground">Gross earnings</p>
+                    <p className="font-display text-xl font-bold tabular-nums">
+                      {formatMoney(earnings.gross_earnings, earnings.currency)}
+                    </p>
+                  </div>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardContent className="flex items-center gap-3 p-4">
+                  <Wallet className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
+                  <div>
+                    <p className="text-xs text-muted-foreground">DairiQ commission</p>
+                    <p className="font-display text-xl font-bold tabular-nums">
+                      −{formatMoney(earnings.commission_total, earnings.currency)}
+                    </p>
+                  </div>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardContent className="flex items-center gap-3 p-4">
+                  <Wallet className="h-5 w-5 shrink-0 text-success" aria-hidden />
+                  <div>
+                    <p className="text-xs text-muted-foreground">{t('mp.drv.totalEarnings')} (net)</p>
                     <p className="font-display text-xl font-bold tabular-nums">
                       {formatMoney(earnings.total_earnings, earnings.currency)}
                     </p>
@@ -1465,12 +1487,28 @@ export default function DriverPortalPage() {
                     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-2 text-sm">
                       <div className="flex flex-wrap items-center gap-4">
                         {item.fee_to_driver != null && (
-                          <span>
-                            <span className="text-muted-foreground">{t('mp.drv.paidToDriver')}: </span>
-                            <span className="font-medium tabular-nums">
-                              {formatMoney(item.fee_to_driver, item.currency)}
+                          <>
+                            <span>
+                              <span className="text-muted-foreground">Gross: </span>
+                              <span className="font-medium tabular-nums">
+                                {formatMoney(item.fee_to_driver, item.currency)}
+                              </span>
                             </span>
-                          </span>
+                            {item.driver_commission_amount > 0 && (
+                              <span>
+                                <span className="text-muted-foreground">Commission ({Number(item.driver_commission_pct).toFixed(1)}%): </span>
+                                <span className="font-medium tabular-nums">
+                                  −{formatMoney(item.driver_commission_amount, item.currency)}
+                                </span>
+                              </span>
+                            )}
+                            <span>
+                              <span className="text-muted-foreground">Net to you: </span>
+                              <span className="font-semibold tabular-nums">
+                                {formatMoney(item.net_earnings, item.currency)}
+                              </span>
+                            </span>
+                          </>
                         )}
                         {item.completed_at && (
                           <span className="text-muted-foreground">

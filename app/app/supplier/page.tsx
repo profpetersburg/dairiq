@@ -93,7 +93,7 @@ export default function SupplierPortalPage() {
     }
     const paid = orders.filter((o) => o.status !== 'PENDING_PAYMENT' && o.status !== 'CANCELLED');
     return {
-      grossSales: paid.reduce((sum, o) => sum + Number(o.total_amount), 0),
+      grossSales: paid.reduce((sum, o) => sum + Number(o.subtotal), 0),
       commission: paid.reduce((sum, o) => sum + Number(o.commission_amount), 0),
       payable: paid.reduce((sum, o) => sum + Number(o.supplier_payable), 0),
       orderCount: orders.length,
