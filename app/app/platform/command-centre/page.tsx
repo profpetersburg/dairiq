@@ -201,12 +201,12 @@ export default function SuperAdminCommandCentrePage() {
   const suppliers = snapshot?.suppliers ?? [];
   const normaliseLocation = (value: string | null | undefined) => (value ?? '').trim().toLocaleLowerCase();
   const countyOptions = Array.from(new Set([
-    ...suppliers.map((supplier) => supplier.county),
-    ...drivers.map((driver) => driver.base_county),
+    ...(entityType !== 'drivers' ? suppliers.map((supplier) => supplier.county) : []),
+    ...(entityType !== 'suppliers' ? drivers.map((driver) => driver.base_county) : []),
   ].filter((value): value is string => Boolean(value?.trim())))).sort((a, b) => a.localeCompare(b));
   const townOptions = Array.from(new Set([
-    ...suppliers.filter((supplier) => !selectedCounty || normaliseLocation(supplier.county) === normaliseLocation(selectedCounty)).map((supplier) => supplier.town),
-    ...drivers.filter((driver) => !selectedCounty || normaliseLocation(driver.base_county) === normaliseLocation(selectedCounty)).map((driver) => driver.base_town),
+    ...(entityType !== 'drivers' ? suppliers.filter((supplier) => !selectedCounty || normaliseLocation(supplier.county) === normaliseLocation(selectedCounty)).map((supplier) => supplier.town) : []),
+    ...(entityType !== 'suppliers' ? drivers.filter((driver) => !selectedCounty || normaliseLocation(driver.base_county) === normaliseLocation(selectedCounty)).map((driver) => driver.base_town) : []),
   ].filter((value): value is string => Boolean(value?.trim())))).sort((a, b) => a.localeCompare(b));
   const query = searchQuery.trim().toLocaleLowerCase();
   const filteredSuppliers = suppliers.filter((supplier) => (
