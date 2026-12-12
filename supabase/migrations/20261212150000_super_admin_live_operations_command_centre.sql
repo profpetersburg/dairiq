@@ -55,7 +55,6 @@ BEGIN
             active_assignment.id IS NOT NULL
             AND active_assignment.status IN ('ACCEPTED', 'IN_TRANSIT', 'ARRIVED')
             AND active_assignment.journey_stage IN ('TO_SUPPLIER', 'TO_BUYER')
-            AND COALESCE(COALESCE(last_delivery_location.recorded_at, presence.recorded_at) >= now() - interval '2 minutes', false)
         )
         ORDER BY
           CASE
@@ -87,16 +86,17 @@ BEGIN
           AND u.assignment_id = active_assignment.id
           AND u.driver_id = d.id
           AND u.consent_granted = true
+          AND d.accepts_location_tracking = true
           AND u.recorded_at >= now() - interval '5 minutes'
         ORDER BY u.recorded_at DESC
         LIMIT 1
       ) last_delivery_location ON true
       LEFT JOIN public.delivery_driver_presence presence
         ON presence.driver_id = d.id
+        AND d.accepts_location_tracking = true
         AND presence.recorded_at >= now() - interval '5 minutes'
       WHERE d.is_active = true
         AND d.verification_status = 'VERIFIED'
-        AND d.accepts_location_tracking = true
         AND (d.availability <> 'OFF_DUTY' OR active_assignment.id IS NOT NULL)
     ), '[]'::jsonb)
   )
