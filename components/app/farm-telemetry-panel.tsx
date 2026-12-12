@@ -140,7 +140,7 @@ export function FarmTelemetryPanel({ data, currency, canAccessFinance, language 
 
           {data.recentMilk.some((day) => day.litres > 0) ? (
             <div className="mt-4">
-              <div className="relative overflow-x-auto overscroll-x-contain">
+              <div className="relative">
                 {selectedPoint && (
                   <div className="pointer-events-none absolute right-2 top-1 z-10 rounded-lg border border-border bg-card/95 px-3 py-2 text-right shadow-md">
                     <p className="text-[10px] font-medium text-muted-foreground">
@@ -149,6 +149,7 @@ export function FarmTelemetryPanel({ data, currency, canAccessFinance, language 
                     <p className="text-sm font-bold tabular-nums text-foreground">{selectedPoint.litres.toFixed(1)} L</p>
                   </div>
                 )}
+                <div className="overflow-x-auto overscroll-x-contain">
                 <svg
                   viewBox="0 0 700 250"
                   className="h-[250px] w-full min-w-[700px] overflow-visible"
@@ -201,6 +202,7 @@ export function FarmTelemetryPanel({ data, currency, canAccessFinance, language 
                     );
                   })}
                 </svg>
+                </div>
               </div>
               <p className="mt-1 text-center text-[10px] text-muted-foreground">Select or hover over a point to inspect its daily total.</p>
             </div>
