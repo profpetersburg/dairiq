@@ -11,6 +11,16 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 
+const KENYA_COUNTIES = [
+  'Baringo', 'Bomet', 'Bungoma', 'Busia', 'Elgeyo-Marakwet', 'Embu', 'Garissa',
+  'Homa Bay', 'Isiolo', 'Kajiado', 'Kakamega', 'Kericho', 'Kiambu', 'Kilifi',
+  'Kirinyaga', 'Kisii', 'Kisumu', 'Kitui', 'Kwale', 'Laikipia', 'Lamu',
+  'Machakos', 'Makueni', 'Mandera', 'Marsabit', 'Meru', 'Migori', 'Mombasa',
+  "Murang'a", 'Nairobi', 'Nakuru', 'Nandi', 'Narok', 'Nyamira', 'Nyandarua',
+  'Nyeri', 'Samburu', 'Siaya', 'Taita-Taveta', 'Tana River', 'Tharaka-Nithi',
+  'Trans Nzoia', 'Turkana', 'Uasin Gishu', 'Vihiga', 'Wajir', 'West Pokot',
+] as const;
+
 type SupplierLocation = {
   id: string;
   name: string;
@@ -200,10 +210,7 @@ export default function SuperAdminCommandCentrePage() {
   const drivers = snapshot?.drivers ?? [];
   const suppliers = snapshot?.suppliers ?? [];
   const normaliseLocation = (value: string | null | undefined) => (value ?? '').trim().toLocaleLowerCase();
-  const countyOptions = Array.from(new Set([
-    ...(entityType !== 'drivers' ? suppliers.map((supplier) => supplier.county) : []),
-    ...(entityType !== 'suppliers' ? drivers.map((driver) => driver.base_county) : []),
-  ].filter((value): value is string => Boolean(value?.trim())))).sort((a, b) => a.localeCompare(b));
+  const countyOptions = KENYA_COUNTIES;
   const townOptions = Array.from(new Set([
     ...(entityType !== 'drivers' ? suppliers.filter((supplier) => !selectedCounty || normaliseLocation(supplier.county) === normaliseLocation(selectedCounty)).map((supplier) => supplier.town) : []),
     ...(entityType !== 'suppliers' ? drivers.filter((driver) => !selectedCounty || normaliseLocation(driver.base_county) === normaliseLocation(selectedCounty)).map((driver) => driver.base_town) : []),
