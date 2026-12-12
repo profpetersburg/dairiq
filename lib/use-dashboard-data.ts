@@ -6,6 +6,7 @@ import { useFarm } from '@/lib/farm-context';
 
 export type DashboardData = {
   animalCount: number;
+  activeAnimalCount: number;
   lactatingCount: number;
   pregnantCount: number;
   sickCount: number;
@@ -108,7 +109,8 @@ export function useDashboardData() {
 
     const lactatingCount = animals.filter((a) => a.status === 'Lactating').length;
     const pregnantCount = animals.filter((a) => a.pregnant).length;
-    const sickCount = animals.filter((a) => a.status === 'Sick').length;
+    const activeAnimals = animals.filter((a) => a.status !== 'Sold' && a.status !== 'Deceased');
+    const sickCount = activeAnimals.filter((a) => a.status === 'Sick').length;
     const mtdExpenses = expenses.reduce((s, e) => s + (Number(e.amount) || 0), 0);
     const mtdIncome = sales.reduce((s, sale) => s + (Number(sale.total) || 0), 0);
 
@@ -160,6 +162,7 @@ export function useDashboardData() {
 
     setData({
       animalCount: animals.length,
+      activeAnimalCount: activeAnimals.length,
       lactatingCount,
       pregnantCount,
       sickCount,
