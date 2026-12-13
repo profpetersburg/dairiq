@@ -174,28 +174,6 @@ export default function FinancePage() {
 
       {tab === 'overview' && (
         <div className="space-y-5">
-          <section className="relative overflow-hidden rounded-2xl border border-primary/15 bg-gradient-to-br from-primary/[0.09] via-card to-card p-5 shadow-sm sm:p-6">
-            <div className="pointer-events-none absolute -right-12 -top-16 h-48 w-48 rounded-full bg-primary/[0.07] blur-2xl" />
-            <div className="relative flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-primary">
-                  <Calculator className="h-3.5 w-3.5" />
-                  {t('finance.title')}
-                </div>
-                <h2 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">
-                  {t('finance.annual.title', { year: now.getFullYear() })}
-                </h2>
-                <p className="max-w-xl text-sm text-muted-foreground">
-                  {t('finance.subtitle')}
-                </p>
-              </div>
-              <div className="flex items-center gap-2 self-start rounded-full border border-border/70 bg-background/80 px-3 py-1.5 text-xs font-medium text-muted-foreground sm:self-auto">
-                <span className="h-2 w-2 rounded-full bg-success" />
-                {loading ? 'Refreshing figures' : 'Live farm records'}
-              </div>
-            </div>
-          </section>
-
           <section aria-label="Month-to-date financial performance" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <div className="group rounded-2xl border border-border/70 bg-card p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md">
               <div className="flex items-center justify-between">
