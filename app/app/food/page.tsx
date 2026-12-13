@@ -167,25 +167,8 @@ export default function FoodPage() {
         }
       />
 
-      {/* Low stock alerts */}
-      {lowStockItems.length > 0 && (
-        <div className="rounded-tile border border-gold-500/30 bg-gold-50 p-4 space-y-2" role="alert">
-          <div className="flex items-center gap-2 text-gold-900 font-medium text-sm">
-            <AlertTriangle className="h-4 w-4 text-gold-700" aria-hidden />
-            {t('food.lowStockAlert', { count: lowStockItems.length })}
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {lowStockItems.map((f) => (
-              <Badge key={f.id} variant="warning">
-                {t('food.lowStockBadge', { name: f.name, stock: Number(f.current_stock).toFixed(1), unit: f.unit, reorder: f.reorder_level })}
-              </Badge>
-            ))}
-          </div>
-        </div>
-      )}
-
       {/* Stats */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <StatTile label={t('food.stat.feedTypes')} value={feedItems.length} icon={Package} tone="primary" />
         <StatTile label={t('food.stat.lowStock')} value={lowStockItems.length} icon={TrendingDown} tone="danger" />
         <StatTile label={t('food.stat.inventoryValue')} value={`${cur} ${totalFeedValue.toLocaleString()}`} icon={Wheat} tone="accent" />
@@ -193,14 +176,16 @@ export default function FoodPage() {
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-1 border-b border-border">
+      <div className="flex gap-1.5 overflow-x-auto rounded-xl bg-muted/60 p-1" role="tablist" aria-label={t('food.title')}>
         {(['inventory', 'transactions', 'rations'] as const).map((tabKey) => (
           <button
             key={tabKey}
+            role="tab"
+            aria-selected={tab === tabKey}
             onClick={() => setTab(tabKey)}
             className={cn(
-              'px-4 min-h-touch text-sm font-medium capitalize transition-colors border-b-2',
-              tab === tabKey ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'
+              'min-h-touch shrink-0 rounded-lg px-4 text-sm font-medium capitalize transition-colors',
+              tab === tabKey ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:bg-card/60 hover:text-foreground'
             )}
           >
             {t(`food.tab.${tabKey}`)}
@@ -223,8 +208,8 @@ export default function FoodPage() {
                 ? Math.min(100, (Number(f.current_stock) / (Number(f.reorder_level) * 2)) * 100)
                 : 100;
               return (
-                <Card key={f.id} className="p-4">
-                  <div className="flex items-start justify-between gap-3">
+                <Card key={f.id} className="rounded-2xl border-border/80 p-4 transition-shadow hover:shadow-sm">
+                  <div className="flex flex-col items-start justify-between gap-4 sm:flex-row">
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <p className="font-medium">{f.name}</p>
@@ -255,7 +240,7 @@ export default function FoodPage() {
                         </div>
                       )}
                     </div>
-                    <div className="flex items-center gap-1 shrink-0">
+                    <div className="flex w-full flex-wrap items-center justify-end gap-1 sm:w-auto sm:shrink-0">
                       <Button variant="outline" size="sm" onClick={() => setRestockFeed(f)}>
                         <ArrowUpCircle className="h-3.5 w-3.5 mr-1" />{t('food.restock')}
                       </Button>
@@ -347,8 +332,8 @@ export default function FoodPage() {
               const components = componentsByPlan(plan.id);
               const dailyCost = Number(plan.daily_feed_cost) || 0;
               return (
-                <Card key={plan.id} className="p-4">
-                  <div className="flex items-start justify-between gap-3">
+                <Card key={plan.id} className="rounded-2xl border-border/80 p-4 transition-shadow hover:shadow-sm">
+                  <div className="flex flex-col items-start justify-between gap-4 sm:flex-row">
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <p className="font-medium">{plan.name}</p>
@@ -381,7 +366,7 @@ export default function FoodPage() {
                         </div>
                       )}
                     </div>
-                    <div className="flex items-center gap-1 shrink-0">
+                    <div className="flex w-full flex-wrap items-center justify-end gap-1 sm:w-auto sm:shrink-0">
                       <Button variant="outline" size="sm" onClick={() => setManagePlan(plan)}>
                         <Beaker className="h-3.5 w-3.5 mr-1" />{t('food.componentsBtn')}
                       </Button>
