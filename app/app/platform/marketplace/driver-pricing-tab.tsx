@@ -46,19 +46,27 @@ export default function DriverPricingTab() {
   const [approvedAmount, setApprovedAmount] = useState('');
   const [reviewNotes, setReviewNotes] = useState('');
   const [decisionBusy, setDecisionBusy] = useState(false);
+  const [driverCommissionPct, setDriverCommissionPct] = useState('0');
+  const [driverCommissionReason, setDriverCommissionReason] = useState('');
+  const [driverCommissionEffectiveFrom, setDriverCommissionEffectiveFrom] = useState<string | null>(null);
+  const [savingDriverCommission, setSavingDriverCommission] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
-    const [rulesRes, claimsRes] = await Promise.all([
+    const [rulesRes, claimsRes, commissionRes] = await Promise.all([
       supabase.from('marketplace_driver_pricing_rules').select('*').order('vehicle_type'),
       supabase.rpc('admin_delivery_delay_claims', { p_limit: 100 }),
+      supabase.from('marketplace_driver_commission_configs').select('commission_pct,effective_from').eq('currency', 'KES').is('effective_to', null).order('effective_from', { ascending: false }).limit(1),
     ]);
-    if (rulesRes.error || claimsRes.error) {
-      toast.error('Could not load driver pricing or delay claims.');
+    if (rulesRes.error || claimsRes.error || commissionRes.error) {
+      toast.error('Could not load driver pricing, commission settings or delay claims.');
     } else {
       const loadedRules = (rulesRes.data ?? []) as Rule[];
       setRules(VEHICLES.map((vehicle) => ({ ...emptyRule(vehicle), ...(loadedRules.find((r) => r.vehicle_type === vehicle) ?? {}), reason: '' })));
       setClaims((claimsRes.data ?? []) as Claim[]);
+      const activeCommission = commissionRes.data?.[0];
+      setDriverCommissionPct(String(activeCommission?.commission_pct ?? 0));
+      setDriverCommissionEffectiveFrom(activeCommission?.effective_from ?? null);
     }
     setLoading(false);
   }, []);
@@ -106,6 +114,32 @@ export default function DriverPricingTab() {
     setSaving(null);
     if (error) { toast.error(error.message || 'Could not save pricing.'); return; }
     toast.success(`${labels[rule.vehicle_type]} pricing saved.`);
+    await load();
+  };
+
+  const saveDriverCommission = async () => {
+    const pct = Number(driverCommissionPct);
+    if (!Number.isFinite(pct) || pct < 0 || pct > 30 || Math.round(pct * 2) !== pct * 2) {
+      toast.error('Driver commission must be between 0% and 30%, in 0.5% increments.');
+      return;
+    }
+    if (driverCommissionReason.trim().length < 5) {
+      toast.error('Enter a reason for this commission change (at least 5 characters).');
+      return;
+    }
+    setSavingDriverCommission(true);
+    const { error } = await supabase.rpc('set_marketplace_driver_commission', {
+      p_commission_pct: pct,
+      p_reason: driverCommissionReason.trim(),
+      p_currency: 'KES',
+    });
+    setSavingDriverCommission(false);
+    if (error) {
+      toast.error(error.message || 'Could not save driver commission.');
+      return;
+    }
+    toast.success('Driver commission configuration saved.');
+    setDriverCommissionReason('');
     await load();
   };
 
@@ -173,6 +207,33 @@ export default function DriverPricingTab() {
               </div>
             </div>
           ))}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base"><ShieldCheck className="h-4 w-4" />Driver commission</CardTitle>
+          <CardDescription>Commission is deducted from completed driver earnings, separately from supplier commission. The rate is snapshotted when a driver is assigned; changes affect new assignments only.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1">
+              <Label>Driver commission rate (%) · KES</Label>
+              <Input type="number" min="0" max="30" step="0.5" value={driverCommissionPct} onChange={(e) => setDriverCommissionPct(e.target.value)} />
+              <p className="text-xs text-muted-foreground">Allowed range: 0%–30%, in 0.5% increments. Set 0% to disable commission for new assignments.</p>
+              {driverCommissionEffectiveFrom && <p className="text-xs text-muted-foreground">Current rate effective from {formatDate(driverCommissionEffectiveFrom)}.</p>}
+            </div>
+            <div className="space-y-1">
+              <Label>Reason for change (audit record)</Label>
+              <Textarea value={driverCommissionReason} onChange={(e) => setDriverCommissionReason(e.target.value)} placeholder="e.g. Introduce driver platform commission" />
+            </div>
+          </div>
+          <div className="flex justify-end">
+            <Button disabled={savingDriverCommission} onClick={() => void saveDriverCommission()}>
+              {savingDriverCommission ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+              Save driver commission
+            </Button>
+          </div>
         </CardContent>
       </Card>
 
