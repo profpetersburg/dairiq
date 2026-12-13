@@ -358,7 +358,6 @@ export default function SupplierPortalPage() {
                 { href: '/app/supplier/payouts', label: t('nav.supplierPayouts'), icon: Wallet },
                 { href: '/app/supplier/delivery', label: t('nav.supplierDelivery'), icon: Truck },
                 { href: '/app/supplier/drivers', label: t('nav.supplierDrivers'), icon: Users },
-                { href: '/app/supplier/onboarding', label: t('nav.supplierKyc'), icon: BadgeCheck },
               ].map((link) => (
                 <Link
                   key={link.href}

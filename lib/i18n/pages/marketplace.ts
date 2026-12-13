@@ -23,6 +23,7 @@ export const marketplaceMessages: PageMessages = {
     'nav.supplierDelivery': 'Delivery Zones',
     'nav.supplierDrivers': 'Drivers & Deliveries',
     'nav.supplierKyc': 'Verification',
+    'nav.driverVerification': 'Driver Verification',
     'nav.supplierAlerts': 'Alerts',
     'nav.marketplaceAdmin': 'Marketplace Admin',
     'desc.marketplace': 'Feed, drugs and equipment',
@@ -38,6 +39,7 @@ export const marketplaceMessages: PageMessages = {
     'desc.supplierDelivery': 'Areas, fees and lead times',
     'desc.supplierDrivers': 'Assign drivers and track jobs',
     'desc.supplierKyc': 'Business verification',
+    'desc.driverVerification': 'Application status and required checks',
     'desc.supplierAlerts': 'What you get told about',
     'desc.marketplaceAdmin': 'Commission and suppliers',
 

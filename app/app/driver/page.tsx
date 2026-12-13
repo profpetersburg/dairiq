@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bike, Loader2, AlertTriangle, MapPin, Package, Phone, Truck,
@@ -792,6 +793,51 @@ export default function DriverPortalPage() {
               {busy === 'register' && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
               {t('mp.drv.register')}
             </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  if (driver.verification_status !== 'VERIFIED' || !driver.is_active) {
+    return (
+      <div className="mx-auto max-w-2xl space-y-5">
+        <div>
+          <h1 className="flex items-center gap-2 font-display text-2xl font-bold">
+            <ShieldCheck className="h-6 w-6 text-primary" aria-hidden />
+            Driver verification
+          </h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Your delivery jobs, earnings and history become available after your driver profile is verified and active.
+          </p>
+        </div>
+        <Card className="border-warning/30 bg-warning/5">
+          <CardContent className="flex items-start gap-3 p-4">
+            <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-warning" aria-hidden />
+            <div className="min-w-0">
+              <p className="text-sm font-semibold">{t(`mp.drv.verification.${driver.verification_status}`)}</p>
+              {driver.verification_notes && (
+                <p className="mt-1 text-sm text-muted-foreground">{driver.verification_notes}</p>
+              )}
+              {driver.verification_status === 'PENDING_VERIFICATION' && (
+                <p className="mt-1 text-sm text-muted-foreground">Your application is awaiting review. You will be able to access the Driver Portal once approved.</p>
+              )}
+              {driver.verification_status === 'REJECTED' && (
+                <p className="mt-1 text-sm text-muted-foreground">Please review the administrator notes and contact DairiQ support if you need to resubmit information.</p>
+              )}
+              {driver.verification_status === 'SUSPENDED' && (
+                <p className="mt-1 text-sm text-muted-foreground">Contact DairiQ support to resolve the suspension before accepting deliveries.</p>
+              )}
+              {driver.verification_status === 'EXPIRED' && (
+                <p className="mt-1 text-sm text-muted-foreground">Your verification needs renewal before you can accept deliveries.</p>
+              )}
+              {driver.verification_status === 'VERIFIED' && !driver.is_active && (
+                <p className="mt-1 text-sm text-muted-foreground">Your driver profile is inactive. Contact DairiQ support to reactivate it.</p>
+              )}
+              <Link href="/app/driver/verification" className="mt-3 inline-flex">
+                <Button variant="outline" size="sm">View verification details</Button>
+              </Link>
+            </div>
           </CardContent>
         </Card>
       </div>
