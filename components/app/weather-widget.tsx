@@ -153,13 +153,13 @@ export function WeatherWidget({ location, country, language = 'en' }: WeatherWid
     <div
       className="flex items-center gap-2 rounded-xl bg-white/10 px-2 py-2 text-white shadow-sm backdrop-blur-sm sm:min-w-[13rem] sm:gap-3 sm:px-3 sm:py-2.5"
       title={`${weather.place} · ${conditionText(weather.code, swahili, weather.isDay)}`}
-      aria-label={`Weather in ${weather.place}: ${Math.round(weather.temperature)} degrees, ${conditionText(weather.code, swahili)}`}
+      aria-label={`Weather in ${weather.place}: ${Math.round(weather.temperature)} degrees, ${conditionText(weather.code, swahili, weather.isDay)}`}
     >
       <Icon className="h-7 w-7 shrink-0 text-gold-300" aria-hidden="true" />
       <div className="min-w-0">
         <div className="flex items-baseline gap-1.5">
           <span className="font-display text-2xl font-bold tabular-nums">{Math.round(weather.temperature)}°</span>
-          <span className="truncate text-xs font-medium text-white/90">{conditionText(weather.code, swahili)}</span>
+          <span className="truncate text-xs font-medium text-white/90">{conditionText(weather.code, swahili, weather.isDay)}</span>
         </div>
         <p className="truncate text-[10px] text-white/65">{weather.place}</p>
         <div className="mt-1 flex items-center gap-3 text-[10px] text-white/75">
