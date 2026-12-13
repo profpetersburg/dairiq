@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback, useMemo } from 'react';
-import { Plus, Heart, Loader2, AlertTriangle, CheckCircle2, XCircle, Calendar, Edit3, Trash2, Save, BarChart3, Baby } from 'lucide-react';
+import { Plus, Heart, Loader2, CheckCircle2, XCircle, Calendar, Edit3, Trash2, Save, BarChart3, Baby } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -148,12 +148,6 @@ export default function BreedingPage() {
   }
 
   const pregnantCows = animals.filter((a) => a.pregnant && a.expected_calving);
-  const calvingSoon = pregnantCows
-    .map((c) => ({ ...c, daysLeft: daysUntil(c.expected_calving!) }))
-    .filter((c) => c.daysLeft <= 14)
-    .sort((a, b) => a.daysLeft - b.daysLeft);
-  const overdue = calvingSoon.filter((c) => c.daysLeft < 0);
-  const dueSoon = calvingSoon.filter((c) => c.daysLeft >= 0);
 
   const handleDelete = async () => {
     if (!deleteEvent || !farm) return;
@@ -180,59 +174,6 @@ export default function BreedingPage() {
         }
       />
 
-      {/* Calving alerts */}
-      {calvingSoon.length > 0 && (
-        <div className="space-y-2">
-          {overdue.length > 0 && (
-            <div className="rounded-tile border border-danger-500/25 bg-danger-50 p-4" role="alert">
-              <div className="flex items-center gap-2 mb-2">
-                <AlertTriangle className="h-5 w-5 text-danger-600" aria-hidden />
-                <h3 className="font-semibold text-danger-900">{t('breeding.overdueTitle')}</h3>
-              </div>
-              <div className="space-y-1.5">
-                {overdue.map((c) => (
-                  <div key={c.id} className="flex items-center justify-between rounded-md bg-danger-500/10 px-3 py-2">
-                    <div>
-                      <span className="font-medium">{c.name || t('breeding.unnamed')}</span>
-                      <span className="text-sm text-muted-foreground ml-2 font-mono">#{c.tag}</span>
-                    </div>
-                    <Badge variant="destructive" className="text-xs">
-                      {Math.abs(c.daysLeft) === 1 ? t('breeding.overdueOne', { days: Math.abs(c.daysLeft) }) : t('breeding.overdueMany', { days: Math.abs(c.daysLeft) })}
-                    </Badge>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-          {dueSoon.length > 0 && (
-            <div className="rounded-tile border border-gold-500/30 bg-gold-50 p-4">
-              <div className="flex items-center gap-2 mb-2">
-                <Calendar className="h-5 w-5 text-gold-700" aria-hidden />
-                <h3 className="font-semibold text-gold-900">{t('breeding.dueSoonTitle')}</h3>
-              </div>
-              <div className="space-y-1.5">
-                {dueSoon.map((c) => (
-                  <div key={c.id} className="flex items-center justify-between rounded-md bg-gold-500/10 px-3 py-2">
-                    <div>
-                      <span className="font-medium">{c.name || t('breeding.unnamed')}</span>
-                      <span className="text-sm text-muted-foreground ml-2 font-mono">#{c.tag}</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm text-muted-foreground">
-                        {new Date(c.expected_calving!).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-                      </span>
-                      <Badge variant="warning" className="text-xs">
-                        {c.daysLeft === 0 ? t('common.today') : c.daysLeft === 1 ? t('breeding.tomorrow') : t('breeding.daysCount', { days: c.daysLeft })}
-                      </Badge>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
       {/* Pregnant cows list */}
       {pregnantCows.length > 0 && (
         <Card>
@@ -247,7 +188,7 @@ export default function BreedingPage() {
                 .map((c) => {
                   const days = daysUntil(c.expected_calving!);
                   return (
-                    <div key={c.id} className="flex items-center justify-between rounded-lg border border-border p-3">
+                    <div key={c.id} className={cn("flex items-center justify-between rounded-lg border p-3 transition-colors", days < 0 ? "border-danger-500/30 bg-danger-50/60" : days <= 14 ? "border-warning/30 bg-warning/5" : "border-border hover:bg-muted/30")}>
                       <div className="min-w-0">
                         <p className="font-medium truncate">{c.name || t('breeding.unnamed')}</p>
                         <p className="text-xs text-muted-foreground font-mono">#{c.tag}</p>
@@ -269,6 +210,39 @@ export default function BreedingPage() {
                     </div>
                   );
                 })}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Breeding trend chart */}
+      {events.length > 0 && chartData.length > 0 && (
+        <Card>
+          <CardContent className="p-4">
+            <h3 className="font-display font-semibold mb-3 flex items-center gap-2">
+              <BarChart3 className="h-4 w-4 text-primary" />
+              {t('breeding.chartTitle')}
+            </h3>
+            <div className="h-72 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={chartData} margin={{ top: 4, right: 4, bottom: 4, left: -16 }}>
+                  <CartesianGrid strokeDasharray="3 3" className="stroke-border/50" />
+                  <XAxis dataKey="month" tick={{ fontSize: 12 }} className="fill-muted-foreground" />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 12 }} className="fill-muted-foreground" />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: 'hsl(var(--card))',
+                      border: '1px solid hsl(var(--border))',
+                      borderRadius: '8px',
+                      fontSize: '12px',
+                    }}
+                  />
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  {breedingTypes.map((t) => (
+                    <Bar key={t} dataKey={t} stackId="a" fill={chartColors[t]} radius={[0, 0, 0, 0]} />
+                  ))}
+                </BarChart>
+              </ResponsiveContainer>
             </div>
           </CardContent>
         </Card>

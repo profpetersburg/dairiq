@@ -75,7 +75,7 @@ export default function MilkPage() {
   const { isOnline } = useOffline();
   const [animals, setAnimals] = useState<Animal[]>([]);
   const [records, setRecords] = useState<MilkRecord[]>([]);
-  const [stats, setStats] = useState({ today: 0, week: 0, month: 0 });
+  const [stats, setStats] = useState({ today: 0, month: 0 });
   const [todayByAnimal, setTodayByAnimal] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [addOpen, setAddOpen] = useState(false);
@@ -90,14 +90,12 @@ export default function MilkPage() {
     const now = new Date();
     now.setHours(0, 0, 0, 0);
     const today = dateStr(now);
-    const weekAgo = dateStr(new Date(now.getTime() - 6 * 86400000));
     const monthStart = dateStr(new Date(now.getFullYear(), now.getMonth(), 1));
 
-    const [animalsRes, milkRes, todayRes, weekRes, monthRes] = await Promise.all([
+    const [animalsRes, milkRes, todayRes, monthRes] = await Promise.all([
       supabase.from('animals').select('id, tag, name, today_milk, avg_milk, status').eq('farm_id', farm.id).order('tag'),
       supabase.from('milk_records').select('id, animal_id, date, session, litres, notes, animals(tag, name)').eq('farm_id', farm.id).order('date', { ascending: false }).limit(30),
       supabase.from('milk_records').select('litres, animal_id').eq('farm_id', farm.id).eq('date', today),
-      supabase.from('milk_records').select('litres').eq('farm_id', farm.id).gte('date', weekAgo),
       supabase.from('milk_records').select('litres').eq('farm_id', farm.id).gte('date', monthStart),
     ]);
 
@@ -107,7 +105,6 @@ export default function MilkPage() {
     const sum = (arr: any[]) => arr.reduce((s, r) => s + (Number(r.litres) || 0), 0);
     setStats({
       today: sum(todayRes.data || []),
-      week: sum(weekRes.data || []),
       month: sum(monthRes.data || []),
     });
 
@@ -159,35 +156,10 @@ export default function MilkPage() {
         }
       />
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
-        <StatTile
-          label={t('common.today')}
-          value={`${stats.today.toFixed(1)}L`}
-          hint={t('milk.todayFrom')}
-          icon={Droplets}
-          tone="primary"
-        />
-        <StatTile
-          label={t('milk.statWeek')}
-          value={`${stats.week.toFixed(1)}L`}
-          hint={t('milk.last7Days')}
-          icon={TrendingUp}
-          tone="info"
-        />
-        <StatTile
-          label={t('milk.statMonth')}
-          value={`${stats.month.toFixed(1)}L`}
-          hint={t('milk.monthToDate')}
-          icon={Calendar}
-          tone="accent"
-        />
-        <StatTile
-          label={t('milk.statLactating')}
-          value={lactating.length}
-          hint={lactating.length > 0 ? t('milk.avgPerCow', { value: (stats.today / lactating.length).toFixed(1) }) : t('milk.noCows')}
-          icon={BarChart3}
-          tone="success"
-        />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
+        <StatTile label={t('common.today')} value={`${stats.today.toFixed(1)}L`} hint={t('milk.todayFrom')} icon={Droplets} tone="primary" />
+        <StatTile label={t('milk.statMonth')} value={`${stats.month.toFixed(1)}L`} hint={t('milk.monthToDate')} icon={Calendar} tone="accent" />
+        <StatTile label={t('milk.statLactating')} value={lactating.length} hint={lactating.length > 0 ? t('milk.avgPerCow', { value: (stats.today / lactating.length).toFixed(1) }) : t('milk.noCows')} icon={BarChart3} tone="success" />
       </div>
 
       {/* Production Trend with range selector and per-cow drill-down */}
@@ -247,7 +219,7 @@ export default function MilkPage() {
                     <div className="min-w-0 flex-1">
                       <p className="font-medium" data-numeric>{Number(r.litres).toFixed(1)}L</p>
                       <p className="text-xs text-muted-foreground">
-                        {(() => { const a = Array.isArray(r.animals) ? r.animals[0] : r.animals; return a ? `${a.tag} · ${a.name}` : t('milk.bulkShort'); })()} · {r.session} · {r.date}
+                        {(() => { const a = Array.isArray(r.animals) ? r.animals[0] : r.animals; return a ? `${a.tag} · ${a.name}` : t('milk.bulkShort'); })()} · {r.date}
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
@@ -440,15 +412,16 @@ function CowTrendChart({ farmId, animals, selectedCow, onSelectCow }: { farmId: 
           </div>
         ) : (
           <>
-            <div className="flex items-end gap-1.5 h-40 mb-3">
+            <div className="group flex items-end gap-1.5 h-40 mb-3">
               {trendData.map((r, i) => {
                 const h = (r.litres / max) * 100;
                 return (
                   <div key={i} className="flex-1 h-full flex flex-col min-w-0">
                     <div className="flex-1 flex items-end">
                       <div
+                        title={`${r.label}: ${r.litres.toFixed(1)}L`}
                         className={cn(
-                          'w-full rounded-t-md transition-all relative',
+                          'w-full rounded-t-md transition-all relative cursor-help',
                           r.isToday
                             ? 'bg-gradient-to-t from-primary to-primary/60 hover:from-primary hover:to-primary/80'
                             : 'bg-gradient-to-t from-primary/60 to-primary/20 hover:from-primary/80 hover:to-primary/40',
