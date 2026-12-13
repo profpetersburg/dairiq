@@ -9,7 +9,6 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { PageHeader } from '@/components/ui/page-header';
-import { StatTile } from '@/components/ui/stat-tile';
 import { EmptyState } from '@/components/ui/empty-state';
 import {
   Dialog,
@@ -100,7 +99,6 @@ export default function FinancePage() {
   const totalLitresSold = sales.filter((s) => s.date >= monthStart.slice(0, 10)).reduce((s, sale) => s + (Number(sale.litres) || 0), 0);
   const profit = mtdIncome - mtdExpenses;
   const costPerLitre = totalLitresSold > 0 ? mtdExpenses / totalLitresSold : 0;
-  const marginPerLitre = totalLitresSold > 0 ? profit / totalLitresSold : 0;
   const cur = farm.currency;
 
   const expenseByCategory = expenseCategories.map((cat) => ({
@@ -193,7 +191,7 @@ export default function FinancePage() {
               </div>
               <div className="flex items-center gap-2 self-start rounded-full border border-border/70 bg-background/80 px-3 py-1.5 text-xs font-medium text-muted-foreground sm:self-auto">
                 <span className="h-2 w-2 rounded-full bg-success" />
-                {loading ? t('common.loading') : 'Live farm records'}
+                {loading ? 'Refreshing figures' : 'Live farm records'}
               </div>
             </div>
           </section>
