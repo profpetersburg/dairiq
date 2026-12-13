@@ -67,7 +67,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, loading, signOut, twoFactorRequired, twoFactorVerified, twoFactorChecked } = useAuth();
   const {
     farm, farms, setFarm, refreshEntitlement, loading: farmLoading, role, isAdmin, canAccessFinance,
-    isPlatformAdmin, isSuperAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, isVeterinarian, vetVerificationStatus, activeSupportSession, endSupportSession, subscription, subscriptionAccessRestricted,
+    isPlatformAdmin, isSuperAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, hasDriverProfile, isDriverVerified, isVeterinarian, vetVerificationStatus, activeSupportSession, endSupportSession, subscription, subscriptionAccessRestricted,
   } = useFarm();
   const { isOnline } = useOffline();
   const { t, startTour } = usePreferences();
@@ -153,7 +153,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [sidebarOpen]);
 
   const isFarmMember = farms.length > 0 || !!farm;
-  const isDriverOnlyAccount = isDriver && !isPlatformAdmin && !isMarketplaceAdmin && !isSuperAdmin;
+  const isDriverOnlyAccount = hasDriverProfile && !isPlatformAdmin && !isMarketplaceAdmin && !isSuperAdmin;
   // A veterinarian-only account has no other workspace: no farm membership,
   // supplier or driver profile, or admin role. It may only reach the vet
   // portal, vet onboarding, and its own settings.
@@ -162,8 +162,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const vetOnboardingIncomplete = canEditVetProfile(vetVerificationStatus ?? undefined);
 
   const access = useMemo(
-    () => ({ isAdmin, canAccessFinance, isPlatformAdmin, isSuperAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, isFarmMember, isVeterinarian }),
-    [isAdmin, canAccessFinance, isPlatformAdmin, isSuperAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, isFarmMember, isVeterinarian]
+    () => ({ isAdmin, canAccessFinance, isPlatformAdmin, isSuperAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, hasDriverProfile, isDriverVerified, isFarmMember, isVeterinarian }),
+    [isAdmin, canAccessFinance, isPlatformAdmin, isSuperAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, hasDriverProfile, isDriverVerified, isFarmMember, isVeterinarian]
   );
 
   const visibleGroups = useMemo(
@@ -171,7 +171,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       (isDriverOnlyAccount
         ? navGroups.map((group) => ({
             ...group,
-            items: group.items.filter((item) => item.href === '/app/driver' || item.href === '/app/settings'),
+            items: group.items.filter((item) =>
+              item.href === '/app/driver/verification' ||
+              item.href === '/app/settings' ||
+              (isDriverVerified && item.href === '/app/driver')
+            ),
           }))
         : navGroups.map((group) => ({ ...group, items: group.items.filter((item) => isNavItemVisible(item, access)) }))
       ).filter((group) => group.items.length > 0),
@@ -193,7 +197,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const mobileNavItems = useMemo(() => {
     const preferred = isDriverOnlyAccount
-      ? ['/app/driver', '/app/settings']
+      ? (isDriverVerified
+          ? ['/app/driver', '/app/driver/verification', '/app/settings']
+          : ['/app/driver/verification', '/app/settings'])
       : isSupplier
         ? ['/app/supplier', '/app/supplier/orders', '/app/supplier/products', '/app/supplier/delivery']
         : isVeterinarianOnlyAccount
@@ -205,7 +211,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               : ['/app/platform', '/app/admin', '/app/organisation', '/app/settings'];
     const available = new Map(visibleGroups.flatMap((group) => group.items).map((item) => [item.href, item] as const));
     return preferred.map((href) => available.get(href)).filter((item): item is NonNullable<typeof item> => !!item).slice(0, 4);
-  }, [visibleGroups, isDriverOnlyAccount, isSupplier, isVeterinarianOnlyAccount, isFarmMember, isPlatformAdmin]);
+  }, [visibleGroups, isDriverOnlyAccount, isDriverVerified, isSupplier, isVeterinarianOnlyAccount, isFarmMember, isPlatformAdmin]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -269,12 +275,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => clearTimeout(timer);
   }, [activeSupportSession, router]);
 
-  // Driver-only accounts are restricted to their delivery portal and settings.
+  // Driver accounts can always reach verification and settings. Delivery jobs,
+  // earnings and history remain hidden until the driver is verified and active.
   useEffect(() => {
     if (!isDriverOnlyAccount) return;
-    if (pathname === '/app/driver' || pathname === '/app/settings') return;
-    router.replace('/app/driver');
-  }, [isDriverOnlyAccount, pathname, router]);
+    if (pathname === '/app/driver/verification' || pathname === '/app/settings') return;
+    if (isDriverVerified && pathname === '/app/driver') return;
+    router.replace(isDriverVerified ? '/app/driver' : '/app/driver/verification');
+  }, [isDriverOnlyAccount, isDriverVerified, pathname, router]);
 
   // Veterinarian-only accounts are scoped to the vet portal, onboarding and
   // settings: redirect every other app route to their vet home.
