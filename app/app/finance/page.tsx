@@ -9,7 +9,6 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { PageHeader } from '@/components/ui/page-header';
-import { StatTile } from '@/components/ui/stat-tile';
 import { EmptyState } from '@/components/ui/empty-state';
 import {
   Dialog,
@@ -55,10 +54,12 @@ export default function FinancePage() {
   const fetchAll = useCallback(async () => {
     if (!farm) return;
     setLoading(true);
-    const sixMonthsAgo = new Date();
-    sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 5);
-    sixMonthsAgo.setDate(1);
-    const startDate = sixMonthsAgo.toISOString().slice(0, 10);
+    // Keep a full year of records so the annual summary is genuinely year-to-date,
+    // while the trend visualisation below remains focused on the latest six months.
+    const twelveMonthsAgo = new Date();
+    twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth() - 11);
+    twelveMonthsAgo.setDate(1);
+    const startDate = twelveMonthsAgo.toISOString().slice(0, 10);
     const [expRes, saleRes, feedRes] = await Promise.all([
       supabase.from('expenses').select('*').eq('farm_id', farm.id).gte('date', startDate).order('date', { ascending: false }),
       supabase.from('milk_sales').select('*').eq('farm_id', farm.id).gte('date', startDate).order('date', { ascending: false }),
@@ -98,7 +99,6 @@ export default function FinancePage() {
   const totalLitresSold = sales.filter((s) => s.date >= monthStart.slice(0, 10)).reduce((s, sale) => s + (Number(sale.litres) || 0), 0);
   const profit = mtdIncome - mtdExpenses;
   const costPerLitre = totalLitresSold > 0 ? mtdExpenses / totalLitresSold : 0;
-  const marginPerLitre = totalLitresSold > 0 ? profit / totalLitresSold : 0;
   const cur = farm.currency;
 
   const expenseByCategory = expenseCategories.map((cat) => ({
@@ -130,7 +130,10 @@ export default function FinancePage() {
   const ytdLitres = sales.filter((s) => s.date >= yearStart).reduce((s, sale) => s + (Number(sale.litres) || 0), 0);
 
   // Feed inventory valuation
-  const feedInventoryValue = feedInventory.reduce((s, f) => s + (Number(f.current_stock) * (Number(f.unit_cost) || 0), 0), 0);
+  const feedInventoryValue = feedInventory.reduce(
+    (sum, item) => sum + (Number(item.current_stock) || 0) * (Number(item.unit_cost) || 0),
+    0
+  );
 
   return (
     <div className="space-y-4 max-w-shell mx-auto">
@@ -170,103 +173,146 @@ export default function FinancePage() {
       </div>
 
       {tab === 'overview' && (
-        <div className="space-y-4">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <StatTile label={t('finance.stat.incomeMtd')} value={`${cur} ${mtdIncome.toLocaleString()}`} icon={TrendingUp} tone="success" />
-            <StatTile label={t('finance.stat.expensesMtd')} value={`${cur} ${mtdExpenses.toLocaleString()}`} icon={TrendingDown} tone="danger" />
-            <StatTile label={t('finance.stat.estProfit')} value={`${cur} ${profit.toLocaleString()}`} icon={DollarSign} tone={profit >= 0 ? 'success' : 'danger'} />
-            <StatTile label={t('finance.stat.costPerLitre')} value={`${cur} ${costPerLitre.toFixed(1)}`} icon={Calculator} tone="primary" />
-          </div>
-
-          {/* 6-Month Revenue vs Expenses Chart */}
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-medium text-muted-foreground">{t('finance.chart.title')}</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <ResponsiveContainer width="100%" height={280}>
-                <LineChart data={monthlyTrend} margin={{ top: 5, right: 10, left: 0, bottom: 5 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" opacity={0.4} />
-                  <XAxis dataKey="month" tick={{ fontSize: 12 }} stroke="hsl(var(--muted-foreground))" />
-                  <YAxis tick={{ fontSize: 12 }} stroke="hsl(var(--muted-foreground))" tickFormatter={(v) => `${cur} ${v >= 1000 ? (v / 1000).toFixed(0) + 'k' : v}`} />
-                  <Tooltip
-                    contentStyle={{ backgroundColor: 'hsl(var(--card))', border: '1px solid hsl(var(--border))', borderRadius: '8px', fontSize: '12px' }}
-                    formatter={(value: number) => [`${cur} ${Number(value).toLocaleString()}`, '']}
-                  />
-                  <Legend wrapperStyle={{ fontSize: '12px' }} />
-                  <Line type="monotone" dataKey="revenue" name={t('finance.chart.revenue')} stroke="hsl(var(--success))" strokeWidth={2.5} dot={{ r: 4 }} activeDot={{ r: 6 }} />
-                  <Line type="monotone" dataKey="expenses" name={t('finance.chart.expenses')} stroke="hsl(var(--destructive))" strokeWidth={2.5} dot={{ r: 4 }} activeDot={{ r: 6 }} />
-                  <Line type="monotone" dataKey="profit" name={t('finance.chart.profit')} stroke="hsl(var(--primary))" strokeWidth={2} strokeDasharray="5 5" dot={{ r: 3 }} />
-                </LineChart>
-              </ResponsiveContainer>
-            </CardContent>
-          </Card>
-
-          {/* Annual Summary */}
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-                <Calendar className="h-4 w-4" />
-                {t('finance.annual.title', { year: now.getFullYear() })}
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                <div>
-                  <p className="text-xs text-muted-foreground">{t('finance.annual.revenue')}</p>
-                  <p className="mt-1 font-display text-xl font-bold text-leaf-700" data-numeric>{cur} {ytdRevenue.toLocaleString()}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">{t('finance.annual.expenses')}</p>
-                  <p className="mt-1 font-display text-xl font-bold text-danger-600" data-numeric>{cur} {ytdExpenses.toLocaleString()}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">{t('finance.annual.profit')}</p>
-                  <p className={`mt-1 font-display text-xl font-bold ${ytdProfit >= 0 ? 'text-leaf-700' : 'text-danger-600'}`} data-numeric>{cur} {ytdProfit.toLocaleString()}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">{t('finance.annual.litresSold')}</p>
-                  <p className="mt-1 font-display text-xl font-bold">{ytdLitres.toLocaleString()} L</p>
-                </div>
+        <div className="space-y-5">
+          <section aria-label="Month-to-date financial performance" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="group rounded-2xl border border-border/70 bg-card p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('finance.stat.incomeMtd')}</span>
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-success/10 text-success"><TrendingUp className="h-4 w-4" /></span>
               </div>
-              <div className="mt-4 flex flex-col justify-between gap-2 border-t border-border pt-4 sm:flex-row sm:items-center">
-                <div>
-                  <p className="text-xs text-muted-foreground">{t('finance.annual.feedValue')}</p>
-                  <p className="mt-1 font-display text-lg font-bold">{cur} {feedInventoryValue.toLocaleString()}</p>
-                </div>
-                <p className="max-w-xs text-left text-xs text-muted-foreground sm:text-right">
-                  {t('finance.annual.feedValueHint')}
-                </p>
+              <p className="mt-4 font-display text-2xl font-bold tracking-tight tabular-nums sm:text-3xl">{cur} {mtdIncome.toLocaleString()}</p>
+              <p className="mt-1 text-xs text-muted-foreground">Recorded milk sales this month</p>
+            </div>
+            <div className="group rounded-2xl border border-border/70 bg-card p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('finance.stat.expensesMtd')}</span>
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-destructive/10 text-destructive"><TrendingDown className="h-4 w-4" /></span>
               </div>
-            </CardContent>
-          </Card>
+              <p className="mt-4 font-display text-2xl font-bold tracking-tight tabular-nums sm:text-3xl">{cur} {mtdExpenses.toLocaleString()}</p>
+              <p className="mt-1 text-xs text-muted-foreground">Recorded farm costs this month</p>
+            </div>
+            <div className="group rounded-2xl border border-border/70 bg-card p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('finance.stat.estProfit')}</span>
+                <span className={`flex h-9 w-9 items-center justify-center rounded-xl ${profit >= 0 ? 'bg-success/10 text-success' : 'bg-destructive/10 text-destructive'}`}><DollarSign className="h-4 w-4" /></span>
+              </div>
+              <p className={`mt-4 font-display text-2xl font-bold tracking-tight tabular-nums sm:text-3xl ${profit >= 0 ? 'text-success' : 'text-destructive'}`}>{cur} {profit.toLocaleString()}</p>
+              <p className="mt-1 text-xs text-muted-foreground">Income less expenses · month to date</p>
+            </div>
+            <div className="group rounded-2xl border border-border/70 bg-card p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('finance.stat.costPerLitre')}</span>
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary"><Calculator className="h-4 w-4" /></span>
+              </div>
+              <p className="mt-4 font-display text-2xl font-bold tracking-tight tabular-nums sm:text-3xl">{cur} {costPerLitre.toFixed(1)}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{totalLitresSold.toLocaleString()} L sold this month</p>
+            </div>
+          </section>
 
-          {expenseByCategory.length > 0 && (
-            <Card>
-              <CardHeader className="pb-3">
-                <CardTitle className="text-sm font-medium text-muted-foreground">{t('finance.expenseBreakdown')}</CardTitle>
+          <div className="grid gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(280px,0.8fr)]">
+            <Card className="overflow-hidden rounded-2xl border-border/70 shadow-sm">
+              <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0 border-b border-border/60 pb-4">
+                <div>
+                  <CardTitle className="text-base font-semibold">{t('finance.chart.title')}</CardTitle>
+                  <p className="mt-1 text-xs text-muted-foreground">Track income, operating costs and net performance over time.</p>
+                </div>
+                <Badge variant="secondary" className="shrink-0">6 months</Badge>
               </CardHeader>
-              <CardContent>
-                <div className="space-y-2.5">
-                  {expenseByCategory.map((e) => {
-                    const total = expenseByCategory.reduce((s, x) => s + x.amount, 0);
-                    const pct = (e.amount / total) * 100;
-                    return (
-                      <div key={e.category}>
-                        <div className="flex items-center justify-between text-xs mb-1">
-                          <span className="font-medium">{t(`finance.cat.${e.category}`, e.category)}</span>
-                          <span className="text-muted-foreground">{cur} {e.amount.toLocaleString()}</span>
-                        </div>
-                        <div className="h-2 rounded-full bg-muted overflow-hidden">
-                          <div className="h-full rounded-full bg-primary" style={{ width: `${pct}%` }} />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+              <CardContent className="pt-5">
+                <ResponsiveContainer width="100%" height={300}>
+                  <LineChart data={monthlyTrend} margin={{ top: 8, right: 12, left: 2, bottom: 4 }}>
+                    <CartesianGrid strokeDasharray="3 5" stroke="hsl(var(--border))" opacity={0.55} vertical={false} />
+                    <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} dy={10} />
+                    <YAxis axisLine={false} tickLine={false} width={58} tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }} tickFormatter={(v) => v >= 1000 ? `${cur} ${(v / 1000).toFixed(1)}k` : `${cur} ${v}`} />
+                    <Tooltip
+                      cursor={{ stroke: 'hsl(var(--primary))', strokeDasharray: '4 4', opacity: 0.35 }}
+                      contentStyle={{ backgroundColor: 'hsl(var(--popover))', border: '1px solid hsl(var(--border))', borderRadius: '12px', boxShadow: '0 8px 24px rgba(0,0,0,0.08)', fontSize: '12px' }}
+                      formatter={(value: number, name: string) => [`${cur} ${Number(value).toLocaleString()}`, name]}
+                    />
+                    <Legend iconType="circle" iconSize={7} wrapperStyle={{ fontSize: '11px', paddingTop: '14px' }} />
+                    <Line type="monotone" dataKey="revenue" name={t('finance.chart.revenue')} stroke="hsl(var(--success))" strokeWidth={3} dot={false} activeDot={{ r: 5, strokeWidth: 2, stroke: 'hsl(var(--background))' }} />
+                    <Line type="monotone" dataKey="expenses" name={t('finance.chart.expenses')} stroke="hsl(var(--destructive))" strokeWidth={2.5} dot={false} activeDot={{ r: 5, strokeWidth: 2, stroke: 'hsl(var(--background))' }} />
+                    <Line type="monotone" dataKey="profit" name={t('finance.chart.profit')} stroke="hsl(var(--primary))" strokeWidth={2.5} strokeDasharray="6 4" dot={false} activeDot={{ r: 5 }} />
+                  </LineChart>
+                </ResponsiveContainer>
               </CardContent>
             </Card>
-          )}
+
+            <Card className="rounded-2xl border-border/70 shadow-sm">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base font-semibold">{t('finance.expenseBreakdown')}</CardTitle>
+                <p className="text-xs text-muted-foreground">Where farm spending is going across recorded categories.</p>
+              </CardHeader>
+              <CardContent>
+                {expenseByCategory.length > 0 ? (
+                  <div className="space-y-4">
+                    <div className="rounded-xl bg-muted/50 p-3">
+                      <p className="text-xs text-muted-foreground">Total recorded expenses</p>
+                      <p className="mt-1 font-display text-xl font-bold tabular-nums">{cur} {expenseByCategory.reduce((sum, item) => sum + item.amount, 0).toLocaleString()}</p>
+                    </div>
+                    <div className="max-h-[250px] space-y-3 overflow-y-auto pr-1">
+                      {expenseByCategory.map((e) => {
+                        const total = expenseByCategory.reduce((sum, item) => sum + item.amount, 0);
+                        const pct = total > 0 ? (e.amount / total) * 100 : 0;
+                        return (
+                          <div key={e.category} className="space-y-1.5">
+                            <div className="flex items-center justify-between gap-2 text-xs">
+                              <span className="min-w-0 truncate font-medium">{t(`finance.cat.${e.category}`, e.category)}</span>
+                              <span className="shrink-0 tabular-nums text-muted-foreground">{cur} {e.amount.toLocaleString()}</span>
+                            </div>
+                            <div className="h-2 overflow-hidden rounded-full bg-muted">
+                              <div className="h-full rounded-full bg-primary transition-all duration-500" style={{ width: `${pct}%` }} />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : (
+                  <EmptyState icon={Calculator} title={t('finance.emptyExpenses')} bordered={false} className="py-10" />
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          <Card className="overflow-hidden rounded-2xl border-border/70 shadow-sm">
+            <CardHeader className="border-b border-border/60 pb-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <CardTitle className="flex items-center gap-2 text-base font-semibold"><Calendar className="h-4 w-4 text-primary" />Annual performance</CardTitle>
+                  <p className="mt-1 text-xs text-muted-foreground">Year-to-date totals based on recorded transactions.</p>
+                </div>
+                <Badge variant="outline">{now.getFullYear()}</Badge>
+              </div>
+            </CardHeader>
+            <CardContent className="pt-4">
+              <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+                <div className="rounded-xl bg-success/5 p-3">
+                  <p className="text-xs text-muted-foreground">{t('finance.annual.revenue')}</p>
+                  <p className="mt-1 font-display text-xl font-bold tabular-nums text-success">{cur} {ytdRevenue.toLocaleString()}</p>
+                </div>
+                <div className="rounded-xl bg-destructive/5 p-3">
+                  <p className="text-xs text-muted-foreground">{t('finance.annual.expenses')}</p>
+                  <p className="mt-1 font-display text-xl font-bold tabular-nums text-destructive">{cur} {ytdExpenses.toLocaleString()}</p>
+                </div>
+                <div className="rounded-xl bg-primary/5 p-3">
+                  <p className="text-xs text-muted-foreground">{t('finance.annual.profit')}</p>
+                  <p className={`mt-1 font-display text-xl font-bold tabular-nums ${ytdProfit >= 0 ? 'text-success' : 'text-destructive'}`}>{cur} {ytdProfit.toLocaleString()}</p>
+                </div>
+                <div className="rounded-xl bg-muted/60 p-3">
+                  <p className="text-xs text-muted-foreground">{t('finance.annual.litresSold')}</p>
+                  <p className="mt-1 font-display text-xl font-bold tabular-nums">{ytdLitres.toLocaleString()} L</p>
+                </div>
+              </div>
+              <div className="mt-4 flex flex-col justify-between gap-2 border-t border-border/60 pt-4 sm:flex-row sm:items-center">
+                <div>
+                  <p className="text-xs text-muted-foreground">{t('finance.annual.feedValue')}</p>
+                  <p className="mt-1 font-display text-lg font-bold tabular-nums">{cur} {feedInventoryValue.toLocaleString()}</p>
+                </div>
+                <p className="max-w-md text-left text-xs leading-relaxed text-muted-foreground sm:text-right">{t('finance.annual.feedValueHint')}</p>
+              </div>
+            </CardContent>
+          </Card>
         </div>
       )}
 
