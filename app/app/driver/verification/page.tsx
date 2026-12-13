@@ -98,7 +98,9 @@ export default function DriverVerificationPage() {
                     ? 'Your application was not approved. Review the administrator notes below and contact DairiQ support if you need to correct or resubmit information.'
                     : driver.verification_status === 'SUSPENDED'
                       ? 'Your driver access is suspended. Contact DairiQ support for clarification before accepting deliveries.'
-                      : 'Your verification has expired. Contact DairiQ support to arrange renewal before accepting deliveries.'}
+                      : driver.verification_status === 'EXPIRED'
+                        ? 'Your verification has expired. Contact DairiQ support to arrange renewal before accepting deliveries.'
+                        : 'Your driver profile is inactive. Contact DairiQ support to reactivate it before accepting deliveries.'}
             </p>
             {driver.verification_notes && (
               <div className="rounded-lg border border-border bg-background/80 p-3">
