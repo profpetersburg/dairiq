@@ -1323,6 +1323,8 @@ export async function submitDeliveryProof(params: {
 // ---------------------------------------------------------------------------
 
 export type DriverEarningsSummary = {
+  gross_earnings: number;
+  commission_total: number;
   total_earnings: number;
   completed_count: number;
   avg_rating: number | null;
@@ -1337,6 +1339,9 @@ export type DeliveryHistoryItem = {
   supplier_name: string | null;
   assignment_status: AssignmentStatus;
   fee_to_driver: number | null;
+  driver_commission_pct: number;
+  driver_commission_amount: number;
+  net_earnings: number;
   currency: string;
   delivery_address: string | null;
   has_proof: boolean;
