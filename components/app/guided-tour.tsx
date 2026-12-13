@@ -17,24 +17,24 @@ export function GuidedTour() {
   const pathname = usePathname();
   const {
     farm, farms, isAdmin, canAccessFinance, isPlatformAdmin, isSuperAdmin,
-    isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, isVeterinarian,
+    isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, hasDriverProfile, isDriverVerified, isVeterinarian,
   } = useFarm();
   const [index, setIndex] = useState(0);
   const [rect, setRect] = useState<Rect | null>(null);
 
   const access = useMemo(() => ({
     isAdmin, canAccessFinance, isPlatformAdmin, isSuperAdmin, isMarketplaceAdmin,
-    isInsuranceAdmin, isOrgOwner, isSupplier, isDriver,
+    isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, hasDriverProfile, isDriverVerified,
     isFarmMember: farms.length > 0 || !!farm, isVeterinarian,
   }), [
     isAdmin, canAccessFinance, isPlatformAdmin, isSuperAdmin, isMarketplaceAdmin,
-    isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, farms.length, farm, isVeterinarian,
+    isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, hasDriverProfile, isDriverVerified, farms.length, farm, isVeterinarian,
   ]);
 
   // Match the app shell's account restrictions before generating tour routes.
   // Driver-only and single-workspace supplier/vet accounts must never be sent
   // to destinations that their shell will immediately redirect away from.
-  const isDriverOnlyAccount = isDriver && !isPlatformAdmin && !isMarketplaceAdmin && !isSuperAdmin;
+  const isDriverOnlyAccount = hasDriverProfile && !isPlatformAdmin && !isMarketplaceAdmin && !isSuperAdmin;
   const isSupplierOnlyAccount =
     isSupplier && !farm && farms.length === 0 && !isDriver && !isVeterinarian &&
     !isPlatformAdmin && !isMarketplaceAdmin && !isSuperAdmin;
@@ -50,7 +50,8 @@ export function GuidedTour() {
         seen.add(item.href);
 
         if (isDriverOnlyAccount) {
-          return item.href === '/app/driver' || item.href === '/app/settings';
+          return item.href === '/app/driver/verification' || item.href === '/app/settings' ||
+            (isDriverVerified && item.href === '/app/driver');
         }
         if (isSupplierOnlyAccount) {
           return item.href.startsWith('/app/supplier/') ||
@@ -68,7 +69,7 @@ export function GuidedTour() {
         titleKey: item.labelKey,
         bodyKey: item.descriptionKey,
       }));
-  }, [access, isDriverOnlyAccount, isSupplierOnlyAccount, isVeterinarianOnlyAccount]);
+  }, [access, isDriverOnlyAccount, isDriverVerified, isSupplierOnlyAccount, isVeterinarianOnlyAccount]);
 
   const steps = useMemo<TourStep[]>(() => [
     { key: 'welcome' },
