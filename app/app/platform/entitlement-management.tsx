@@ -29,6 +29,19 @@ type EntitlementDefinition = {
 };
 
 type Plan = { id: string; name: string; entitlements: Record<string, any> | null };
+type UsageRow = {
+  org_id: string;
+  organisation_name: string;
+  plan_id: string;
+  plan_name: string;
+  entitlement_key: string;
+  display_name: string;
+  used: number;
+  configured_limit: number | null;
+  unit: string;
+  reset_period: string;
+  period_start: string;
+};
 
 type Props = {
   plans: Plan[];
@@ -58,6 +71,9 @@ export default function EntitlementManagement({ plans, isSuperAdmin, onDefinitio
   const [selectedPlanId, setSelectedPlanId] = useState('');
   const [impact, setImpact] = useState<any>(null);
   const [impactLoading, setImpactLoading] = useState(false);
+  const [usagePlanId, setUsagePlanId] = useState('ALL');
+  const [usageRows, setUsageRows] = useState<UsageRow[]>([]);
+  const [usageLoading, setUsageLoading] = useState(false);
 
   const loadDefinitions = useCallback(async () => {
     setLoading(true);
@@ -162,6 +178,22 @@ export default function EntitlementManagement({ plans, isSuperAdmin, onDefinitio
     setImpactLoading(false);
   };
 
+  const loadUsage = useCallback(async () => {
+    setUsageLoading(true);
+    const { data, error: usageError } = await supabase.rpc('get_platform_entitlement_usage', {
+      p_plan_id: usagePlanId === 'ALL' ? null : usagePlanId,
+    });
+    if (usageError) {
+      toast.error('Could not load current entitlement usage.');
+      setUsageRows([]);
+    } else {
+      setUsageRows((data ?? []) as UsageRow[]);
+    }
+    setUsageLoading(false);
+  }, [usagePlanId]);
+
+  useEffect(() => { loadUsage(); }, [loadUsage]);
+
   const selectedPlan = plans.find((plan) => plan.id === selectedPlanId);
 
   return (
@@ -257,6 +289,51 @@ export default function EntitlementManagement({ plans, isSuperAdmin, onDefinitio
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             Preview uses current-period usage recorded by the shared entitlement engine and active animal counts. Features that do not yet record usage through that engine cannot be assessed here.
           </p>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Current entitlement usage</CardTitle>
+          <CardDescription>Live usage recorded by the shared entitlement engine for active and trial subscriptions. Only non-zero usage is listed.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Select value={usagePlanId} onValueChange={setUsagePlanId}>
+              <SelectTrigger className="w-full sm:max-w-xs"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">All active plans</SelectItem>
+                {plans.map((plan) => <SelectItem key={plan.id} value={plan.id}>{plan.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <Button size="sm" variant="outline" onClick={loadUsage} disabled={usageLoading}>
+              {usageLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
+              Refresh usage
+            </Button>
+            <Badge variant="outline">{usageRows.length} usage records</Badge>
+          </div>
+          {usageLoading ? (
+            <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading usage…</div>
+          ) : usageRows.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">No current-period usage has been recorded for this selection yet.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[680px] text-left text-sm">
+                <thead><tr className="border-b border-border text-xs text-muted-foreground"><th className="py-2 pr-3 font-medium">Organisation</th><th className="py-2 pr-3 font-medium">Plan</th><th className="py-2 pr-3 font-medium">Entitlement</th><th className="py-2 pr-3 font-medium">Usage</th><th className="py-2 pr-3 font-medium">Reset</th></tr></thead>
+                <tbody>
+                  {usageRows.map((row) => (
+                    <tr key={`${row.org_id}-${row.entitlement_key}-${row.period_start}`} className="border-b border-border/60 last:border-0">
+                      <td className="py-2.5 pr-3 font-medium">{row.organisation_name}</td>
+                      <td className="py-2.5 pr-3 text-muted-foreground">{row.plan_name}</td>
+                      <td className="py-2.5 pr-3">{row.display_name}</td>
+                      <td className="py-2.5 pr-3 tabular-nums">{Number(row.used).toLocaleString()} / {row.configured_limit === null || row.configured_limit === -1 ? 'Unlimited' : Number(row.configured_limit).toLocaleString()} {row.unit}</td>
+                      <td className="py-2.5 pr-3 text-muted-foreground">{row.reset_period}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </CardContent>
       </Card>
 
