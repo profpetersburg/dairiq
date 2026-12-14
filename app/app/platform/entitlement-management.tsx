@@ -326,7 +326,7 @@ export default function EntitlementManagement({ plans, isSuperAdmin, onDefinitio
                       <td className="py-2.5 pr-3 font-medium">{row.organisation_name}</td>
                       <td className="py-2.5 pr-3 text-muted-foreground">{row.plan_name}</td>
                       <td className="py-2.5 pr-3">{row.display_name}</td>
-                      <td className="py-2.5 pr-3 tabular-nums">{Number(row.used).toLocaleString()} / {row.configured_limit === null || Number(row.configured_limit) === -1 ? 'Unlimited' : Number(row.configured_limit).toLocaleString()} {row.unit}</td>
+                      <td className="py-2.5 pr-3 tabular-nums">{Number(row.used).toLocaleString()} / {row.configured_limit === null || Number(row.configured_limit) === -1 ? 'Unlimited' : Number(row.configured_limit).toLocaleString()}{row.unit && row.unit.toLowerCase() !== 'unlimited' ? ` ${row.unit}` : ''}</td>
                       <td className="py-2.5 pr-3 text-muted-foreground">{row.reset_period}</td>
                     </tr>
                   ))}
