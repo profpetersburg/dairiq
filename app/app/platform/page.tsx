@@ -965,6 +965,7 @@ export default function PlatformAdminPage() {
             <AllUsersTab
               onOpenPlatformUsers={() => setActiveTab('superusers')}
               onOpenSecurity={() => setActiveTab('security')}
+              canDeleteAccounts={isSuperAdmin}
             />
           </TabsContent>
         )}
