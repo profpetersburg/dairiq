@@ -25,6 +25,7 @@ import { validatePassword, passwordRules, passwordStrength } from '@/lib/passwor
 import { LanguageSwitcher } from '@/components/app/language-switcher';
 import { usePreferences } from '@/lib/preferences-context';
 import { KENYA_COUNTIES, townsForCounty } from '@/lib/kenya-locations';
+import { fetchMyDriverProfile, driverVerificationTone, type DeliveryDriver } from '@/lib/marketplace';
 
 const currencies = ['KES', 'USD', 'UGX', 'TZS', 'RWF', 'ZAR', 'GBP', 'EUR'];
 
@@ -34,6 +35,9 @@ export default function SettingsPage() {
   const { farms, farm, setFarm, refreshFarms, isAdmin, isOrgOwner, isPlatformAdmin, platformRole, role, organisation, isSupplier, isDriver, isVeterinarian, subscriptionAccessRestricted } = useFarm();
   const router = useRouter();
   const searchParams = useSearchParams();
+  const [driverProfile, setDriverProfile] = useState<DeliveryDriver | null>(null);
+  const [driverProfileLoading, setDriverProfileLoading] = useState(false);
+  const [driverProfileError, setDriverProfileError] = useState('');
   const [farmName, setFarmName] = useState('');
   const [location, setLocation] = useState('');
   const [country, setCountry] = useState('Kenya');
@@ -94,6 +98,19 @@ export default function SettingsPage() {
   const [planChangeLoading, setPlanChangeLoading] = useState(false);
   const [planChangeMessage, setPlanChangeMessage] = useState('');
   const [planChangeError, setPlanChangeError] = useState('');
+
+  useEffect(() => {
+    if (!isDriver) return;
+    let cancelled = false;
+    setDriverProfileLoading(true);
+    fetchMyDriverProfile()
+      .then((profile) => { if (!cancelled) setDriverProfile(profile); })
+      .catch((err: unknown) => {
+        if (!cancelled) setDriverProfileError(err instanceof Error ? err.message : 'Could not load your driver profile.');
+      })
+      .finally(() => { if (!cancelled) setDriverProfileLoading(false); });
+    return () => { cancelled = true; };
+  }, [isDriver]);
 
   // Supplier, driver and veterinarian accounts are standalone portals: they
   // never own a farm or organisation subscription, so billing-related sections
@@ -763,6 +780,53 @@ export default function SettingsPage() {
           </div>
         </CardContent>
       </Card>
+
+      {isDriver && (
+        <Card id="driver-profile" className="scroll-mt-24 overflow-hidden rounded-2xl border-primary/15 shadow-sm">
+          <CardHeader className="border-b border-border/70 bg-muted/20">
+            <CardTitle className="flex items-center gap-2">
+              <Bike className="h-5 w-5 text-primary" /> Driver profile
+            </CardTitle>
+            <CardDescription>Manage your delivery-partner details and monitor your identity and vehicle verification.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4 p-5">
+            {driverProfileLoading ? (
+              <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading driver profile…</div>
+            ) : driverProfileError ? (
+              <div className="rounded-xl border border-destructive/20 bg-destructive/5 p-3 text-sm text-destructive" role="alert">{driverProfileError}</div>
+            ) : driverProfile ? (
+              <>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-semibold">{driverProfile.full_name}</p>
+                    <p className="mt-1 text-sm text-muted-foreground">{driverProfile.phone} · {[driverProfile.base_town, driverProfile.base_county].filter(Boolean).join(', ') || 'Location not supplied'}</p>
+                  </div>
+                  <Badge variant="outline" className={cn('text-xs', driverVerificationTone(driverProfile.verification_status))}>
+                    {driverProfile.verification_status.replaceAll('_', ' ')}
+                  </Badge>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="rounded-xl bg-muted/50 p-3"><p className="text-xs text-muted-foreground">Vehicle</p><p className="mt-1 text-sm font-semibold">{driverProfile.vehicle_type.replaceAll('_', ' ')}</p></div>
+                  <div className="rounded-xl bg-muted/50 p-3"><p className="text-xs text-muted-foreground">Registration</p><p className="mt-1 text-sm font-semibold">{driverProfile.vehicle_registration || 'Not applicable'}</p></div>
+                  <div className="rounded-xl bg-muted/50 p-3"><p className="text-xs text-muted-foreground">Account status</p><p className="mt-1 text-sm font-semibold">{driverProfile.is_active ? 'Active' : 'Inactive'}</p></div>
+                </div>
+                {driverProfile.verification_notes && <p className="rounded-xl border border-warning/25 bg-warning/5 p-3 text-sm text-muted-foreground">{driverProfile.verification_notes}</p>}
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-4">
+                  <p className="max-w-xl text-xs text-muted-foreground">Your verification status, administrator feedback, submitted details and expiry information are available in your driver profile.</p>
+                  <Link href="/app/settings/driver-profile">
+                    <Button className="rounded-xl"><ShieldCheck className="mr-2 h-4 w-4" /> View verification & profile</Button>
+                  </Link>
+                </div>
+              </>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm text-muted-foreground">No driver application is linked to this account yet.</p>
+                <Link href="/app/driver"><Button className="rounded-xl">Complete driver registration</Button></Link>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {/* Farms */}
       {!isNonSubscriberAccount && (
