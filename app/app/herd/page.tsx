@@ -303,6 +303,7 @@ export default function HerdPage() {
           animal={selected}
           farmId={farm.id}
           onClose={() => setSelected(null)}
+          nextPlanId={subscriptionUsage?.next_plan_id || null}
           canEdit={!!isAdmin}
           onStatusChange={(id, status) => {
             setAnimals((prev) => prev.map((a) => a.id === id ? { ...a, status } : a));
@@ -317,6 +318,7 @@ export default function HerdPage() {
         <EditAnimalDialog
           animal={editAnimal}
           farmId={farm.id}
+          nextPlanId={subscriptionUsage?.next_plan_id || null}
           onClose={() => setEditAnimal(null)}
           onSaved={(updated) => {
             setAnimals((prev) => prev.map((a) => a.id === updated.id ? { ...a, ...updated } : a));
@@ -383,7 +385,7 @@ function AddAnimalDialog({ farmId, nextPlanId, onAdded }: { farmId: string; next
     };
     const { id, data: inserted, queued, error: createErr } = await createRecord('animals', payload);
     if (createErr) {
-      setLimitReached(createErr.toLowerCase().includes('animal limit reached'));
+      setLimitReached(createErr.toLowerCase().includes('herd limit reached') || createErr.toLowerCase().includes('animal limit reached'));
       setError(createErr);
       setLoading(false);
       return;
@@ -524,7 +526,7 @@ function AddAnimalDialog({ farmId, nextPlanId, onAdded }: { farmId: string; next
   );
 }
 
-function EditAnimalDialog({ animal, farmId, onClose, onSaved }: { animal: Animal; farmId: string; onClose: () => void; onSaved: (updated: Partial<Animal>) => void }) {
+function EditAnimalDialog({ animal, farmId, nextPlanId, onClose, onSaved }: { animal: Animal; farmId: string; nextPlanId: string | null; onClose: () => void; onSaved: (updated: Partial<Animal>) => void }) {
   const { t } = usePreferences();
   const [tag, setTag] = useState(animal.tag);
   const [name, setName] = useState(animal.name);
@@ -539,11 +541,13 @@ function EditAnimalDialog({ animal, farmId, onClose, onSaved }: { animal: Animal
   const [rfid, setRfid] = useState(animal.rfid || '');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [limitReached, setLimitReached] = useState(false);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError('');
+    setLimitReached(false);
     const updates = {
       tag: tag.trim(),
       name: name.trim(),
@@ -559,6 +563,7 @@ function EditAnimalDialog({ animal, farmId, onClose, onSaved }: { animal: Animal
     };
     const { data, queued, error: updateErr } = await updateRecord('animals', animal.id, updates);
     if (updateErr) {
+      setLimitReached(updateErr.toLowerCase().includes('herd limit reached') || updateErr.toLowerCase().includes('animal limit reached'));
       setError(updateErr);
       setLoading(false);
       return;
@@ -639,7 +644,7 @@ function EditAnimalDialog({ animal, farmId, onClose, onSaved }: { animal: Animal
               <Input id="edit-rfid" value={rfid} onChange={(e) => setRfid(e.target.value)} />
             </div>
           </div>
-          {error && <p role="alert" className="rounded-lg border border-danger-500/25 bg-danger-50 px-3 py-2 text-sm text-danger-700">{error}</p>}
+          {error && <div role="alert" className="rounded-lg border border-danger-500/25 bg-danger-50 px-3 py-2 text-sm text-danger-700">{error}{limitReached && <div className="mt-2"><Link className="font-semibold underline" href={nextPlanId ? `/app/settings?plan=${nextPlanId}` : '/app/settings'}>Compare plans and upgrade</Link></div>}</div>}
           <div className="flex gap-2 justify-end">
             <Button type="button" variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
             <Button type="submit" disabled={loading}>
@@ -653,9 +658,10 @@ function EditAnimalDialog({ animal, farmId, onClose, onSaved }: { animal: Animal
   );
 }
 
-function AnimalDetailDialog({ animal, farmId, onClose, onStatusChange, canEdit, onEdit, onDelete }: {
+function AnimalDetailDialog({ animal, farmId, nextPlanId, onClose, onStatusChange, canEdit, onEdit, onDelete }: {
   animal: Animal;
   farmId: string;
+  nextPlanId: string | null;
   onClose: () => void;
   onStatusChange: (id: string, status: string) => void;
   canEdit: boolean;
@@ -666,11 +672,14 @@ function AnimalDetailDialog({ animal, farmId, onClose, onStatusChange, canEdit, 
   const [editStatus, setEditStatus] = useState(false);
   const [newStatus, setNewStatus] = useState(animal.status);
   const [saving, setSaving] = useState(false);
+  const [statusError, setStatusError] = useState('');
 
   const handleSave = async () => {
     if (newStatus === animal.status) { setEditStatus(false); return; }
     setSaving(true);
-    const { queued } = await updateRecord('animals', animal.id, { status: newStatus });
+    setStatusError('');
+    const { queued, error } = await updateRecord('animals', animal.id, { status: newStatus });
+    if (error) { setStatusError(error); setSaving(false); return; }
     if (queued) toast.info(t('herd.statusSavedOffline'));
     setSaving(false);
     setEditStatus(false);
@@ -714,6 +723,7 @@ function AnimalDetailDialog({ animal, farmId, onClose, onStatusChange, canEdit, 
                 )}
               </>
             )}
+            {statusError && <div role="alert" className="w-full rounded-lg border border-danger-500/25 bg-danger-50 px-3 py-2 text-sm text-danger-700">{statusError}<div className="mt-2"><Link className="font-semibold underline" href={nextPlanId ? `/app/settings?plan=${nextPlanId}` : '/app/settings'}>Compare plans and upgrade</Link></div></div>}
             <Badge variant="outline">{animal.breed}</Badge>
             <Badge variant="outline">{animal.sex === 'F' ? t('herd.female') : t('herd.male')}</Badge>
           </div>
