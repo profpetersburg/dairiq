@@ -261,20 +261,6 @@ export default function PlatformAdminPage() {
   useEffect(() => { if (isPlatformAdmin) fetchAll(); }, [fetchAll, isPlatformAdmin]);
 
   useEffect(() => {
-    if (!isSuperAdmin) return;
-    let active = true;
-    supabase.from('subscription_entitlement_definitions')
-      .select('entitlement_key, display_name, description, entitlement_type, unit, default_period, is_active')
-      .order('display_name')
-      .then(({ data, error }) => {
-        if (!active) return;
-        if (error) { console.error('Entitlement catalogue load failed:', error.message); return; }
-        setEntitlementDefinitions((data ?? []) as EntitlementDefinition[]);
-      });
-    return () => { active = false; };
-  }, [isSuperAdmin]);
-
-  useEffect(() => {
     const section = searchParams.get('section');
     const availableSections = ['organisations', 'subscriptions', 'plans', 'payments', 'users', 'superusers', 'security', 'site-settings', 'corporate-content', 'audit', 'messages'];
     if (section && availableSections.includes(section)) setActiveTab(section);
