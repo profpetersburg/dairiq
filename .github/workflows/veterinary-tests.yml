@@ -47,8 +47,16 @@ jobs:
         uses: supabase/setup-cli@v1
         with:
           version: 3.5.0
+      - name: Assign an isolated database port for this CI runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The hosted runner may already have a process bound to Supabase's default 54322.
+          # Override only this disposable CI checkout; do not change the project's committed local defaults.
+          sed -i '1i [db]\nport = 54329\n' supabase/config.toml
+          grep -A1 '^\[db\]' supabase/config.toml
       - name: Start disposable local Supabase
-        run: supabase start -x studio,edge-runtime,logflare,vector
+        run: supabase start -x studio,edge-runtime,logflare,vector,inbucket
       - name: Rebuild local database from migrations
         run: supabase db reset
       - name: Run veterinary database assertions
