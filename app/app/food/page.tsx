@@ -133,6 +133,24 @@ export default function FoodPage() {
   const totalFeedValue = feedItems.reduce((s, f) => s + (Number(f.current_stock) * Number(f.cost_per_unit)), 0);
   const cur = farm.currency;
 
+  // Seven-day activity is based only on recorded feed transactions.
+  const feedActivity = Array.from({ length: 7 }, (_, index) => {
+    const day = new Date();
+    day.setHours(0, 0, 0, 0);
+    day.setDate(day.getDate() - (6 - index));
+    const key = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
+    const dayTransactions = transactions.filter((transaction) => transaction.date === key);
+    return {
+      key,
+      label: day.toLocaleDateString(undefined, { weekday: 'short' }),
+      movements: dayTransactions.length,
+      restocks: dayTransactions.filter((transaction) => transaction.type === 'RESTOCK').length,
+      consumption: dayTransactions.filter((transaction) => transaction.type !== 'RESTOCK').length,
+    };
+  });
+  const maxFeedMovements = Math.max(1, ...feedActivity.map((day) => day.movements));
+  const totalFeedMovements = feedActivity.reduce((sum, day) => sum + day.movements, 0);
+
   const componentsByPlan = (planId: string) =>
     rationComponents
       .filter((c) => c.ration_plan_id === planId)
@@ -174,6 +192,51 @@ export default function FoodPage() {
         <StatTile label={t('food.stat.inventoryValue')} value={`${cur} ${totalFeedValue.toLocaleString()}`} icon={Wheat} tone="accent" />
         <StatTile label={t('food.stat.rationPlans')} value={rationPlans.length} icon={ClipboardList} tone="info" />
       </div>
+
+      {/* Feed activity dashboard — a single trend view, separate from the inventory list. */}
+      <Card className="overflow-hidden rounded-2xl border-border/80">
+        <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0 pb-2">
+          <div className="min-w-0">
+            <CardTitle className="text-base">Feed activity</CardTitle>
+            <p className="mt-1 text-xs text-muted-foreground">Recorded stock movements · last 7 days</p>
+          </div>
+          <Badge variant="secondary" className="shrink-0">{totalFeedMovements} movements</Badge>
+        </CardHeader>
+        <CardContent className="pt-3">
+          {loading ? (
+            <div className="h-36 animate-pulse rounded-xl bg-muted" />
+          ) : totalFeedMovements === 0 ? (
+            <div className="flex h-36 flex-col items-center justify-center rounded-xl border border-dashed border-border bg-muted/20 px-4 text-center">
+              <ClipboardList className="mb-2 h-6 w-6 text-muted-foreground" aria-hidden />
+              <p className="text-sm font-medium">No feed activity recorded this week</p>
+              <p className="mt-1 text-xs text-muted-foreground">Restocks and feed consumption will appear here when recorded.</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-7 items-end gap-2">
+              {feedActivity.map((day) => (
+                <div key={day.key} className="flex min-w-0 flex-col items-center gap-2">
+                  <span className="text-xs font-medium tabular-nums text-foreground">{day.movements || ''}</span>
+                  <div className="flex h-24 w-full items-end justify-center rounded-md bg-muted/50 px-1">
+                    <div
+                      className="w-full max-w-8 rounded-t-md bg-primary transition-all"
+                      style={{ height: day.movements ? `${Math.max(8, (day.movements / maxFeedMovements) * 100)}%` : '0%' }}
+                      title={`${day.movements} movements · ${day.restocks} restocks · ${day.consumption} consumption records`}
+                      role="img"
+                      aria-label={`${day.label}: ${day.movements} recorded movements`}
+                    />
+                  </div>
+                  <span className="text-[11px] text-muted-foreground">{day.label}</span>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-border/70 pt-3 text-xs text-muted-foreground">
+            <span className="inline-flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-primary" />Recorded movements</span>
+            <span>{feedActivity.reduce((sum, day) => sum + day.restocks, 0)} restocks</span>
+            <span>{feedActivity.reduce((sum, day) => sum + day.consumption, 0)} consumption records</span>
+          </div>
+        </CardContent>
+      </Card>
 
       {/* Tabs */}
       <div className="flex gap-1.5 overflow-x-auto rounded-xl bg-muted/60 p-1" role="tablist" aria-label={t('food.title')}>
