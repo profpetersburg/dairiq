@@ -152,7 +152,7 @@ export default function HerdPage() {
         }
       />
 
-      {subscriptionUsage && Number(subscriptionUsage.max_animals) !== -1 && Number.isFinite(Number(subscriptionUsage.max_animals)) && (
+      {subscriptionUsage && subscriptionUsage.max_animals !== null && subscriptionUsage.max_animals !== undefined && Number(subscriptionUsage.max_animals) !== -1 && Number.isFinite(Number(subscriptionUsage.max_animals)) && (
         <div className={`rounded-xl border p-4 ${Number(subscriptionUsage.active_animals) >= Number(subscriptionUsage.max_animals) ? 'border-destructive/30 bg-destructive/5' : Number(subscriptionUsage.active_animals) / Math.max(1, Number(subscriptionUsage.max_animals)) >= 0.8 ? 'border-warning/30 bg-warning/5' : 'border-border bg-card'}`}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0 flex-1">
