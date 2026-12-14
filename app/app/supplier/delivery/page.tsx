@@ -1,21 +1,32 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Loader2, Truck, MapPin, AlertTriangle } from 'lucide-react';
+import { Loader2, Truck, MapPin, AlertTriangle, Save } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Switch } from '@/components/ui/switch';
 import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
 import { useSupplier } from '@/lib/use-supplier';
+import { LocationPicker } from '@/components/marketplace/location-picker';
+import { Button } from '@/components/ui/button';
 
 export default function SupplierDeliveryPage() {
-  const { supplier, loading } = useSupplier();
+  const { supplier, loading, reload } = useSupplier();
   const [enabled, setEnabled] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [savingLocation, setSavingLocation] = useState(false);
+  const [pickupAddress, setPickupAddress] = useState('');
+  const [pickupLat, setPickupLat] = useState<number | null>(null);
+  const [pickupLng, setPickupLng] = useState<number | null>(null);
 
   useEffect(() => {
-    if (supplier) setEnabled(supplier.marketplace_delivery_enabled !== false);
+    if (supplier) {
+      setEnabled(supplier.marketplace_delivery_enabled !== false);
+      setPickupAddress(supplier.physical_address ?? '');
+      setPickupLat(supplier.location_lat ?? null);
+      setPickupLng(supplier.location_lng ?? null);
+    }
   }, [supplier]);
 
   const updateDelivery = async (next: boolean) => {
@@ -33,10 +44,31 @@ export default function SupplierDeliveryPage() {
     toast.success(next ? 'Marketplace delivery enabled.' : 'Marketplace delivery paused.');
   };
 
+  const savePickupLocation = async () => {
+    if (!supplier || pickupLat == null || pickupLng == null) {
+      toast.error('Select a pickup point on the map or capture your current location.');
+      return;
+    }
+    setSavingLocation(true);
+    const { error } = await supabase.from('suppliers').update({
+      physical_address: pickupAddress.trim() || null,
+      location_lat: pickupLat,
+      location_lng: pickupLng,
+      updated_at: new Date().toISOString(),
+    }).eq('id', supplier.id);
+    setSavingLocation(false);
+    if (error) {
+      toast.error('Could not save the supplier pickup location. Please try again.');
+      return;
+    }
+    await reload();
+    toast.success('Supplier pickup location updated. New delivery routes will use this location.');
+  };
+
   if (loading) return <div className="flex justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
   if (!supplier) return <Card className="mx-auto max-w-2xl"><CardContent className="py-12 text-center text-sm text-muted-foreground">Complete supplier onboarding to manage delivery availability.</CardContent></Card>;
 
-  const hasPickup = supplier.location_lat != null && supplier.location_lng != null;
+  const hasPickup = pickupLat != null && pickupLng != null;
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
@@ -60,13 +92,23 @@ export default function SupplierDeliveryPage() {
               <Switch checked={enabled} disabled={saving || !hasPickup} onCheckedChange={updateDelivery} aria-label="Offer marketplace delivery" />
             </div>
           </div>
-          <div className="rounded-lg border border-border p-4">
+          <div className="rounded-lg border border-border p-4 space-y-4">
             <div className="flex items-center gap-2"><MapPin className="h-4 w-4 text-primary" /><p className="text-sm font-medium">Supplier pickup location</p></div>
-            <div className="mt-2 flex items-center gap-2">
-              <Badge variant={hasPickup ? 'default' : 'destructive'}>{hasPickup ? 'GPS location saved' : 'GPS location required'}</Badge>
+            <p className="text-xs text-muted-foreground">Update the exact point where drivers collect your orders. This location is used for road routes, delivery charges and driver assignments.</p>
+            <LocationPicker label="Pickup address / location" value={pickupAddress} coordinates={hasPickup ? { lat: pickupLat!, lng: pickupLng! } : null}
+              onTextChange={(value) => { setPickupAddress(value); setPickupLat(null); setPickupLng(null); }}
+              onSelect={(place) => { setPickupAddress(place.address); setPickupLat(place.lat); setPickupLng(place.lng); }}
+              onCapture={(location) => { setPickupLat(location.lat); setPickupLng(location.lng); setPickupAddress((current) => current.trim() || 'Current GPS location'); toast.success('Current pickup location captured.'); }}
+              helperText="Search for and select your collection point, or capture your current GPS location." />
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div><Badge variant={hasPickup ? 'default' : 'destructive'}>{hasPickup ? 'Pickup GPS location selected' : 'Pickup GPS location required'}</Badge>
+                {hasPickup && <p className="mt-2 font-mono text-xs text-muted-foreground">{pickupLat!.toFixed(5)}, {pickupLng!.toFixed(5)}</p>}
+                {!hasPickup && <p className="mt-2 text-xs text-amber-700">Select a map result or capture your current location before saving.</p>}
+              </div>
+              <Button onClick={savePickupLocation} disabled={savingLocation || !hasPickup || (pickupLat === supplier.location_lat && pickupLng === supplier.location_lng && pickupAddress === (supplier.physical_address ?? ''))}>
+                {savingLocation ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Save pickup location
+              </Button>
             </div>
-            {hasPickup && <p className="mt-2 font-mono text-xs text-muted-foreground">{supplier.location_lat?.toFixed(5)}, {supplier.location_lng?.toFixed(5)}</p>}
-            {!hasPickup && <div className="mt-3 flex items-start gap-2 text-xs text-amber-700"><AlertTriangle className="h-4 w-4 shrink-0" />Capture your pickup GPS location in Supplier Onboarding before enabling delivery.</div>}
           </div>
           <p className="text-xs text-muted-foreground">Only verified supplier-linked drivers or vehicles with current nearby location, active status and sufficient capacity are offered to buyers. A driver already completing another delivery cannot be assigned until that delivery is complete.</p>
         </CardContent>
