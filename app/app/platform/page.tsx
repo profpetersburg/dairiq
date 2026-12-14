@@ -1333,7 +1333,7 @@ export default function PlatformAdminPage() {
                         ...editPlan,
                         entitlements: {
                           ...editPlan.entitlements,
-                          [newKey]: { enabled: true, limit: 0, unit: '' },
+                          [newKey]: { enabled: true, limit: 0, unit: '', period: 'MONTH' },
                         },
                       });
                     }}
@@ -1410,6 +1410,24 @@ export default function PlatformAdminPage() {
                             placeholder={t('platform.unitPlaceholder')}
                             className="text-sm flex-1"
                           />
+                          <Select
+                            value={String(val.period || 'MONTH').toUpperCase()}
+                            onValueChange={(period) => setEditPlan({
+                              ...editPlan,
+                              entitlements: {
+                                ...editPlan.entitlements,
+                                [key]: { ...val, period },
+                              },
+                            })}
+                          >
+                            <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="DAY">Daily</SelectItem>
+                              <SelectItem value="MONTH">Monthly</SelectItem>
+                              <SelectItem value="YEAR">Yearly</SelectItem>
+                              <SelectItem value="LIFETIME">Lifetime</SelectItem>
+                            </SelectContent>
+                          </Select>
                         </div>
                       </div>
                       <Button
