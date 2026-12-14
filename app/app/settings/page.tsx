@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Plus, Loader2, Settings, LogOut, MapPin, Bike, Shield, Users, Building2, Globe, Crown, AlertTriangle, CreditCard, Smartphone, CheckCircle2, Clock, Zap, XCircle, RefreshCw, History, ShieldCheck, KeyRound, Mail, MessageSquare, Ban, Sparkles, Apple } from 'lucide-react';
+import { Plus, Loader2, Settings, LogOut, MapPin, Bike, Stethoscope, Shield, Users, Building2, Globe, Crown, AlertTriangle, CreditCard, Smartphone, CheckCircle2, Clock, Zap, XCircle, RefreshCw, History, ShieldCheck, KeyRound, Mail, MessageSquare, Ban, Sparkles, Apple } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -26,6 +26,7 @@ import { LanguageSwitcher } from '@/components/app/language-switcher';
 import { usePreferences } from '@/lib/preferences-context';
 import { KENYA_COUNTIES, townsForCounty } from '@/lib/kenya-locations';
 import { fetchMyDriverProfile, driverVerificationTone, type DeliveryDriver } from '@/lib/marketplace';
+import { fetchMyVetProfile, vetStatusTone, type VetProfile } from '@/lib/vet';
 
 const currencies = ['KES', 'USD', 'UGX', 'TZS', 'RWF', 'ZAR', 'GBP', 'EUR'];
 
@@ -38,6 +39,9 @@ export default function SettingsPage() {
   const [driverProfile, setDriverProfile] = useState<DeliveryDriver | null>(null);
   const [driverProfileLoading, setDriverProfileLoading] = useState(false);
   const [driverProfileError, setDriverProfileError] = useState('');
+  const [vetProfile, setVetProfile] = useState<VetProfile | null>(null);
+  const [vetProfileLoading, setVetProfileLoading] = useState(false);
+  const [vetProfileError, setVetProfileError] = useState('');
   const [farmName, setFarmName] = useState('');
   const [location, setLocation] = useState('');
   const [country, setCountry] = useState('Kenya');
@@ -111,6 +115,19 @@ export default function SettingsPage() {
       .finally(() => { if (!cancelled) setDriverProfileLoading(false); });
     return () => { cancelled = true; };
   }, [isDriver]);
+
+  useEffect(() => {
+    if (!isVeterinarian) return;
+    let cancelled = false;
+    setVetProfileLoading(true);
+    fetchMyVetProfile()
+      .then((profile) => { if (!cancelled) setVetProfile(profile); })
+      .catch((err: unknown) => {
+        if (!cancelled) setVetProfileError(err instanceof Error ? err.message : 'Could not load your veterinary profile.');
+      })
+      .finally(() => { if (!cancelled) setVetProfileLoading(false); });
+    return () => { cancelled = true; };
+  }, [isVeterinarian]);
 
   // Supplier, driver and veterinarian accounts are standalone portals: they
   // never own a farm or organisation subscription, so billing-related sections
@@ -824,6 +841,33 @@ export default function SettingsPage() {
                 <Link href="/app/driver"><Button className="rounded-xl">Complete driver registration</Button></Link>
               </div>
             )}
+          </CardContent>
+        </Card>
+      )}
+
+      {isVeterinarian && (
+        <Card id="vet-profile" className="scroll-mt-24 overflow-hidden rounded-2xl border-primary/15 shadow-sm">
+          <CardHeader className="border-b border-border/70 bg-muted/20">
+            <CardTitle className="flex items-center gap-2"><Stethoscope className="h-5 w-5 text-primary" /> Veterinary profile & verification</CardTitle>
+            <CardDescription>Manage your professional profile and access your verification application, review status and administrator feedback.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4 p-5">
+            {vetProfileLoading ? (
+              <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading veterinary profile…</div>
+            ) : vetProfileError ? (
+              <div className="rounded-xl border border-destructive/20 bg-destructive/5 p-3 text-sm text-destructive" role="alert">{vetProfileError}</div>
+            ) : vetProfile ? (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0"><p className="font-semibold">{vetProfile.full_name}</p><p className="mt-1 text-sm text-muted-foreground">{vetProfile.email || user?.email || 'Veterinary account'}</p></div>
+                <Badge variant="outline" className={cn('text-xs', vetStatusTone(vetProfile.verification_status))}>{vetProfile.verification_status.replaceAll('_', ' ')}</Badge>
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">Your veterinary profile has not been completed yet.</p>
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-4">
+              <p className="max-w-xl text-xs text-muted-foreground">Verification is managed here through your veterinary profile. You do not need a separate verification item in the main navigation.</p>
+              <Link href="/app/vet/onboarding"><Button className="rounded-xl"><ShieldCheck className="mr-2 h-4 w-4" /> View profile & verification</Button></Link>
+            </div>
           </CardContent>
         </Card>
       )}
