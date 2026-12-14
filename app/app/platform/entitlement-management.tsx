@@ -359,7 +359,7 @@ export default function EntitlementManagement({ plans, isSuperAdmin, onDefinitio
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label>Type</Label>
-                <Select value={form.entitlement_type} onValueChange={(value) => setForm({ ...form, entitlement_type: value as EntitlementDefinition['entitlement_type'], default_period: value === 'BOOLEAN' ? 'LIFETIME' : form.default_period })}>
+                <Select value={form.entitlement_type} disabled={!!editingKey} onValueChange={(value) => setForm({ ...form, entitlement_type: value as EntitlementDefinition['entitlement_type'], default_period: value === 'BOOLEAN' ? 'LIFETIME' : form.default_period })}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="BOOLEAN">Feature access</SelectItem>
@@ -368,6 +368,7 @@ export default function EntitlementManagement({ plans, isSuperAdmin, onDefinitio
                   </SelectContent>
                 </Select>
               </div>
+              <p className="sm:col-span-2 text-xs text-muted-foreground">The key and type are fixed after creation so existing plan settings cannot silently change meaning. Add a new key if the capability’s enforcement type needs to change.</p>
               <div className="space-y-1.5">
                 <Label htmlFor="entitlement-unit">Unit</Label>
                 <Input id="entitlement-unit" value={form.unit} disabled={form.entitlement_type === 'BOOLEAN'} onChange={(event) => setForm({ ...form, unit: event.target.value })} placeholder="e.g. records, requests, animals" />
