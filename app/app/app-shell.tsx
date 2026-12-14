@@ -249,7 +249,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // Driver-only accounts are restricted to their delivery portal and settings.
   useEffect(() => {
     if (!isDriverOnlyAccount) return;
-    if (pathname === '/app/driver' || pathname === '/app/settings') return;
+    if (pathname === '/app/driver' || pathname === '/app/settings' || pathname.startsWith('/app/settings/')) return;
     router.replace('/app/driver');
   }, [isDriverOnlyAccount, pathname, router]);
 
