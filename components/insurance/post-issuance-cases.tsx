@@ -12,7 +12,7 @@ import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
 type CaseRow = { id:string; modela_case_id:string; kind:string; summary:string; status:string; insurer_reference:string|null; created_at:string };
 export function PostIssuanceCases({ applicationId, modelaStatus }: { applicationId:string; modelaStatus:string|null }) {
- const [cases,setCases]=useState<CaseRow[]>([]), [kind,setKind]=useState('claim'), [summary,setSummary]=useState(''), [busy,setBusy]=useState(''), [loading,setLoading]=useState(true), [partnerReference,setPartnerReference]=useState('');
+ const [cases,setCases]=useState<CaseRow[]>([]), [kind,setKind]=useState('claim'), [summary,setSummary]=useState(''), [busy,setBusy]=useState(''), [loading,setLoading]=useState(true), [partnerReference,setPartnerReference]=useState(''), [followUp,setFollowUp]=useState('');
  const isStaging=(process.env.NEXT_PUBLIC_SUPABASE_URL||'').includes('qggzkwovufvxcqyuxzla');
  const invoke=async(action:string,payload:Record<string,unknown>={})=>{
   const {data:{session}}=await supabase.auth.getSession(); if(!session) throw new Error('Please sign in again.');
