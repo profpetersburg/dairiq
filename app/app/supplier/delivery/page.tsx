@@ -49,13 +49,9 @@ export default function SupplierDeliveryPage() {
       toast.error('Search for and select the exact pickup point, or use current location.');
       return;
     }
-    if (!pickupAddress.trim()) {
-      toast.error('A pickup address is required. Select a location from the search results.');
-      return;
-    }
     setSavingLocation(true);
     const { error } = await supabase.from('suppliers').update({
-      physical_address: pickupAddress.trim(),
+      physical_address: pickupAddress.trim() || null,
       location_lat: pickupLat,
       location_lng: pickupLng,
       updated_at: new Date().toISOString(),
@@ -114,7 +110,7 @@ export default function SupplierDeliveryPage() {
               {hasPickup && <p className="mt-2 font-mono text-xs text-muted-foreground">{pickupLat?.toFixed(5)}, {pickupLng?.toFixed(5)}</p>}
               {!hasPickup && <p className="mt-2 flex items-start gap-2 text-xs text-amber-700"><AlertTriangle className="h-4 w-4 shrink-0" />Select a verified map result or capture your current location before saving.</p>}
             </div>
-            <Button onClick={savePickupLocation} disabled={savingLocation || !hasPickup || !pickupAddress.trim()}>
+            <Button onClick={savePickupLocation} disabled={savingLocation || !hasPickup}>
               {savingLocation ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
               Save pickup location
             </Button>
@@ -134,7 +130,7 @@ export default function SupplierDeliveryPage() {
             </div>
             <div className="flex items-center gap-2">
               {saving && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
-              <Switch checked={enabled} disabled={saving || supplier.location_lat == null || supplier.location_lng == null} onCheckedChange={updateDelivery} aria-label="Offer marketplace delivery" />
+              <Switch checked={enabled} disabled={saving || savingLocation || !hasPickup || pickupLat !== supplier.location_lat || pickupLng !== supplier.location_lng || pickupAddress !== (supplier.physical_address ?? '')} onCheckedChange={updateDelivery} aria-label="Offer marketplace delivery" />
             </div>
           </div>
           <p className="text-xs text-muted-foreground">Only verified supplier-linked drivers or vehicles with current nearby location, active status and sufficient capacity are offered to buyers. A driver already completing another delivery cannot be assigned until that delivery is complete.</p>
