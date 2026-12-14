@@ -2,8 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft } from 'lucide-react';
-import { AlertTriangle, BadgeCheck, Bike, CalendarClock, Loader2, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, BadgeCheck, Bike, CalendarClock, Loader2, ShieldCheck } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
