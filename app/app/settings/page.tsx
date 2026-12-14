@@ -31,7 +31,7 @@ const currencies = ['KES', 'USD', 'UGX', 'TZS', 'RWF', 'ZAR', 'GBP', 'EUR'];
 export default function SettingsPage() {
   const { user, signOut, twoFactorRequired } = useAuth();
   const { t, startTour } = usePreferences();
-  const { farms, farm, setFarm, refreshFarms, isAdmin, isOrgOwner, isPlatformAdmin, platformRole, role, organisation, isSupplier, isDriver, isVeterinarian, subscriptionAccessRestricted } = useFarm();
+  const { farms, farm, setFarm, refreshFarms, isAdmin, isOrgOwner, isPlatformAdmin, platformRole, role, organisation, isSupplier, isDriver, isVeterinarian, subscriptionAccessRestricted, refreshFarms } = useFarm();
   const router = useRouter();
   const searchParams = useSearchParams();
   const [farmName, setFarmName] = useState('');
@@ -403,6 +403,7 @@ export default function SettingsPage() {
           const { data } = await supabase.from('org_subscriptions').select('*, subscription_plans!org_subscriptions_plan_id_fkey(*)').eq('org_id', orgId).maybeSingle();
           if (data) setSubscription(data);
         }
+        await refreshFarms();
         await fetchPaymentHistory();
       } else if (result.status === 'FAILED') {
         setPayStatus('failed');
@@ -418,7 +419,7 @@ export default function SettingsPage() {
       setPayError(t('settings.err.paymentNotCompleted'));
       setPayLoading(false);
     }
-  }, [organisation, farm, fetchPaymentHistory, t]);
+  }, [organisation, farm, fetchPaymentHistory, refreshFarms, t]);
 
   // Cleanup verify timer
   useEffect(() => {
@@ -519,6 +520,7 @@ export default function SettingsPage() {
           const { data } = await supabase.from('org_subscriptions').select('*, subscription_plans!org_subscriptions_plan_id_fkey(*)').eq('org_id', orgId).maybeSingle();
           if (data) setSubscription(data);
         }
+        await refreshFarms();
         await fetchPaymentHistory();
       } else if (payment.status === 'FAILED' || payment.status === 'CANCELLED') {
         setPayStatus('failed');
@@ -607,6 +609,7 @@ export default function SettingsPage() {
         setPayStatus('success');
         const { data } = await supabase.from('org_subscriptions').select('*, subscription_plans!org_subscriptions_plan_id_fkey(*)').eq('org_id', orgId).maybeSingle();
         if (data) setSubscription(data);
+        await refreshFarms();
         await fetchPaymentHistory();
       }
       setPayLoading(false);
@@ -1114,7 +1117,8 @@ export default function SettingsPage() {
                         const currentLimit = Number(current.entitlements?.max_animals?.limit ?? -1);
                         const isDowngrade = targetPrice < currentPrice || (currentLimit === -1 && targetLimit !== -1) || (targetLimit !== -1 && currentLimit !== -1 && targetLimit < currentLimit);
                         setPlanChangeError(''); setPlanChangeMessage('');
-                        if (isDowngrade) {
+                        const pendingChangeDue = subscription.pending_plan_id === selectedPlan && !!subscription.renews_at && new Date(subscription.renews_at).getTime() <= Date.now();
+                        if (isDowngrade && !pendingChangeDue) {
                           setPlanChangeLoading(true);
                           const { data, error } = await supabase.rpc('schedule_plan_change', { p_org_id: orgId, p_plan_id: selectedPlan, p_billing_cycle: billingCycle });
                           if (error || data?.success === false) setPlanChangeError(error?.message || data?.error || 'Could not schedule the downgrade.');
@@ -1137,7 +1141,8 @@ export default function SettingsPage() {
                           const targetLimit = Number(target.entitlements?.max_animals?.limit ?? -1);
                           const currentLimit = Number(subscription.subscription_plans?.entitlements?.max_animals?.limit ?? -1);
                           const lower = targetPrice < currentPrice || (currentLimit === -1 && targetLimit !== -1) || (targetLimit !== -1 && currentLimit !== -1 && targetLimit < currentLimit);
-                          return lower ? 'Schedule downgrade' : 'Upgrade and pay';
+                          const due = subscription.pending_plan_id === selectedPlan && !!subscription.renews_at && new Date(subscription.renews_at).getTime() <= Date.now();
+                          return due ? 'Pay and activate scheduled plan' : lower ? 'Schedule downgrade' : 'Upgrade and pay';
                         })()}
                       </Button>
                     </>
