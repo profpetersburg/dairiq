@@ -1112,11 +1112,13 @@ export default function SettingsPage() {
                         const target = plans.find((p) => p.id === selectedPlan);
                         const current = subscription.subscription_plans;
                         if (!orgId || !target || !current) return;
-                        const targetPrice = Number(billingCycle === 'annual' ? target.annual_price : target.monthly_price);
-                        const currentPrice = Number(subscription.billing_cycle === 'annual' ? current.annual_price : current.monthly_price);
+                        const targetMonthlyEquivalent = Number(billingCycle === 'annual' ? target.annual_price / 12 : target.monthly_price);
+                        const currentMonthlyEquivalent = Number(subscription.billing_cycle === 'annual' ? current.annual_price / 12 : current.monthly_price);
                         const targetLimit = Number(target.entitlements?.max_animals?.limit ?? -1);
                         const currentLimit = Number(current.entitlements?.max_animals?.limit ?? -1);
-                        const isDowngrade = targetPrice < currentPrice || (currentLimit === -1 && targetLimit !== -1) || (targetLimit !== -1 && currentLimit !== -1 && targetLimit < currentLimit);
+                        const lowerCapacity = currentLimit === -1 ? targetLimit !== -1 : targetLimit !== -1 && targetLimit < currentLimit;
+                        const sameCapacity = targetLimit === currentLimit;
+                        const isDowngrade = lowerCapacity || (sameCapacity && targetMonthlyEquivalent < currentMonthlyEquivalent);
                         setPlanChangeError(''); setPlanChangeMessage('');
                         const pendingChangeDueAt = subscription.paid_through_at || subscription.renews_at;
                         const pendingChangeDue = subscription.pending_plan_id === selectedPlan && !!pendingChangeDueAt && new Date(pendingChangeDueAt).getTime() <= Date.now();
@@ -1145,11 +1147,13 @@ export default function SettingsPage() {
                         {(() => {
                           const target = plans.find((p) => p.id === selectedPlan);
                           if (!target) return 'Continue';
-                          const targetPrice = Number(billingCycle === 'annual' ? target.annual_price : target.monthly_price);
-                          const currentPrice = Number(subscription.billing_cycle === 'annual' ? subscription.subscription_plans?.annual_price : subscription.subscription_plans?.monthly_price);
+                          const targetMonthlyEquivalent = Number(billingCycle === 'annual' ? target.annual_price / 12 : target.monthly_price);
+                          const currentMonthlyEquivalent = Number(subscription.billing_cycle === 'annual' ? (subscription.subscription_plans?.annual_price || 0) / 12 : subscription.subscription_plans?.monthly_price || 0);
                           const targetLimit = Number(target.entitlements?.max_animals?.limit ?? -1);
                           const currentLimit = Number(subscription.subscription_plans?.entitlements?.max_animals?.limit ?? -1);
-                          const lower = targetPrice < currentPrice || (currentLimit === -1 && targetLimit !== -1) || (targetLimit !== -1 && currentLimit !== -1 && targetLimit < currentLimit);
+                          const lowerCapacity = currentLimit === -1 ? targetLimit !== -1 : targetLimit !== -1 && targetLimit < currentLimit;
+                          const sameCapacity = targetLimit === currentLimit;
+                          const lower = lowerCapacity || (sameCapacity && targetMonthlyEquivalent < currentMonthlyEquivalent);
                           const dueAt = subscription.paid_through_at || subscription.renews_at;
                           const due = subscription.pending_plan_id === selectedPlan && !!dueAt && new Date(dueAt).getTime() <= Date.now();
                           return due ? 'Pay and activate scheduled plan' : lower ? 'Schedule downgrade' : 'Upgrade and pay';
