@@ -858,7 +858,7 @@ export default function SettingsPage() {
               <div className="rounded-xl border border-destructive/20 bg-destructive/5 p-3 text-sm text-destructive" role="alert">{vetProfileError}</div>
             ) : vetProfile ? (
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="min-w-0"><p className="font-semibold">{vetProfile.full_name}</p><p className="mt-1 text-sm text-muted-foreground">{vetProfile.email || user?.email || 'Veterinary account'}</p></div>
+                <div className="min-w-0"><p className="font-semibold">{vetProfile.full_name}</p><p className="mt-1 text-sm text-muted-foreground">{[vetProfile.phone, vetProfile.registration_number].filter(Boolean).join(' · ') || user?.email || 'Veterinary account'}</p></div>
                 <Badge variant="outline" className={cn('text-xs', vetStatusTone(vetProfile.verification_status))}>{vetProfile.verification_status.replaceAll('_', ' ')}</Badge>
               </div>
             ) : (
