@@ -294,6 +294,23 @@ export default function PlatformAdminPage() {
     fetchAll();
   };
 
+  const handleDeleteOrganisation = async (org: OrgRow) => {
+    if (!isSuperAdmin) return;
+    const confirmation = window.prompt(
+      `Permanently delete "${org.name}"? This removes its memberships and subscription records. Farms will be retained without an organisation link. Organisations with payment history cannot be deleted. Type the exact organisation name to continue.`
+    );
+    if (confirmation !== org.name) return;
+    const { data, error } = await supabase.functions.invoke('platform-account-admin', {
+      body: { action: 'delete_organisation', organisation_id: org.id, reason: 'Deleted from Super Admin organisation management' },
+    });
+    if (error || data?.error) {
+      toast.error(data?.error || error?.message || 'Could not delete organisation.');
+      return;
+    }
+    toast.success('Organisation deleted. Farm records were retained.');
+    await fetchAll();
+  };
+
   const handleReinstateSubscription = async () => {
     if (!reinstateSub || !user) return;
     setReinstateLoading(true);
@@ -624,6 +641,11 @@ export default function PlatformAdminPage() {
                         <><CheckCircle2 className="h-3.5 w-3.5 mr-1" />{t('platform.reactivate')}</>
                       )}
                     </Button>
+                    {isSuperAdmin && (
+                      <Button variant="destructive" size="sm" onClick={() => handleDeleteOrganisation(org)}>
+                        <Trash2 className="h-3.5 w-3.5 mr-1" />Delete
+                      </Button>
+                    )}
                   </div>
                 </div>
               </Card>
@@ -943,6 +965,7 @@ export default function PlatformAdminPage() {
             <AllUsersTab
               onOpenPlatformUsers={() => setActiveTab('superusers')}
               onOpenSecurity={() => setActiveTab('security')}
+              canDeleteAccounts={isSuperAdmin}
             />
           </TabsContent>
         )}
