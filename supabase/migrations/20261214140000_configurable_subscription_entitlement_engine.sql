@@ -248,6 +248,11 @@ BEGIN
     RETURN jsonb_build_object('allowed', false, 'used', 0, 'reason', 'The configured entitlement limit is invalid.');
   END IF;
 
+  IF p_units > v_limit THEN
+    RETURN jsonb_build_object('allowed', false, 'limit', v_limit, 'used', 0, 'remaining', 0, 'period', v_period,
+      'reason', 'Your plan limit has been reached. Upgrade your plan to continue.');
+  END IF;
+
   v_period_start := CASE v_period
     WHEN 'DAY' THEN date_trunc('day', now())
     WHEN 'YEAR' THEN date_trunc('year', now())
@@ -255,15 +260,15 @@ BEGIN
     ELSE date_trunc('month', now())
   END;
 
-  INSERT INTO public.org_entitlement_usage AS usage (
+  INSERT INTO public.org_entitlement_usage AS current_usage (
     org_id, entitlement_key, period_start, usage_count, updated_at
   )
   VALUES (p_org_id, v_key, v_period_start, p_units, now())
   ON CONFLICT (org_id, entitlement_key, period_start)
   DO UPDATE SET
-    usage_count = usage.usage_count + EXCLUDED.usage_count,
+    usage_count = current_usage.usage_count + EXCLUDED.usage_count,
     updated_at = now()
-  WHERE usage.usage_count + EXCLUDED.usage_count <= v_limit
+  WHERE current_usage.usage_count + EXCLUDED.usage_count <= v_limit
   RETURNING usage_count INTO v_usage;
 
   IF NOT FOUND THEN
