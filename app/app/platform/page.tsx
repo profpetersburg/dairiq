@@ -1515,11 +1515,16 @@ export default function PlatformAdminPage() {
                   </Button>
                 </div>
                 {editPlanImpact && (
+                  <>
+                  {editPlanImpactSignature !== JSON.stringify(editPlan.entitlements || {}) && (
+                    <p className="text-xs font-medium text-warning">Entitlements changed since this preview. Run the preview again before saving.</p>
+                  )}
                   <div className="grid gap-2 sm:grid-cols-2">
                     <div className="rounded-md bg-muted/50 p-2"><p className="text-xs text-muted-foreground">Active subscribers</p><p className="text-lg font-semibold">{editPlanImpact.active_subscribers ?? 0}</p></div>
                     <div className="rounded-md bg-muted/50 p-2"><p className="text-xs text-muted-foreground">Potentially over limit</p><p className="text-lg font-semibold">{editPlanImpact.affected_organisations ?? 0}</p></div>
                     <p className="sm:col-span-2 text-xs text-muted-foreground">{editPlanImpact.preview_scope}</p>
                   </div>
+                  </>
                 )}
               </div>
 
@@ -1533,7 +1538,7 @@ export default function PlatformAdminPage() {
           )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditPlan(null)}>{t('common.cancel')}</Button>
-            <Button onClick={handleSavePlan} disabled={editPlanLoading || !editPlan?.name}>
+            <Button onClick={handleSavePlan} disabled={editPlanLoading || !editPlan?.name || !editPlanImpactSignature || editPlanImpactSignature !== JSON.stringify(editPlan.entitlements || {})}>
               {editPlanLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4 mr-1.5" />}
               {editPlan?.id ? t('platform.saveChanges') : t('platform.createPlan')}
             </Button>
