@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Building2, Search, Shield, Users, Store, Truck, Stethoscope, Mail, Phone, Clock, ChevronLeft, ChevronRight, ShieldCheck, AlertTriangle } from 'lucide-react';
+import { Building2, Search, Shield, Users, Store, Truck, Stethoscope, Mail, Phone, Clock, ChevronLeft, ChevronRight, ShieldCheck, AlertTriangle, Trash2, UserX, UserCheck } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -58,6 +58,8 @@ export default function AllUsersTab({
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [actionUserId, setActionUserId] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -85,7 +87,33 @@ export default function AllUsersTab({
       active = false;
       clearTimeout(timer);
     };
-  }, [search, page]);
+  }, [search, page, refreshKey]);
+
+
+  const runUserAction = async (person: DirectoryUser, action: 'deactivate_user' | 'reactivate_user' | 'delete_user') => {
+    const label = person.display_name || person.email || person.user_id;
+    const promptText = action === 'delete_user'
+      ? `Permanently delete the login account for ${label}? This cannot be undone. Historical business and audit records are retained. Type "${person.email || person.user_id}" to confirm.`
+      : action === 'deactivate_user'
+        ? `Deactivate ${label}? They will immediately lose access. Their records remain available for audit and the account can be reactivated.`
+        : `Reactivate ${label} and restore sign-in access?`;
+    const confirmation = action === 'delete_user'
+      ? window.prompt(promptText)
+      : window.confirm(promptText) ? 'confirmed' : null;
+    if (confirmation !== (action === 'delete_user' ? (person.email || person.user_id) : 'confirmed')) return;
+
+    setActionUserId(person.user_id);
+    const { data, error: invokeError } = await supabase.functions.invoke('platform-account-admin', {
+      body: { action, user_id: person.user_id, reason: `${action} from Super Admin user management` },
+    });
+    setActionUserId(null);
+    if (invokeError || data?.error) {
+      toast.error(data?.error || invokeError?.message || 'Could not update this user.');
+      return;
+    }
+    toast.success(action === 'delete_user' ? 'User login account permanently deleted.' : action === 'deactivate_user' ? 'User deactivated. Audit and business records were retained.' : 'User reactivated.');
+    setRefreshKey((value) => value + 1);
+  };
 
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
@@ -150,6 +178,18 @@ export default function AllUsersTab({
                   </div>
                   <div className="flex flex-wrap gap-2 sm:justify-end">
                     {person.platform_role && <Button size="sm" variant="outline" onClick={onOpenPlatformUsers}><ShieldCheck className="mr-1.5 h-4 w-4" />Platform access</Button>}
+                    {person.is_banned ? (
+                      <Button size="sm" variant="outline" disabled={actionUserId === person.user_id} onClick={() => runUserAction(person, 'reactivate_user')}>
+                        <UserCheck className="mr-1.5 h-4 w-4" />Reactivate
+                      </Button>
+                    ) : (
+                      <Button size="sm" variant="outline" disabled={actionUserId === person.user_id || person.user_id === ''} onClick={() => runUserAction(person, 'deactivate_user')}>
+                        <UserX className="mr-1.5 h-4 w-4" />Deactivate
+                      </Button>
+                    )}
+                    <Button size="sm" variant="destructive" disabled={actionUserId === person.user_id} onClick={() => runUserAction(person, 'delete_user')}>
+                      <Trash2 className="mr-1.5 h-4 w-4" />Delete account
+                    </Button>
                     {(person.organisations?.length > 0 || person.farms?.length > 0) && <Button size="sm" variant="outline" onClick={onOpenSecurity}><Building2 className="mr-1.5 h-4 w-4" />Membership security</Button>}
                     {person.supplier && <Button size="sm" variant="outline" asChild><Link href="/app/platform/marketplace"><Store className="mr-1.5 h-4 w-4" />Supplier</Link></Button>}
                     {person.driver && <Button size="sm" variant="outline" asChild><Link href="/app/platform/marketplace"><Truck className="mr-1.5 h-4 w-4" />Driver</Link></Button>}
