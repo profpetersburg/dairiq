@@ -174,6 +174,8 @@ export default function PlatformAdminPage() {
   const [editPlan, setEditPlan] = useState<PlanRow | null>(null);
   const [editPlanLoading, setEditPlanLoading] = useState(false);
   const [editPlanError, setEditPlanError] = useState('');
+  const [editPlanImpact, setEditPlanImpact] = useState<any>(null);
+  const [editPlanImpactLoading, setEditPlanImpactLoading] = useState(false);
   const [deletePlan, setDeletePlan] = useState<PlanRow | null>(null);
   const [deletePlanLoading, setDeletePlanLoading] = useState(false);
   const [reinstateSub, setReinstateSub] = useState<SubscriptionRow | null>(null);
@@ -370,6 +372,23 @@ export default function PlatformAdminPage() {
     setEditPlan(null);
     setEditPlanLoading(false);
     fetchAll();
+  };
+
+  const handlePreviewEditPlan = async () => {
+    if (!editPlan) return;
+    if (!editPlan.id) {
+      setEditPlanImpact({ active_subscribers: 0, affected_organisations: 0, affected_by_entitlement: {}, preview_scope: 'A new plan has no current subscribers. Save it first, then preview its impact once organisations are assigned.' });
+      return;
+    }
+    setEditPlanImpactLoading(true);
+    setEditPlanImpact(null);
+    const { data, error } = await supabase.rpc('get_plan_entitlement_impact', {
+      p_plan_id: editPlan.id,
+      p_entitlements: editPlan.entitlements || {},
+    });
+    if (error) toast.error('Could not calculate the impact of these changes.');
+    else setEditPlanImpact(data);
+    setEditPlanImpactLoading(false);
   };
 
   const handleDeletePlan = async () => {
@@ -1486,6 +1505,26 @@ export default function PlatformAdminPage() {
                     </p>
                   )}
                 </div>
+              </div>
+
+              <div className="space-y-2 rounded-lg border border-border p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-medium">Existing customer impact</p>
+                    <p className="text-xs text-muted-foreground">Preview the unsaved entitlement values against organisations currently on this plan.</p>
+                  </div>
+                  <Button type="button" size="sm" variant="outline" onClick={handlePreviewEditPlan} disabled={editPlanImpactLoading}>
+                    {editPlanImpactLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Eye className="mr-2 h-4 w-4" />}
+                    Preview changes
+                  </Button>
+                </div>
+                {editPlanImpact && (
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <div className="rounded-md bg-muted/50 p-2"><p className="text-xs text-muted-foreground">Active subscribers</p><p className="text-lg font-semibold">{editPlanImpact.active_subscribers ?? 0}</p></div>
+                    <div className="rounded-md bg-muted/50 p-2"><p className="text-xs text-muted-foreground">Potentially over limit</p><p className="text-lg font-semibold">{editPlanImpact.affected_organisations ?? 0}</p></div>
+                    <p className="sm:col-span-2 text-xs text-muted-foreground">{editPlanImpact.preview_scope}</p>
+                  </div>
+                )}
               </div>
 
               {editPlanError && (
