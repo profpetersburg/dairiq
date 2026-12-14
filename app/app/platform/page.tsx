@@ -175,6 +175,7 @@ export default function PlatformAdminPage() {
   const [editPlanLoading, setEditPlanLoading] = useState(false);
   const [editPlanError, setEditPlanError] = useState('');
   const [editPlanImpact, setEditPlanImpact] = useState<any>(null);
+  const [editPlanImpactSignature, setEditPlanImpactSignature] = useState<string | null>(null);
   const [editPlanImpactLoading, setEditPlanImpactLoading] = useState(false);
   const [deletePlan, setDeletePlan] = useState<PlanRow | null>(null);
   const [deletePlanLoading, setDeletePlanLoading] = useState(false);
@@ -318,6 +319,10 @@ export default function PlatformAdminPage() {
 
   const handleSavePlan = async () => {
     if (!editPlan || !user) return;
+    if (!editPlanImpactSignature || editPlanImpactSignature !== JSON.stringify(editPlan.entitlements || {})) {
+      setEditPlanError('Preview the current entitlement settings before saving this plan.');
+      return;
+    }
     setEditPlanLoading(true);
     setEditPlanError('');
 
@@ -363,17 +368,22 @@ export default function PlatformAdminPage() {
   const handlePreviewEditPlan = async () => {
     if (!editPlan) return;
     if (!editPlan.id) {
-      setEditPlanImpact({ active_subscribers: 0, affected_organisations: 0, affected_by_entitlement: {}, preview_scope: 'A new plan has no current subscribers. Save it first, then preview its impact once organisations are assigned.' });
+      setEditPlanImpact({ active_subscribers: 0, affected_organisations: 0, affected_by_entitlement: {}, preview_scope: 'A new plan has no current subscribers. Preview again after organisations are assigned.' });
+      setEditPlanImpactSignature(JSON.stringify(editPlan.entitlements || {}));
       return;
     }
     setEditPlanImpactLoading(true);
     setEditPlanImpact(null);
+    setEditPlanImpactSignature(null);
     const { data, error } = await supabase.rpc('get_plan_entitlement_impact', {
       p_plan_id: editPlan.id,
       p_entitlements: editPlan.entitlements || {},
     });
     if (error) toast.error('Could not calculate the impact of these changes.');
-    else setEditPlanImpact(data);
+    else {
+      setEditPlanImpact(data);
+      setEditPlanImpactSignature(JSON.stringify(editPlan.entitlements || {}));
+    }
     setEditPlanImpactLoading(false);
   };
 
@@ -807,7 +817,7 @@ export default function PlatformAdminPage() {
           )}
           {isSuperAdmin && (
             <div className="flex justify-end">
-              <Button size="sm" onClick={() => { setEditPlan({ id: '', name: '', description: '', monthly_price: 0, annual_price: 0, currency: 'KES', is_active: true, entitlements: {} } as PlanRow); setEditPlanError(''); }}>
+              <Button size="sm" onClick={() => { setEditPlan({ id: '', name: '', description: '', monthly_price: 0, annual_price: 0, currency: 'KES', is_active: true, entitlements: {} } as PlanRow); setEditPlanError(''); setEditPlanImpact(null); setEditPlanImpactSignature(null); }}>
                 <Pencil className="h-4 w-4 mr-1.5" />
                 {t('platform.newPlan')}
               </Button>
@@ -835,7 +845,7 @@ export default function PlatformAdminPage() {
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => { setEditPlan({ ...plan }); setEditPlanError(''); }}
+                        onClick={() => { setEditPlan({ ...plan }); setEditPlanError(''); setEditPlanImpact(null); setEditPlanImpactSignature(null); }}
                       >
                         <Pencil className="h-3.5 w-3.5 mr-1" />
                         {t('platform.editPlan')}
@@ -1497,7 +1507,7 @@ export default function PlatformAdminPage() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p className="text-sm font-medium">Existing customer impact</p>
-                    <p className="text-xs text-muted-foreground">Preview the unsaved entitlement values against organisations currently on this plan.</p>
+                    <p className="text-xs text-muted-foreground">Preview the unsaved entitlement values against organisations currently on this plan. Any entitlement change requires a fresh preview before saving.</p>
                   </div>
                   <Button type="button" size="sm" variant="outline" onClick={handlePreviewEditPlan} disabled={editPlanImpactLoading}>
                     {editPlanImpactLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Eye className="mr-2 h-4 w-4" />}
