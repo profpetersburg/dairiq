@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import {
-  Wallet, Loader2, ArrowDownToLine, CheckCircle2, Clock, XCircle, Banknote,
+  Wallet, Loader2, ArrowDownToLine, CheckCircle2, Clock, XCircle, Banknote, AlertTriangle,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -64,6 +64,7 @@ export function DriverPayoutRequest() {
   const [balance, setBalance] = useState<DriverAvailableBalance | null>(null);
   const [payouts, setPayouts] = useState<DriverPayoutRequest[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -80,6 +81,7 @@ export function DriverPayoutRequest() {
 
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadError('');
     try {
       const [bal, hist] = await Promise.all([
         fetchDriverAvailableBalance(),
@@ -87,10 +89,13 @@ export function DriverPayoutRequest() {
       ]);
       setBalance(bal);
       setPayouts(hist);
-    } catch {
-      // Non-fatal
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Your payout balance could not be loaded. Please refresh and try again.';
+      setLoadError(message);
+      setBalance(null);
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   }, []);
 
   useEffect(() => {
@@ -114,6 +119,10 @@ export function DriverPayoutRequest() {
     const parsedAmount = Number(amount);
     if (!parsedAmount || parsedAmount <= 0) {
       setFormError(t('mp.drv.payoutAmountInvalid'));
+      return;
+    }
+    if (balance && parsedAmount > balance.available_balance) {
+      setFormError(`Withdrawal amount is too high. You entered ${formatMoney(parsedAmount, currency)}, but your available balance is ${formatMoney(balance.available_balance, currency)}. Reduce the amount and try again.`);
       return;
     }
     if (!accountHolderName.trim() || accountHolderName.trim().length < 2) {
@@ -145,10 +154,14 @@ export function DriverPayoutRequest() {
       setDialogOpen(false);
       await load();
     } catch (err) {
-      const message = err instanceof Error ? err.message : t('mp.drv.payoutFailed');
-      setFormError(message);
+      const rawMessage = err instanceof Error ? err.message : t('mp.drv.payoutFailed');
+      const legacyBalanceError = rawMessage.match(/Requested amount ([0-9,.]+) exceeds your available balance of ([0-9,.]+)/i);
+      setFormError(legacyBalanceError
+        ? `Withdrawal amount is too high. You requested KES ${legacyBalanceError[1]}, but your available balance is KES ${legacyBalanceError[2]}. Reduce the amount and try again.`
+        : rawMessage || t('mp.drv.payoutFailed'));
+    } finally {
+      setSubmitting(false);
     }
-    setSubmitting(false);
   };
 
   if (loading) {
@@ -164,7 +177,8 @@ export function DriverPayoutRequest() {
 
   const available = balance?.available_balance ?? 0;
   const currency = balance?.currency ?? 'KES';
-  const canRequest = available > 0;
+  const canRequest = Boolean(balance) && available > 0 && !loadError;
+  const amountExceedsBalance = amount.trim() !== '' && Number.isFinite(Number(amount)) && Number(amount) > available;
 
   return (
     <div className="space-y-4">
@@ -183,6 +197,13 @@ export function DriverPayoutRequest() {
               {t('mp.drv.requestPayout')}
             </Button>
           </div>
+
+          {loadError && (
+            <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive" role="alert">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+              <span>Unable to load your current payout balance: {loadError}. Refresh the page before requesting a withdrawal.</span>
+            </div>
+          )}
 
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="rounded-lg border border-border bg-muted/30 p-3">
@@ -271,13 +292,19 @@ export function DriverPayoutRequest() {
               <Input
                 id="payout-amount"
                 type="number"
-                inputMode="numeric"
-                min="1"
-                step="1"
+                inputMode="decimal"
+                min="0.01"
+                step="0.01"
                 placeholder={t('mp.drv.payoutAmountPlaceholder')}
                 value={amount}
-                onChange={(e) => setAmount(e.target.value)}
+                aria-invalid={amountExceedsBalance || Boolean(formError)}
+                onChange={(e) => { setAmount(e.target.value); setFormError(''); }}
               />
+              {amountExceedsBalance && (
+                <p className="text-sm text-destructive" role="alert">
+                  This amount exceeds your available balance by {formatMoney(Number(amount) - available, currency)}. The maximum you can withdraw is {formatMoney(available, currency)}.
+                </p>
+              )}
               <p className="text-xs text-muted-foreground">
                 {t('mp.drv.availableBalance')}: {formatMoney(available, currency)}
               </p>
@@ -373,7 +400,7 @@ export function DriverPayoutRequest() {
             <Button variant="outline" onClick={() => setDialogOpen(false)}>
               {t('mp.drv.payoutCancel')}
             </Button>
-            <Button disabled={submitting} onClick={submit}>
+            <Button disabled={submitting || amountExceedsBalance || !balance} onClick={submit}>
               {submitting && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden />}
               {t('mp.drv.payoutSubmit')}
             </Button>
