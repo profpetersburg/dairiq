@@ -12,6 +12,7 @@ import {
 import MessageTester from './message-tester';
 import AllUsersTab from './all-users-tab';
 import CorporateContentSettings from './corporate-content-settings';
+import EntitlementManagement from './entitlement-management';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -40,6 +41,16 @@ type OrgRow = {
   country: string;
   currency: string;
   created_at: string;
+};
+
+type EntitlementDefinition = {
+  entitlement_key: string;
+  display_name: string;
+  description: string;
+  entitlement_type: 'BOOLEAN' | 'QUOTA' | 'LIMIT';
+  unit: string;
+  default_period: 'DAY' | 'MONTH' | 'YEAR' | 'LIFETIME';
+  is_active: boolean;
 };
 
 type PlanRow = {
@@ -148,6 +159,7 @@ export default function PlatformAdminPage() {
   const searchParams = useSearchParams();
   const [orgs, setOrgs] = useState<OrgRow[]>([]);
   const [plans, setPlans] = useState<PlanRow[]>([]);
+  const [entitlementDefinitions, setEntitlementDefinitions] = useState<EntitlementDefinition[]>([]);
   const [subscriptions, setSubscriptions] = useState<SubscriptionRow[]>([]);
   const [payments, setPayments] = useState<PaymentRow[]>([]);
   const [paymentFilter, setPaymentFilter] = useState<string>('ALL');
@@ -162,6 +174,9 @@ export default function PlatformAdminPage() {
   const [editPlan, setEditPlan] = useState<PlanRow | null>(null);
   const [editPlanLoading, setEditPlanLoading] = useState(false);
   const [editPlanError, setEditPlanError] = useState('');
+  const [editPlanImpact, setEditPlanImpact] = useState<any>(null);
+  const [editPlanImpactSignature, setEditPlanImpactSignature] = useState<string | null>(null);
+  const [editPlanImpactLoading, setEditPlanImpactLoading] = useState(false);
   const [deletePlan, setDeletePlan] = useState<PlanRow | null>(null);
   const [deletePlanLoading, setDeletePlanLoading] = useState(false);
   const [reinstateSub, setReinstateSub] = useState<SubscriptionRow | null>(null);
@@ -304,6 +319,10 @@ export default function PlatformAdminPage() {
 
   const handleSavePlan = async () => {
     if (!editPlan || !user) return;
+    if (!editPlanImpactSignature || editPlanImpactSignature !== JSON.stringify(editPlan.entitlements || {})) {
+      setEditPlanError('Preview the current entitlement settings before saving this plan.');
+      return;
+    }
     setEditPlanLoading(true);
     setEditPlanError('');
 
@@ -339,11 +358,34 @@ export default function PlatformAdminPage() {
       entity_type: 'subscription_plans',
       entity_id: editPlan.id || null,
       reason: `${editPlan.id ? 'Updated' : 'Created'} plan "${editPlan.name}" — monthly: ${editPlan.monthly_price}, annual: ${editPlan.annual_price}`,
-      new_value: JSON.stringify(payload),
+      previous_value: editPlan.id ? plans.find((plan) => plan.id === editPlan.id) || null : null,
+      new_value: payload,
     });
     setEditPlan(null);
     setEditPlanLoading(false);
     fetchAll();
+  };
+
+  const handlePreviewEditPlan = async () => {
+    if (!editPlan) return;
+    if (!editPlan.id) {
+      setEditPlanImpact({ active_subscribers: 0, affected_organisations: 0, affected_by_entitlement: {}, preview_scope: 'A new plan has no current subscribers. Preview again after organisations are assigned.' });
+      setEditPlanImpactSignature(JSON.stringify(editPlan.entitlements || {}));
+      return;
+    }
+    setEditPlanImpactLoading(true);
+    setEditPlanImpact(null);
+    setEditPlanImpactSignature(null);
+    const { data, error } = await supabase.rpc('get_plan_entitlement_impact', {
+      p_plan_id: editPlan.id,
+      p_entitlements: editPlan.entitlements || {},
+    });
+    if (error) toast.error('Could not calculate the impact of these changes.');
+    else {
+      setEditPlanImpact(data);
+      setEditPlanImpactSignature(JSON.stringify(editPlan.entitlements || {}));
+    }
+    setEditPlanImpactLoading(false);
   };
 
   const handleDeletePlan = async () => {
@@ -761,6 +803,13 @@ export default function PlatformAdminPage() {
 
         {/* Plans */}
         <TabsContent value="plans" className="space-y-3">
+          {isSuperAdmin && (
+            <EntitlementManagement
+              plans={plans.map((plan) => ({ id: plan.id, name: plan.name, entitlements: plan.entitlements }))}
+              isSuperAdmin={isSuperAdmin}
+              onDefinitionsChange={setEntitlementDefinitions}
+            />
+          )}
           {!isSuperAdmin && (
             <div className="flex items-start gap-2 rounded-lg border border-warning/20 bg-warning/5 px-3 py-2">
               <Info className="h-4 w-4 text-warning shrink-0 mt-0.5" />
@@ -769,7 +818,7 @@ export default function PlatformAdminPage() {
           )}
           {isSuperAdmin && (
             <div className="flex justify-end">
-              <Button size="sm" onClick={() => { setEditPlan({ id: '', name: '', description: '', monthly_price: 0, annual_price: 0, currency: 'KES', is_active: true, entitlements: {} } as PlanRow); setEditPlanError(''); }}>
+              <Button size="sm" onClick={() => { setEditPlan({ id: '', name: '', description: '', monthly_price: 0, annual_price: 0, currency: 'KES', is_active: true, entitlements: {} } as PlanRow); setEditPlanError(''); setEditPlanImpact(null); setEditPlanImpactSignature(null); }}>
                 <Pencil className="h-4 w-4 mr-1.5" />
                 {t('platform.newPlan')}
               </Button>
@@ -797,7 +846,7 @@ export default function PlatformAdminPage() {
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => { setEditPlan({ ...plan }); setEditPlanError(''); }}
+                        onClick={() => { setEditPlan({ ...plan }); setEditPlanError(''); setEditPlanImpact(null); setEditPlanImpactSignature(null); }}
                       >
                         <Pencil className="h-3.5 w-3.5 mr-1" />
                         {t('platform.editPlan')}
@@ -1314,23 +1363,32 @@ export default function PlatformAdminPage() {
               <div className="space-y-3">
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                   <Label>{t('platform.planFeatures')}</Label>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      const newKey = `feature_${Date.now()}`;
+                  <Select
+                    value=""
+                    onValueChange={(newKey) => {
+                      const definition = entitlementDefinitions.find((item) => item.entitlement_key === newKey);
+                      if (!definition || editPlan.entitlements?.[newKey]) return;
                       setEditPlan({
                         ...editPlan,
                         entitlements: {
                           ...editPlan.entitlements,
-                          [newKey]: { enabled: true, limit: 0, unit: '' },
+                          [newKey]: {
+                            enabled: true,
+                            limit: definition.entitlement_type === 'BOOLEAN' ? -1 : 0,
+                            unit: definition.unit,
+                            period: definition.default_period,
+                          },
                         },
                       });
                     }}
                   >
-                    <Plus className="h-3.5 w-3.5 mr-1" />
-                    {t('platform.addFeature')}
-                  </Button>
+                    <SelectTrigger className="w-full sm:w-64"><SelectValue placeholder="Add from catalogue" /></SelectTrigger>
+                    <SelectContent>
+                      {entitlementDefinitions.filter((item) => item.is_active && !editPlan.entitlements?.[item.entitlement_key]).map((item) => (
+                        <SelectItem key={item.entitlement_key} value={item.entitlement_key}>{item.display_name} · {item.entitlement_key}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
                 <p className="text-xs text-muted-foreground">
                   {t('platform.featuresHint')}
@@ -1340,18 +1398,12 @@ export default function PlatformAdminPage() {
                     <div key={key} className="flex items-start gap-2 rounded-lg border border-border p-3">
                       <div className="flex-1 space-y-2">
                         <div className="flex items-center gap-2">
-                          <Input
-                            value={key.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}
-                            onChange={(e) => {
-                              const newKey = e.target.value.toLowerCase().replace(/\s+/g, '_');
-                              const updated = { ...editPlan.entitlements };
-                              delete updated[key];
-                              updated[newKey] = val;
-                              setEditPlan({ ...editPlan, entitlements: updated });
-                            }}
-                            placeholder={t('platform.featureName')}
-                            className="text-sm"
-                          />
+                          <div className="min-w-0 flex-1">
+                            <p className="text-sm font-medium">
+                              {entitlementDefinitions.find((item) => item.entitlement_key === key)?.display_name || key.replace(/_/g, ' ')}
+                            </p>
+                            <p className="text-xs font-mono text-muted-foreground">{key}</p>
+                          </div>
                           <label className="flex items-center gap-1 text-xs text-muted-foreground shrink-0">
                             <input
                               type="checkbox"
@@ -1370,37 +1422,59 @@ export default function PlatformAdminPage() {
                             {t('platform.on')}
                           </label>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <Input
-                            type="number"
-                            value={val.limit ?? 0}
-                            onChange={(e) => {
-                              setEditPlan({
+                        {entitlementDefinitions.find((item) => item.entitlement_key === key)?.entitlement_type === 'BOOLEAN' ? (
+                          <p className="text-xs text-muted-foreground">Feature access only — no usage quota or resource limit.</p>
+                        ) : (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Input
+                              type="number"
+                              value={val.limit ?? 0}
+                              onChange={(e) => {
+                                setEditPlan({
+                                  ...editPlan,
+                                  entitlements: {
+                                    ...editPlan.entitlements,
+                                    [key]: { ...val, limit: parseInt(e.target.value) || 0 },
+                                  },
+                                });
+                              }}
+                              placeholder={t('platform.limitPlaceholder')}
+                              className="text-sm w-40"
+                            />
+                            <Input
+                              value={val.unit || ''}
+                              onChange={(e) => {
+                                setEditPlan({
+                                  ...editPlan,
+                                  entitlements: {
+                                    ...editPlan.entitlements,
+                                    [key]: { ...val, unit: e.target.value },
+                                  },
+                                });
+                              }}
+                              placeholder={t('platform.unitPlaceholder')}
+                              className="text-sm flex-1"
+                            />
+                            <Select
+                              value={String(val.period || 'MONTH').toUpperCase()}
+                              onValueChange={(period) => setEditPlan({
                                 ...editPlan,
                                 entitlements: {
                                   ...editPlan.entitlements,
-                                  [key]: { ...val, limit: parseInt(e.target.value) || 0 },
+                                  [key]: { ...val, period },
                                 },
-                              });
-                            }}
-                            placeholder={t('platform.limitPlaceholder')}
-                            className="text-sm w-40"
-                          />
-                          <Input
-                            value={val.unit || ''}
-                            onChange={(e) => {
-                              setEditPlan({
-                                ...editPlan,
-                                entitlements: {
-                                  ...editPlan.entitlements,
-                                  [key]: { ...val, unit: e.target.value },
-                                },
-                              });
-                            }}
-                            placeholder={t('platform.unitPlaceholder')}
-                            className="text-sm flex-1"
-                          />
-                        </div>
+                              })}
+                            >
+                              <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="DAY">Daily</SelectItem>
+                                <SelectItem value="MONTH">Monthly</SelectItem>
+                                <SelectItem value="YEAR">Yearly</SelectItem>
+                                <SelectItem value="LIFETIME">Lifetime</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        )}
                       </div>
                       <Button
                         variant="ghost"
@@ -1424,6 +1498,31 @@ export default function PlatformAdminPage() {
                 </div>
               </div>
 
+              <div className="space-y-2 rounded-lg border border-border p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-medium">Existing customer impact</p>
+                    <p className="text-xs text-muted-foreground">Preview the unsaved entitlement values against organisations currently on this plan. Any entitlement change requires a fresh preview before saving.</p>
+                  </div>
+                  <Button type="button" size="sm" variant="outline" onClick={handlePreviewEditPlan} disabled={editPlanImpactLoading}>
+                    {editPlanImpactLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Eye className="mr-2 h-4 w-4" />}
+                    Preview changes
+                  </Button>
+                </div>
+                {editPlanImpact && (
+                  <>
+                  {editPlanImpactSignature !== JSON.stringify(editPlan.entitlements || {}) && (
+                    <p className="text-xs font-medium text-warning">Entitlements changed since this preview. Run the preview again before saving.</p>
+                  )}
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <div className="rounded-md bg-muted/50 p-2"><p className="text-xs text-muted-foreground">Active subscribers</p><p className="text-lg font-semibold">{editPlanImpact.active_subscribers ?? 0}</p></div>
+                    <div className="rounded-md bg-muted/50 p-2"><p className="text-xs text-muted-foreground">Potentially over limit</p><p className="text-lg font-semibold">{editPlanImpact.affected_organisations ?? 0}</p></div>
+                    <p className="sm:col-span-2 text-xs text-muted-foreground">{editPlanImpact.preview_scope}</p>
+                  </div>
+                  </>
+                )}
+              </div>
+
               {editPlanError && (
                 <div className="flex items-center gap-2 rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2">
                   <AlertTriangle className="h-4 w-4 text-destructive shrink-0" />
@@ -1434,7 +1533,7 @@ export default function PlatformAdminPage() {
           )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditPlan(null)}>{t('common.cancel')}</Button>
-            <Button onClick={handleSavePlan} disabled={editPlanLoading || !editPlan?.name}>
+            <Button onClick={handleSavePlan} disabled={editPlanLoading || !editPlan?.name || !editPlanImpactSignature || editPlanImpactSignature !== JSON.stringify(editPlan.entitlements || {})}>
               {editPlanLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4 mr-1.5" />}
               {editPlan?.id ? t('platform.saveChanges') : t('platform.createPlan')}
             </Button>
