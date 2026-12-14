@@ -12,6 +12,7 @@ import {
 import MessageTester from './message-tester';
 import AllUsersTab from './all-users-tab';
 import CorporateContentSettings from './corporate-content-settings';
+import EntitlementManagement from './entitlement-management';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -40,6 +41,16 @@ type OrgRow = {
   country: string;
   currency: string;
   created_at: string;
+};
+
+type EntitlementDefinition = {
+  entitlement_key: string;
+  display_name: string;
+  description: string;
+  entitlement_type: 'BOOLEAN' | 'QUOTA' | 'LIMIT';
+  unit: string;
+  default_period: 'DAY' | 'MONTH' | 'YEAR' | 'LIFETIME';
+  is_active: boolean;
 };
 
 type PlanRow = {
@@ -148,6 +159,7 @@ export default function PlatformAdminPage() {
   const searchParams = useSearchParams();
   const [orgs, setOrgs] = useState<OrgRow[]>([]);
   const [plans, setPlans] = useState<PlanRow[]>([]);
+  const [entitlementDefinitions, setEntitlementDefinitions] = useState<EntitlementDefinition[]>([]);
   const [subscriptions, setSubscriptions] = useState<SubscriptionRow[]>([]);
   const [payments, setPayments] = useState<PaymentRow[]>([]);
   const [paymentFilter, setPaymentFilter] = useState<string>('ALL');
@@ -245,6 +257,20 @@ export default function PlatformAdminPage() {
   }, []);
 
   useEffect(() => { if (isPlatformAdmin) fetchAll(); }, [fetchAll, isPlatformAdmin]);
+
+  useEffect(() => {
+    if (!isSuperAdmin) return;
+    let active = true;
+    supabase.from('subscription_entitlement_definitions')
+      .select('entitlement_key, display_name, description, entitlement_type, unit, default_period, is_active')
+      .order('display_name')
+      .then(({ data, error }) => {
+        if (!active) return;
+        if (error) { console.error('Entitlement catalogue load failed:', error.message); return; }
+        setEntitlementDefinitions((data ?? []) as EntitlementDefinition[]);
+      });
+    return () => { active = false; };
+  }, [isSuperAdmin]);
 
   useEffect(() => {
     const section = searchParams.get('section');
@@ -761,6 +787,13 @@ export default function PlatformAdminPage() {
 
         {/* Plans */}
         <TabsContent value="plans" className="space-y-3">
+          {isSuperAdmin && (
+            <EntitlementManagement
+              plans={plans.map((plan) => ({ id: plan.id, name: plan.name, entitlements: plan.entitlements }))}
+              isSuperAdmin={isSuperAdmin}
+              onDefinitionsChange={setEntitlementDefinitions}
+            />
+          )}
           {!isSuperAdmin && (
             <div className="flex items-start gap-2 rounded-lg border border-warning/20 bg-warning/5 px-3 py-2">
               <Info className="h-4 w-4 text-warning shrink-0 mt-0.5" />
@@ -1324,23 +1357,32 @@ export default function PlatformAdminPage() {
               <div className="space-y-3">
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                   <Label>{t('platform.planFeatures')}</Label>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      const newKey = `feature_${Date.now()}`;
+                  <Select
+                    value=""
+                    onValueChange={(newKey) => {
+                      const definition = entitlementDefinitions.find((item) => item.entitlement_key === newKey);
+                      if (!definition || editPlan.entitlements?.[newKey]) return;
                       setEditPlan({
                         ...editPlan,
                         entitlements: {
                           ...editPlan.entitlements,
-                          [newKey]: { enabled: true, limit: 0, unit: '', period: 'MONTH' },
+                          [newKey]: {
+                            enabled: true,
+                            limit: definition.entitlement_type === 'BOOLEAN' ? -1 : 0,
+                            unit: definition.unit,
+                            period: definition.default_period,
+                          },
                         },
                       });
                     }}
                   >
-                    <Plus className="h-3.5 w-3.5 mr-1" />
-                    {t('platform.addFeature')}
-                  </Button>
+                    <SelectTrigger className="w-full sm:w-64"><SelectValue placeholder="Add from catalogue" /></SelectTrigger>
+                    <SelectContent>
+                      {entitlementDefinitions.filter((item) => item.is_active && !editPlan.entitlements?.[item.entitlement_key]).map((item) => (
+                        <SelectItem key={item.entitlement_key} value={item.entitlement_key}>{item.display_name} · {item.entitlement_key}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
                 <p className="text-xs text-muted-foreground">
                   {t('platform.featuresHint')}
@@ -1350,18 +1392,12 @@ export default function PlatformAdminPage() {
                     <div key={key} className="flex items-start gap-2 rounded-lg border border-border p-3">
                       <div className="flex-1 space-y-2">
                         <div className="flex items-center gap-2">
-                          <Input
-                            value={key.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}
-                            onChange={(e) => {
-                              const newKey = e.target.value.toLowerCase().replace(/\s+/g, '_');
-                              const updated = { ...editPlan.entitlements };
-                              delete updated[key];
-                              updated[newKey] = val;
-                              setEditPlan({ ...editPlan, entitlements: updated });
-                            }}
-                            placeholder={t('platform.featureName')}
-                            className="text-sm"
-                          />
+                          <div className="min-w-0 flex-1">
+                            <p className="text-sm font-medium">
+                              {entitlementDefinitions.find((item) => item.entitlement_key === key)?.display_name || key.replace(/_/g, ' ')}
+                            </p>
+                            <p className="text-xs font-mono text-muted-foreground">{key}</p>
+                          </div>
                           <label className="flex items-center gap-1 text-xs text-muted-foreground shrink-0">
                             <input
                               type="checkbox"
