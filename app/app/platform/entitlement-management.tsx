@@ -295,7 +295,7 @@ export default function EntitlementManagement({ plans, isSuperAdmin, onDefinitio
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Current entitlement usage</CardTitle>
-          <CardDescription>Current-period usage recorded by the shared entitlement engine for active and trial subscriptions. Only non-zero usage is listed.</CardDescription>
+          <CardDescription>Shows current-period quota usage and current active-herd counts for active and trial subscriptions.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
