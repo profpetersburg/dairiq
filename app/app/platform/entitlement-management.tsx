@@ -121,6 +121,7 @@ export default function EntitlementManagement({ plans, isSuperAdmin, onDefinitio
       default_period: form.entitlement_type === 'BOOLEAN' ? 'LIFETIME' : form.default_period,
       is_active: form.is_active,
       updated_by: user.id,
+      updated_at: new Date().toISOString(),
       ...(editingKey ? {} : { created_by: user.id }),
     };
     const result = editingKey
@@ -131,11 +132,13 @@ export default function EntitlementManagement({ plans, isSuperAdmin, onDefinitio
       setSaving(false);
       return;
     }
+    const previous = editingKey ? definitions.find((item) => item.entitlement_key === editingKey) : null;
     const { error: auditError } = await supabase.from('platform_audit_log').insert({
       user_id: user.id,
       action: editingKey ? 'ENTITLEMENT_DEFINITION_UPDATED' : 'ENTITLEMENT_DEFINITION_CREATED',
       entity_type: 'subscription_entitlement_definitions',
       reason: `${editingKey ? 'Updated' : 'Created'} entitlement definition: ${key}`,
+      previous_value: previous,
       new_value: payload,
     });
     if (auditError) toast.warning('Definition saved, but the audit entry could not be written.');
@@ -168,7 +171,7 @@ export default function EntitlementManagement({ plans, isSuperAdmin, onDefinitio
           <div>
             <CardTitle className="text-base">Entitlement catalogue</CardTitle>
             <CardDescription>
-              Define the features and limits that can be assigned to subscription plans. Retire definitions instead of deleting keys already used by customers.
+              Define the features and limits that can be assigned to subscription plans. Retire definitions instead of deleting keys already used by customers. New feature enforcement still requires its module to call the shared entitlement engine.
             </CardDescription>
           </div>
           {isSuperAdmin && (
