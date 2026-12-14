@@ -41,6 +41,23 @@ BEGIN
     RETURN jsonb_build_object('success', false, 'error', 'Paid plans must be activated through checkout.');
   END IF;
 
+  -- Do not allow a direct mid-period downgrade to the free tier.
+  -- A paid customer must wait until the paid-through date, where an owner-
+  -- scheduled change can be activated without a second payment.
+  IF EXISTS (
+    SELECT 1
+    FROM public.org_subscriptions os
+    WHERE os.org_id = p_org_id
+      AND os.plan_id IS DISTINCT FROM p_plan_id
+      AND os.status IN ('ACTIVE', 'CANCELLED')
+      AND os.paid_through_at > now()
+  ) THEN
+    RETURN jsonb_build_object(
+      'success', false,
+      'error', 'A downgrade to the free tier is scheduled for your next renewal. Your current plan remains active until then.'
+    );
+  END IF;
+
   -- Free Starter cannot restore an expired or restricted paid subscription
   -- unless this exact free-tier change was scheduled by the owner in advance
   -- and the existing paid-through period has now ended.
