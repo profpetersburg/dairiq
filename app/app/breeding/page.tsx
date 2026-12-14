@@ -248,38 +248,7 @@ export default function BreedingPage() {
         </Card>
       )}
 
-      {/* Breeding trend chart */}
-      {events.length > 0 && chartData.length > 0 && (
-        <Card>
-          <CardContent className="p-4">
-            <h3 className="font-display font-semibold mb-3 flex items-center gap-2">
-              <BarChart3 className="h-4 w-4 text-primary" />
-              {t('breeding.chartTitle')}
-            </h3>
-            <div className="h-72 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={chartData} margin={{ top: 4, right: 4, bottom: 4, left: -16 }}>
-                  <CartesianGrid strokeDasharray="3 3" className="stroke-border/50" />
-                  <XAxis dataKey="month" tick={{ fontSize: 12 }} className="fill-muted-foreground" />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 12 }} className="fill-muted-foreground" />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: 'hsl(var(--card))',
-                      border: '1px solid hsl(var(--border))',
-                      borderRadius: '8px',
-                      fontSize: '12px',
-                    }}
-                  />
-                  <Legend wrapperStyle={{ fontSize: 11 }} />
-                  {breedingTypes.map((t) => (
-                    <Bar key={t} dataKey={t} stackId="a" fill={chartColors[t]} radius={[0, 0, 0, 0]} />
-                  ))}
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </CardContent>
-        </Card>
-      )}
+      
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <StatTile label={t('breeding.statTotalEvents')} value={events.length} icon={Calendar} tone="primary" />
@@ -288,12 +257,7 @@ export default function BreedingPage() {
         <StatTile label={t('breeding.statCalvings')} value={events.filter((e) => e.event_type === 'Calving').length} icon={CheckCircle2} tone="success" />
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <StatTile label={t('breeding.statTotalEvents')} value={events.length} icon={Calendar} tone="primary" />
-        <StatTile label={t('breeding.statAi')} value={events.filter((e) => e.event_type === 'AI' || e.event_type === 'Natural Service').length} icon={Heart} tone="info" />
-        <StatTile label={t('breeding.statPregnant')} value={pregnantCows.length} icon={Baby} tone="accent" />
-        <StatTile label={t('breeding.statCalvings')} value={events.filter((e) => e.event_type === 'Calving').length} icon={CheckCircle2} tone="success" />
-      </div>      <Card className="overflow-hidden">
+            <Card className="overflow-hidden">
         <CardContent className="p-0">
           {loading ? (
             <div className="space-y-2 p-4">
