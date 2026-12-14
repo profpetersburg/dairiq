@@ -20,6 +20,8 @@ export type NavItem = {
   insuranceAdminOnly?: boolean;
   supplierOnly?: boolean;
   driverOnly?: boolean;
+  driverVerificationOnly?: boolean;
+  driverVerifiedOnly?: boolean;
   farmOnly?: boolean;
   buyerOnly?: boolean;
   vetOnly?: boolean;
@@ -108,6 +110,13 @@ export const navGroups: NavGroup[] = [
         supplierOnly: true,
       },
       {
+        href: '/app/supplier/onboarding',
+        labelKey: 'nav.supplierKyc',
+        icon: BadgeCheck,
+        descriptionKey: 'desc.supplierKyc',
+        supplierOnly: true,
+      },
+      {
         href: '/app/supplier/products',
         labelKey: 'nav.supplierProducts',
         icon: PackageSearch,
@@ -164,13 +173,6 @@ export const navGroups: NavGroup[] = [
         supplierOnly: true,
       },
       {
-        href: '/app/supplier/onboarding',
-        labelKey: 'nav.supplierKyc',
-        icon: BadgeCheck,
-        descriptionKey: 'desc.supplierKyc',
-        hideForVet: true,
-      },
-      {
         href: '/app/marketplace/deliveries',
         labelKey: 'nav.myDeliveries',
         icon: Truck,
@@ -183,6 +185,7 @@ export const navGroups: NavGroup[] = [
         icon: Bike,
         descriptionKey: 'desc.driverPortal',
         driverOnly: true,
+        driverVerifiedOnly: true,
       },
       {
         href: '/app/platform/marketplace',
@@ -316,6 +319,8 @@ export type NavAccess = {
   isOrgOwner: boolean;
   isSupplier: boolean;
   isDriver: boolean;
+  hasDriverProfile: boolean;
+  isDriverVerified: boolean;
   isFarmMember: boolean;
   isVeterinarian: boolean;
 };
@@ -330,6 +335,8 @@ export function isNavItemVisible(item: NavItem, access: NavAccess): boolean {
   if (item.insuranceAdminOnly && !access.isInsuranceAdmin) return false;
   if (item.supplierOnly && !access.isSupplier) return false;
   if (item.driverOnly && !access.isDriver) return false;
+  if (item.driverVerificationOnly && !access.hasDriverProfile) return false;
+  if (item.driverVerifiedOnly && !access.isDriverVerified) return false;
   if (item.farmOnly && !access.isFarmMember) return false;
   if (item.buyerOnly && access.isSupplier && !access.isFarmMember) return false;
   // Veterinarians are scoped to the vet portal, onboarding and settings only:
