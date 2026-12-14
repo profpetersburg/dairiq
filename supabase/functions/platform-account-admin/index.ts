@@ -95,6 +95,26 @@ Deno.serve(async (req: Request) => {
         return json({ success: true, action });
       }
 
+      const ownershipChecks = await Promise.all([
+        admin.from("organisations").select("id", { count: "exact", head: true }).eq("owner_user_id", userId),
+        admin.from("farms").select("id", { count: "exact", head: true }).eq("user_id", userId),
+        admin.from("suppliers").select("id", { count: "exact", head: true }).eq("user_id", userId),
+        admin.from("delivery_drivers").select("id", { count: "exact", head: true }).eq("user_id", userId),
+        admin.from("veterinarian_profiles").select("id", { count: "exact", head: true }).eq("user_id", userId),
+        admin.from("vet_clinics").select("id", { count: "exact", head: true }).eq("created_by", userId),
+      ]);
+      const ownershipErrors = ownershipChecks.filter((result) => result.error);
+      if (ownershipErrors.length) return json({ error: "Could not verify account ownership. No deletion was performed." }, 500);
+      const ownershipLabels = ["owned organisations", "farms", "supplier profiles", "driver profiles", "veterinary profiles", "veterinary clinics"];
+      const blockers = ownershipChecks.map((result, index) => ({ label: ownershipLabels[index], count: result.count || 0 }))
+        .filter((item) => item.count > 0);
+      if (blockers.length) {
+        return json({
+          error: "This account still owns business records. Transfer ownership or close those records before permanent deletion; you can deactivate the account in the meantime.",
+          blockers,
+        }, 409);
+      }
+
       const { error: auditError } = await admin.from("platform_audit_log").insert({
         user_id: caller.id, action: "USER_DELETED", entity_type: "user", entity_id: userId,
         previous_value: {
@@ -104,6 +124,27 @@ Deno.serve(async (req: Request) => {
         reason,
       });
       if (auditError) return json({ error: "Could not write the audit record; deletion was not performed." }, 500);
+
+      // Remove login-linked access and personal settings. Financial, business and audit
+      // history is intentionally retained; ownership checks above prevent orphaning core assets.
+      const cleanupTables = [
+        ["org_memberships", "user_id"],
+        ["farm_memberships", "user_id"],
+        ["vet_clinic_memberships", "user_id"],
+        ["push_subscriptions", "user_id"],
+        ["user_preferences", "user_id"],
+        ["user_2fa_settings", "user_id"],
+        ["two_factor_challenges", "user_id"],
+        ["two_factor_recovery_codes", "user_id"],
+        ["two_factor_session_verifications", "user_id"],
+        ["two_factor_rate_limits", "user_id"],
+        ["platform_admin_grants", "user_id"],
+        ["platform_users", "user_id"],
+      ] as const;
+      for (const [table, column] of cleanupTables) {
+        const { error: cleanupError } = await admin.from(table).delete().eq(column, userId);
+        if (cleanupError) return json({ error: `Could not safely remove account access data (${table}). The Auth account was not deleted.` }, 500);
+      }
 
       const { error: deleteError } = await admin.auth.admin.deleteUser(userId, false);
       if (deleteError) return json({ error: deleteError.message }, 500);
