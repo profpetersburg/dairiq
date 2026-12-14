@@ -340,6 +340,11 @@ export default function SupplierOnboardingPage() {
 
   const submit = async () => {
     if (!supplier) return;
+    if (supplier.location_lat == null || supplier.location_lng == null) {
+      setError('A supplier pickup location is required. Return to Business Details and select your exact pickup point before submitting.');
+      setStep(0);
+      return;
+    }
     setError('');
     setSubmitting(true);
     const { error: rpcError } = await supabase.rpc('submit_supplier_application', {
@@ -378,6 +383,7 @@ export default function SupplierOnboardingPage() {
   const isSubmitted = supplier && supplier.status !== 'DRAFT';
   const missing: string[] = [];
   if (!supplier?.legal_name) missing.push(t('mp.onb.stepBusiness'));
+  if (supplier?.location_lat == null || supplier?.location_lng == null) missing.push('Supplier pickup location');
   if (documents.length === 0) missing.push(t('mp.onb.stepDocuments'));
   if (!defaultAccount) missing.push(t('mp.onb.stepPayout'));
 
@@ -943,6 +949,11 @@ export default function SupplierOnboardingPage() {
                 {supplier?.county ? ` · ${supplier.county}` : ''}
                 {supplier?.town ? ` · ${supplier.town}` : ''}
               </p>
+              <p className="mt-2 text-xs font-medium">Supplier pickup location</p>
+              <p className="text-xs text-muted-foreground">{supplier?.physical_address || 'Pickup location not yet selected'}</p>
+              {supplier?.location_lat != null && supplier?.location_lng != null && (
+                <p className="font-mono text-[11px] text-muted-foreground">{supplier.location_lat.toFixed(5)}, {supplier.location_lng.toFixed(5)}</p>
+              )}
               {supplier?.registration_number && (
                 <p className="mt-1 text-xs text-muted-foreground">
                   {t('mp.onb.registrationNumber')}: {supplier.registration_number}
