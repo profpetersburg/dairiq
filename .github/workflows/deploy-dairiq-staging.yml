@@ -79,6 +79,10 @@ jobs:
           # exact versions now committed in supabase/migrations.
           supabase migration repair 20261214105814 20261214110215 20261214110521 20261214110553 --status reverted --yes --remote
           supabase migration repair 20261214120000 20261214121000 20261214122000 20261214123000 --status applied --yes --remote
+          # Modela service-case schema was already applied directly to staging;
+          # reconcile its generated remote timestamp to the committed migration file.
+          supabase migration repair 20261214201016 --status reverted --yes --remote
+          supabase migration repair 20261214190000 --status applied --yes --remote
 
       - name: Preview pending database migrations (no changes applied)
         if: env.SUPABASE_ACCESS_TOKEN != '' && env.SUPABASE_DB_PASSWORD != ''
