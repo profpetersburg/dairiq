@@ -201,13 +201,6 @@ export const navGroups: NavGroup[] = [
         descriptionKey: 'desc.vetVerification',
         platformOnly: true,
       },
-      {
-        href: '/app/vet/onboarding',
-        labelKey: 'nav.vetOnboarding',
-        icon: BadgeCheck,
-        descriptionKey: 'desc.vetOnboarding',
-        vetOnboardingOnly: true,
-      },
     ],
   },
   {
@@ -219,13 +212,6 @@ export const navGroups: NavGroup[] = [
         icon: Stethoscope,
         descriptionKey: 'desc.vetPortal',
         vetOnly: true,
-      },
-      {
-        href: '/app/vet/onboarding',
-        labelKey: 'nav.vetOnboarding',
-        icon: BadgeCheck,
-        descriptionKey: 'desc.vetOnboarding',
-        vetOnboardingOnly: true,
       },
     ],
   },
