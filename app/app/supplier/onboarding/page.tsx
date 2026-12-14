@@ -340,7 +340,7 @@ export default function SupplierOnboardingPage() {
 
   const submit = async () => {
     if (!supplier) return;
-    if (supplier.location_lat == null || supplier.location_lng == null || !supplier.physical_address?.trim()) {
+    if (supplier.location_lat == null || supplier.location_lng == null) {
       setError('A supplier pickup location is required. Return to Business Details and select your exact pickup point before submitting.');
       setStep(0);
       return;
@@ -383,7 +383,7 @@ export default function SupplierOnboardingPage() {
   const isSubmitted = supplier && supplier.status !== 'DRAFT';
   const missing: string[] = [];
   if (!supplier?.legal_name) missing.push(t('mp.onb.stepBusiness'));
-  if (supplier?.location_lat == null || supplier?.location_lng == null || !supplier?.physical_address?.trim()) missing.push('Supplier pickup location');
+  if (supplier?.location_lat == null || supplier?.location_lng == null) missing.push('Supplier pickup location');
   if (documents.length === 0) missing.push(t('mp.onb.stepDocuments'));
   if (!defaultAccount) missing.push(t('mp.onb.stepPayout'));
 
