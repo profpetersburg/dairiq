@@ -180,13 +180,6 @@ export const navGroups: NavGroup[] = [
         hideForVet: true,
       },
       {
-        href: '/app/driver/verification',
-        labelKey: 'nav.driverVerification',
-        icon: BadgeCheck,
-        descriptionKey: 'desc.driverVerification',
-        driverVerificationOnly: true,
-      },
-      {
         href: '/app/driver',
         labelKey: 'nav.driverPortal',
         icon: Bike,
