@@ -48,9 +48,11 @@ function dateLabel(value: string | null) {
 export default function AllUsersTab({
   onOpenPlatformUsers,
   onOpenSecurity,
+  canDeleteAccounts,
 }: {
   onOpenPlatformUsers: () => void;
   onOpenSecurity: () => void;
+  canDeleteAccounts: boolean;
 }) {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
@@ -178,18 +180,21 @@ export default function AllUsersTab({
                   </div>
                   <div className="flex flex-wrap gap-2 sm:justify-end">
                     {person.platform_role && <Button size="sm" variant="outline" onClick={onOpenPlatformUsers}><ShieldCheck className="mr-1.5 h-4 w-4" />Platform access</Button>}
-                    {person.is_banned ? (
-                      <Button size="sm" variant="outline" disabled={actionUserId === person.user_id} onClick={() => runUserAction(person, 'reactivate_user')}>
-                        <UserCheck className="mr-1.5 h-4 w-4" />Reactivate
+                    {canDeleteAccounts && (
+                      {person.is_banned ? (
+                        <Button size="sm" variant="outline" disabled={actionUserId === person.user_id} onClick={() => runUserAction(person, 'reactivate_user')}>
+                          <UserCheck className="mr-1.5 h-4 w-4" />Reactivate
+                        </Button>
+                      ) : (
+                        <Button size="sm" variant="outline" disabled={actionUserId === person.user_id || person.user_id === ''} onClick={() => runUserAction(person, 'deactivate_user')}>
+                          <UserX className="mr-1.5 h-4 w-4" />Deactivate
+                        </Button>
+                      )}
+                      <Button size="sm" variant="destructive" disabled={actionUserId === person.user_id} onClick={() => runUserAction(person, 'delete_user')}>
+                        <Trash2 className="mr-1.5 h-4 w-4" />Delete account
                       </Button>
-                    ) : (
-                      <Button size="sm" variant="outline" disabled={actionUserId === person.user_id || person.user_id === ''} onClick={() => runUserAction(person, 'deactivate_user')}>
-                        <UserX className="mr-1.5 h-4 w-4" />Deactivate
-                      </Button>
+  
                     )}
-                    <Button size="sm" variant="destructive" disabled={actionUserId === person.user_id} onClick={() => runUserAction(person, 'delete_user')}>
-                      <Trash2 className="mr-1.5 h-4 w-4" />Delete account
-                    </Button>
                     {(person.organisations?.length > 0 || person.farms?.length > 0) && <Button size="sm" variant="outline" onClick={onOpenSecurity}><Building2 className="mr-1.5 h-4 w-4" />Membership security</Button>}
                     {person.supplier && <Button size="sm" variant="outline" asChild><Link href="/app/platform/marketplace"><Store className="mr-1.5 h-4 w-4" />Supplier</Link></Button>}
                     {person.driver && <Button size="sm" variant="outline" asChild><Link href="/app/platform/marketplace"><Truck className="mr-1.5 h-4 w-4" />Driver</Link></Button>}
