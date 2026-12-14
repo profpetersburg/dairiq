@@ -22,6 +22,7 @@ import {
 } from '@/lib/insurance';
 import { ApplicationForm } from '@/components/insurance/application-form';
 import { DocumentsSection } from '@/components/insurance/documents-section';
+import { PostIssuanceCases } from '@/components/insurance/post-issuance-cases';
 
 type View = 'list' | 'new' | 'edit-draft' | 'detail';
 
@@ -587,6 +588,7 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-2">
+            <p className="text-xs text-muted-foreground">Insurer: Geminia Insurance. Policy wording, endorsements, cancellation and claims decisions remain with Geminia as the licensed risk-bearer.</p>
             <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">{t('insurance.policyNumber')}</span>
               <span className="font-medium">{app.policy_number}</span>
@@ -608,6 +610,8 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
           </CardContent>
         </Card>
       )}
+
+      <PostIssuanceCases applicationId={app.id} modelaStatus={app.modela_status} />
 
       {/* Event history */}
       <Card>

@@ -90,3 +90,6 @@ verify_jwt = false
 
 [functions.platform-account-admin]
 verify_jwt = true
+
+[functions.modela-post-issuance]
+verify_jwt = true
