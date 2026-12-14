@@ -452,6 +452,7 @@ export default function SettingsPage() {
           .maybeSingle()
           .then(({ data }) => { if (data) setSubscription(data); });
         fetchPaymentHistory();
+        refreshFarms();
       }
       router.replace('/app/settings');
     } else if (paymentStatus === 'cancelled') {
@@ -459,7 +460,7 @@ export default function SettingsPage() {
       setPayError(t('settings.err.paymentCancelled'));
       router.replace('/app/settings');
     }
-  }, [searchParams, organisation, farm, fetchPaymentHistory, router, t]);
+  }, [searchParams, organisation, farm, fetchPaymentHistory, refreshFarms, router, t]);
 
   // Fetch subscription + plans
   useEffect(() => {
