@@ -67,6 +67,31 @@ Deno.serve(async (req: Request) => {
       return json({ case: { ...result, id: caseId }, sandbox: true });
     }
 
+    if (action === "sync-events") {
+      const response = await fetch(BASE + "/orders/" + encodeURIComponent(app.modela_order_id) + "/events", { headers });
+      const raw = await response.text();
+      if (!response.ok) return json({ error: "Could not retrieve Modela lifecycle events.", status: response.status, detail: raw.slice(0, 800) }, 502);
+      let result: Record<string, unknown> = {};
+      try { result = JSON.parse(raw); } catch { result = { raw }; }
+      const rows = Array.isArray(result) ? result : (Array.isArray(result.events) ? result.events : Array.isArray(result.results) ? result.results : []);
+      for (const event of rows as Record<string, unknown>[]) {
+        const id = String(event.id || event.event_id || "");
+        const type = String(event.type || event.event_type || "");
+        if (!id || !type.startsWith("insurance.")) continue;
+        const state = type.slice("insurance.".length);
+        const lifecycle: Record<string,string> = { issued:"POLICY_ISSUED", active:"ACTIVE", expired:"EXPIRED" };
+        const createdAt = event.created_at ? new Date(String(event.created_at)).toISOString() : new Date().toISOString();
+        await admin.from("insurance_events").upsert({
+          application_id: applicationId, modela_event_id: id, event_type: type,
+          event_description: state.startsWith("service_case_") ? "Modela servicing case milestone; policy status is unchanged." : "Modela policy lifecycle event retrieved from event history.",
+          modela_status: event.status ? String(event.status) : state,
+          event_data: event, occurred_at: createdAt,
+        }, { onConflict: "modela_event_id", ignoreDuplicates: true });
+        if (lifecycle[state]) await admin.from("insurance_applications").update({ status: lifecycle[state], modela_status: state, updated_at: new Date().toISOString() }).eq("id", applicationId);
+      }
+      return json({ synced: rows.length, sandbox: true });
+    }
+
     if (action === "list-cases") {
       const response = await call(caseUrl());
       const raw = await response.text();
