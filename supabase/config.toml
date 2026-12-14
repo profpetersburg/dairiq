@@ -90,3 +90,10 @@ verify_jwt = false
 
 [functions.platform-account-admin]
 verify_jwt = true
+
+# Production Modela endpoints use independent function names so the legacy receiver remains available during cutover.
+[functions.modela-webhook-v2]
+verify_jwt = false
+
+[functions.modela-post-issuance-live]
+verify_jwt = true
