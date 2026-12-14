@@ -486,7 +486,7 @@ export default function SettingsPage() {
   // If a scheduled change has reached renewal, preselect that tier for the next confirmed payment.
   useEffect(() => {
     if (!subscription?.pending_plan_id || !subscription?.renews_at) return;
-    if (new Date(subscription.renews_at).getTime() <= Date.now()) {
+    if (new Date(subscription.paid_through_at || subscription.renews_at).getTime() <= Date.now()) {
       setSelectedPlan(subscription.pending_plan_id);
       setBillingCycle(subscription.pending_billing_cycle === 'annual' ? 'annual' : 'monthly');
     }
@@ -1000,7 +1000,7 @@ export default function SettingsPage() {
                   <div className="text-right">
                     <p className="text-xs text-muted-foreground">{t('settings.sub.renews')}</p>
                     <p className="text-sm font-medium">
-                      {new Date(subscription.renews_at).toLocaleDateString()}
+                      {new Date(subscription.paid_through_at || subscription.renews_at).toLocaleDateString()}
                     </p>
                     <p className="text-xs text-muted-foreground capitalize">{subscription.billing_cycle === 'annual' ? t('settings.sub.cycle.annual') : t('settings.sub.cycle.monthly')}</p>
                   </div>
@@ -1051,7 +1051,7 @@ export default function SettingsPage() {
                     <p className="text-sm font-medium">Plan change scheduled</p>
                     <p className="text-xs text-muted-foreground">
                       {plans.find((p) => p.id === subscription.pending_plan_id)?.name || 'Selected plan'} will take effect after the next successful renewal
-                      {subscription.renews_at ? ` on ${new Date(subscription.renews_at).toLocaleDateString()}` : ''}.
+                      {subscription.renews_at ? ` on ${new Date(subscription.paid_through_at || subscription.renews_at).toLocaleDateString()}` : ''}.
                     </p>
                     {(() => {
                       const pending = plans.find((p) => p.id === subscription.pending_plan_id);
@@ -1117,7 +1117,8 @@ export default function SettingsPage() {
                         const currentLimit = Number(current.entitlements?.max_animals?.limit ?? -1);
                         const isDowngrade = targetPrice < currentPrice || (currentLimit === -1 && targetLimit !== -1) || (targetLimit !== -1 && currentLimit !== -1 && targetLimit < currentLimit);
                         setPlanChangeError(''); setPlanChangeMessage('');
-                        const pendingChangeDue = subscription.pending_plan_id === selectedPlan && !!subscription.renews_at && new Date(subscription.renews_at).getTime() <= Date.now();
+                        const pendingChangeDueAt = subscription.paid_through_at || subscription.renews_at;
+                        const pendingChangeDue = subscription.pending_plan_id === selectedPlan && !!pendingChangeDueAt && new Date(pendingChangeDueAt).getTime() <= Date.now();
                         if (isDowngrade && !pendingChangeDue) {
                           setPlanChangeLoading(true);
                           const { data, error } = await supabase.rpc('schedule_plan_change', { p_org_id: orgId, p_plan_id: selectedPlan, p_billing_cycle: billingCycle });
@@ -1148,7 +1149,8 @@ export default function SettingsPage() {
                           const targetLimit = Number(target.entitlements?.max_animals?.limit ?? -1);
                           const currentLimit = Number(subscription.subscription_plans?.entitlements?.max_animals?.limit ?? -1);
                           const lower = targetPrice < currentPrice || (currentLimit === -1 && targetLimit !== -1) || (targetLimit !== -1 && currentLimit !== -1 && targetLimit < currentLimit);
-                          const due = subscription.pending_plan_id === selectedPlan && !!subscription.renews_at && new Date(subscription.renews_at).getTime() <= Date.now();
+                          const dueAt = subscription.paid_through_at || subscription.renews_at;
+                          const due = subscription.pending_plan_id === selectedPlan && !!dueAt && new Date(dueAt).getTime() <= Date.now();
                           return due ? 'Pay and activate scheduled plan' : lower ? 'Schedule downgrade' : 'Upgrade and pay';
                         })()}
                       </Button>
