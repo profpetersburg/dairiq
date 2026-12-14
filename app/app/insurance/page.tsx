@@ -120,6 +120,7 @@ export default function InsurancePage() {
             <li>Claims and policy decisions are made by the insurer, not DairiQ.</li>
           </ul>
           <p className="text-xs text-muted-foreground">The actual policy wording, schedule, exclusions and insurer-confirmed status govern your insurance cover.</p>
+          <p className="text-xs text-muted-foreground">When you submit an application, the information you provide will be used and shared with the relevant insurance partners to assess and administer your application, in accordance with the applicable privacy information and consents.</p>
         </CardContent></Card>
         <Card><CardContent className="pt-4 space-y-4">
           <label className="flex items-start gap-3 cursor-pointer">
@@ -516,10 +517,11 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
             </div>
             {quote.partner_fee != null && (
               <div className="flex justify-between text-sm">
-                <span className="text-muted-foreground">DairiQ partner fee</span>
+                <span className="text-muted-foreground">DairiQ platform / partner fee (payable to DairiQ)</span>
                 <span className="font-medium">KES {quote.partner_fee.toLocaleString()}</span>
               </div>
             )}
+            <p className="text-xs text-muted-foreground">The premium is for the insurance cover. Any Modela service fee and DairiQ platform fee are shown separately above; the total payable includes the displayed amounts and applicable taxes.</p>
             <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">{t('insurance.feeTax')}</span>
               <span className="font-medium">KES {quote.fee_tax?.toLocaleString() || '—'}</span>
