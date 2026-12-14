@@ -282,7 +282,7 @@ export default function EntitlementManagement({ plans, isSuperAdmin, onDefinitio
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label>Type</Label>
-                <Select value={form.entitlement_type} onValueChange={(value: 'BOOLEAN' | 'QUOTA' | 'LIMIT') => setForm({ ...form, entitlement_type: value, default_period: value === 'BOOLEAN' ? 'LIFETIME' : form.default_period })}>
+                <Select value={form.entitlement_type} onValueChange={(value) => setForm({ ...form, entitlement_type: value as EntitlementDefinition['entitlement_type'], default_period: value === 'BOOLEAN' ? 'LIFETIME' : form.default_period })}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="BOOLEAN">Feature access</SelectItem>
@@ -297,7 +297,7 @@ export default function EntitlementManagement({ plans, isSuperAdmin, onDefinitio
               </div>
               <div className="space-y-1.5">
                 <Label>Default reset period</Label>
-                <Select value={form.default_period} disabled={form.entitlement_type === 'BOOLEAN'} onValueChange={(value: 'DAY' | 'MONTH' | 'YEAR' | 'LIFETIME') => setForm({ ...form, default_period: value })}>
+                <Select value={form.default_period} disabled={form.entitlement_type === 'BOOLEAN'} onValueChange={(value) => setForm({ ...form, default_period: value as EntitlementDefinition['default_period'] })}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="DAY">Daily</SelectItem>
