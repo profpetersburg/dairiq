@@ -103,7 +103,8 @@ export default function SupplierDeliveryPage() {
             onCapture={(location) => {
               setPickupLat(location.lat);
               setPickupLng(location.lng);
-              toast.success('Current pickup coordinates captured. Add or select the address before saving.');
+              setPickupAddress((current) => current.trim() || 'Current GPS location');
+              toast.success('Current pickup location captured.');
             }}
             helperText="Search by business name, address, town, village or landmark, select a search result to confirm the map point, or use current location."
           />
@@ -133,7 +134,7 @@ export default function SupplierDeliveryPage() {
             </div>
             <div className="flex items-center gap-2">
               {saving && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
-              <Switch checked={enabled} disabled={saving || !supplier.location_lat || !supplier.location_lng} onCheckedChange={updateDelivery} aria-label="Offer marketplace delivery" />
+              <Switch checked={enabled} disabled={saving || supplier.location_lat == null || supplier.location_lng == null} onCheckedChange={updateDelivery} aria-label="Offer marketplace delivery" />
             </div>
           </div>
           <p className="text-xs text-muted-foreground">Only verified supplier-linked drivers or vehicles with current nearby location, active status and sufficient capacity are offered to buyers. A driver already completing another delivery cannot be assigned until that delivery is complete.</p>
