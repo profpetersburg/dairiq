@@ -98,8 +98,9 @@ const initialForm: FormData = {
 };
 
 export function ApplicationForm({
-  farmId, farmName, farmLocation, existingApplication, onBack, onSubmitted,
+  farmId, farmName, farmLocation, existingApplication, onBack, onSubmitted, partnerDisclosureAcknowledgement,
 }: {
+  partnerDisclosureAcknowledgement: { version: string; acceptedAt: string; userId: string | null } | null;
   farmId: string;
   farmName: string;
   farmLocation: string;
@@ -328,7 +329,13 @@ export function ApplicationForm({
     consent_timestamp: form.declConsent ? new Date().toISOString() : null,
     accepted_by: form.declAcceptedBy,
     capacity: form.declCapacity,
-    user_id: null, // will be set by auth context on submit
+    user_id: user?.id || null,
+    partner_disclosure_acknowledgement: partnerDisclosureAcknowledgement ? {
+      version: partnerDisclosureAcknowledgement.version,
+      accepted_at: partnerDisclosureAcknowledgement.acceptedAt,
+      user_id: user?.id || partnerDisclosureAcknowledgement.userId,
+      parties_acknowledged: ['DairiQ / Ecodrops Group Technologies', 'Modela', 'Geminia Insurance'],
+    } : null,
   });
 
   // --- Save draft ---
