@@ -358,7 +358,8 @@ export default function PlatformAdminPage() {
       entity_type: 'subscription_plans',
       entity_id: editPlan.id || null,
       reason: `${editPlan.id ? 'Updated' : 'Created'} plan "${editPlan.name}" — monthly: ${editPlan.monthly_price}, annual: ${editPlan.annual_price}`,
-      new_value: JSON.stringify(payload),
+      previous_value: editPlan.id ? plans.find((plan) => plan.id === editPlan.id) || null : null,
+      new_value: payload,
     });
     setEditPlan(null);
     setEditPlanLoading(false);
