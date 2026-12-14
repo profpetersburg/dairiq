@@ -1129,7 +1129,7 @@ export default function SettingsPage() {
                       ) : null;
                     })()}
                   </div>
-                  {isOrgOwner && <Button size="sm" variant="outline" disabled={planChangeLoading} onClick={async () => {
+                  <Button size="sm" variant="outline" disabled={planChangeLoading} onClick={async () => {
                     const orgId = organisation?.id || farm?.org_id || farms.find((f) => f.org_id)?.org_id;
                     if (!orgId) return;
                     setPlanChangeLoading(true); setPlanChangeError(''); setPlanChangeMessage('');
@@ -1141,12 +1141,12 @@ export default function SettingsPage() {
                       if (refreshed) setSubscription(refreshed);
                     }
                     setPlanChangeLoading(false);
-                  }}>Cancel scheduled change</Button>}
+                  }}>Cancel scheduled change</Button>
                 </div>
               )}
 
 
-              {subscription.status === 'ACTIVE' && isOrgOwner && (
+              {subscription.status === 'ACTIVE' && (
                 <div className="space-y-3 rounded-lg border border-border p-3">
                   <div>
                     <p className="text-sm font-semibold">Change subscription tier</p>
