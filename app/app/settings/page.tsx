@@ -31,7 +31,7 @@ const currencies = ['KES', 'USD', 'UGX', 'TZS', 'RWF', 'ZAR', 'GBP', 'EUR'];
 export default function SettingsPage() {
   const { user, signOut, twoFactorRequired } = useAuth();
   const { t, startTour } = usePreferences();
-  const { farms, farm, setFarm, refreshFarms, isAdmin, isOrgOwner, isPlatformAdmin, platformRole, role, organisation, isSupplier, isDriver, isVeterinarian, subscriptionAccessRestricted, refreshFarms } = useFarm();
+  const { farms, farm, setFarm, refreshFarms, isAdmin, isOrgOwner, isPlatformAdmin, platformRole, role, organisation, isSupplier, isDriver, isVeterinarian, subscriptionAccessRestricted } = useFarm();
   const router = useRouter();
   const searchParams = useSearchParams();
   const [farmName, setFarmName] = useState('');
