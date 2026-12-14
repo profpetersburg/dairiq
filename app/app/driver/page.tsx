@@ -846,23 +846,39 @@ export default function DriverPortalPage() {
 
   return (
     <div className="mx-auto max-w-[90rem] space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="flex items-center gap-2 font-display text-2xl font-bold">
-            <Bike className="h-6 w-6 text-primary" />
-            {t('mp.drv.title')}
-          </h1>
-          <p className="mt-0.5 text-sm text-muted-foreground">{t('mp.drv.subtitle')}</p>
+      <section className="relative isolate overflow-hidden rounded-[1.75rem] bg-[#0f3d2e] px-5 py-6 text-white shadow-[0_18px_50px_rgba(15,61,46,0.16)] sm:px-7 sm:py-8">
+        <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-24 h-72 w-72 rounded-full border-[38px] border-white/[0.06]" />
+        <div aria-hidden="true" className="pointer-events-none absolute -bottom-28 right-1/4 h-56 w-56 rounded-full bg-[#2f7d57]/35 blur-3xl" />
+        <div className="relative flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
+          <div className="max-w-2xl">
+            <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-medium text-white/85">
+              <Bike className="h-3.5 w-3.5" aria-hidden /> DairiQ delivery partner
+            </div>
+            <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">{t('mp.drv.title')}</h1>
+            <p className="mt-2 max-w-xl text-sm leading-6 text-white/70">{t('mp.drv.subtitle')}</p>
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <Badge variant="outline" className="border-white/20 bg-white/10 text-white">
+                <ShieldCheck className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+                {t(`mp.drv.verification.${driver.verification_status}`)}
+              </Badge>
+              <Badge variant="outline" className="border-white/20 bg-white/10 text-white">
+                <span className={cn('mr-1.5 h-1.5 w-1.5 rounded-full', driver.availability === 'AVAILABLE' ? 'bg-emerald-300' : 'bg-white/50')} />
+                {t(`mp.drv.avail.${driver.availability}`)}
+              </Badge>
+            </div>
+          </div>
+          <div className="flex shrink-0 flex-wrap gap-2">
+            <Link href="/app/settings#driver-profile">
+              <Button variant="secondary" className="rounded-xl bg-white text-[#0f3d2e] hover:bg-white/90">
+                <ShieldCheck className="mr-2 h-4 w-4" /> Driver profile
+              </Button>
+            </Link>
+            <Button variant="outline" className="rounded-xl border-white/25 bg-white/5 text-white hover:bg-white/10 hover:text-white" onClick={load}>
+              <RefreshCw className="mr-2 h-4 w-4" /> Refresh
+            </Button>
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="outline" className={cn('text-xs', driverVerificationTone(driver.verification_status))}>
-            {t(`mp.drv.verification.${driver.verification_status}`)}
-          </Badge>
-          <Badge variant="outline" className="text-xs">
-            {t(`mp.drv.avail.${driver.availability}`)}
-          </Badge>
-        </div>
-      </div>
+      </section>
 
       <Card className={presenceStatus === 'active' ? 'border-primary/30 bg-primary/5' : presenceStatus === 'error' ? 'border-destructive/30 bg-destructive/5' : ''}>
         <CardContent className="flex items-start gap-3 p-4">
@@ -944,23 +960,23 @@ export default function DriverPortalPage() {
         </Card>
       )}
 
-      <Tabs defaultValue="jobs">
-        <TabsList className="grid w-full grid-cols-3">
-          <TabsTrigger value="jobs">
+      <Tabs defaultValue="jobs" className="space-y-5">
+        <TabsList className="grid h-auto w-full grid-cols-3 rounded-2xl border border-border/70 bg-card p-1.5 shadow-sm">
+          <TabsTrigger value="jobs" className="min-h-11 rounded-xl text-xs font-semibold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm sm:text-sm">
             <Truck className="mr-1.5 h-4 w-4" aria-hidden />
             {t('mp.drv.tabJobs')}
           </TabsTrigger>
-          <TabsTrigger value="earnings">
+          <TabsTrigger value="earnings" className="min-h-11 rounded-xl text-xs font-semibold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm sm:text-sm">
             <Wallet className="mr-1.5 h-4 w-4" aria-hidden />
             {t('mp.drv.tabEarnings')}
           </TabsTrigger>
-          <TabsTrigger value="history">
+          <TabsTrigger value="history" className="min-h-11 rounded-xl text-xs font-semibold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm sm:text-sm">
             <History className="mr-1.5 h-4 w-4" aria-hidden />
             {t('mp.drv.tabHistory')}
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="jobs" className="mt-5 space-y-5">
+        <TabsContent value="jobs" className="mt-0 space-y-5">
           <div className="grid gap-4 sm:grid-cols-2">
             <Card>
               <CardContent className="flex items-center gap-3 p-4">
@@ -1071,7 +1087,7 @@ export default function DriverPortalPage() {
                   const canProve = item.journey_stage === 'AT_BUYER';
 
                   return (
-                    <Card key={item.assignment_id}>
+                    <Card key={item.assignment_id} className="overflow-hidden rounded-2xl border-border/70 shadow-sm transition-shadow hover:shadow-md">
                       <CardContent className="space-y-3 p-4">
                         <div className="flex flex-wrap items-start justify-between gap-2">
                           <div className="min-w-0">
@@ -1413,7 +1429,7 @@ export default function DriverPortalPage() {
         </div>
         </TabsContent>
 
-        <TabsContent value="earnings" className="mt-5 space-y-5">
+        <TabsContent value="earnings" className="mt-0 space-y-5">
           {earningsLoading ? (
             <Card>
               <CardContent className="flex items-center justify-center gap-2 py-14 text-muted-foreground">
@@ -1497,7 +1513,7 @@ export default function DriverPortalPage() {
           <DriverPayoutRequest />
         </TabsContent>
 
-        <TabsContent value="history" className="mt-5 space-y-5">
+        <TabsContent value="history" className="mt-0 space-y-5">
           {historyLoading ? (
             <Card>
               <CardContent className="flex items-center justify-center gap-2 py-14 text-muted-foreground">
