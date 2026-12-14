@@ -81,9 +81,6 @@ Deno.serve(async (req: Request) => {
       }
 
       if (action === "deactivate_user" || action === "reactivate_user") {
-        const banDuration = action === "deactivate_user" ? "876000h" : "none";
-        const { error: updateError } = await admin.auth.admin.updateUserById(userId, { ban_duration: banDuration });
-        if (updateError) return json({ error: updateError.message }, 500);
         const auditAction = action === "deactivate_user" ? "USER_DEACTIVATED" : "USER_REACTIVATED";
         const { error: auditError } = await admin.from("platform_audit_log").insert({
           user_id: caller.id, action: auditAction, entity_type: "user", entity_id: userId,
@@ -91,7 +88,10 @@ Deno.serve(async (req: Request) => {
           new_value: { email: target.email, active: action === "reactivate_user" },
           reason,
         });
-        if (auditError) return json({ error: "Account status changed, but audit logging failed. Contact support." }, 500);
+        if (auditError) return json({ error: "Could not write the audit record; account status was not changed." }, 500);
+        const banDuration = action === "deactivate_user" ? "876000h" : "none";
+        const { error: updateError } = await admin.auth.admin.updateUserById(userId, { ban_duration: banDuration });
+        if (updateError) return json({ error: updateError.message }, 500);
         return json({ success: true, action });
       }
 
