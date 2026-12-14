@@ -485,8 +485,9 @@ export default function SettingsPage() {
 
   // If a scheduled change has reached renewal, preselect that tier for the next confirmed payment.
   useEffect(() => {
-    if (!subscription?.pending_plan_id || !subscription?.renews_at) return;
-    if (new Date(subscription.paid_through_at || subscription.renews_at).getTime() <= Date.now()) {
+    const pendingEffectiveAt = subscription?.paid_through_at || subscription?.renews_at;
+    if (!subscription?.pending_plan_id || !pendingEffectiveAt) return;
+    if (new Date(pendingEffectiveAt).getTime() <= Date.now()) {
       setSelectedPlan(subscription.pending_plan_id);
       setBillingCycle(subscription.pending_billing_cycle === 'annual' ? 'annual' : 'monthly');
     }
@@ -1051,7 +1052,7 @@ export default function SettingsPage() {
                     <p className="text-sm font-medium">Plan change scheduled</p>
                     <p className="text-xs text-muted-foreground">
                       {plans.find((p) => p.id === subscription.pending_plan_id)?.name || 'Selected plan'} will take effect after the next successful renewal
-                      {subscription.renews_at ? ` on ${new Date(subscription.paid_through_at || subscription.renews_at).toLocaleDateString()}` : ''}.
+                      {(subscription.paid_through_at || subscription.renews_at) ? ` on ${new Date(subscription.paid_through_at || subscription.renews_at).toLocaleDateString()}` : ''}.
                     </p>
                     {(() => {
                       const pending = plans.find((p) => p.id === subscription.pending_plan_id);
