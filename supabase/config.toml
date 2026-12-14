@@ -97,3 +97,5 @@ verify_jwt = false
 
 [functions.modela-post-issuance-live]
 verify_jwt = true
+
+# CI retrigger after excluding the optional Inbucket container on hosted runners.
