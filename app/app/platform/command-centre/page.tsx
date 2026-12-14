@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
-  Activity, AlertCircle, ArrowLeft, Clock3, Filter, MapPin, RefreshCw, Search, Store, Truck, X,
+  Activity, AlertCircle, ArrowLeft, Clock3, Filter, MapPin, RefreshCw, Search, Store, Truck, X, Gauge, Compass, Navigation,
 } from 'lucide-react';
 import { useFarm } from '@/lib/farm-context';
 import { supabase } from '@/lib/supabase';
@@ -50,6 +50,9 @@ type DriverLocation = {
   is_on_the_move: boolean;
 };
 
+type RoutePoint = { latitude: number; longitude: number; accuracy_m: number | null; speed_kmh: number | null; heading_deg: number | null; recorded_at: string };
+type DriverTelemetry = { driver_id: string; assignment_id: string | null; assignment_status?: string | null; journey_stage?: string | null; order_number?: string | null; estimated_arrival_at?: string | null; supplier_name?: string | null; pickup_latitude?: number | null; pickup_longitude?: number | null; destination_latitude?: number | null; destination_longitude?: number | null; destination_address?: string | null; latest: RoutePoint | null; route: RoutePoint[] };
+
 type OperationsSnapshot = {
   generated_at: string;
   suppliers: SupplierLocation[];
@@ -65,7 +68,7 @@ type MapPoint = {
   kind: 'supplier' | 'on_move' | 'active';
 };
 
-type LeafletLayer = { addTo(map: LeafletMap): LeafletLayer; bindPopup(content: HTMLElement): LeafletLayer };
+type LeafletLayer = { addTo(map: LeafletMap): LeafletLayer; bindPopup(content: HTMLElement): LeafletLayer; on(event: string, callback: () => void): LeafletLayer };
 type LeafletMap = {
   setView(center: [number, number], zoom: number): void;
   fitBounds(bounds: [number, number][], options: { padding: [number, number]; maxZoom: number }): void;
@@ -76,9 +79,10 @@ type LeafletApi = {
   map(element: HTMLElement, options: { scrollWheelZoom: boolean }): LeafletMap;
   tileLayer(url: string, options: { maxZoom: number; attribution: string }): LeafletLayer;
   circleMarker(center: [number, number], options: Record<string, string | number>): LeafletLayer;
+  polyline(points: [number, number][], options: Record<string, string | number>): LeafletLayer;
 };
 
-function LiveOperationsMap({ points }: { points: MapPoint[] }) {
+function LiveOperationsMap({ points, route = [], selectedDriverId, onSelectDriver }: { points: MapPoint[]; route?: RoutePoint[]; selectedDriverId?: string | null; onSelectDriver?: (id: string) => void }) {
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -114,11 +118,20 @@ function LiveOperationsMap({ points }: { points: MapPoint[] }) {
         detail.textContent = point.detail;
         popup.appendChild(detail);
         marker.bindPopup(popup);
+        if (point.kind !== 'supplier' && onSelectDriver) marker.on('click', () => onSelectDriver(point.id));
+        if (point.id === selectedDriverId) mapInstance.setView([point.latitude, point.longitude], 14);
         bounds.push([point.latitude, point.longitude]);
       });
 
-      if (bounds.length === 1) mapInstance.setView(bounds[0], 13);
-      else if (bounds.length > 1) mapInstance.fitBounds(bounds, { padding: [28, 28], maxZoom: 12 });
+      if (route.length > 1) {
+        const routeCoords = route.map((point) => [point.latitude, point.longitude] as [number, number]);
+        L.polyline(routeCoords, { color: '#7c3aed', weight: 5, opacity: 0.85 }).addTo(mapInstance);
+        routeCoords.forEach((point) => bounds.push(point));
+      }
+      if (!selectedDriverId) {
+        if (bounds.length === 1) mapInstance.setView(bounds[0], 13);
+        else if (bounds.length > 1) mapInstance.fitBounds(bounds, { padding: [28, 28], maxZoom: 12 });
+      }
     };
 
     const cssId = 'dairiq-leaflet-css';
@@ -148,7 +161,7 @@ function LiveOperationsMap({ points }: { points: MapPoint[] }) {
       cancelled = true;
       map?.remove();
     };
-  }, [points]);
+  }, [points, route, selectedDriverId, onSelectDriver]);
 
   return (
     <div className="relative">
@@ -183,6 +196,36 @@ export default function SuperAdminCommandCentrePage() {
   const [selectedCounty, setSelectedCounty] = useState('');
   const [selectedTown, setSelectedTown] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedDriverId, setSelectedDriverId] = useState<string | null>(null);
+  const [telemetry, setTelemetry] = useState<DriverTelemetry | null>(null);
+  const [telemetryLoading, setTelemetryLoading] = useState(false);
+  const [telemetryError, setTelemetryError] = useState('');
+
+  const loadTelemetry = useCallback(async (driverId: string, quiet = false) => {
+    if (!quiet) setTelemetryLoading(true);
+    const { data, error: telemetryQueryError } = await supabase.rpc('get_super_admin_driver_telemetry', { p_driver_id: driverId });
+    if (telemetryQueryError) {
+      setTelemetryError(telemetryQueryError.message || 'Could not load driver telemetry.');
+      if (!quiet) setTelemetryLoading(false);
+      return;
+    }
+    setTelemetry(data as DriverTelemetry);
+    setTelemetryError('');
+    setTelemetryLoading(false);
+  }, []);
+
+  const selectDriver = useCallback((driverId: string) => {
+    setSelectedDriverId(driverId);
+    setTelemetry(null);
+    setTelemetryError('');
+    void loadTelemetry(driverId);
+  }, [loadTelemetry]);
+
+  useEffect(() => {
+    if (!selectedDriverId) return;
+    const timer = window.setInterval(() => void loadTelemetry(selectedDriverId, true), 10000);
+    return () => window.clearInterval(timer);
+  }, [selectedDriverId, loadTelemetry]);
 
   const load = useCallback(async (quiet = false) => {
     if (quiet) setRefreshing(true);
@@ -346,11 +389,41 @@ export default function SuperAdminCommandCentrePage() {
         </CardHeader>
         <CardContent>
           {loading && !snapshot ? <div className="flex h-80 items-center justify-center text-sm text-muted-foreground">Loading live map…</div> : (
-            <LiveOperationsMap points={mapPoints} />
+            <LiveOperationsMap points={mapPoints} route={telemetry?.route ?? []} selectedDriverId={selectedDriverId} onSelectDriver={selectDriver} />
           )}
           <p className="mt-2 text-xs text-muted-foreground">Driver markers require location-sharing consent and a GPS update within five minutes. Drivers without a fresh location remain visible in the roster below, but are not plotted.</p>
         </CardContent>
       </Card>
+
+
+      {selectedDriverId && (
+        <Card className="border-primary/20">
+          <CardHeader className="pb-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div><CardTitle className="flex items-center gap-2 text-base"><Activity className="h-4 w-4 text-primary" />Driver Live Intelligence</CardTitle><p className="mt-1 text-sm text-muted-foreground">Consent-based telemetry for the selected verified driver. Refreshes every 10 seconds while selected.</p></div>
+              <Button variant="ghost" size="sm" onClick={() => { setSelectedDriverId(null); setTelemetry(null); }}><X className="mr-1 h-4 w-4" />Close</Button>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {telemetryLoading && !telemetry ? <p className="py-5 text-sm text-muted-foreground">Loading driver telemetry…</p> : telemetryError ? <div className="rounded-lg border border-destructive/30 p-3 text-sm text-destructive">{telemetryError}</div> : !telemetry?.assignment_id ? <p className="rounded-lg bg-muted p-4 text-sm text-muted-foreground">This driver has no active delivery assignment. Live journey speed and route are available during an active, consented delivery.</p> : (
+              <>
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                  <div className="rounded-lg bg-muted/60 p-3"><p className="text-xs text-muted-foreground">Current GPS speed</p><p className="mt-1 flex items-center gap-2 text-2xl font-semibold"><Gauge className="h-5 w-5 text-primary" />{telemetry.latest?.speed_kmh == null ? '—' : `${Number(telemetry.latest.speed_kmh).toFixed(1)} km/h`}</p></div>
+                  <div className="rounded-lg bg-muted/60 p-3"><p className="text-xs text-muted-foreground">Heading</p><p className="mt-1 flex items-center gap-2 text-2xl font-semibold"><Compass className="h-5 w-5 text-primary" />{telemetry.latest?.heading_deg == null ? '—' : `${Math.round(Number(telemetry.latest.heading_deg))}°`}</p></div>
+                  <div className="rounded-lg bg-muted/60 p-3"><p className="text-xs text-muted-foreground">GPS accuracy</p><p className="mt-1 text-2xl font-semibold">{telemetry.latest?.accuracy_m == null ? '—' : `±${Math.round(Number(telemetry.latest.accuracy_m))} m`}</p></div>
+                  <div className="rounded-lg bg-muted/60 p-3"><p className="text-xs text-muted-foreground">Last GPS update</p><p className="mt-1 text-lg font-semibold">{telemetry.latest?.recorded_at ? formatAge(telemetry.latest.recorded_at) : 'No fresh GPS'}</p></div>
+                </div>
+                <div className="grid gap-3 md:grid-cols-3">
+                  <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Delivery</p><p className="mt-1 text-sm font-semibold">{telemetry.order_number ? `Order ${telemetry.order_number}` : 'Active assignment'}</p><p className="text-xs text-muted-foreground">{telemetry.assignment_status?.replace(/_/g, ' ') || 'Status unavailable'}{telemetry.journey_stage ? ` · ${telemetry.journey_stage.replace(/_/g, ' ')}` : ''}</p></div>
+                  <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Pickup</p><p className="mt-1 text-sm font-semibold">{telemetry.supplier_name || 'Supplier'}</p><p className="text-xs text-muted-foreground">{telemetry.pickup_latitude != null ? `${Number(telemetry.pickup_latitude).toFixed(5)}, ${Number(telemetry.pickup_longitude).toFixed(5)}` : 'Pickup coordinates unavailable'}</p></div>
+                  <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Destination</p><p className="mt-1 text-sm font-semibold">{telemetry.destination_address || 'Buyer destination'}</p><p className="text-xs text-muted-foreground">{telemetry.destination_latitude != null ? `${Number(telemetry.destination_latitude).toFixed(5)}, ${Number(telemetry.destination_longitude).toFixed(5)}` : 'Destination coordinates unavailable'}</p></div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><Navigation className="h-3.5 w-3.5" />Purple line shows the recorded GPS route, not a predicted road route. {telemetry.route.length} consented location points retained for this journey.</div>
+              </>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       <div className="grid gap-5 xl:grid-cols-2">
         <Card>
@@ -369,15 +442,15 @@ export default function SuperAdminCommandCentrePage() {
           <CardHeader><CardTitle className="flex items-center gap-2 text-base"><Truck className="h-4 w-4" />Drivers <Badge variant="secondary">{filteredDrivers.length}</Badge></CardTitle></CardHeader>
           <CardContent className="space-y-2">
             {loading && !snapshot ? <p className="py-6 text-sm text-muted-foreground">Loading drivers…</p> : filteredDrivers.length === 0 ? <p className="py-6 text-sm text-muted-foreground">No drivers match the selected filters.</p> : filteredDrivers.map((driver) => (
-              <div key={driver.id} className="flex items-start justify-between gap-3 rounded-lg border border-border p-3">
+              <button type="button" key={driver.id} onClick={() => selectDriver(driver.id)} className={`flex w-full items-start justify-between gap-3 rounded-lg border p-3 text-left transition-colors hover:bg-muted/60 ${selectedDriverId === driver.id ? 'border-primary bg-primary/5' : 'border-border'}`}>
                 <div className="min-w-0"><p className="truncate text-sm font-medium">{driver.name}</p><p className="mt-0.5 text-xs text-muted-foreground">{vehicleLabel(driver.vehicle_type)}{driver.vehicle_registration ? ` · ${driver.vehicle_registration}` : ''}{driver.base_town || driver.base_county ? ` · ${[driver.base_town, driver.base_county].filter(Boolean).join(', ')}` : ' · Base location not provided'}{driver.order_number ? ` · Order ${driver.order_number}` : ''}</p><p className="mt-1 text-xs text-muted-foreground">{driver.has_live_location ? `GPS ${formatAge(driver.location_updated_at)}` : 'No fresh GPS location'}</p></div>
                 <div className="flex shrink-0 flex-col items-end gap-1"><Badge variant="outline" className={driver.is_on_the_move ? 'border-orange-500/40 text-orange-700' : 'border-blue-500/40 text-blue-700'}>{driver.is_on_the_move ? 'On the move' : 'Active'}</Badge><span className="text-[11px] text-muted-foreground">{driver.availability.replace(/_/g, ' ')}</span></div>
-              </div>
+              </button>
             ))}
           </CardContent>
         </Card>
       </div>
-      <p className="flex items-center gap-2 text-xs text-muted-foreground"><MapPin className="h-3.5 w-3.5" />Only the latest consented driver position is shown. No historical route or location trail is displayed in this command centre.</p>
+      <p className="flex items-center gap-2 text-xs text-muted-foreground"><MapPin className="h-3.5 w-3.5" />Driver route history is visible only to Super Admins for consented active assignments and is limited to the existing location-retention policy.</p>
     </div>
   );
 }
