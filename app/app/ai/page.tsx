@@ -10,6 +10,7 @@ import { supabase } from '@/lib/supabase';
 import { useFarm } from '@/lib/farm-context';
 import { usePreferences } from '@/lib/preferences-context';
 import { cn } from '@/lib/utils';
+import { consumeSubscriptionEntitlement } from '@/lib/subscription-entitlements';
 
 type Message = { role: 'user' | 'assistant'; text: string };
 
@@ -66,6 +67,20 @@ export default function AIPage() {
     setLoading(true);
 
     try {
+      if (!farm.org_id) {
+        throw new Error('This farm is not linked to a subscription organisation.');
+      }
+
+      const quota = await consumeSubscriptionEntitlement(farm.org_id, 'ai_assistant');
+      if (!quota.allowed) {
+        setMessages((prev) => [...prev, {
+          role: 'assistant',
+          text: quota.reason || 'Your plan does not include further AI assistant requests. Open Settings > Subscription to review available plans.',
+        }]);
+        setLoading(false);
+        return;
+      }
+
       const lower = q.toLowerCase();
       let answer = '';
 
