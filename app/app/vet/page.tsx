@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   Loader2, Stethoscope, MapPin, CalendarDays, ClipboardCheck, ShieldCheck, Clock,
-  FileText, Milk, Ban, Building2, ClipboardList, CreditCard, Settings, Receipt, Wallet, Pencil, AlertTriangle,
+  FileText, Milk, Ban, Building2, ClipboardList, CreditCard, Settings, Receipt, Wallet, Pencil, AlertTriangle, RefreshCw,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -119,7 +119,7 @@ export default function VetWorkspacePage() {
           {profile.rejection_reason || t('vet.onb.submittedBody')}
         </p>
         <Button asChild className="mt-4" variant="outline">
-          <Link href="/app/vet/onboarding">{t('nav.vetOnboarding')}</Link>
+          <Link href="/app/settings#vet-profile">Open profile & verification settings</Link>
         </Button>
       </div>
     );
@@ -127,11 +127,21 @@ export default function VetWorkspacePage() {
 
   return (
     <div className="mx-auto max-w-[90rem] space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl font-bold">{t('nav.vetPortal')}</h1>
-          <p className="mt-0.5 text-sm text-muted-foreground">{t('desc.vetPortal')}</p>
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0F3D2E] via-[#14543D] to-[#1E6B4E] p-6 text-white shadow-lg sm:p-8">
+        <div className="pointer-events-none absolute -right-12 -top-16 h-56 w-56 rounded-full border-[28px] border-white/5" />
+        <div className="relative flex flex-wrap items-end justify-between gap-5">
+          <div className="max-w-2xl">
+            <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-medium text-white/90"><Stethoscope className="h-3.5 w-3.5" /> DairiQ Veterinary</div>
+            <h1 className="font-display text-3xl font-bold tracking-tight sm:text-4xl">{t('nav.vetPortal')}</h1>
+            <p className="mt-2 max-w-xl text-sm leading-6 text-white/75">{t('desc.vetPortal')}</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild variant="secondary" size="sm"><Link href="/app/settings#vet-profile"><ShieldCheck className="mr-2 h-4 w-4" />Profile & verification</Link></Button>
+            <Button variant="outline" size="sm" className="border-white/25 bg-white/10 text-white hover:bg-white/20 hover:text-white" onClick={() => user && loadAll(user.id)}><RefreshCw className="mr-2 h-4 w-4" />Refresh workspace</Button>
+          </div>
         </div>
+      </section>
+      <div className="flex flex-wrap items-center justify-end gap-2">
         {profile?.verification_status === 'APPROVED' && (
           <div className="flex flex-wrap gap-2">
             <Button asChild variant="outline" size="sm">
@@ -166,25 +176,9 @@ export default function VetWorkspacePage() {
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Card className="rounded-2xl border-border/80 shadow-[0_1px_3px_rgba(15,61,46,0.035)]"><CardContent className="p-4"><p className="text-xs text-muted-foreground">{t('vet.admin.approved')}</p><p className="mt-1 font-display text-2xl font-bold" data-numeric>{acceptedFarms.length}</p></CardContent></Card>
         <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">{t('vet.admin.pending')}</p><p className="mt-1 font-display text-2xl font-bold" data-numeric>{pendingFarms.length}</p></CardContent></Card>
-        <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">{t('vet.status.UNDER_REVIEW')}</p><p className="mt-1 font-display text-2xl font-bold" data-numeric>{openConsultations.length}</p></CardContent></Card>
-        <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">{t('vet.status.APPROVED')}</p><p className="mt-1 font-display text-2xl font-bold" data-numeric>{completed.length}</p></CardContent></Card>
+        <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Open consultations</p><p className="mt-1 font-display text-2xl font-bold" data-numeric>{openConsultations.length}</p></CardContent></Card>
+        <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Completed consultations</p><p className="mt-1 font-display text-2xl font-bold" data-numeric>{completed.length}</p></CardContent></Card>
       </div>
-
-      {profile && profile.verification_status !== 'APPROVED' && (
-        <Card className="border-gold-500/25 bg-gold-50">
-          <CardContent className="flex flex-wrap items-center gap-3 p-4">
-            <Badge variant="outline" className={cn('text-xs', vetStatusTone(profile.verification_status))}>
-              {t(`vet.status.${profile.verification_status}`)}
-            </Badge>
-            <p className="flex-1 text-sm text-muted-foreground">
-              {profile.rejection_reason || t('vet.onb.submittedBody')}
-            </p>
-            <Button asChild size="sm" variant="outline">
-              <Link href="/app/vet/onboarding">{t('nav.vetOnboarding')}</Link>
-            </Button>
-          </CardContent>
-        </Card>
-      )}
 
       <section className="space-y-3">
         <h2 className="font-display text-lg font-bold">{t('vet.workspace.farmsTitle')}</h2>
