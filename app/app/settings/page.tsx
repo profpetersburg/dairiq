@@ -91,6 +91,9 @@ export default function SettingsPage() {
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
   const [cancelMessage, setCancelMessage] = useState('');
   const [cancelError, setCancelError] = useState('');
+  const [planChangeLoading, setPlanChangeLoading] = useState(false);
+  const [planChangeMessage, setPlanChangeMessage] = useState('');
+  const [planChangeError, setPlanChangeError] = useState('');
 
   // Supplier, driver and veterinarian accounts are standalone portals: they
   // never own a farm or organisation subscription, so billing-related sections
@@ -478,6 +481,15 @@ export default function SettingsPage() {
     };
     fetchSubscription();
   }, [farms, farm, organisation, fetchPaymentHistory, isNonSubscriberAccount, subscriptionAccessRestricted]);
+
+  // If a scheduled change has reached renewal, preselect that tier for the next confirmed payment.
+  useEffect(() => {
+    if (!subscription?.pending_plan_id || !subscription?.renews_at) return;
+    if (new Date(subscription.renews_at).getTime() <= Date.now()) {
+      setSelectedPlan(subscription.pending_plan_id);
+      setBillingCycle(subscription.pending_billing_cycle === 'annual' ? 'annual' : 'monthly');
+    }
+  }, [subscription]);
 
   // Preselect the plan chosen on the pricing page
   useEffect(() => {
@@ -1027,6 +1039,111 @@ export default function SettingsPage() {
                       )),
                     })}
                   </p>
+                </div>
+              )}
+
+              {subscription.pending_plan_id && (
+                <div className="rounded-lg border border-primary/25 bg-primary/5 p-3 space-y-2">
+                  <div>
+                    <p className="text-sm font-medium">Plan change scheduled</p>
+                    <p className="text-xs text-muted-foreground">
+                      {plans.find((p) => p.id === subscription.pending_plan_id)?.name || 'Selected plan'} will take effect after the next successful renewal
+                      {subscription.renews_at ? ` on ${new Date(subscription.renews_at).toLocaleDateString()}` : ''}.
+                    </p>
+                    {(() => {
+                      const pending = plans.find((p) => p.id === subscription.pending_plan_id);
+                      const limit = Number(pending?.entitlements?.max_animals?.limit);
+                      return Number.isFinite(limit) && limit >= 0 ? (
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          New herd allowance: {limit.toLocaleString()} animals. Existing records will be retained if your herd is larger.
+                        </p>
+                      ) : null;
+                    })()}
+                  </div>
+                  <Button size="sm" variant="outline" disabled={planChangeLoading} onClick={async () => {
+                    const orgId = organisation?.id || farm?.org_id || farms.find((f) => f.org_id)?.org_id;
+                    if (!orgId) return;
+                    setPlanChangeLoading(true); setPlanChangeError(''); setPlanChangeMessage('');
+                    const { data, error } = await supabase.rpc('cancel_pending_plan_change', { p_org_id: orgId });
+                    if (error || data?.success === false) setPlanChangeError(error?.message || data?.error || 'Could not cancel the scheduled plan change.');
+                    else {
+                      setPlanChangeMessage('Scheduled plan change cancelled.');
+                      const { data: refreshed } = await supabase.from('org_subscriptions').select('*, subscription_plans!org_subscriptions_plan_id_fkey(*)').eq('org_id', orgId).maybeSingle();
+                      if (refreshed) setSubscription(refreshed);
+                    }
+                    setPlanChangeLoading(false);
+                  }}>Cancel scheduled change</Button>
+                </div>
+              )}
+
+
+              {subscription.status === 'ACTIVE' && (
+                <div className="space-y-3 rounded-lg border border-border p-3">
+                  <div>
+                    <p className="text-sm font-semibold">Change subscription tier</p>
+                    <p className="text-xs text-muted-foreground">Upgrades start after payment confirmation. Downgrades are scheduled for your next renewal.</p>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    {plans.filter((plan) => plan.id !== subscription.plan_id).map((plan) => (
+                      <button key={plan.id} type="button" onClick={() => { setSelectedPlan(plan.id); setPlanChangeError(''); setPlanChangeMessage(''); }}
+                        className={cn('rounded-lg border p-3 text-left transition-colors', selectedPlan === plan.id ? 'border-primary bg-primary/5' : 'border-border hover:bg-muted/50')}>
+                        <p className="text-sm font-medium">{plan.name}</p>
+                        <p className="mt-1 text-sm font-semibold">{plan.currency} {Number(plan.monthly_price).toLocaleString()}/mo</p>
+                        <p className="text-xs text-muted-foreground">{Number(plan.annual_price).toLocaleString()} / year</p>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {plan.entitlements?.max_animals?.limit === -1 ? 'Unlimited herd' : `Up to ${Number(plan.entitlements?.max_animals?.limit || 0).toLocaleString()} animals`}
+                        </p>
+                      </button>
+                    ))}
+                  </div>
+                  {selectedPlan && plans.some((p) => p.id === selectedPlan) && (
+                    <>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Label>Billing cycle</Label>
+                        <Button size="sm" variant={billingCycle === 'monthly' ? 'default' : 'outline'} onClick={() => setBillingCycle('monthly')}>Monthly</Button>
+                        <Button size="sm" variant={billingCycle === 'annual' ? 'default' : 'outline'} onClick={() => setBillingCycle('annual')}>Annual</Button>
+                      </div>
+                      <Button className="w-full" disabled={planChangeLoading || payLoading} onClick={async () => {
+                        const orgId = organisation?.id || farm?.org_id || farms.find((f) => f.org_id)?.org_id;
+                        const target = plans.find((p) => p.id === selectedPlan);
+                        const current = subscription.subscription_plans;
+                        if (!orgId || !target || !current) return;
+                        const targetPrice = Number(billingCycle === 'annual' ? target.annual_price : target.monthly_price);
+                        const currentPrice = Number(subscription.billing_cycle === 'annual' ? current.annual_price : current.monthly_price);
+                        const targetLimit = Number(target.entitlements?.max_animals?.limit ?? -1);
+                        const currentLimit = Number(current.entitlements?.max_animals?.limit ?? -1);
+                        const isDowngrade = targetPrice < currentPrice || (currentLimit === -1 && targetLimit !== -1) || (targetLimit !== -1 && currentLimit !== -1 && targetLimit < currentLimit);
+                        setPlanChangeError(''); setPlanChangeMessage('');
+                        if (isDowngrade) {
+                          setPlanChangeLoading(true);
+                          const { data, error } = await supabase.rpc('schedule_plan_change', { p_org_id: orgId, p_plan_id: selectedPlan, p_billing_cycle: billingCycle });
+                          if (error || data?.success === false) setPlanChangeError(error?.message || data?.error || 'Could not schedule the downgrade.');
+                          else {
+                            setPlanChangeMessage(data?.message || 'Your downgrade is scheduled for the next renewal.');
+                            const { data: refreshed } = await supabase.from('org_subscriptions').select('*, subscription_plans!org_subscriptions_plan_id_fkey(*)').eq('org_id', orgId).maybeSingle();
+                            if (refreshed) setSubscription(refreshed);
+                          }
+                          setPlanChangeLoading(false);
+                        } else {
+                          await handlePayment();
+                        }
+                      }}>
+                        {planChangeLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                        {(() => {
+                          const target = plans.find((p) => p.id === selectedPlan);
+                          if (!target) return 'Continue';
+                          const targetPrice = Number(billingCycle === 'annual' ? target.annual_price : target.monthly_price);
+                          const currentPrice = Number(subscription.billing_cycle === 'annual' ? subscription.subscription_plans?.annual_price : subscription.subscription_plans?.monthly_price);
+                          const targetLimit = Number(target.entitlements?.max_animals?.limit ?? -1);
+                          const currentLimit = Number(subscription.subscription_plans?.entitlements?.max_animals?.limit ?? -1);
+                          const lower = targetPrice < currentPrice || (currentLimit === -1 && targetLimit !== -1) || (targetLimit !== -1 && currentLimit !== -1 && targetLimit < currentLimit);
+                          return lower ? 'Schedule downgrade' : 'Upgrade and pay';
+                        })()}
+                      </Button>
+                    </>
+                  )}
+                  {planChangeMessage && <p className="rounded-lg bg-success/10 px-3 py-2 text-sm text-success">{planChangeMessage}</p>}
+                  {planChangeError && <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{planChangeError}</p>}
                 </div>
               )}
 
