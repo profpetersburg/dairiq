@@ -40,7 +40,7 @@ jobs:
         with:
           version: 3.5.0
       - name: Start disposable local Supabase
-        run: supabase start -x studio,edge-runtime,logflare,vector
+        run: supabase start -x studio,edge-runtime,logflare,vector,inbucket
       - name: Rebuild local database from migrations
         run: supabase db reset
       - name: Run refund module database assertions
