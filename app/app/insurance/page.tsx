@@ -20,6 +20,7 @@ import {
 } from '@/lib/insurance';
 import { ApplicationForm } from '@/components/insurance/application-form';
 import { DocumentsSection } from '@/components/insurance/documents-section';
+import { ProductionPostIssuanceCases } from '@/components/insurance/production-post-issuance-cases';
 
 type View = 'list' | 'new' | 'edit-draft' | 'detail';
 
@@ -532,6 +533,10 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
             )}
           </CardContent>
         </Card>
+      )}
+
+      {['POLICY_ISSUED','ACTIVE','EXPIRED'].includes(String(app.status).toUpperCase()) && app.modela_order_id && (
+        <ProductionPostIssuanceCases applicationId={app.id} />
       )}
 
       {/* Event history */}
