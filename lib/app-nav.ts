@@ -2,7 +2,7 @@ import {
   LayoutDashboard, Beef, Droplets, Heart, Stethoscope, Calculator, Bot,
   Settings, ShieldCheck, Shield, Globe, Building2, Wheat, Bell,
   Store, ShoppingBasket, PackageSearch, Truck, Wallet,
-  BadgeCheck, SlidersHorizontal, MapPin, Bike, Tag, Star, Umbrella, FileText,
+   SlidersHorizontal, MapPin, Bike, Tag, Star, Umbrella, FileText,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -198,13 +198,6 @@ export const navGroups: NavGroup[] = [
         descriptionKey: 'desc.vetVerification',
         platformOnly: true,
       },
-      {
-        href: '/app/vet/onboarding',
-        labelKey: 'nav.vetOnboarding',
-        icon: BadgeCheck,
-        descriptionKey: 'desc.vetOnboarding',
-        vetOnboardingOnly: true,
-      },
     ],
   },
   {
@@ -216,13 +209,6 @@ export const navGroups: NavGroup[] = [
         icon: Stethoscope,
         descriptionKey: 'desc.vetPortal',
         vetOnly: true,
-      },
-      {
-        href: '/app/vet/onboarding',
-        labelKey: 'nav.vetOnboarding',
-        icon: BadgeCheck,
-        descriptionKey: 'desc.vetOnboarding',
-        vetOnboardingOnly: true,
       },
     ],
   },
