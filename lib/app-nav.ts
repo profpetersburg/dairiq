@@ -2,7 +2,7 @@ import {
   LayoutDashboard, Beef, Droplets, Heart, Stethoscope, Calculator, Bot,
   Settings, ShieldCheck, Shield, Globe, Building2, Wheat, Bell,
   Store, ShoppingBasket, PackageSearch, Truck, Wallet,
-  BadgeCheck, SlidersHorizontal, MapPin, Bike, Tag, Star, Umbrella, FileText,
+   SlidersHorizontal, MapPin, Bike, Tag, Star, Umbrella, FileText,
   type LucideIcon,
 } from 'lucide-react';
 
