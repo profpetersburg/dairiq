@@ -26,12 +26,12 @@ BEGIN
 
   IF v_org_id IS NULL THEN
     RAISE EXCEPTION 'This farm must be linked to an organisation with an active subscription before animals can be added.'
-      USING ERRCODE = 'P0001';
+      USING ERRCODE = '42501';
   END IF;
 
   IF NOT public.has_active_subscription(v_org_id) THEN
     RAISE EXCEPTION 'Your farm subscription is not active. Renew or activate a plan before adding animals.'
-      USING ERRCODE = 'P0001';
+      USING ERRCODE = '42501';
   END IF;
 
   SELECT
