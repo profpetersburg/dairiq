@@ -66,8 +66,8 @@ const subscriptionColor = (status: string) =>
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, loading, signOut, twoFactorRequired, twoFactorVerified, twoFactorChecked } = useAuth();
   const {
-    farm, farms, setFarm, refreshFarms, loading: farmLoading, role, isAdmin, canAccessFinance,
-    isPlatformAdmin, isSuperAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, isVeterinarian, vetVerificationStatus, activeSupportSession, endSupportSession, subscription, subscriptionAccessRestricted,
+    farm, farms, setFarm, refreshEntitlement, loading: farmLoading, role, isAdmin, canAccessFinance,
+    isPlatformAdmin, isSuperAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, hasDriverProfile, isDriverVerified, isVeterinarian, vetVerificationStatus, activeSupportSession, endSupportSession, subscription, subscriptionAccessRestricted,
   } = useFarm();
   const { isOnline } = useOffline();
   const { t, startTour } = usePreferences();
@@ -103,26 +103,46 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     };
   }, [pathname]);
 
-  // Keep the mobile drawer modal: prevent background scrolling and support Escape.
+  // Keep the mobile drawer modal, trap keyboard focus inside it and return
+  // focus to the menu trigger when it closes.
   useEffect(() => {
     if (!sidebarOpen) return;
     const previousOverflow = document.body.style.overflow;
     const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     document.body.style.overflow = 'hidden';
+
     const drawer = document.getElementById('mobile-navigation-drawer');
     const getFocusable = () =>
-      drawer?.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])') ?? [];
-    const focusFrame = window.requestAnimationFrame(() => (getFocusable()[0] ?? drawer)?.focus());
+      drawer?.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      ) ?? [];
+    const focusFrame = window.requestAnimationFrame(() => {
+      (getFocusable()[0] ?? drawer)?.focus();
+    });
+
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { setSidebarOpen(false); return; }
+      if (event.key === 'Escape') {
+        setSidebarOpen(false);
+        return;
+      }
       if (event.key !== 'Tab') return;
       const focusable = Array.from(getFocusable()).filter((element) => element.offsetParent !== null);
-      if (focusable.length === 0) { event.preventDefault(); drawer?.focus(); return; }
+      if (focusable.length === 0) {
+        event.preventDefault();
+        drawer?.focus();
+        return;
+      }
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
     };
+
     window.addEventListener('keydown', handleKeyDown);
     return () => {
       window.cancelAnimationFrame(focusFrame);
@@ -133,7 +153,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [sidebarOpen]);
 
   const isFarmMember = farms.length > 0 || !!farm;
-  const isDriverOnlyAccount = isDriver && !isPlatformAdmin && !isMarketplaceAdmin && !isSuperAdmin;
+  const isDriverOnlyAccount = hasDriverProfile && !isPlatformAdmin && !isMarketplaceAdmin && !isSuperAdmin;
   // A veterinarian-only account has no other workspace: no farm membership,
   // supplier or driver profile, or admin role. It may only reach the vet
   // portal, vet onboarding, and its own settings.
@@ -142,8 +162,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const vetOnboardingIncomplete = canEditVetProfile(vetVerificationStatus ?? undefined);
 
   const access = useMemo(
-    () => ({ isAdmin, canAccessFinance, isPlatformAdmin, isSuperAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, isFarmMember, isVeterinarian }),
-    [isAdmin, canAccessFinance, isPlatformAdmin, isSuperAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, isFarmMember, isVeterinarian]
+    () => ({ isAdmin, canAccessFinance, isPlatformAdmin, isSuperAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, hasDriverProfile, isDriverVerified, isFarmMember, isVeterinarian }),
+    [isAdmin, canAccessFinance, isPlatformAdmin, isSuperAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, hasDriverProfile, isDriverVerified, isFarmMember, isVeterinarian]
   );
 
   const visibleGroups = useMemo(
@@ -151,7 +171,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       (isDriverOnlyAccount
         ? navGroups.map((group) => ({
             ...group,
-            items: group.items.filter((item) => item.href === '/app/driver' || item.href === '/app/settings'),
+            items: group.items.filter((item) =>
+              item.href === '/app/settings' ||
+              (isDriverVerified && item.href === '/app/driver')
+            ),
           }))
         : navGroups.map((group) => ({ ...group, items: group.items.filter((item) => isNavItemVisible(item, access)) }))
       ).filter((group) => group.items.length > 0),
@@ -162,15 +185,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // remains available through the full navigation drawer.
   const isNavItemActive = (href: string) => {
     if (pathname === href) return true;
-    if (!pathname.startsWith(href + '/')) return false;
-    return !visibleGroups.flatMap((group) => group.items).some((item) =>
-      item.href !== href && item.href.startsWith(href + '/') &&
-      (pathname === item.href || pathname.startsWith(item.href + '/'))
-    );
+    if (!pathname.startsWith(`${href}/`)) return false;
+    // Only highlight the most specific matching destination when nested
+    // workspaces (for example supplier orders) are open.
+    return !visibleGroups
+      .flatMap((group) => group.items)
+      .some((item) => item.href !== href && item.href.startsWith(`${href}/`) &&
+        (pathname === item.href || pathname.startsWith(`${item.href}/`)));
   };
+
   const mobileNavItems = useMemo(() => {
     const preferred = isDriverOnlyAccount
-      ? ['/app/driver', '/app/settings']
+      ? (isDriverVerified
+          ? ['/app/driver', '/app/settings']
+          : ['/app/settings'])
       : isSupplier
         ? ['/app/supplier', '/app/supplier/orders', '/app/supplier/products', '/app/supplier/delivery']
         : isVeterinarianOnlyAccount
@@ -182,7 +210,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               : ['/app/platform', '/app/admin', '/app/organisation', '/app/settings'];
     const available = new Map(visibleGroups.flatMap((group) => group.items).map((item) => [item.href, item] as const));
     return preferred.map((href) => available.get(href)).filter((item): item is NonNullable<typeof item> => !!item).slice(0, 4);
-  }, [visibleGroups, isDriverOnlyAccount, isSupplier, isVeterinarianOnlyAccount, isFarmMember, isPlatformAdmin]);
+  }, [visibleGroups, isDriverOnlyAccount, isDriverVerified, isSupplier, isVeterinarianOnlyAccount, isFarmMember, isPlatformAdmin]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -205,18 +233,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // without requiring a sign-out or a fresh login.
   useEffect(() => {
     if (!user) return;
-    const refreshEntitlement = () => {
-      if (document.visibilityState === 'visible') void refreshFarms();
+    const refreshEntitlementIfVisible = () => {
+      if (document.visibilityState === 'visible') void refreshEntitlement();
     };
-    const interval = window.setInterval(refreshEntitlement, 30_000);
-    window.addEventListener('focus', refreshEntitlement);
-    document.addEventListener('visibilitychange', refreshEntitlement);
+    const interval = window.setInterval(refreshEntitlementIfVisible, 30_000);
+    window.addEventListener('focus', refreshEntitlementIfVisible);
+    document.addEventListener('visibilitychange', refreshEntitlementIfVisible);
     return () => {
       window.clearInterval(interval);
-      window.removeEventListener('focus', refreshEntitlement);
-      document.removeEventListener('visibilitychange', refreshEntitlement);
+      window.removeEventListener('focus', refreshEntitlementIfVisible);
+      document.removeEventListener('visibilitychange', refreshEntitlementIfVisible);
     };
-  }, [user?.id, refreshFarms]);
+  }, [user?.id, refreshEntitlement]);
 
   const handleEndSupport = async () => {
     await endSupportSession();
@@ -246,12 +274,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => clearTimeout(timer);
   }, [activeSupportSession, router]);
 
-  // Driver-only accounts are restricted to their delivery portal and settings.
+  // Driver accounts can always reach verification and settings. Delivery jobs,
+  // earnings and history remain hidden until the driver is verified and active.
   useEffect(() => {
     if (!isDriverOnlyAccount) return;
-    if (pathname === '/app/driver' || pathname === '/app/settings') return;
-    router.replace('/app/driver');
-  }, [isDriverOnlyAccount, pathname, router]);
+    if (pathname === '/app/driver/verification' || pathname === '/app/settings') return;
+    if (isDriverVerified && pathname === '/app/driver') return;
+    router.replace(isDriverVerified ? '/app/driver' : '/app/driver/verification');
+  }, [isDriverOnlyAccount, isDriverVerified, pathname, router]);
 
   // Veterinarian-only accounts are scoped to the vet portal, onboarding and
   // settings: redirect every other app route to their vet home.
@@ -486,7 +516,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen bg-[hsl(var(--background))]">
-      <a href="#main-content" className="sr-only z-[100] rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground focus:not-sr-only focus:fixed focus:left-4 focus:top-4">Skip to content</a>
+      <a
+        href="#main-content"
+        className="sr-only z-[100] rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
+      >
+        Skip to content
+      </a>
       {!isDriverOnlyAccount && <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />}
       <Toaster richColors position="top-center" />
       <DriverJobRequestListener enabled={isDriver} />
@@ -615,7 +650,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </span>
 
             {!isDriverOnlyAccount && <div className="hidden sm:block"><LanguageSwitcher /></div>}
-            <NotificationHub isSupplier={isSupplier} isDriver={isDriver} isVeterinarian={isVeterinarian} isPlatformAdmin={isPlatformAdmin} isFarmMember={isFarmMember} canManageFarmAlerts={isAdmin} />
+            <NotificationHub
+              isSupplier={isSupplier}
+              isDriver={isDriver}
+              isVeterinarian={isVeterinarian}
+              isPlatformAdmin={isPlatformAdmin}
+              isFarmMember={isFarmMember}
+              canManageFarmAlerts={isAdmin}
+            />
             <div className="hidden sm:block"><NotificationSoundControl enabled={isSupplier || isDriver} /></div>
 
             <DropdownMenu>
