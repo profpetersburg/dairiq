@@ -37,7 +37,7 @@ type UsageRow = {
   entitlement_key: string;
   display_name: string;
   used: number;
-  configured_limit: number | null;
+  configured_limit: number | string | null;
   unit: string;
   reset_period: string;
   period_start: string;
@@ -295,7 +295,7 @@ export default function EntitlementManagement({ plans, isSuperAdmin, onDefinitio
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Current entitlement usage</CardTitle>
-          <CardDescription>Live usage recorded by the shared entitlement engine for active and trial subscriptions. Only non-zero usage is listed.</CardDescription>
+          <CardDescription>Current-period usage recorded by the shared entitlement engine for active and trial subscriptions. Only non-zero usage is listed.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -326,7 +326,7 @@ export default function EntitlementManagement({ plans, isSuperAdmin, onDefinitio
                       <td className="py-2.5 pr-3 font-medium">{row.organisation_name}</td>
                       <td className="py-2.5 pr-3 text-muted-foreground">{row.plan_name}</td>
                       <td className="py-2.5 pr-3">{row.display_name}</td>
-                      <td className="py-2.5 pr-3 tabular-nums">{Number(row.used).toLocaleString()} / {row.configured_limit === null || row.configured_limit === -1 ? 'Unlimited' : Number(row.configured_limit).toLocaleString()} {row.unit}</td>
+                      <td className="py-2.5 pr-3 tabular-nums">{Number(row.used).toLocaleString()} / {row.configured_limit === null || Number(row.configured_limit) === -1 ? 'Unlimited' : Number(row.configured_limit).toLocaleString()} {row.unit}</td>
                       <td className="py-2.5 pr-3 text-muted-foreground">{row.reset_period}</td>
                     </tr>
                   ))}
