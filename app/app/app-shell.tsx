@@ -172,7 +172,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         ? navGroups.map((group) => ({
             ...group,
             items: group.items.filter((item) =>
-              item.href === '/app/driver/verification' ||
               item.href === '/app/settings' ||
               (isDriverVerified && item.href === '/app/driver')
             ),
@@ -198,8 +197,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const mobileNavItems = useMemo(() => {
     const preferred = isDriverOnlyAccount
       ? (isDriverVerified
-          ? ['/app/driver', '/app/driver/verification', '/app/settings']
-          : ['/app/driver/verification', '/app/settings'])
+          ? ['/app/driver', '/app/settings']
+          : ['/app/settings'])
       : isSupplier
         ? ['/app/supplier', '/app/supplier/orders', '/app/supplier/products', '/app/supplier/delivery']
         : isVeterinarianOnlyAccount
