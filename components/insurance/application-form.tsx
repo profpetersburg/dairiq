@@ -340,6 +340,7 @@ export function ApplicationForm({
 
   // --- Save draft ---
   const handleSaveDraft = async () => {
+    if (!partnerDisclosureAcknowledgement) { toast.error('Please review and acknowledge the insurance partner roles before continuing.'); return; }
     if (!selectedProduct) { toast.error(t('insurance.selectProduct')); return; }
     setSavingDraft(true);
     try {
@@ -372,6 +373,7 @@ export function ApplicationForm({
 
   // --- Submit ---
   const handleSubmit = async () => {
+    if (!partnerDisclosureAcknowledgement) { toast.error('Please review and acknowledge the insurance partner roles before continuing.'); return; }
     if (!selectedProduct) { toast.error(t('insurance.selectProduct')); return; }
     if (!stepValid) { toast.error(t('insurance.missingDeclarations')); return; }
 
