@@ -22,6 +22,7 @@ import {
 } from '@/lib/insurance';
 import { ApplicationForm } from '@/components/insurance/application-form';
 import { DocumentsSection } from '@/components/insurance/documents-section';
+import { PostIssuanceCases } from '@/components/insurance/post-issuance-cases';
 
 type View = 'list' | 'new' | 'edit-draft' | 'detail';
 
@@ -608,6 +609,8 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
           </CardContent>
         </Card>
       )}
+
+      <PostIssuanceCases applicationId={app.id} modelaStatus={app.modela_status} />
 
       {/* Event history */}
       <Card>
