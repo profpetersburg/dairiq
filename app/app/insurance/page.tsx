@@ -61,7 +61,7 @@ export default function InsurancePage() {
     });
     if (pendingDraft) {
       setSelectedApp(pendingDraft);
-      beginEditDraft(app);
+      setView('edit-draft');
     } else {
       setView('new');
     }
