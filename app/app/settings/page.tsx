@@ -1123,7 +1123,14 @@ export default function SettingsPage() {
                           const { data, error } = await supabase.rpc('schedule_plan_change', { p_org_id: orgId, p_plan_id: selectedPlan, p_billing_cycle: billingCycle });
                           if (error || data?.success === false) setPlanChangeError(error?.message || data?.error || 'Could not schedule the downgrade.');
                           else {
-                            setPlanChangeMessage(data?.message || 'Your downgrade is scheduled for the next renewal.');
+                            const farmId = farm?.id || farms.find((f) => f.org_id)?.id;
+                            const { data: usage } = farmId
+                              ? await supabase.rpc('get_farm_subscription_usage', { p_farm_id: farmId })
+                              : { data: null };
+                            const herdWarning = targetLimit !== -1 && Number(usage?.active_animals || 0) > targetLimit
+                              ? ` Your current active herd is ${Number(usage.active_animals).toLocaleString()}, above the new allowance of ${targetLimit.toLocaleString()}. Existing records will be kept, but adding or reactivating animals will be blocked until the herd is within the new limit.`
+                              : '';
+                            setPlanChangeMessage((data?.message || 'Your downgrade is scheduled for the next renewal.') + herdWarning);
                             const { data: refreshed } = await supabase.from('org_subscriptions').select('*, subscription_plans!org_subscriptions_plan_id_fkey(*)').eq('org_id', orgId).maybeSingle();
                             if (refreshed) setSubscription(refreshed);
                           }
