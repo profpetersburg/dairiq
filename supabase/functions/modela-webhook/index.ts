@@ -22,7 +22,7 @@ Deno.serve(async (req: Request) => {
   if (!eventId || !keyId || !signature) return json({ error: "Required Modela signature headers are missing." }, 401);
   if (expectedKey && keyId !== expectedKey) return json({ error: "Unknown Modela signing key." }, 401);
   const match = /^t=(\d+),v1=([a-f0-9]{64})$/i.exec(signature);
-  if (!match || Math.abs(Math.floor(Date.now()/1000) - Number(match[1])) > 300) return json({ error: "Invalid or expired Modela signature." }, 401);
+  if (!match || Math.abs(Math.floor(Date.now()/1000) - Number(match[1])) > 7200) return json({ error: "Invalid or expired Modela signature." }, 401);
   const raw = await req.text();
   if (!(await valid(secret, match[1], raw, match[2].toLowerCase()))) return json({ error: "Invalid Modela signature." }, 401);
   const payload = JSON.parse(raw) as Record<string, unknown>;
