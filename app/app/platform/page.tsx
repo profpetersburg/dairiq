@@ -1431,55 +1431,59 @@ export default function PlatformAdminPage() {
                             {t('platform.on')}
                           </label>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <Input
-                            type="number"
-                            value={val.limit ?? 0}
-                            onChange={(e) => {
-                              setEditPlan({
+                        {entitlementDefinitions.find((item) => item.entitlement_key === key)?.entitlement_type === 'BOOLEAN' ? (
+                          <p className="text-xs text-muted-foreground">Feature access only — no usage quota or resource limit.</p>
+                        ) : (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Input
+                              type="number"
+                              value={val.limit ?? 0}
+                              onChange={(e) => {
+                                setEditPlan({
+                                  ...editPlan,
+                                  entitlements: {
+                                    ...editPlan.entitlements,
+                                    [key]: { ...val, limit: parseInt(e.target.value) || 0 },
+                                  },
+                                });
+                              }}
+                              placeholder={t('platform.limitPlaceholder')}
+                              className="text-sm w-40"
+                            />
+                            <Input
+                              value={val.unit || ''}
+                              onChange={(e) => {
+                                setEditPlan({
+                                  ...editPlan,
+                                  entitlements: {
+                                    ...editPlan.entitlements,
+                                    [key]: { ...val, unit: e.target.value },
+                                  },
+                                });
+                              }}
+                              placeholder={t('platform.unitPlaceholder')}
+                              className="text-sm flex-1"
+                            />
+                            <Select
+                              value={String(val.period || 'MONTH').toUpperCase()}
+                              onValueChange={(period) => setEditPlan({
                                 ...editPlan,
                                 entitlements: {
                                   ...editPlan.entitlements,
-                                  [key]: { ...val, limit: parseInt(e.target.value) || 0 },
+                                  [key]: { ...val, period },
                                 },
-                              });
-                            }}
-                            placeholder={t('platform.limitPlaceholder')}
-                            className="text-sm w-40"
-                          />
-                          <Input
-                            value={val.unit || ''}
-                            onChange={(e) => {
-                              setEditPlan({
-                                ...editPlan,
-                                entitlements: {
-                                  ...editPlan.entitlements,
-                                  [key]: { ...val, unit: e.target.value },
-                                },
-                              });
-                            }}
-                            placeholder={t('platform.unitPlaceholder')}
-                            className="text-sm flex-1"
-                          />
-                          <Select
-                            value={String(val.period || 'MONTH').toUpperCase()}
-                            onValueChange={(period) => setEditPlan({
-                              ...editPlan,
-                              entitlements: {
-                                ...editPlan.entitlements,
-                                [key]: { ...val, period },
-                              },
-                            })}
-                          >
-                            <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="DAY">Daily</SelectItem>
-                              <SelectItem value="MONTH">Monthly</SelectItem>
-                              <SelectItem value="YEAR">Yearly</SelectItem>
-                              <SelectItem value="LIFETIME">Lifetime</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </div>
+                              })}
+                            >
+                              <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="DAY">Daily</SelectItem>
+                                <SelectItem value="MONTH">Monthly</SelectItem>
+                                <SelectItem value="YEAR">Yearly</SelectItem>
+                                <SelectItem value="LIFETIME">Lifetime</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        )}
                       </div>
                       <Button
                         variant="ghost"
