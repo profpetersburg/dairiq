@@ -24,7 +24,10 @@ import { ApplicationForm } from '@/components/insurance/application-form';
 import { DocumentsSection } from '@/components/insurance/documents-section';
 import { PostIssuanceCases } from '@/components/insurance/post-issuance-cases';
 
-type View = 'list' | 'new' | 'edit-draft' | 'detail';
+type View = 'list' | 'disclosure' | 'new' | 'edit-draft' | 'detail';
+
+const INSURANCE_PARTNER_DISCLOSURE_VERSION = '2026-12-14-v1';
+type PartnerDisclosureAcknowledgement = { version: string; acceptedAt: string; userId: string | null };
 
 export default function InsurancePage() {
   const { t } = usePreferences();
@@ -33,6 +36,38 @@ export default function InsurancePage() {
   const [applications, setApplications] = useState<InsuranceApplication[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedApp, setSelectedApp] = useState<InsuranceApplication | null>(null);
+  const [pendingDraft, setPendingDraft] = useState<InsuranceApplication | null>(null);
+  const [disclosureAccepted, setDisclosureAccepted] = useState(false);
+  const [disclosureAcknowledgement, setDisclosureAcknowledgement] = useState<PartnerDisclosureAcknowledgement | null>(null);
+
+  const beginNewApplication = () => {
+    setPendingDraft(null);
+    setDisclosureAccepted(false);
+    setDisclosureAcknowledgement(null);
+    setView('disclosure');
+  };
+
+  const beginEditDraft = (application: InsuranceApplication) => {
+    setPendingDraft(application);
+    setDisclosureAccepted(false);
+    setDisclosureAcknowledgement(null);
+    setView('disclosure');
+  };
+
+  const continueAfterDisclosure = () => {
+    if (!disclosureAccepted) return;
+    setDisclosureAcknowledgement({
+      version: INSURANCE_PARTNER_DISCLOSURE_VERSION,
+      acceptedAt: new Date().toISOString(),
+      userId: null,
+    });
+    if (pendingDraft) {
+      setSelectedApp(pendingDraft);
+      setView('edit-draft');
+    } else {
+      setView('new');
+    }
+  };
 
   const loadApplications = useCallback(async () => {
     if (!farm) return;
@@ -60,9 +95,50 @@ export default function InsurancePage() {
     );
   }
 
+  if (view === 'disclosure') {
+    return (
+      <div className="max-w-3xl mx-auto space-y-5">
+        <div className="flex items-center gap-2">
+          <Button variant="ghost" size="sm" onClick={() => { setView('list'); setPendingDraft(null); }}>
+            <ArrowLeft className="h-4 w-4 mr-1" /> Back to insurance
+          </Button>
+        </div>
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-primary">Before you begin</p>
+          <h1 className="font-display text-2xl font-bold mt-1">Who provides your livestock insurance?</h1>
+          <p className="text-sm text-muted-foreground mt-2">Your application involves three separate organisations. Please read their roles carefully before proceeding.</p>
+        </div>
+        <Card><CardContent className="pt-5 space-y-4">
+          <div className="space-y-1"><h2 className="font-semibold">DairiQ — Your digital platform</h2><p className="text-sm text-muted-foreground">DairiQ is operated by Ecodrops Group Technologies. It provides the platform through which you access the insurance service, enter your application details, provide authorised information and view application and policy updates. DairiQ provides initial assistance with platform-related questions. It does not decide whether your application is accepted, determine your insurance premium or decide claims.</p></div>
+          <div className="border-t pt-4 space-y-1"><h2 className="font-semibold">Modela — Insurance technology and coordination</h2><p className="text-sm text-muted-foreground">Modela provides the technology connecting DairiQ with the insurer. It supports the application and document process, quotation and payment workflows, and communication of policy and servicing updates. Modela is not the insurer and does not make the final underwriting or claims decisions.</p></div>
+          <div className="border-t pt-4 space-y-1"><h2 className="font-semibold">Geminia Insurance — Your insurer</h2><p className="text-sm text-muted-foreground">Geminia Insurance is the insurer for this livestock insurance product. It is responsible for assessing your application, determining eligibility and premiums, deciding whether to issue a policy, setting the policy terms and making decisions on claims, cancellations, endorsements and renewals.</p></div>
+        </CardContent></Card>
+        <Card><CardContent className="pt-5 space-y-3">
+          <h2 className="font-semibold">Important information</h2>
+          <ul className="list-disc pl-5 space-y-2 text-sm text-muted-foreground">
+            <li>Submitting an application does not mean that insurance has been approved.</li>
+            <li>Making a payment does not, by itself, mean that cover has started.</li>
+            <li>Your cover only becomes active when the insurer has confirmed policy issuance and the policy status is confirmed as active.</li>
+            <li>Claims and policy decisions are made by the insurer, not DairiQ.</li>
+          </ul>
+          <p className="text-xs text-muted-foreground">The actual policy wording, schedule, exclusions and insurer-confirmed status govern your insurance cover.</p>
+          <p className="text-xs text-muted-foreground">When you submit an application, the information you provide will be used and shared with the relevant insurance partners to assess and administer your application, in accordance with the applicable privacy information and consents.</p>
+        </CardContent></Card>
+        <Card><CardContent className="pt-4 space-y-4">
+          <label className="flex items-start gap-3 cursor-pointer">
+            <Checkbox checked={disclosureAccepted} onCheckedChange={(checked) => setDisclosureAccepted(checked === true)} className="mt-0.5" />
+            <span className="text-sm">I confirm that I have read and understood the roles of DairiQ, Modela and Geminia Insurance, and understand that DairiQ and Modela are not the insurer and that Geminia Insurance makes underwriting, policy and claims decisions.</span>
+          </label>
+          <Button className="w-full" disabled={!disclosureAccepted} onClick={continueAfterDisclosure}>I understand — continue to application <ChevronRight className="h-4 w-4 ml-1" /></Button>
+        </CardContent></Card>
+      </div>
+    );
+  }
+
   if (view === 'new') {
     return (
       <ApplicationForm
+        partnerDisclosureAcknowledgement={disclosureAcknowledgement}
         farmId={farm.id}
         farmName={farm.name}
         farmLocation={farm.location || ''}
@@ -80,6 +156,7 @@ export default function InsurancePage() {
   if (view === 'edit-draft' && selectedApp) {
     return (
       <ApplicationForm
+        partnerDisclosureAcknowledgement={disclosureAcknowledgement}
         farmId={farm.id}
         farmName={farm.name}
         farmLocation={farm.location || ''}
@@ -106,7 +183,7 @@ export default function InsurancePage() {
           <h1 className="font-display text-2xl font-bold">{t('insurance.title')}</h1>
           <p className="text-sm text-muted-foreground mt-0.5">{t('insurance.subtitle')}</p>
         </div>
-        <Button onClick={() => setView('new')}>
+        <Button onClick={beginNewApplication}>
           <Plus className="h-4 w-4 mr-1.5" />
           {t('insurance.newApplication')}
         </Button>
@@ -121,7 +198,7 @@ export default function InsurancePage() {
           <CardContent className="flex flex-col items-center justify-center py-16 text-center">
             <Umbrella className="h-10 w-10 text-muted-foreground mb-3" />
             <p className="text-muted-foreground">{t('insurance.noApplications')}</p>
-            <Button className="mt-4" onClick={() => setView('new')}>
+            <Button className="mt-4" onClick={beginNewApplication}>
               <Plus className="h-4 w-4 mr-1.5" />
               {t('insurance.startApplication')}
             </Button>
@@ -136,7 +213,7 @@ export default function InsurancePage() {
               onClick={() => {
                 setSelectedApp(app);
                 if (app.status === 'DRAFT') {
-                  setView('edit-draft');
+                  beginEditDraft(app);
                 } else {
                   setView('detail');
                 }
@@ -509,15 +586,16 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
               <span className="font-medium">KES {quote.premium?.toLocaleString() || '—'}</span>
             </div>
             <div className="flex justify-between text-sm">
-              <span className="text-muted-foreground">{t('insurance.modelaFee')}</span>
+              <span className="text-muted-foreground">Modela service fee (payable to Modela)</span>
               <span className="font-medium">KES {quote.modela_fee?.toLocaleString() || '—'}</span>
             </div>
             {(quote as InsuranceQuote & { partner_fee?: number | null }).partner_fee != null && (
               <div className="flex justify-between text-sm">
-                <span className="text-muted-foreground">DairiQ partner fee</span>
+                <span className="text-muted-foreground">DairiQ platform / partner fee (payable to DairiQ)</span>
                 <span className="font-medium">KES {(quote as InsuranceQuote & { partner_fee?: number | null }).partner_fee?.toLocaleString()}</span>
               </div>
             )}
+            <p className="text-xs text-muted-foreground">The premium is for the insurance cover. Any Modela service fee and DairiQ platform fee are shown separately above; the total payable includes the displayed amounts and applicable taxes.</p>
             <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">{t('insurance.feeTax')}</span>
               <span className="font-medium">KES {quote.fee_tax?.toLocaleString() || '—'}</span>
