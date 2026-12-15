@@ -290,6 +290,7 @@ export function ProposalSigner({
           : 'Uploaded, awaiting insurer confirmation';
 
     return (
+      <>
       <Card className="border-success/30 bg-success/5">
         <CardContent className="pt-4">
           <div className="flex items-start gap-3">
@@ -374,6 +375,7 @@ export function ProposalSigner({
           </div>
         </div>
       )}
+      </>
     );
   }
 
