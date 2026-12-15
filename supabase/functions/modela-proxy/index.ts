@@ -727,16 +727,23 @@ Deno.serve(async (req: Request) => {
       if (!auth) return json({ error: "Modela authentication failed" }, 502);
 
       const { data: appRow } = await admin.from("insurance_applications")
-        .select("modela_order_id, quote_idempotency_key, status")
+        .select("modela_order_id, quote_idempotency_key, status, payment_initiated_at, payment_confirmed_at")
         .eq("id", applicationId)
         .maybeSingle();
       if (!appRow?.modela_order_id) return json({ error: "Application must be submitted first" }, 400);
 
-      // Prevent duplicate requests: if a quote request is already pending or
-      // has been submitted to Modela, reject the duplicate call. The client
-      // must wait for the existing request to complete or fail before retrying.
+      // Prevent duplicate requests and enforce the application lifecycle server-side.
+      // A paid, payment-pending, active, expired or otherwise terminal application
+      // must never re-enter underwriting, even if a stale client calls this endpoint.
       if (appRow.status === "QUOTE_PENDING" || appRow.status === "UNDERWRITING") {
         return json({ error: "A quote request is already in progress. Wait for it to complete before requesting again.", status: appRow.status }, 409);
+      }
+      if (appRow.payment_confirmed_at || appRow.payment_initiated_at) {
+        return json({ error: "Payment has already been initiated or confirmed for this application. A new quote cannot be requested." }, 409);
+      }
+      const quoteRequestableStatuses = ["SUBMITTED", "ADDITIONAL_INFO_REQUIRED", "REJECTED", "FAILED"];
+      if (!quoteRequestableStatuses.includes(String(appRow.status))) {
+        return json({ error: "This application is not in a state where a quote can be requested.", status: appRow.status }, 409);
       }
 
       // Gate quote requests on mandatory document uploads. Modela rejects quote
@@ -907,11 +914,20 @@ Deno.serve(async (req: Request) => {
 
       const { data: appRow, error: appError } = await admin
         .from("insurance_applications")
-        .select("modela_order_id,status")
+        .select("modela_order_id,status,modela_status,payment_initiated_at,payment_confirmed_at")
         .eq("id", applicationId)
         .maybeSingle();
       if (appError || !appRow?.modela_order_id) {
         return json({ error: "Application must be submitted first" }, 400);
+      }
+      if (appRow.payment_confirmed_at || appRow.payment_initiated_at ||
+          appRow.status === "PAYMENT_CONFIRMED" || appRow.status === "SETTLEMENT_PENDING" ||
+          appRow.status === "POLICY_ISSUANCE_PENDING" || appRow.status === "POLICY_ISSUED" ||
+          appRow.status === "ACTIVE" || appRow.status === "EXPIRED" || appRow.status === "CANCELLED") {
+        return json({ error: "Payment has already been initiated or confirmed, or this application is no longer payable." }, 409);
+      }
+      if (appRow.status !== "QUOTATION_AVAILABLE") {
+        return json({ error: "The application is not awaiting quote acceptance.", status: appRow.status }, 409);
       }
 
       const { data: quote, error: quoteError } = await admin
@@ -936,6 +952,30 @@ Deno.serve(async (req: Request) => {
           expected_quote_ref: persistedQuoteRef || null,
           expected_total: Number.isFinite(persistedTotal) ? persistedTotal : null,
         }, 409);
+      }
+
+      // Atomically claim the one allowed payment attempt before contacting Modela.
+      // This prevents parallel clicks/retries from reaching the payment endpoint twice.
+      const paymentStartedAt = new Date().toISOString();
+      const { data: paymentClaim, error: paymentClaimError } = await admin
+        .from("insurance_applications")
+        .update({
+          status: "PAYMENT_INITIATED",
+          modela_status: "payment_initiation_pending",
+          payment_initiated_at: paymentStartedAt,
+          quote_accepted_at: paymentStartedAt,
+        })
+        .eq("id", applicationId)
+        .eq("status", "QUOTATION_AVAILABLE")
+        .is("payment_initiated_at", null)
+        .is("payment_confirmed_at", null)
+        .select("id")
+        .maybeSingle();
+      if (paymentClaimError) {
+        return json({ error: "Could not reserve the payment attempt safely." }, 500);
+      }
+      if (!paymentClaim) {
+        return json({ error: "A payment attempt has already started or the quote is no longer payable." }, 409);
       }
 
       const idempotencyKey = "dairiq-insurance-pay-" + applicationId;
@@ -973,34 +1013,46 @@ Deno.serve(async (req: Request) => {
       );
 
       if (!res.ok) {
+        // Only a definitive client-side rejection can release the claim. A timeout,
+        // server error or conflict is ambiguous, so keep the application locked
+        // against another payment attempt until Modela is reconciled.
+        if (res.status < 500 && res.status !== 409) {
+          await admin.from("insurance_applications").update({
+            status: "QUOTATION_AVAILABLE",
+            modela_status: appRow.modela_status || "quotation_available",
+            payment_initiated_at: null,
+            quote_accepted_at: null,
+          }).eq("id", applicationId).eq("status", "PAYMENT_INITIATED").is("payment_confirmed_at", null);
+        }
         return json({ error: "Payment initiation failed", detail: resText.slice(0, 1000), status: res.status }, 502);
       }
 
-      const now = new Date().toISOString();
-      const { error: quoteUpdateError } = await admin.from("insurance_quotes").update({
-        status: "ACCEPTED",
+      const { error: quoteMetadataError } = await admin.from("insurance_quotes").update({
         accepted_total: persistedTotal,
         fee_accepted: true,
         partner_fee_accepted: true,
         terms_accepted: true,
         accepted_quote_ref: persistedQuoteRef,
-        accepted_at: now,
+        accepted_at: paymentStartedAt,
       }).eq("id", quote.id);
-      if (quoteUpdateError) {
-        console.error("[modela-proxy] Payment accepted by Modela but quote acceptance persistence failed:", quoteUpdateError.message);
+      if (quoteMetadataError) {
+        console.error("[modela-proxy] Payment accepted by Modela but quote acceptance persistence failed:", quoteMetadataError.message);
         return json({ error: "Modela accepted payment initiation but DairiQ could not persist quote acceptance", accepted: true }, 500);
       }
-
-      const { error: appUpdateError } = await admin.from("insurance_applications").update({
-        status: "PAYMENT_INITIATED",
-        modela_status: String(resData.status || "payment_pending").toLowerCase(),
-        payment_initiated_at: now,
-        quote_accepted_at: now,
-      }).eq("id", applicationId);
-      if (appUpdateError) {
-        console.error("[modela-proxy] Payment accepted by Modela but application update failed:", appUpdateError.message);
-        return json({ error: "Modela accepted payment initiation but DairiQ could not update the application", accepted: true }, 500);
+      // Do not overwrite PAID if the payment-confirmation webhook raced this response.
+      const { error: quoteStatusError } = await admin.from("insurance_quotes").update({
+        status: "ACCEPTED",
+      }).eq("id", quote.id).eq("status", "AVAILABLE");
+      if (quoteStatusError) {
+        console.error("[modela-proxy] Could not mark quote accepted:", quoteStatusError.message);
+        return json({ error: "Payment was accepted by Modela but quote state could not be updated", accepted: true }, 500);
       }
+
+      // The claim already set PAYMENT_INITIATED and its timestamp. Only update
+      // the Modela label while the application is still at that same stage.
+      await admin.from("insurance_applications").update({
+        modela_status: String(resData.status || "payment_pending").toLowerCase(),
+      }).eq("id", applicationId).eq("status", "PAYMENT_INITIATED");
 
       await admin.rpc("record_insurance_event", {
         p_application_id: applicationId,
