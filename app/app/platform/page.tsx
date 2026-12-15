@@ -1686,6 +1686,14 @@ function ContactSettings({ canEdit }: { canEdit: boolean }) {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (whatsappEnabled && !/^\\d{8,15}$/.test(whatsappPhone.replace(/[^0-9]/g, ''))) {
+      setError('Enter a valid WhatsApp number with country code (8–15 digits).');
+      return;
+    }
+    if (whatsappEnabled && !whatsappMessage.trim()) {
+      setError('Enter a prefilled WhatsApp greeting or disable WhatsApp support.');
+      return;
+    }
     setSaving(true);
     setError('');
     setSaved(false);
