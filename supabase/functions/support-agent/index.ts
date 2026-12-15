@@ -729,7 +729,7 @@ Deno.serve(async (req: Request) => {
       unavailableNote: "A signed-in person was not answered by the assistant.",
       priorClarification: turns.some((turn) =>
         turn.sender_role === "AI" &&
-        /\\?|which|what|could you|can you|are you|tell me/i.test(turn.body)
+        /\?|which|what|could you|can you|are you|tell me/i.test(turn.body)
       ),
     });
 
