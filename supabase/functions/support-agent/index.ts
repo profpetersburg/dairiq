@@ -357,10 +357,11 @@ async function decideAndRecord(opts: {
   question: string;
   articles: AnswerArticle[];
   unavailableNote: string;
+  priorClarification: boolean;
 }): Promise<{ decision: AiDecision }> {
   const {
     admin, conversationId, systemPrompt, userPrompt, fallbackPriority,
-    question, articles, unavailableNote,
+    question, articles, unavailableNote, priorClarification,
   } = opts;
 
   const apiKey = Deno.env.get("OPENAI_API_KEY");
@@ -438,7 +439,7 @@ async function decideAndRecord(opts: {
 
   // Nothing approved covers the question, so a person takes it. The note names the
   // real reason, so the team can tell an outage from a genuinely new question.
-  const needsHuman = requiresHumanReview(question);
+  const needsHuman = requiresHumanReview(question) || priorClarification;
   const topic = /\\b(insurance|policy|premium|cover)\\b/i.test(question) ? "livestock insurance" :
     /\\b(vet|veterinary|animal health|treatment)\\b/i.test(question) ? "vet care and animal health" :
     /\\b(order|delivery|driver|dispatch|collect)\\b/i.test(question) ? "marketplace orders and delivery" :
@@ -597,6 +598,10 @@ Deno.serve(async (req: Request) => {
         question: recentUserContext(turns),
         articles,
         unavailableNote: "A landing-page visitor was not answered by the assistant.",
+        priorClarification: turns.some((turn) =>
+          turn.sender_role === "AI" &&
+          /are you trying to understand how it works, or are you having a problem using it/i.test(turn.body)
+        ),
       });
 
       return json({
@@ -707,6 +712,10 @@ Deno.serve(async (req: Request) => {
       question: recentUserContext(turns),
       articles,
       unavailableNote: "A signed-in person was not answered by the assistant.",
+      priorClarification: turns.some((turn) =>
+        turn.sender_role === "AI" &&
+        /are you trying to understand how it works, or are you having a problem using it/i.test(turn.body)
+      ),
     });
 
     return json({
