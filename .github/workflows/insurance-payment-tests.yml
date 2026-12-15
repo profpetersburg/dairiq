@@ -1,7 +1,7 @@
 name: Insurance quote and payment lifecycle checks
 
 concurrency:
-  group: dairiq-shared-local-supabase-ci
+  group: dairiq-insurance-payment-ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: false
 
 on:
@@ -39,6 +39,9 @@ jobs:
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-anon-key-not-for-deployment
 
   database-migration-check:
+    concurrency:
+      group: dairiq-shared-local-supabase-ci
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
