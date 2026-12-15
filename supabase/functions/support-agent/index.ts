@@ -442,8 +442,9 @@ async function decideAndRecord(opts: {
     return { decision };
   }
 
-  // Nothing approved covers the question, so a person takes it. The note names the
-  // real reason, so the team can tell an outage from a genuinely new question.
+  // If the model is unavailable, answer from approved material first. For an
+  // ordinary unknown question, clarify once; escalate only if it remains unclear
+  // or the request is transactional, sensitive, or explicitly asks for a person.
   const needsHuman = requiresHumanReview(question) || priorClarification;
   const topic = /\b(insurance|policy|premium|cover)\b/i.test(question) ? "livestock insurance" :
     /\b(vet|veterinary|animal health|treatment)\b/i.test(question) ? "vet care and animal health" :
@@ -453,14 +454,23 @@ async function decideAndRecord(opts: {
     /\b(cow|cattle|animal|herd|milk|breeding|feed|farm)\b/i.test(question) ? "farm management" :
     /\b(plan|subscription|billing|price|cost)\b/i.test(question) ? "plans and subscriptions" :
     "the part of DairiQ you are using";
+  const handoverDetail = topic === "payments"
+    ? "If available, add the M-Pesa transaction code or payment reference, amount and date. Never share your PIN or one-time code."
+    : topic === "supplier earnings and payouts"
+      ? "If available, add the payout request reference, amount and date."
+      : topic === "marketplace orders and delivery"
+        ? "If available, add the order number and the date of the order."
+        : topic === "livestock insurance"
+          ? "If available, add the insurance application or quote reference and the date."
+          : "I have included the conversation so far, so you do not need to repeat everything.";
   const reply = needsHuman
-    ? "This needs a DairiQ team member to review, so I have passed it to them. I have included what you have already told me; please share the relevant reference or date if it is not in the conversation."
+    ? `I have passed your ${topic} query to a DairiQ team member. ${priorClarification ? "You have already provided the initial details; " : ""}${handoverDetail}`
     : `I want to make sure I give you the right instructions about ${topic}. Are you trying to understand how it works, or are you having a problem using it?`;
   const decision: AiDecision = {
     reply,
     escalate: needsHuman,
     summary: needsHuman
-      ? `${unavailableNote} The request needs human review. Please review the conversation and follow up with the user.`
+      ? `${unavailableNote} The person's unanswered request was: "${question.slice(0, 500)}". Review the relevant account or transaction records and follow up with the person.`
       : "",
     category: /payment|mpesa|card|refund/i.test(question) ? "PAYMENTS" :
       /payout|earnings/i.test(question) ? "PAYOUTS" :
@@ -719,7 +729,7 @@ Deno.serve(async (req: Request) => {
       unavailableNote: "A signed-in person was not answered by the assistant.",
       priorClarification: turns.some((turn) =>
         turn.sender_role === "AI" &&
-        /are you trying to understand how it works, or are you having a problem using it/i.test(turn.body)
+        /\\?|which|what|could you|can you|are you|tell me/i.test(turn.body)
       ),
     });
 
