@@ -60,7 +60,7 @@ BEGIN
       INTO v_quote_id
       FROM public.insurance_quotes
      WHERE application_id = NEW.id
-       AND status IN ('AVAILABLE', 'ACCEPTED')
+       AND status IN ('PENDING', 'AVAILABLE', 'ACCEPTED')
      ORDER BY
        (accepted_quote_ref IS NOT NULL) DESC,
        accepted_at DESC NULLS LAST,
@@ -77,7 +77,7 @@ BEGIN
              accepted_quote_ref = COALESCE(accepted_quote_ref, modela_quote_ref, quote_reference),
              accepted_at = COALESCE(accepted_at, NEW.payment_confirmed_at, now())
        WHERE id = v_quote_id
-         AND status IN ('AVAILABLE', 'ACCEPTED');
+         AND status IN ('PENDING', 'AVAILABLE', 'ACCEPTED');
     END IF;
   ELSIF NEW.status = 'EXPIRED'
         AND NEW.payment_confirmed_at IS NULL
@@ -132,7 +132,7 @@ UPDATE public.insurance_quotes q
        'ACTIVE'
      )
    )
-   AND q.status IN ('AVAILABLE', 'ACCEPTED');
+   AND q.status IN ('PENDING', 'AVAILABLE', 'ACCEPTED');
 
 UPDATE public.insurance_quotes q
    SET status = 'EXPIRED'
