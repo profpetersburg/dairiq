@@ -9,6 +9,7 @@ import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { usePreferences } from '@/lib/preferences-context';
+import { supabase } from '@/lib/supabase';
 import {
   openSupportConversation, fetchSupportMessages, sendSupportMessage,
   requestSupportHuman, runSupportAssistant, supportIsWithAssistant,
