@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Mail, MessageSquare, MapPin, Phone, Loader2, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, Mail, MessageSquare, MapPin, Phone, Loader2, CheckCircle2, ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -15,6 +15,9 @@ type SiteSettings = {
   contact_phone: string;
   office_address: string;
   help_centre_url: string;
+  whatsapp_phone: string;
+  whatsapp_enabled: boolean;
+  whatsapp_message: string;
 };
 
 const defaultSettings: SiteSettings = {
@@ -22,6 +25,9 @@ const defaultSettings: SiteSettings = {
   contact_phone: '+254 700 000 000',
   office_address: 'Nairobi, Kenya\nNgong Lane Plaza\nNgong Road',
   help_centre_url: '/help',
+  whatsapp_phone: '254701406894',
+  whatsapp_enabled: true,
+  whatsapp_message: 'Hello DairiQ, I need assistance.',
 };
 
 export default function ContactPage() {
@@ -38,7 +44,7 @@ export default function ContactPage() {
     (async () => {
       const { data } = await supabase
         .from('site_settings')
-        .select('contact_email, contact_phone, office_address, help_centre_url')
+        .select('contact_email, contact_phone, office_address, help_centre_url, whatsapp_phone, whatsapp_enabled, whatsapp_message')
         .eq('id', 1)
         .maybeSingle();
       if (data) setSettings(data);
@@ -103,6 +109,18 @@ export default function ContactPage() {
               </a>
             </Card>
 
+            {settings.whatsapp_enabled && /^\\d{8,15}$/.test(String(settings.whatsapp_phone || '').replace(/[^0-9]/g, '')) && <Card className="p-5">
+              <div className="flex items-center gap-3 mb-2">
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-leaf-100 text-leaf-700">
+                  <MessageSquare className="h-4.5 w-4.5" />
+                </div>
+                <h3 className="font-semibold">WhatsApp</h3>
+              </div>
+              <p className="text-sm text-muted-foreground">Chat directly with the DairiQ support team.</p>
+              <a href={`https://wa.me/${String(settings.whatsapp_phone).replace(/[^0-9]/g, '')}?text=${encodeURIComponent(settings.whatsapp_message || 'Hello DairiQ, I need assistance.')}`} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
+                Chat on WhatsApp <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+            </Card>}
             <Card className="p-5">
               <div className="flex items-center gap-3 mb-2">
                 <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
