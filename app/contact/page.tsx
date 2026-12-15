@@ -110,7 +110,7 @@ export default function ContactPage() {
               </a>
             </Card>
 
-            {settings.whatsapp_enabled && /^\\d{8,15}$/.test(String(settings.whatsapp_phone || '').replace(/[^0-9]/g, '')) && <Card className="p-5">
+            {settings.whatsapp_enabled && /^\d{8,15}$/.test(String(settings.whatsapp_phone || '').replace(/[^0-9]/g, '')) && <Card className="p-5">
               <div className="flex items-center gap-3 mb-2">
                 <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-leaf-100 text-leaf-700">
                   <WhatsAppIcon className="h-5 w-5" />
