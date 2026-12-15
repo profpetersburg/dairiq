@@ -1631,6 +1631,9 @@ function ContactSettings({ canEdit }: { canEdit: boolean }) {
   const { t } = usePreferences();
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
+  const [whatsappPhone, setWhatsappPhone] = useState('+254701406894');
+  const [whatsappEnabled, setWhatsappEnabled] = useState(true);
+  const [whatsappMessage, setWhatsappMessage] = useState('Hello DairiQ, I need assistance.');
   const [address, setAddress] = useState('');
   const [helpUrl, setHelpUrl] = useState('');
   const [fromEmail, setFromEmail] = useState('');
@@ -1662,6 +1665,9 @@ function ContactSettings({ canEdit }: { canEdit: boolean }) {
       if (data) {
         setEmail(data.contact_email || '');
         setPhone(data.contact_phone || '');
+        setWhatsappPhone(data.whatsapp_phone || '');
+        setWhatsappEnabled(data.whatsapp_enabled !== false);
+        setWhatsappMessage(data.whatsapp_message || 'Hello DairiQ, I need assistance.');
         setAddress(data.office_address || '');
         setHelpUrl(data.help_centre_url || '');
         setFromEmail(data.from_email || '');
@@ -1690,6 +1696,9 @@ function ContactSettings({ canEdit }: { canEdit: boolean }) {
         id: 1,
         contact_email: email,
         contact_phone: phone,
+        whatsapp_phone: whatsappPhone.replace(/[^0-9]/g, ''),
+        whatsapp_enabled: whatsappEnabled,
+        whatsapp_message: whatsappMessage.trim(),
         office_address: address,
         help_centre_url: helpUrl,
         from_email: fromEmail,
@@ -1967,6 +1976,26 @@ function ContactSettings({ canEdit }: { canEdit: boolean }) {
                 required
               />
               <p className="text-xs text-muted-foreground">{t('platform.contact.phoneHint')}</p>
+            </div>
+
+            <div className="space-y-3 rounded-lg border border-border p-4">
+              <div>
+                <p className="font-semibold text-sm">WhatsApp Support</p>
+                <p className="text-xs text-muted-foreground">Controls the WhatsApp option shown in the in-app support launcher and public contact details.</p>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <div><Label htmlFor="whatsapp-enabled">Enable WhatsApp support</Label><p className="text-xs text-muted-foreground">Hide WhatsApp when disabled; in-app support remains available.</p></div>
+                <input id="whatsapp-enabled" type="checkbox" checked={whatsappEnabled} onChange={(e) => setWhatsappEnabled(e.target.checked)} className="h-4 w-4" disabled={!canEdit} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="whatsapp-phone">WhatsApp number (international format)</Label>
+                <Input id="whatsapp-phone" type="tel" value={whatsappPhone} onChange={(e) => setWhatsappPhone(e.target.value)} placeholder="254701406894" disabled={!canEdit || !whatsappEnabled} />
+                <p className="text-xs text-muted-foreground">Enter country code and number only. Do not include +, spaces or leading zero.</p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="whatsapp-message">Prefilled greeting</Label>
+                <Textarea id="whatsapp-message" value={whatsappMessage} onChange={(e) => setWhatsappMessage(e.target.value)} rows={2} maxLength={500} disabled={!canEdit || !whatsappEnabled} />
+              </div>
             </div>
 
             <div className="space-y-2">
