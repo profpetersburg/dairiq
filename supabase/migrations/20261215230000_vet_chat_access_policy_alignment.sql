@@ -368,3 +368,7 @@ USING (
       )
   )
 );
+
+
+COMMENT ON FUNCTION public.vet_has_farm_access(uuid, uuid)
+IS 'Returns true for active farm membership, accepted farm-veterinarian relationships, and accepted service requests; enforces self-scoped user checks.';
