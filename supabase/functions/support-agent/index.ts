@@ -298,10 +298,15 @@ function visitorBlock(visitor: {
   ].join("\n");
 }
 
-function mergeKnowledgeArticles(rows: KbArticle[]): KbArticle[] {
+function mergeKnowledgeArticles(rows: KbArticle[], audience: string): KbArticle[] {
   // Admin-published database content wins; shared product guidance fills gaps.
+  // Never expose supplier-only or driver-only guidance to a different role.
   const bySlug = new Map<string, KbArticle>();
-  for (const article of ORGANISATION_KB) bySlug.set(article.slug, article);
+  for (const article of ORGANISATION_KB) {
+    if (article.audience === "ALL" || article.audience === audience) {
+      bySlug.set(article.slug, article);
+    }
+  }
   for (const article of rows) bySlug.set(article.slug, article);
   return [...bySlug.values()];
 }
@@ -567,7 +572,7 @@ Deno.serve(async (req: Request) => {
       const { data: kbRows } = await admin.rpc("support_kb_for_role", {
         p_audience: "ALL",
       });
-      const articles = mergeKnowledgeArticles((kbRows ?? []) as KbArticle[]);
+      const articles = mergeKnowledgeArticles((kbRows ?? []) as KbArticle[], "ALL");
 
       const userPrompt = [
         visitorBlock({
@@ -679,7 +684,7 @@ Deno.serve(async (req: Request) => {
     const { data: kbRows } = await userClient.rpc("support_kb_for_role", {
       p_audience: audience,
     });
-    const articles = mergeKnowledgeArticles((kbRows ?? []) as KbArticle[]);
+    const articles = mergeKnowledgeArticles((kbRows ?? []) as KbArticle[], audience);
 
     const roleLabel =
       profile?.role === "SUPPLIER" ? "a supplier"
