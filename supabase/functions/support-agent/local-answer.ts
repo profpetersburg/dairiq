@@ -163,7 +163,7 @@ export function findLocalAnswer(
 
   // Money or access that has already gone wrong goes to a person, never to an
   // article that explains how the thing normally works.
-  if (NEEDS_A_PERSON.some((signal) => asked.includes(signal))) return null;
+  if (requiresHumanReview(question)) return null;
 
   const rarity = rarityIndex(articles);
   const scored: { article: AnswerArticle; score: number; topic: number }[] = [];
