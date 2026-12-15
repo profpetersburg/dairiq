@@ -69,6 +69,12 @@ BEGIN
 
     IF v_quote_id IS NOT NULL THEN
       UPDATE public.insurance_quotes
+         SET status = 'EXPIRED'
+       WHERE application_id = NEW.id
+         AND id <> v_quote_id
+         AND status IN ('PENDING', 'AVAILABLE', 'ACCEPTED');
+
+      UPDATE public.insurance_quotes
          SET status = 'PAID',
              accepted_total = COALESCE(accepted_total, total_payable),
              fee_accepted = true,
@@ -112,6 +118,27 @@ WHEN (
 EXECUTE FUNCTION public.sync_insurance_quote_payment_state();
 
 -- Repair existing records without changing application or policy lifecycle data.
+WITH latest_paid_quote AS (
+  SELECT DISTINCT ON (q.application_id)
+         q.id, q.application_id
+    FROM public.insurance_quotes q
+    JOIN public.insurance_applications a ON a.id = q.application_id
+   WHERE (
+     a.payment_confirmed_at IS NOT NULL
+     OR a.status IN (
+       'PAYMENT_CONFIRMED',
+       'SETTLEMENT_PENDING',
+       'POLICY_ISSUANCE_PENDING',
+       'POLICY_ISSUED',
+       'ACTIVE'
+     )
+   )
+     AND q.status IN ('PENDING', 'AVAILABLE', 'ACCEPTED')
+   ORDER BY q.application_id,
+            (q.accepted_quote_ref IS NOT NULL) DESC,
+            q.accepted_at DESC NULLS LAST,
+            q.created_at DESC
+)
 UPDATE public.insurance_quotes q
    SET status = 'PAID',
        accepted_total = COALESCE(q.accepted_total, q.total_payable),
@@ -120,6 +147,33 @@ UPDATE public.insurance_quotes q
        terms_accepted = true,
        accepted_quote_ref = COALESCE(q.accepted_quote_ref, q.modela_quote_ref, q.quote_reference),
        accepted_at = COALESCE(q.accepted_at, a.payment_confirmed_at, now())
+  FROM latest_paid_quote lp
+  JOIN public.insurance_applications a ON a.id = lp.application_id
+ WHERE q.id = lp.id;
+
+WITH latest_paid_quote AS (
+  SELECT DISTINCT ON (q.application_id)
+         q.id, q.application_id
+    FROM public.insurance_quotes q
+    JOIN public.insurance_applications a ON a.id = q.application_id
+   WHERE (
+     a.payment_confirmed_at IS NOT NULL
+     OR a.status IN (
+       'PAYMENT_CONFIRMED',
+       'SETTLEMENT_PENDING',
+       'POLICY_ISSUANCE_PENDING',
+       'POLICY_ISSUED',
+       'ACTIVE'
+     )
+   )
+     AND q.status IN ('PENDING', 'AVAILABLE', 'ACCEPTED')
+   ORDER BY q.application_id,
+            (q.accepted_quote_ref IS NOT NULL) DESC,
+            q.accepted_at DESC NULLS LAST,
+            q.created_at DESC
+)
+UPDATE public.insurance_quotes q
+   SET status = 'EXPIRED'
   FROM public.insurance_applications a
  WHERE a.id = q.application_id
    AND (
@@ -132,7 +186,8 @@ UPDATE public.insurance_quotes q
        'ACTIVE'
      )
    )
-   AND q.status IN ('PENDING', 'AVAILABLE', 'ACCEPTED');
+   AND q.status IN ('PENDING', 'AVAILABLE', 'ACCEPTED')
+   AND NOT EXISTS (SELECT 1 FROM latest_paid_quote lp WHERE lp.id = q.id);
 
 UPDATE public.insurance_quotes q
    SET status = 'EXPIRED'
