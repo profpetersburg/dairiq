@@ -31,7 +31,7 @@ test('the farmer UI hides quote and payment actions after initiation or confirma
 test('database marks confirmed quotes PAID and prevents stale syncs reopening them', () => {
   assert.match(migration, /'PAID'::text/);
   assert.match(migration, /CREATE TRIGGER trg_prevent_insurance_quote_reopening/);
-  assert.match(migration, /BEFORE INSERT OR UPDATE OF status ON public\\.insurance_quotes/);
+  assert.match(migration, /BEFORE INSERT OR UPDATE OF status ON public\.insurance_quotes/);
   assert.match(migration, /IF OLD\.status = 'PAID' THEN/);
   assert.match(migration, /CREATE TRIGGER trg_sync_insurance_quote_payment_state/);
   assert.match(migration, /a\.payment_confirmed_at IS NOT NULL/);
