@@ -40,7 +40,7 @@ jobs:
 
   database-migration-check:
     concurrency:
-      group: dairiq-shared-local-supabase-ci
+      group: dairiq-insurance-db-${{ github.event.pull_request.number || github.ref }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
     steps:
