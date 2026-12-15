@@ -723,9 +723,6 @@ Deno.serve(async (req: Request) => {
 
     // --- Request quote ---
     if (action === "request-quote") {
-      const auth = await getModelaToken(admin);
-      if (!auth) return json({ error: "Modela authentication failed" }, 502);
-
       const { data: appRow } = await admin.from("insurance_applications")
         .select("modela_order_id, quote_idempotency_key, status, payment_initiated_at, payment_confirmed_at")
         .eq("id", applicationId)
@@ -762,6 +759,10 @@ Deno.serve(async (req: Request) => {
           missing_documents: missingDocs,
         }, 400);
       }
+
+      // Do not even request a Modela token for expired, paid or otherwise ineligible applications.
+      const auth = await getModelaToken(admin);
+      if (!auth) return json({ error: "Modela authentication failed" }, 502);
 
       // Generate an idempotency key on first request; reuse on retry.
       // The key persists against the application so repeated clicks or
@@ -900,10 +901,6 @@ Deno.serve(async (req: Request) => {
 
     // --- Pay (accept the persisted Modela quote; live provider owns collection) ---
     if (action === "pay") {
-      const auth = await getModelaToken(admin);
-      if (!auth) return json({ error: "Modela authentication failed" }, 502);
-      if (auth.sandbox) return json({ error: "Live payment is unavailable while production Modela credentials are not configured" }, 503);
-
       const { accepted_total, fee_accepted, partner_fee_accepted, terms_accepted, accepted_quote_ref } = body;
       if (fee_accepted !== true || partner_fee_accepted !== true || terms_accepted !== true ||
           accepted_total == null || !accepted_quote_ref) {
@@ -953,6 +950,11 @@ Deno.serve(async (req: Request) => {
           expected_total: Number.isFinite(persistedTotal) ? persistedTotal : null,
         }, 409);
       }
+
+      // Do not request Modela credentials until the application and quote are eligible.
+      const auth = await getModelaToken(admin);
+      if (!auth) return json({ error: "Modela authentication failed" }, 502);
+      if (auth.sandbox) return json({ error: "Live payment is unavailable while production Modela credentials are not configured" }, 503);
 
       // Atomically claim the one allowed payment attempt before contacting Modela.
       // This prevents parallel clicks/retries from reaching the payment endpoint twice.
