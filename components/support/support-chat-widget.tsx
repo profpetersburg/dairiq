@@ -148,7 +148,7 @@ export function SupportChatWidget() {
         setWhatsapp({
           phone,
           message: String(data.whatsapp_message || 'Hello DairiQ, I need assistance.'),
-          enabled: data.whatsapp_enabled === true && /^\\d{8,15}$/.test(phone),
+          enabled: data.whatsapp_enabled === true && /^\d{8,15}$/.test(phone),
         });
       } catch {
         // In-app support remains available if public contact settings cannot load.
