@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 
 type Partner = { id: string; name: string; description: string; website_url: string; logo_url: string | null; display_order: number; is_active: boolean };
 type Vacancy = { id: string; title: string; slug: string; department: string; location: string; employment_type: string; summary: string; description: string; requirements: string; closing_date: string | null; is_published: boolean };
-type Application = { id: string; vacancy_title: string; full_name: string; email: string; phone: string; linkedin_url: string | null; cv_url: string | null; cover_letter: string; status: string; admin_notes: string | null; created_at: string };
+type Application = { id: string; vacancy_title: string; full_name: string; email: string; phone: string; linkedin_url: string | null; cv_url: string | null; cv_file_path: string | null; cover_letter_file_path: string | null; cover_letter: string; status: string; admin_notes: string | null; created_at: string };
 
 const inputClass = 'w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground';
 const buttonClass = 'rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50';
@@ -84,6 +84,15 @@ export default function CorporateContentSettings({ canEdit }: { canEdit: boolean
     if (result.error) toast.error(result.error.message);
     else { toast.success('Vacancy saved'); setVacancyDraft(null); await refresh(); }
     setSaving(false);
+  };
+
+  const openApplicationDocument = async (path: string | null, label: string) => {
+    if (!path) return;
+    const documentWindow = window.open('about:blank', '_blank');
+    const { data, error } = await supabase.storage.from('career-applications').createSignedUrl(path, 60);
+    if (error || !data?.signedUrl) { documentWindow?.close(); toast.error(`Could not open ${label.toLowerCase()}`); return; }
+    if (documentWindow) documentWindow.location.href = data.signedUrl;
+    else toast.error('Your browser blocked the document window. Please allow pop-ups and try again.');
   };
 
   const updateApplication = async (app: Application, patch: Partial<Application>) => {
@@ -164,8 +173,7 @@ export default function CorporateContentSettings({ canEdit }: { canEdit: boolean
         <p className="text-sm text-muted-foreground">Candidate information is private and visible only to platform super admins.</p>
         {loading ? <p className="text-sm text-muted-foreground">Loading applications…</p> : applications.length === 0 ? <div className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">No applications received yet.</div> : applications.map(a => <article key={a.id} className="space-y-3 rounded-xl border border-border p-4">
           <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="font-semibold">{a.full_name}</p><p className="text-sm text-muted-foreground">{a.email}{a.phone ? ' · ' + a.phone : ''}</p><p className="mt-1 text-xs text-muted-foreground">Applied for {a.vacancy_title} · {new Date(a.created_at).toLocaleDateString()}</p></div><select className={inputClass + ' max-w-48'} value={a.status} onChange={e => void updateApplication(a, { status: e.target.value })}><option value="NEW">New</option><option value="REVIEWING">Reviewing</option><option value="SHORTLISTED">Shortlisted</option><option value="REJECTED">Rejected</option><option value="ACCEPTED">Accepted</option></select></div>
-          {a.cover_letter && <p className="whitespace-pre-wrap text-sm text-muted-foreground">{a.cover_letter}</p>}
-          <div className="flex flex-wrap gap-3 text-sm">{a.cv_url && <a className="text-primary underline" href={a.cv_url} target="_blank" rel="noreferrer">CV / portfolio</a>}{a.linkedin_url && <a className="text-primary underline" href={a.linkedin_url} target="_blank" rel="noreferrer">LinkedIn</a>}</div>
+          {(a.cv_file_path || a.cover_letter_file_path || a.cv_url || a.cover_letter) && <div className="flex flex-wrap gap-3 text-sm">{a.cv_file_path && <button className="text-primary underline" onClick={() => void openApplicationDocument(a.cv_file_path, 'CV')}>View / download CV</button>}{a.cover_letter_file_path && <button className="text-primary underline" onClick={() => void openApplicationDocument(a.cover_letter_file_path, 'Cover letter')}>View / download cover letter</button>}{!a.cv_file_path && a.cv_url && <a className="text-primary underline" href={a.cv_url} target="_blank" rel="noreferrer">Legacy CV / portfolio link</a>}{a.linkedin_url && <a className="text-primary underline" href={a.linkedin_url} target="_blank" rel="noreferrer">LinkedIn</a>}</div>}{a.cover_letter && <p className="whitespace-pre-wrap text-sm text-muted-foreground">{a.cover_letter}</p>}
           <label className="block space-y-1 text-sm">Internal notes<textarea className={inputClass} rows={2} defaultValue={a.admin_notes || ''} onBlur={e => { if (e.target.value !== (a.admin_notes || '')) void updateApplication(a, { admin_notes: e.target.value }); }} /></label>
         </article>)}
       </section>}
