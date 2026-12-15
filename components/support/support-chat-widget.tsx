@@ -274,7 +274,7 @@ export function SupportChatWidget() {
             )}
           />
         </span>
-        <span className="hidden sm:inline">{t('mp.support.button')}</span>
+        <span>{t('mp.support.button')}</span>
         {unread > 0 && !open && (
           <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-danger-500 px-1.5 text-[11px] font-bold text-white">
             {unread > 9 ? '9+' : unread}
