@@ -1,0 +1,144 @@
+-- Make insurance quote/payment lifecycle terminal after payment or expiry.
+-- A paid quote must never be reopened by a later poll/sync upsert.
+
+ALTER TABLE public.insurance_quotes
+  DROP CONSTRAINT IF EXISTS insurance_quotes_status_check;
+
+ALTER TABLE public.insurance_quotes
+  ADD CONSTRAINT insurance_quotes_status_check
+  CHECK (status = ANY (ARRAY[
+    'PENDING'::text,
+    'AVAILABLE'::text,
+    'ACCEPTED'::text,
+    'PAID'::text,
+    'REJECTED'::text,
+    'EXPIRED'::text
+  ]));
+
+CREATE OR REPLACE FUNCTION public.prevent_insurance_quote_reopening()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+BEGIN
+  IF OLD.status = 'PAID' THEN
+    NEW.status := 'PAID';
+  ELSIF OLD.status IN ('ACCEPTED', 'EXPIRED', 'REJECTED')
+        AND NEW.status = 'AVAILABLE' THEN
+    NEW.status := OLD.status;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_prevent_insurance_quote_reopening
+  ON public.insurance_quotes;
+
+CREATE TRIGGER trg_prevent_insurance_quote_reopening
+BEFORE UPDATE OF status ON public.insurance_quotes
+FOR EACH ROW
+EXECUTE FUNCTION public.prevent_insurance_quote_reopening();
+
+CREATE OR REPLACE FUNCTION public.sync_insurance_quote_payment_state()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_quote_id uuid;
+BEGIN
+  IF NEW.payment_confirmed_at IS NOT NULL
+     OR NEW.status IN (
+       'PAYMENT_CONFIRMED',
+       'SETTLEMENT_PENDING',
+       'POLICY_ISSUANCE_PENDING',
+       'POLICY_ISSUED',
+       'ACTIVE'
+     ) THEN
+    SELECT id
+      INTO v_quote_id
+      FROM public.insurance_quotes
+     WHERE application_id = NEW.id
+       AND status IN ('PENDING', 'AVAILABLE', 'ACCEPTED')
+     ORDER BY
+       (accepted_quote_ref IS NOT NULL) DESC,
+       accepted_at DESC NULLS LAST,
+       created_at DESC
+     LIMIT 1;
+
+    IF v_quote_id IS NOT NULL THEN
+      UPDATE public.insurance_quotes
+         SET status = 'PAID',
+             accepted_total = COALESCE(accepted_total, total_payable),
+             fee_accepted = true,
+             partner_fee_accepted = true,
+             terms_accepted = true,
+             accepted_quote_ref = COALESCE(accepted_quote_ref, modela_quote_ref, quote_reference),
+             accepted_at = COALESCE(accepted_at, NEW.payment_confirmed_at, now())
+       WHERE id = v_quote_id
+         AND status IN ('PENDING', 'AVAILABLE', 'ACCEPTED');
+    END IF;
+  ELSIF NEW.status = 'EXPIRED'
+        AND NEW.payment_confirmed_at IS NULL
+        AND NEW.payment_initiated_at IS NULL THEN
+    UPDATE public.insurance_quotes
+       SET status = 'EXPIRED'
+     WHERE application_id = NEW.id
+       AND status = 'AVAILABLE';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.sync_insurance_quote_payment_state()
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.sync_insurance_quote_payment_state()
+  TO service_role;
+
+DROP TRIGGER IF EXISTS trg_sync_insurance_quote_payment_state
+  ON public.insurance_applications;
+
+CREATE TRIGGER trg_sync_insurance_quote_payment_state
+AFTER UPDATE OF status, payment_confirmed_at, payment_initiated_at
+ON public.insurance_applications
+FOR EACH ROW
+WHEN (
+  NEW.status IS DISTINCT FROM OLD.status
+  OR NEW.payment_confirmed_at IS DISTINCT FROM OLD.payment_confirmed_at
+  OR NEW.payment_initiated_at IS DISTINCT FROM OLD.payment_initiated_at
+)
+EXECUTE FUNCTION public.sync_insurance_quote_payment_state();
+
+-- Repair existing records without changing application or policy lifecycle data.
+UPDATE public.insurance_quotes q
+   SET status = 'PAID',
+       accepted_total = COALESCE(q.accepted_total, q.total_payable),
+       fee_accepted = true,
+       partner_fee_accepted = true,
+       terms_accepted = true,
+       accepted_quote_ref = COALESCE(q.accepted_quote_ref, q.modela_quote_ref, q.quote_reference),
+       accepted_at = COALESCE(q.accepted_at, a.payment_confirmed_at, now())
+  FROM public.insurance_applications a
+ WHERE a.id = q.application_id
+   AND (
+     a.payment_confirmed_at IS NOT NULL
+     OR a.status IN (
+       'PAYMENT_CONFIRMED',
+       'SETTLEMENT_PENDING',
+       'POLICY_ISSUANCE_PENDING',
+       'POLICY_ISSUED',
+       'ACTIVE'
+     )
+   )
+   AND q.status IN ('PENDING', 'AVAILABLE', 'ACCEPTED');
+
+UPDATE public.insurance_quotes q
+   SET status = 'EXPIRED'
+  FROM public.insurance_applications a
+ WHERE a.id = q.application_id
+   AND a.status = 'EXPIRED'
+   AND a.payment_confirmed_at IS NULL
+   AND a.payment_initiated_at IS NULL
+   AND q.status = 'AVAILABLE';
