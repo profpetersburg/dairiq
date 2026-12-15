@@ -18,24 +18,85 @@ ALTER TABLE public.insurance_quotes
 CREATE OR REPLACE FUNCTION public.prevent_insurance_quote_reopening()
 RETURNS trigger
 LANGUAGE plpgsql
+SECURITY DEFINER
 SET search_path = public
 AS $$
+DECLARE
+  v_application record;
 BEGIN
-  IF OLD.status = 'PAID' THEN
-    NEW.status := 'PAID';
-  ELSIF OLD.status IN ('ACCEPTED', 'EXPIRED', 'REJECTED')
-        AND NEW.status = 'AVAILABLE' THEN
-    NEW.status := OLD.status;
+  SELECT status, payment_confirmed_at, payment_initiated_at
+    INTO v_application
+    FROM public.insurance_applications
+   WHERE id = NEW.application_id;
+
+  IF NOT FOUND THEN
+    RETURN NEW;
   END IF;
+
+  -- A confirmed payment (or any later policy state) makes this quote paid,
+  -- including stale quote rows inserted by an out-of-order status sync.
+  IF v_application.payment_confirmed_at IS NOT NULL
+     OR v_application.status IN (
+       'PAYMENT_CONFIRMED',
+       'SETTLEMENT_PENDING',
+       'POLICY_ISSUANCE_PENDING',
+       'POLICY_ISSUED',
+       'ACTIVE'
+     ) THEN
+    NEW.status := 'PAID';
+    NEW.accepted_total := COALESCE(NEW.accepted_total, NEW.total_payable);
+    NEW.fee_accepted := true;
+    NEW.partner_fee_accepted := true;
+    NEW.terms_accepted := true;
+    NEW.accepted_quote_ref := COALESCE(NEW.accepted_quote_ref, NEW.modela_quote_ref, NEW.quote_reference);
+    NEW.accepted_at := COALESCE(NEW.accepted_at, v_application.payment_confirmed_at, now());
+    RETURN NEW;
+  END IF;
+
+  -- Once a payment attempt has started, a stale quote sync may not make the
+  -- quote payable again while Modela's payment result is being reconciled.
+  IF v_application.payment_initiated_at IS NOT NULL
+     OR v_application.status = 'PAYMENT_INITIATED' THEN
+    IF TG_OP = 'INSERT' OR NEW.status = 'AVAILABLE' THEN
+      NEW.status := 'ACCEPTED';
+    END IF;
+    NEW.accepted_total := COALESCE(NEW.accepted_total, NEW.total_payable);
+    NEW.fee_accepted := true;
+    NEW.partner_fee_accepted := true;
+    NEW.terms_accepted := true;
+    NEW.accepted_quote_ref := COALESCE(NEW.accepted_quote_ref, NEW.modela_quote_ref, NEW.quote_reference);
+    NEW.accepted_at := COALESCE(NEW.accepted_at, now());
+    RETURN NEW;
+  END IF;
+
+  IF v_application.status = 'EXPIRED' THEN
+    NEW.status := 'EXPIRED';
+    RETURN NEW;
+  END IF;
+
+  IF TG_OP = 'UPDATE' THEN
+    IF OLD.status = 'PAID' THEN
+      NEW.status := 'PAID';
+    ELSIF OLD.status IN ('ACCEPTED', 'EXPIRED', 'REJECTED')
+          AND NEW.status = 'AVAILABLE' THEN
+      NEW.status := OLD.status;
+    END IF;
+  END IF;
+
   RETURN NEW;
 END;
 $$;
+
+REVOKE ALL ON FUNCTION public.prevent_insurance_quote_reopening()
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.prevent_insurance_quote_reopening()
+  TO service_role;
 
 DROP TRIGGER IF EXISTS trg_prevent_insurance_quote_reopening
   ON public.insurance_quotes;
 
 CREATE TRIGGER trg_prevent_insurance_quote_reopening
-BEFORE UPDATE OF status ON public.insurance_quotes
+BEFORE INSERT OR UPDATE OF status ON public.insurance_quotes
 FOR EACH ROW
 EXECUTE FUNCTION public.prevent_insurance_quote_reopening();
 
