@@ -97,7 +97,7 @@ Set escalate to true whenever any of these apply:
 - There is a safety, legal, fraud or data-privacy element.
 - You have asked for clarification and still cannot identify what they need, or the person is going in circles.
 - The person is upset or frustrated, whatever the subject.
-- You have no approved answer and you would be guessing.
+- The person has already answered one focused clarification and you still cannot give a reliable answer.\n- For an ordinary product or how-to question outside the approved articles, ask one focused question to identify the feature or task first. Do not immediately create a human handover.
 
 When you escalate, still write a helpful reply. Use this shape, in the person's language:
 "Thank you for explaining that. I have passed this to a DairiQ team member who can help with [the specific thing]. [Anything you can already answer, in one sentence.] They will pick this up here."
@@ -164,7 +164,7 @@ Set escalate to true whenever any of these apply:
 - There is a safety, legal, fraud or data-privacy element.
 - You have asked for clarification and still cannot identify what they need, or the person is going in circles.
 - The person is upset or frustrated, whatever the subject.
-- You have no confirmed answer and you would be guessing.
+- The person has already answered one focused clarification and you still cannot give a reliable answer.\n- For an ordinary DairiQ product question, ask one focused clarification before handing over. Escalate immediately only for an existing account/order/payment issue, a sensitive matter, or an explicit request for a person.
 
 When you escalate, still write a helpful reply. Say plainly that you are passing this to a DairiQ team member, give any answer you can already, and ask for one way to reach them if you do not have one yet: an email address or a phone number, so the team can follow up. Never leave the reply empty. Never claim a colleague is online, or about to reply, when the chat shows the team as away.
 
@@ -296,6 +296,14 @@ function visitorBlock(visitor: {
       : "You do not have any of their contact details yet.",
     "You cannot see any account, order, payment, payout or farm record for them, and there is none to look up.",
   ].join("\n");
+}
+
+function mergeKnowledgeArticles(rows: KbArticle[]): KbArticle[] {
+  // Admin-published database content wins; shared product guidance fills gaps.
+  const bySlug = new Map<string, KbArticle>();
+  for (const article of ORGANISATION_KB) bySlug.set(article.slug, article);
+  for (const article of rows) bySlug.set(article.slug, article);
+  return [...bySlug.values()];
 }
 
 function knowledgeBlock(articles: KbArticle[], emptyNote: string): string {
@@ -430,14 +438,30 @@ async function decideAndRecord(opts: {
 
   // Nothing approved covers the question, so a person takes it. The note names the
   // real reason, so the team can tell an outage from a genuinely new question.
+  const needsHuman = requiresHumanReview(question);
+  const topic = /\\b(insurance|policy|premium|cover)\\b/i.test(question) ? "livestock insurance" :
+    /\\b(vet|veterinary|animal health|treatment)\\b/i.test(question) ? "vet care and animal health" :
+    /\\b(order|delivery|driver|dispatch|collect)\\b/i.test(question) ? "marketplace orders and delivery" :
+    /\\b(payment|mpesa|m-pesa|card|checkout|refund)\\b/i.test(question) ? "payments" :
+    /\\b(payout|withdraw|earnings|supplier)\\b/i.test(question) ? "supplier earnings and payouts" :
+    /\\b(cow|cattle|animal|herd|milk|breeding|feed|farm)\\b/i.test(question) ? "farm management" :
+    /\\b(plan|subscription|billing|price|cost)\\b/i.test(question) ? "plans and subscriptions" :
+    "the part of DairiQ you are using";
+  const reply = needsHuman
+    ? "This needs a DairiQ team member to review, so I have passed it to them. I have included what you have already told me; please share the relevant reference or date if it is not in the conversation."
+    : `I want to make sure I give you the right instructions about ${topic}. Are you trying to understand how it works, or are you having a problem using it?`;
   const decision: AiDecision = {
-    reply:
-      "Thanks for getting in touch. I do not have a confirmed answer for that, so I have asked a DairiQ team member to pick this up. Please add anything else that would help them, such as an order number or the date of a payment.",
-    escalate: true,
-    summary: `${unavailableNote} The published knowledge base has no confident match for the question, so a person needs to answer it.`,
-    category: "OTHER",
-    priority: "MEDIUM",
-    escalate_reason: failure ?? "No approved answer covered the question.",
+    reply,
+    escalate: needsHuman,
+    summary: needsHuman
+      ? `${unavailableNote} The request needs human review. Please review the conversation and follow up with the user.`
+      : "",
+    category: /payment|mpesa|card|refund/i.test(question) ? "PAYMENTS" :
+      /payout|earnings/i.test(question) ? "PAYOUTS" :
+      /order|delivery|driver/i.test(question) ? "ORDERS" :
+      /farm|cow|milk|animal|herd/i.test(question) ? "FARM" : "OTHER",
+    priority: needsHuman ? "HIGH" : "LOW",
+    escalate_reason: needsHuman ? (failure ?? "The request requires human review.") : "",
     troubleshooting: "",
   };
   await record(admin, conversationId, decision);
@@ -463,6 +487,12 @@ function latestQuestion(turns: { sender_role: string; body: string }[]): string 
     if (turns[i].sender_role === "USER") return turns[i].body;
   }
   return "";
+}
+
+/** Short follow-ups retain the subject of the last few user turns. */
+function recentUserContext(turns: { sender_role: string; body: string }[]): string {
+  return turns.filter((turn) => turn.sender_role === "USER").slice(-3)
+    .map((turn) => turn.body).join(" ");
 }
 
 Deno.serve(async (req: Request) => {
@@ -574,7 +604,7 @@ Deno.serve(async (req: Request) => {
         systemPrompt: VISITOR_PROMPT,
         userPrompt,
         fallbackPriority: "LOW",
-        question: latestQuestion(turns),
+        question: recentUserContext(turns),
         articles,
         unavailableNote: "A landing-page visitor was not answered by the assistant.",
       });
@@ -654,7 +684,7 @@ Deno.serve(async (req: Request) => {
     const { data: kbRows } = await userClient.rpc("support_kb_for_role", {
       p_audience: audience,
     });
-    const articles = (kbRows ?? []) as KbArticle[];
+    const articles = mergeKnowledgeArticles((kbRows ?? []) as KbArticle[]);
 
     const roleLabel =
       profile?.role === "SUPPLIER" ? "a supplier"
@@ -684,7 +714,7 @@ Deno.serve(async (req: Request) => {
       systemPrompt: SYSTEM_PROMPT,
       userPrompt,
       fallbackPriority: "MEDIUM",
-      question: latestQuestion(turns),
+      question: recentUserContext(turns),
       articles,
       unavailableNote: "A signed-in person was not answered by the assistant.",
     });
