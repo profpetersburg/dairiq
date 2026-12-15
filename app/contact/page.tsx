@@ -9,6 +9,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Card } from '@/components/ui/card';
 import { supabase } from '@/lib/supabase';
+import { WhatsAppIcon } from '@/components/icons/whatsapp-icon';
 
 type SiteSettings = {
   contact_email: string;
@@ -112,7 +113,7 @@ export default function ContactPage() {
             {settings.whatsapp_enabled && /^\\d{8,15}$/.test(String(settings.whatsapp_phone || '').replace(/[^0-9]/g, '')) && <Card className="p-5">
               <div className="flex items-center gap-3 mb-2">
                 <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-leaf-100 text-leaf-700">
-                  <MessageSquare className="h-4.5 w-4.5" />
+                  <WhatsAppIcon className="h-5 w-5" />
                 </div>
                 <h3 className="font-semibold">WhatsApp</h3>
               </div>

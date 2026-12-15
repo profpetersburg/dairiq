@@ -1633,6 +1633,7 @@ function ContactSettings({ canEdit }: { canEdit: boolean }) {
   const [phone, setPhone] = useState('');
   const [whatsappPhone, setWhatsappPhone] = useState('+254701406894');
   const [whatsappEnabled, setWhatsappEnabled] = useState(true);
+  const [inAppSupportEnabled, setInAppSupportEnabled] = useState(true);
   const [whatsappMessage, setWhatsappMessage] = useState('Hello DairiQ, I need assistance.');
   const [address, setAddress] = useState('');
   const [helpUrl, setHelpUrl] = useState('');
@@ -1667,6 +1668,7 @@ function ContactSettings({ canEdit }: { canEdit: boolean }) {
         setPhone(data.contact_phone || '');
         setWhatsappPhone(data.whatsapp_phone || '');
         setWhatsappEnabled(data.whatsapp_enabled !== false);
+        setInAppSupportEnabled(data.support_in_app_enabled !== false);
         setWhatsappMessage(data.whatsapp_message || 'Hello DairiQ, I need assistance.');
         setAddress(data.office_address || '');
         setHelpUrl(data.help_centre_url || '');
@@ -1707,6 +1709,7 @@ function ContactSettings({ canEdit }: { canEdit: boolean }) {
         whatsapp_phone: whatsappPhone.replace(/[^0-9]/g, ''),
         whatsapp_enabled: whatsappEnabled,
         whatsapp_message: whatsappMessage.trim(),
+        support_in_app_enabled: inAppSupportEnabled,
         office_address: address,
         help_centre_url: helpUrl,
         from_email: fromEmail,
@@ -1988,11 +1991,19 @@ function ContactSettings({ canEdit }: { canEdit: boolean }) {
 
             <div className="space-y-3 rounded-lg border border-border p-4">
               <div>
+                <p className="font-semibold text-sm">Support Channels</p>
+                <p className="text-xs text-muted-foreground">Choose which support channels are available to users. You can use WhatsApp on its own.</p>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <div><Label htmlFor="in-app-support-enabled">Enable in-app support chat</Label><p className="text-xs text-muted-foreground">Turn off to remove DairiQ chat and support tickets from the launcher.</p></div>
+                <input id="in-app-support-enabled" type="checkbox" checked={inAppSupportEnabled} onChange={(e) => setInAppSupportEnabled(e.target.checked)} className="h-4 w-4" disabled={!canEdit} />
+              </div>
+              <div className="border-t border-border pt-3">
                 <p className="font-semibold text-sm">WhatsApp Support</p>
                 <p className="text-xs text-muted-foreground">Controls the WhatsApp option shown in the in-app support launcher and public contact details.</p>
               </div>
               <div className="flex items-center justify-between gap-3">
-                <div><Label htmlFor="whatsapp-enabled">Enable WhatsApp support</Label><p className="text-xs text-muted-foreground">Hide WhatsApp when disabled; in-app support remains available.</p></div>
+                <div><Label htmlFor="whatsapp-enabled">Enable WhatsApp support</Label><p className="text-xs text-muted-foreground">Hide WhatsApp when disabled. Enable in-app support separately if you want both channels.</p></div>
                 <input id="whatsapp-enabled" type="checkbox" checked={whatsappEnabled} onChange={(e) => setWhatsappEnabled(e.target.checked)} className="h-4 w-4" disabled={!canEdit} />
               </div>
               <div className="space-y-2">
