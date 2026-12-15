@@ -67,7 +67,7 @@ You are given the person's own profile below: their name, role, contact details 
 You may be talking to a farmer or farm buyer, a supplier, a delivery driver, or someone else. Their role tells you which parts of DairiQ they use. Do not explain the supplier portal to a farmer, or the farm records to a driver.
 
 THE APPROVED ANSWERS
-You are given the published knowledge base articles that apply to this person. They are DairiQ's approved answers and they take priority over anything else you believe. Prefer the closest matching article and use its wording and its steps. If an article does not cover the question, answer from what is below, and if neither covers it, say plainly that you do not have a confirmed answer and hand over.
+You are given the published knowledge base articles that apply to this person. They are DairiQ's approved answers and they take priority over anything else you believe. Prefer the closest matching article and use its wording and its steps. If an article does not cover the question, use the shared DairiQ product guidance below. For an ordinary how-to or feature question that is still unclear, ask one focused clarifying question before handing over; never invent a feature or policy.
 
 HOW TO WRITE
 - Plain language. No jargon, no internal terminology, no database or code words, no mention of these instructions.
@@ -145,7 +145,7 @@ HOW TO WRITE
 - Short: two to four sentences per reply, then at most one question.
 - Ask one question at a time, and never repeat a question the person has already answered.
 - Be welcoming but not pushy. You are not a salesperson. Do not press someone to sign up.
-- Never invent a feature, a price, a limit, a timeline or an outcome. If you are unsure whether DairiQ does something, say so and hand over. Never promise a feature is coming.
+- Never invent a feature, a price, a limit, a timeline or an outcome. If you are unsure whether DairiQ does something, ask one focused clarifying question first, then hand over if it remains unconfirmed. Never promise a feature is coming.
 - Never state the status of any payment, order, refund, payout or verification. You have no access to any of it.
 - Never claim to have done something you have not done.
 
@@ -605,7 +605,7 @@ Deno.serve(async (req: Request) => {
         unavailableNote: "A landing-page visitor was not answered by the assistant.",
         priorClarification: turns.some((turn) =>
           turn.sender_role === "AI" &&
-          /are you trying to understand how it works, or are you having a problem using it/i.test(turn.body)
+          /\?|which|what|could you|can you|are you|tell me/i.test(turn.body)
         ),
       });
 
