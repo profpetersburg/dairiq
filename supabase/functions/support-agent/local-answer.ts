@@ -34,8 +34,27 @@ const NEEDS_A_PERSON = [
   'failed', 'failure', 'declined', 'reversed', 'reversal',
   'deducted', 'overcharged', 'double charged', 'charged twice', 'wrong amount',
   'not received', 'never received', "didn't receive", 'did not receive',
-  'not arrived', 'never arrived',
+  'not arrived', 'never arrived', 'cannot pay', "can't pay", 'unable to pay',
+  'payment not working', 'payment not reflecting', 'payment not showing',
+  'not credited', 'payout delayed', 'payout not received', 'stuck payout',
 ];
+
+// Transaction disputes, security concerns and explicit human requests must
+// never be answered by a generic how-to article.
+const HUMAN_REQUESTS = [
+  'speak to a human', 'talk to a human', 'speak to someone', 'talk to someone',
+  'talk to a person', 'talk to support', 'speak to support', 'agent',
+  'representative', 'human agent', 'real person', 'refund',
+  'money missing', 'payment missing', 'payout missing', 'fraud', 'scam',
+  'hacked', 'unauthorised', 'unauthorized', 'someone accessed my account',
+  'wrong bank account', 'wrong payout account',
+];
+
+export function requiresHumanReview(question: string): boolean {
+  const text = question.toLowerCase();
+  return NEEDS_A_PERSON.some((signal) => text.includes(signal)) ||
+    HUMAN_REQUESTS.some((signal) => text.includes(signal));
+}
 
 /** Words too common to say anything about which article is meant. */
 const STOPWORDS = new Set([
@@ -47,17 +66,36 @@ const STOPWORDS = new Set([
   'make', 'many', 'may', 'more', 'most', 'much', 'must', 'need', 'not', 'now',
   'off', 'once', 'only', 'other', 'our', 'ours', 'out', 'over', 'own', 'please',
   'same', 'she', 'should', 'some', 'still', 'such', 'than', 'that', 'the',
+  'work', 'works', 'using', 'use', 'show', 'help', 'explain',
   'their', 'them', 'then', 'there', 'these', 'they', 'this', 'those', 'through',
   'too', 'under', 'until', 'very', 'want', 'wants', 'was', 'were', 'what',
   'when', 'where', 'which', 'while', 'who', 'whom', 'why', 'will', 'with',
   'would', 'you', 'your', 'yours',
 ]);
 
+function canonicalWord(word: string): string {
+  if (word.endsWith('ies') && word.length > 4) return `${word.slice(0, -3)}y`;
+  if (word.endsWith('es') && word.length > 4 && /(?:ches|shes|sses|xes|zes)$/.test(word)) return word.slice(0, -2);
+  if (word.endsWith('s') && word.length > 3 && !word.endsWith('ss')) return word.slice(0, -1);
+  const aliases: Record<string, string> = {
+    mpesa: 'mpesa', cows: 'cow', cattle: 'cow', calves: 'calf',
+    livestock: 'animal', agrovet: 'supplier', vendor: 'supplier',
+    rider: 'driver', courier: 'delivery', withdraw: 'payout',
+    withdrawal: 'payout', charged: 'charge', charging: 'charge',
+    billed: 'billing', signin: 'login', synced: 'sync', syncing: 'sync',
+    synchronise: 'sync', synchronize: 'sync', tracking: 'track', tracked: 'track',
+    delivered: 'deliver', delivering: 'deliver', booking: 'book', booked: 'book',
+    recording: 'record', recorded: 'record', buying: 'buy', bought: 'buy',
+  };
+  return aliases[word] ?? word;
+}
+
 function tokenize(text: string): string[] {
-  return text
-    .toLowerCase()
+  return text.toLowerCase()
+    .replace(/m[ -]?pesa/g, ' mpesa ')
     .replace(/[^a-z0-9\s-]/g, ' ')
     .split(/\s+/)
+    .map(canonicalWord)
     .filter((word) => word.length > 2 && !STOPWORDS.has(word));
 }
 
@@ -128,13 +166,14 @@ export function findLocalAnswer(
 
   // Money or access that has already gone wrong goes to a person, never to an
   // article that explains how the thing normally works.
-  if (NEEDS_A_PERSON.some((signal) => asked.includes(signal))) return null;
+  if (requiresHumanReview(question)) return null;
 
   const rarity = rarityIndex(articles);
   const scored: { article: AnswerArticle; score: number; topic: number }[] = [];
 
   for (const article of articles) {
     const keywords = (article.keywords ?? []).map((k) => k.toLowerCase());
+    const keywordTokens = new Set(keywords.flatMap((keyword) => tokenize(keyword)));
     const titleTokens = new Set(tokenize(article.title));
     const bodyTokens = new Set(
       tokenize(`${article.summary ?? ''} ${article.body}`)
@@ -152,7 +191,7 @@ export function findLocalAnswer(
 
     for (const token of tokens) {
       const weight = rarity.get(token) ?? 1;
-      if (keywords.some((k) => k.split(/\s+/).includes(token))) score += 3 * weight;
+      if (keywordTokens.has(token)) score += 3 * weight;
       else if (titleTokens.has(token)) score += 2 * weight;
       else if (bodyTokens.has(token)) score += 1 * weight;
     }
@@ -163,7 +202,7 @@ export function findLocalAnswer(
     const topic = tokens.filter(
       (token) =>
         titleTokens.has(token) ||
-        keywords.some((k) => k.split(/\s+/).includes(token))
+        keywordTokens.has(token)
     ).length;
 
     scored.push({ article, score, topic });
