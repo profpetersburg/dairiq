@@ -34,14 +34,17 @@ const NEEDS_A_PERSON = [
   'failed', 'failure', 'declined', 'reversed', 'reversal',
   'deducted', 'overcharged', 'double charged', 'charged twice', 'wrong amount',
   'not received', 'never received', "didn't receive", 'did not receive',
-  'not arrived', 'never arrived',
+  'not arrived', 'never arrived', 'cannot pay', "can't pay", 'unable to pay',
+  'payment not working', 'payment not reflecting', 'payment not showing',
+  'not credited', 'payout delayed', 'payout not received', 'stuck payout',
 ];
 
 // Transaction disputes, security concerns and explicit human requests must
 // never be answered by a generic how-to article.
 const HUMAN_REQUESTS = [
   'speak to a human', 'talk to a human', 'speak to someone', 'talk to someone',
-  'talk to a person', 'human agent', 'real person', 'refund',
+  'talk to a person', 'talk to support', 'speak to support', 'agent',
+  'representative', 'human agent', 'real person', 'refund',
   'money missing', 'payment missing', 'payout missing', 'fraud', 'scam',
   'hacked', 'unauthorised', 'unauthorized', 'someone accessed my account',
   'wrong bank account', 'wrong payout account',
