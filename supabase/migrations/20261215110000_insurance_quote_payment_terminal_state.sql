@@ -60,7 +60,7 @@ BEGIN
       INTO v_quote_id
       FROM public.insurance_quotes
      WHERE application_id = NEW.id
-       AND status IN ('PENDING', 'AVAILABLE', 'ACCEPTED')
+       AND status IN ('PENDING', 'AVAILABLE', 'ACCEPTED', 'PAID')
      ORDER BY
        (accepted_quote_ref IS NOT NULL) DESC,
        accepted_at DESC NULLS LAST,
@@ -133,7 +133,7 @@ WITH latest_paid_quote AS (
        'ACTIVE'
      )
    )
-     AND q.status IN ('PENDING', 'AVAILABLE', 'ACCEPTED')
+     AND q.status IN ('PENDING', 'AVAILABLE', 'ACCEPTED', 'PAID')
    ORDER BY q.application_id,
             (q.accepted_quote_ref IS NOT NULL) DESC,
             q.accepted_at DESC NULLS LAST,
@@ -166,7 +166,7 @@ WITH latest_paid_quote AS (
        'ACTIVE'
      )
    )
-     AND q.status IN ('PENDING', 'AVAILABLE', 'ACCEPTED')
+     AND q.status IN ('PENDING', 'AVAILABLE', 'ACCEPTED', 'PAID')
    ORDER BY q.application_id,
             (q.accepted_quote_ref IS NOT NULL) DESC,
             q.accepted_at DESC NULLS LAST,
