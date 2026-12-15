@@ -388,8 +388,10 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
     );
   }
 
-  const canRequestQuote = (app.status === 'SUBMITTED' || app.status === 'UNDERWRITING' || app.status === 'ADDITIONAL_INFO_REQUIRED' || app.status === 'REJECTED' || app.status === 'FAILED') && allDocsConfirmed;
-  const canAcceptQuote = app.status === 'QUOTATION_AVAILABLE' && quote;
+  const canRequestQuote = ['SUBMITTED', 'ADDITIONAL_INFO_REQUIRED', 'REJECTED', 'FAILED'].includes(app.status)
+    && !app.payment_initiated_at && !app.payment_confirmed_at && allDocsConfirmed;
+  const canAcceptQuote = app.status === 'QUOTATION_AVAILABLE' && quote?.status === 'AVAILABLE'
+    && !app.payment_initiated_at && !app.payment_confirmed_at;
   const canCheckStatus = app.modela_order_id !== null;
   const showDocuments = app.status !== 'DRAFT' && app.modela_order_id !== null;
   const isUnderwriting = app.status === 'SUBMITTED' || app.status === 'UNDERWRITING';
@@ -489,6 +491,21 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
         </Card>
       )}
 
+      {quote && quote.status === 'PAID' && (
+        <Card>
+          <CardContent className="pt-4">
+            <div className="flex items-start gap-2 text-sm">
+              <CheckCircle2 className="h-4 w-4 text-success shrink-0 mt-0.5" />
+              <div>
+                <p className="font-medium">Quote payment confirmed</p>
+                <p className="text-xs text-muted-foreground">This quote has been paid. No further quote request or payment is available for this application. To seek cover again after expiry, start a new insurance application.</p>
+                {app.payment_confirmed_at && <p className="text-xs text-muted-foreground mt-1">Confirmed {new Date(app.payment_confirmed_at).toLocaleString()}</p>}
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {quote && quote.status === 'AVAILABLE' && (
         <Card>
           <CardHeader>
@@ -512,15 +529,16 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
               <span className="font-medium">KES {quote.premium?.toLocaleString() || '—'}</span>
             </div>
             <div className="flex justify-between text-sm">
-              <span className="text-muted-foreground">{t('insurance.modelaFee')}</span>
+              <span className="text-muted-foreground">Modela service fee (payable to Modela)</span>
               <span className="font-medium">KES {quote.modela_fee?.toLocaleString() || '—'}</span>
             </div>
             {quote.partner_fee != null && (
               <div className="flex justify-between text-sm">
-                <span className="text-muted-foreground">DairiQ partner fee</span>
+                <span className="text-muted-foreground">DairiQ platform / partner fee (payable to DairiQ)</span>
                 <span className="font-medium">KES {quote.partner_fee.toLocaleString()}</span>
               </div>
             )}
+            <p className="text-xs text-muted-foreground">The premium is for the insurance cover. Any Modela service fee and DairiQ platform fee are shown separately above; the total payable includes the displayed amounts and applicable taxes.</p>
             <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">{t('insurance.feeTax')}</span>
               <span className="font-medium">KES {quote.fee_tax?.toLocaleString() || '—'}</span>
