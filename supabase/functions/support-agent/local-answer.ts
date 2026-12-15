@@ -37,6 +37,22 @@ const NEEDS_A_PERSON = [
   'not arrived', 'never arrived',
 ];
 
+// Transaction disputes, security concerns and explicit human requests must
+// never be answered by a generic how-to article.
+const HUMAN_REQUESTS = [
+  'speak to a human', 'talk to a human', 'speak to someone', 'talk to someone',
+  'talk to a person', 'human agent', 'real person', 'refund',
+  'money missing', 'payment missing', 'payout missing', 'fraud', 'scam',
+  'hacked', 'unauthorised', 'unauthorized', 'someone accessed my account',
+  'wrong bank account', 'wrong payout account',
+];
+
+export function requiresHumanReview(question: string): boolean {
+  const text = question.toLowerCase();
+  return NEEDS_A_PERSON.some((signal) => text.includes(signal)) ||
+    HUMAN_REQUESTS.some((signal) => text.includes(signal));
+}
+
 /** Words too common to say anything about which article is meant. */
 const STOPWORDS = new Set([
   'about', 'after', 'again', 'against', 'also', 'and', 'any', 'are', 'because',
@@ -53,11 +69,27 @@ const STOPWORDS = new Set([
   'would', 'you', 'your', 'yours',
 ]);
 
+function canonicalWord(word: string): string {
+  if (word.endsWith('ies') && word.length > 4) return `${word.slice(0, -3)}y`;
+  if (word.endsWith('es') && word.length > 4 && /(?:ches|shes|sses|xes|zes)$/.test(word)) return word.slice(0, -2);
+  if (word.endsWith('s') && word.length > 3 && !word.endsWith('ss')) return word.slice(0, -1);
+  const aliases: Record<string, string> = {
+    mpesa: 'mpesa', cows: 'cow', cattle: 'cow', calves: 'calf',
+    livestock: 'animal', agrovet: 'supplier', vendor: 'supplier',
+    rider: 'driver', courier: 'delivery', withdraw: 'payout',
+    withdrawal: 'payout', charged: 'charge', charging: 'charge',
+    billed: 'billing', signin: 'login', synced: 'sync', syncing: 'sync',
+    synchronise: 'sync', synchronize: 'sync',
+  };
+  return aliases[word] ?? word;
+}
+
 function tokenize(text: string): string[] {
-  return text
-    .toLowerCase()
-    .replace(/[^a-z0-9\s-]/g, ' ')
-    .split(/\s+/)
+  return text.toLowerCase()
+    .replace(/m[ -]?pesa/g, ' mpesa ')
+    .replace(/[^a-z0-9\\s-]/g, ' ')
+    .split(/\\s+/)
+    .map(canonicalWord)
     .filter((word) => word.length > 2 && !STOPWORDS.has(word));
 }
 
