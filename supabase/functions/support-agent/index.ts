@@ -482,13 +482,6 @@ function historyText(turns: { sender_role: string; body: string }[]): string {
 }
 
 /** The most recent thing the person actually asked. */
-function latestQuestion(turns: { sender_role: string; body: string }[]): string {
-  for (let i = turns.length - 1; i >= 0; i -= 1) {
-    if (turns[i].sender_role === "USER") return turns[i].body;
-  }
-  return "";
-}
-
 /** Short follow-ups retain the subject of the last few user turns. */
 function recentUserContext(turns: { sender_role: string; body: string }[]): string {
   return turns.filter((turn) => turn.sender_role === "USER").slice(-3)
@@ -573,10 +566,7 @@ Deno.serve(async (req: Request) => {
       const { data: kbRows } = await admin.rpc("support_kb_for_role", {
         p_audience: "ALL",
       });
-      const articles = [
-        ...((kbRows ?? []) as KbArticle[]),
-        ...ORGANISATION_KB,
-      ];
+      const articles = mergeKnowledgeArticles((kbRows ?? []) as KbArticle[]);
 
       const userPrompt = [
         visitorBlock({
