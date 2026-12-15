@@ -1,7 +1,7 @@
 name: Standalone refunds and disputes checks
 
 concurrency:
-  group: dairiq-refunds-disputes-ci
+  group: dairiq-shared-local-supabase-ci
   cancel-in-progress: false
 
 on:
