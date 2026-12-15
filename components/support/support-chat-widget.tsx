@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   MessageCircle, Send, Loader2, X, Sparkles, Headset, CheckCircle2, Clock,
-  Ticket, ArrowLeft,
+  Ticket, ArrowLeft, ExternalLink,
 } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { usePreferences } from '@/lib/preferences-context';
+import { supabase } from '@/lib/supabase';
 import {
   openSupportConversation, fetchSupportMessages, sendSupportMessage,
   requestSupportHuman, runSupportAssistant, supportIsWithAssistant,
@@ -85,7 +86,8 @@ export function SupportChatWidget() {
   const [body, setBody] = useState('');
   const [failed, setFailed] = useState(false);
   const [unread, setUnread] = useState(0);
-  const [view, setView] = useState<'chat' | 'tickets'>('chat');
+  const [view, setView] = useState<'options' | 'chat' | 'tickets'>('options');
+  const [whatsapp, setWhatsapp] = useState<{ phone: string; message: string; enabled: boolean }>({ phone: '', message: '', enabled: false });
   const [tickets, setTickets] = useState<SupportConversation[]>([]);
   const [ticketsLoading, setTicketsLoading] = useState(false);
 
@@ -131,6 +133,27 @@ export function SupportChatWidget() {
     }
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const { data } = await supabase.from('site_settings')
+          .select('whatsapp_phone, whatsapp_enabled, whatsapp_message')
+          .eq('id', 1).maybeSingle();
+        if (!active || !data) return;
+        const phone = String(data.whatsapp_phone || '').replace(/[^0-9]/g, '');
+        setWhatsapp({
+          phone,
+          message: String(data.whatsapp_message || 'Hello DairiQ, I need assistance.'),
+          enabled: data.whatsapp_enabled === true && /^\d{8,15}$/.test(phone),
+        });
+      } catch {
+        // In-app support remains available if public contact settings cannot load.
+      }
+    })();
+    return () => { active = false; };
+  }, []);
+
   // Loaded up front so the launcher can show the team's status before opening.
   useEffect(() => {
     refreshAvailability();
@@ -140,9 +163,9 @@ export function SupportChatWidget() {
 
   // The thread itself is only fetched once the widget is opened.
   useEffect(() => {
-    if (!open) return;
+    if (!open || view !== 'chat') return;
     start(true);
-  }, [open, start]);
+  }, [open, view, start]);
 
   useEffect(() => {
     openRef.current = open;
@@ -233,7 +256,7 @@ export function SupportChatWidget() {
     <>
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => { if (!open) setView('options'); setOpen((v) => !v); }}
         aria-expanded={open}
         aria-label={t('mp.support.open')}
         className={cn(
@@ -251,7 +274,7 @@ export function SupportChatWidget() {
             )}
           />
         </span>
-        <span className="hidden sm:inline">{t('mp.support.button')}</span>
+        <span>{t('mp.support.button')}</span>
         {unread > 0 && !open && (
           <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-danger-500 px-1.5 text-[11px] font-bold text-white">
             {unread > 9 ? '9+' : unread}
@@ -309,18 +332,16 @@ export function SupportChatWidget() {
                       {teamDetail}
                     </p>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => (view === 'tickets' ? setView('chat') : showTickets())}
-                    className="flex items-center gap-1 pl-3 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground"
-                  >
-                    {view === 'tickets' ? (
-                      <ArrowLeft className="h-3 w-3" aria-hidden />
-                    ) : (
-                      <Ticket className="h-3 w-3" aria-hidden />
-                    )}
-                    {view === 'tickets' ? t('mp.support.my.back') : t('mp.support.my.view')}
-                  </button>
+                  {view !== 'options' && (
+                    <button
+                      type="button"
+                      onClick={() => (view === 'tickets' ? setView('chat') : showTickets())}
+                      className="flex items-center gap-1 pl-3 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+                    >
+                      {view === 'tickets' ? <ArrowLeft className="h-3 w-3" aria-hidden /> : <Ticket className="h-3 w-3" aria-hidden />}
+                      {view === 'tickets' ? t('mp.support.my.back') : t('mp.support.my.view')}
+                    </button>
+                  )}
                 </div>
               </div>
               <button
@@ -333,7 +354,24 @@ export function SupportChatWidget() {
               </button>
             </div>
 
-            {view === 'tickets' ? (
+            {view === 'options' ? (
+              <div className="flex-1 space-y-3 bg-muted/20 p-4">
+                <p className="text-sm text-muted-foreground">Choose how you would like to contact the DairiQ support team.</p>
+                <button type="button" onClick={() => setView('chat')} className="flex w-full items-center gap-3 rounded-xl border border-border bg-background p-4 text-left transition-colors hover:border-primary/40 hover:bg-primary/5">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"><Headset className="h-5 w-5" /></span>
+                  <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">Chat in DairiQ</span><span className="mt-0.5 block text-xs text-muted-foreground">AI assistance, support team escalation and trackable support tickets.</span></span>
+                  <ArrowLeft className="h-4 w-4 rotate-180 text-muted-foreground" />
+                </button>
+                {whatsapp.enabled && (
+                  <a href={`https://wa.me/${whatsapp.phone}?text=${encodeURIComponent(whatsapp.message)}`} target="_blank" rel="noopener noreferrer" className="flex w-full items-center gap-3 rounded-xl border border-leaf-300 bg-background p-4 text-left transition-colors hover:border-leaf-500 hover:bg-leaf-50">
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-leaf-100 text-leaf-700"><MessageCircle className="h-5 w-5" /></span>
+                    <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">Chat on WhatsApp</span><span className="mt-0.5 block text-xs text-muted-foreground">Continue directly with DairiQ on WhatsApp.</span></span>
+                    <ExternalLink className="h-4 w-4 text-muted-foreground" />
+                  </a>
+                )}
+                <p className="px-1 text-center text-[11px] text-muted-foreground">WhatsApp opens outside DairiQ. In-app conversations remain available in your support history.</p>
+              </div>
+            ) : view === 'tickets' ? (
               <div className="flex-1 space-y-2 overflow-y-auto bg-muted/20 p-3">
                 <p className="px-1 text-xs text-muted-foreground">{t('mp.support.my.intro')}</p>
                 {ticketsLoading ? (
