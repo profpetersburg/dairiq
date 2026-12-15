@@ -463,13 +463,6 @@ class PdfLayout {
     this.doc.text('Signature', MARGIN, sigY + 53);
     this.doc.text('Date', dateBoxX, sigY + 53);
 
-    if (!isSigned) {
-      this.doc.setFont('helvetica', 'italic');
-      this.doc.setTextColor(160, 60, 60);
-      this.doc.setFontSize(8);
-      this.doc.text('Unsigned draft — not yet signed', MARGIN, sigY + 36);
-    }
-
     this.y = sigY + 64;
     return { sigY, dateX: dateBoxX };
   }
