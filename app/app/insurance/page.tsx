@@ -498,7 +498,7 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
               <CheckCircle2 className="h-4 w-4 text-success shrink-0 mt-0.5" />
               <div>
                 <p className="font-medium">Quote payment confirmed</p>
-                <p className="text-xs text-muted-foreground">This quote has been paid. No further quote request or payment is available for this application.</p>
+                <p className="text-xs text-muted-foreground">This quote has been paid. No further quote request or payment is available for this application. To seek cover again after expiry, start a new insurance application.</p>
                 {app.payment_confirmed_at && <p className="text-xs text-muted-foreground mt-1">Confirmed {new Date(app.payment_confirmed_at).toLocaleString()}</p>}
               </div>
             </div>
