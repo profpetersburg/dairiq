@@ -322,12 +322,29 @@ export function SupportChatWidget() {
                       {teamDetail}
                     </p>
                   )}
-                  {view !== 'options' && <button
-                    type="button"
-                    onClick={() => (view === 'tickets' ? setView('chat') : showTickets())}
-                    className="flex items-center gap-1 pl-3 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground"
-                  >
-                    {view === 'options' ? (
+                  {view !== 'options' && (
+                    <button
+                      type="button"
+                      onClick={() => (view === 'tickets' ? setView('chat') : showTickets())}
+                      className="flex items-center gap-1 pl-3 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+                    >
+                      {view === 'tickets' ? <ArrowLeft className="h-3 w-3" aria-hidden /> : <Ticket className="h-3 w-3" aria-hidden />}
+                      {view === 'tickets' ? t('mp.support.my.back') : t('mp.support.my.view')}
+                    </button>
+                  )}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="-mr-1 -mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-muted"
+                aria-label={t('common.close')}
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {view === 'options' ? (
               <div className="flex-1 space-y-3 bg-muted/20 p-4">
                 <p className="text-sm text-muted-foreground">Choose how you would like to contact the DairiQ support team.</p>
                 <button type="button" onClick={() => setView('chat')} className="flex w-full items-center gap-3 rounded-xl border border-border bg-background p-4 text-left transition-colors hover:border-primary/40 hover:bg-primary/5">
@@ -344,7 +361,7 @@ export function SupportChatWidget() {
                 )}
                 <p className="px-1 text-center text-[11px] text-muted-foreground">WhatsApp opens outside DairiQ. In-app conversations remain available in your support history.</p>
               </div>
-            ) : view === 'tickets' ? (
+            {marker}
                       <ArrowLeft className="h-3 w-3" aria-hidden />
                     ) : (
                       <Ticket className="h-3 w-3" aria-hidden />
