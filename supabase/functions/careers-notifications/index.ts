@@ -92,7 +92,7 @@ Deno.serve(async (req: Request) => {
         type: "RECRUITMENT",
         recipient: recruitmentEmail,
         subject: `New careers application: ${application.vacancy_title}`,
-        html: `<div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;color:#17251f"><div style="background:#0d4a36;padding:24px;color:#fff"><h1 style="margin:0;font-size:22px">New DairiQ job application</h1></div><div style="padding:24px;border:1px solid #e5e7eb"><p>A new application has been submitted through the DairiQ Careers page.</p><p><strong>Vacancy:</strong> ${safeVacancy}<br><strong>Applicant:</strong> ${safeName}<br><strong>Email:</strong> ${safeEmail}<br><strong>Phone:</strong> ${safePhone}<br><strong>Received:</strong> ${escapeHtml(date)} (UTC)</p><p>Sign in to Platform Settings → Careers → Applications to review the full application and any CV or portfolio link.</p></div></div>`,
+        html: `<div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;color:#17251f"><div style="background:#0d4a36;padding:24px;color:#fff"><h1 style="margin:0;font-size:22px">New DairiQ job application</h1></div><div style="padding:24px;border:1px solid #e5e7eb"><p>A new application has been submitted through the DairiQ Careers page.</p><p><strong>Vacancy:</strong> ${safeVacancy}<br><strong>Applicant:</strong> ${safeName}<br><strong>Email:</strong> ${safeEmail}<br><strong>Phone:</strong> ${safePhone}<br><strong>Received:</strong> ${escapeHtml(date)} (UTC)</p><p>Sign in to Platform Settings → Careers → Applications to review the application and securely view or download the uploaded CV and cover letter.</p></div></div>`,
       },
     ];
 
