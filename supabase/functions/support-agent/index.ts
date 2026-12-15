@@ -463,9 +463,24 @@ async function decideAndRecord(opts: {
         : topic === "livestock insurance"
           ? "If available, add the insurance application or quote reference and the date."
           : "I have included the conversation so far, so you do not need to repeat everything.";
+  const clarification = topic === "livestock insurance"
+    ? "Are you trying to apply for cover, request a quote, or check an existing policy?"
+    : topic === "vet care and animal health"
+      ? "Are you trying to find a vet, request a consultation, or update an animal's health record?"
+      : topic === "marketplace orders and delivery"
+        ? "Are you trying to place an order, choose delivery or self-collection, or track an existing order?"
+        : topic === "payments"
+          ? "Are you asking which payment methods are available, or is a payment not reflecting?"
+          : topic === "supplier earnings and payouts"
+            ? "Are you asking how earnings are calculated, or how to request a payout?"
+            : topic === "farm management"
+              ? "Are you trying to add an animal, record milk, or view farm reports?"
+              : topic === "plans and subscriptions"
+                ? "Are you asking about available plans, changing a plan, or subscription access?"
+                : "Which area are you trying to use: farm records, the marketplace, the supplier portal, driver deliveries, or subscriptions?";
   const reply = needsHuman
     ? `I have passed your ${topic} query to a DairiQ team member. ${priorClarification ? "You have already provided the initial details; " : ""}${handoverDetail}`
-    : `I want to make sure I give you the right instructions about ${topic}. Are you trying to understand how it works, or are you having a problem using it?`;
+    : `I want to make sure I give you the right instructions about ${topic}. ${clarification}`;
   const decision: AiDecision = {
     reply,
     escalate: needsHuman,
