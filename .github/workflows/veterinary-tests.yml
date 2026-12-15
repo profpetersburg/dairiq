@@ -7,11 +7,11 @@ concurrency:
 on:
   push:
     branches:
-      - feat/veterinary-platform-enhancements
+      - staging
   pull_request:
     branches:
       - main
-      - feat/veterinary-platform-enhancements
+      - staging
 
 jobs:
   veterinary-static-and-app-checks:
