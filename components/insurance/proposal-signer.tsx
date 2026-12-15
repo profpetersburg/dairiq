@@ -77,6 +77,8 @@ export function ProposalSigner({
   const [unsignedBlob, setUnsignedBlob] = useState<Blob | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [uploadingScanned, setUploadingScanned] = useState(false);
+  const [signedProposalUrl, setSignedProposalUrl] = useState<string | null>(null);
+  const [loadingSignedProposal, setLoadingSignedProposal] = useState(false);
 
   const isAlreadyUploaded = existingDoc?.upload_status === 'confirmed' || existingDoc?.upload_status === 'pending' || existingDoc?.upload_status === 'uploading';
 
@@ -307,19 +309,71 @@ export function ProposalSigner({
             <Button
               variant="outline"
               size="sm"
+              disabled={loadingSignedProposal || !application.signed_proposal_path}
               onClick={async () => {
                 const path = application.signed_proposal_path;
-                if (!path) return;
-                const { data } = await supabase.storage.from('insurance-documents').createSignedUrl(path, 300);
-                if (data?.signedUrl) window.open(data.signedUrl, '_blank');
+                if (!path) {
+                  toast.error('The signed proposal file could not be located.');
+                  return;
+                }
+                setLoadingSignedProposal(true);
+                try {
+                  const { data, error } = await supabase.storage
+                    .from('insurance-documents')
+                    .createSignedUrl(path, 300);
+                  if (error || !data?.signedUrl) {
+                    throw new Error(error?.message || 'Could not create a secure viewing link.');
+                  }
+                  setSignedProposalUrl(data.signedUrl);
+                } catch (error) {
+                  toast.error(`Could not open signed proposal: ${(error as Error).message}`);
+                } finally {
+                  setLoadingSignedProposal(false);
+                }
               }}
             >
-              <Eye className="h-3.5 w-3.5 mr-1" />
-              View
+              {loadingSignedProposal
+                ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
+                : <Eye className="h-3.5 w-3.5 mr-1" />}
+              {loadingSignedProposal ? 'Opening…' : 'View'}
             </Button>
           </div>
         </CardContent>
       </Card>
+      {signedProposalUrl && (
+        <div className="fixed inset-0 z-[120] flex flex-col bg-background" role="dialog" aria-modal="true" aria-label="Signed insurance proposal">
+          <div className="flex min-h-14 shrink-0 items-center justify-between gap-3 border-b bg-background px-3 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-4">
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold">Signed insurance proposal</p>
+              <p className="text-xs text-muted-foreground">Secure document preview</p>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <a
+                href={signedProposalUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-9 items-center justify-center rounded-md border px-3 text-sm font-medium"
+              >
+                <Download className="mr-1.5 h-4 w-4" />
+                <span className="hidden xs:inline">Download</span>
+              </a>
+              <Button variant="outline" size="sm" onClick={() => setSignedProposalUrl(null)} aria-label="Close proposal viewer">
+                <X className="h-4 w-4" />
+                <span className="ml-1 hidden sm:inline">Close</span>
+              </Button>
+            </div>
+          </div>
+          <div className="min-h-0 flex-1 bg-muted">
+            <iframe
+              src={signedProposalUrl}
+              title="Signed insurance proposal PDF"
+              className="h-full w-full border-0"
+              style={{ height: 'calc(100dvh - 3.5rem)' }}
+              allow="fullscreen"
+            />
+          </div>
+        </div>
+      )}
     );
   }
 
