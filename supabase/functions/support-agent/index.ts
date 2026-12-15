@@ -440,13 +440,13 @@ async function decideAndRecord(opts: {
   // Nothing approved covers the question, so a person takes it. The note names the
   // real reason, so the team can tell an outage from a genuinely new question.
   const needsHuman = requiresHumanReview(question) || priorClarification;
-  const topic = /\\b(insurance|policy|premium|cover)\\b/i.test(question) ? "livestock insurance" :
-    /\\b(vet|veterinary|animal health|treatment)\\b/i.test(question) ? "vet care and animal health" :
-    /\\b(order|delivery|driver|dispatch|collect)\\b/i.test(question) ? "marketplace orders and delivery" :
-    /\\b(payment|mpesa|m-pesa|card|checkout|refund)\\b/i.test(question) ? "payments" :
-    /\\b(payout|withdraw|earnings|supplier)\\b/i.test(question) ? "supplier earnings and payouts" :
-    /\\b(cow|cattle|animal|herd|milk|breeding|feed|farm)\\b/i.test(question) ? "farm management" :
-    /\\b(plan|subscription|billing|price|cost)\\b/i.test(question) ? "plans and subscriptions" :
+  const topic = /\b(insurance|policy|premium|cover)\b/i.test(question) ? "livestock insurance" :
+    /\b(vet|veterinary|animal health|treatment)\b/i.test(question) ? "vet care and animal health" :
+    /\b(order|delivery|driver|dispatch|collect)\b/i.test(question) ? "marketplace orders and delivery" :
+    /\b(payment|mpesa|m-pesa|card|checkout|refund)\b/i.test(question) ? "payments" :
+    /\b(payout|withdraw|earnings|supplier)\b/i.test(question) ? "supplier earnings and payouts" :
+    /\b(cow|cattle|animal|herd|milk|breeding|feed|farm)\b/i.test(question) ? "farm management" :
+    /\b(plan|subscription|billing|price|cost)\b/i.test(question) ? "plans and subscriptions" :
     "the part of DairiQ you are using";
   const reply = needsHuman
     ? "This needs a DairiQ team member to review, so I have passed it to them. I have included what you have already told me; please share the relevant reference or date if it is not in the conversation."
