@@ -129,9 +129,8 @@ export function FarmPerformanceScore({ data, language }: FarmPerformanceScorePro
                 ) : (
                   <>
                     <span className="font-display text-4xl font-bold leading-none tabular-nums">
-                      {score}
+                      {score}%
                     </span>
-                    <span className="mt-1 text-xs font-semibold text-muted-foreground">/100</span>
                   </>
                 )}
               </div>
