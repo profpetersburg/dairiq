@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   MessageCircle, Send, Loader2, X, Sparkles, Headset, CheckCircle2, Clock,
-  Ticket, ArrowLeft,
+  Ticket, ArrowLeft, ExternalLink,
 } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -135,12 +135,22 @@ export function SupportChatWidget() {
 
   useEffect(() => {
     let active = true;
-    supabase.from('site_settings').select('whatsapp_phone, whatsapp_enabled, whatsapp_message').eq('id', 1).maybeSingle()
-      .then(({ data }) => {
+    void (async () => {
+      try {
+        const { data } = await supabase.from('site_settings')
+          .select('whatsapp_phone, whatsapp_enabled, whatsapp_message')
+          .eq('id', 1).maybeSingle();
         if (!active || !data) return;
         const phone = String(data.whatsapp_phone || '').replace(/[^0-9]/g, '');
-        setWhatsapp({ phone, message: String(data.whatsapp_message || 'Hello DairiQ, I need assistance.'), enabled: data.whatsapp_enabled === true && /^\\d{8,15}$/.test(phone) });
-      }).catch(() => {});
+        setWhatsapp({
+          phone,
+          message: String(data.whatsapp_message || 'Hello DairiQ, I need assistance.'),
+          enabled: data.whatsapp_enabled === true && /^\\d{8,15}$/.test(phone),
+        });
+      } catch {
+        // In-app support remains available if public contact settings cannot load.
+      }
+    })();
     return () => { active = false; };
   }, []);
 
