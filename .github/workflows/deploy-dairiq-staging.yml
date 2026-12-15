@@ -7,7 +7,7 @@ name: Deploy DairiQ staging database
 on:
   push:
     branches:
-      - feat/veterinary-platform-enhancements
+      - staging
   workflow_dispatch:
     inputs:
       apply_staging_migrations:
@@ -26,7 +26,7 @@ concurrency:
 jobs:
   staging-database:
     name: Preview / apply staging migrations
-    if: github.ref == 'refs/heads/feat/veterinary-platform-enhancements'
+    if: github.ref == 'refs/heads/staging'
     runs-on: ubuntu-latest
     env:
       STAGING_PROJECT_REF: qggzkwovufvxcqyuxzla
@@ -34,15 +34,15 @@ jobs:
       SUPABASE_DB_PASSWORD: ${{ secrets.STAGING_DB_PASSWORD }}
 
     steps:
-      - name: Check out the veterinary feature branch
+      - name: Check out the staging branch
         uses: actions/checkout@v4
 
       - name: Verify this run can only target DairiQ staging
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "${GITHUB_REF}" != "refs/heads/feat/veterinary-platform-enhancements" ]]; then
-            echo "::error::Refusing to run outside the veterinary feature branch."
+          if [[ "${GITHUB_REF}" != "refs/heads/staging" ]]; then
+            echo "::error::Refusing to run outside the staging branch."
             exit 1
           fi
           if [[ "${STAGING_PROJECT_REF}" != "qggzkwovufvxcqyuxzla" ]]; then
