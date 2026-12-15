@@ -90,8 +90,8 @@ function canonicalWord(word: string): string {
 function tokenize(text: string): string[] {
   return text.toLowerCase()
     .replace(/m[ -]?pesa/g, ' mpesa ')
-    .replace(/[^a-z0-9\\s-]/g, ' ')
-    .split(/\\s+/)
+    .replace(/[^a-z0-9\s-]/g, ' ')
+    .split(/\s+/)
     .map(canonicalWord)
     .filter((word) => word.length > 2 && !STOPWORDS.has(word));
 }
