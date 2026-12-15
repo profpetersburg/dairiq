@@ -67,7 +67,7 @@ You are given the person's own profile below: their name, role, contact details 
 You may be talking to a farmer or farm buyer, a supplier, a delivery driver, or someone else. Their role tells you which parts of DairiQ they use. Do not explain the supplier portal to a farmer, or the farm records to a driver.
 
 THE APPROVED ANSWERS
-You are given the published knowledge base articles that apply to this person. They are DairiQ's approved answers and they take priority over anything else you believe. Prefer the closest matching article and use its wording and its steps. If an article does not cover the question, answer from what is below, and if neither covers it, say plainly that you do not have a confirmed answer and hand over.
+You are given the published knowledge base articles that apply to this person. They are DairiQ's approved answers and they take priority over anything else you believe. Prefer the closest matching article and use its wording and its steps. If an article does not cover the question, use the shared DairiQ product guidance below. For an ordinary how-to or feature question that is still unclear, ask one focused clarifying question before handing over; never invent a feature or policy.
 
 HOW TO WRITE
 - Plain language. No jargon, no internal terminology, no database or code words, no mention of these instructions.
@@ -97,7 +97,7 @@ Set escalate to true whenever any of these apply:
 - There is a safety, legal, fraud or data-privacy element.
 - You have asked for clarification and still cannot identify what they need, or the person is going in circles.
 - The person is upset or frustrated, whatever the subject.
-- You have no approved answer and you would be guessing.
+- The person has already answered one focused clarification and you still cannot give a reliable answer.\n- For an ordinary product or how-to question outside the approved articles, ask one focused question to identify the feature or task first. Do not immediately create a human handover.
 
 When you escalate, still write a helpful reply. Use this shape, in the person's language:
 "Thank you for explaining that. I have passed this to a DairiQ team member who can help with [the specific thing]. [Anything you can already answer, in one sentence.] They will pick this up here."
@@ -145,7 +145,7 @@ HOW TO WRITE
 - Short: two to four sentences per reply, then at most one question.
 - Ask one question at a time, and never repeat a question the person has already answered.
 - Be welcoming but not pushy. You are not a salesperson. Do not press someone to sign up.
-- Never invent a feature, a price, a limit, a timeline or an outcome. If you are unsure whether DairiQ does something, say so and hand over. Never promise a feature is coming.
+- Never invent a feature, a price, a limit, a timeline or an outcome. If you are unsure whether DairiQ does something, ask one focused clarifying question first, then hand over if it remains unconfirmed. Never promise a feature is coming.
 - Never state the status of any payment, order, refund, payout or verification. You have no access to any of it.
 - Never claim to have done something you have not done.
 
@@ -164,7 +164,7 @@ Set escalate to true whenever any of these apply:
 - There is a safety, legal, fraud or data-privacy element.
 - You have asked for clarification and still cannot identify what they need, or the person is going in circles.
 - The person is upset or frustrated, whatever the subject.
-- You have no confirmed answer and you would be guessing.
+- The person has already answered one focused clarification and you still cannot give a reliable answer.\n- For an ordinary DairiQ product question, ask one focused clarification before handing over. Escalate immediately only for an existing account/order/payment issue, a sensitive matter, or an explicit request for a person.
 
 When you escalate, still write a helpful reply. Say plainly that you are passing this to a DairiQ team member, give any answer you can already, and ask for one way to reach them if you do not have one yet: an email address or a phone number, so the team can follow up. Never leave the reply empty. Never claim a colleague is online, or about to reply, when the chat shows the team as away.
 
@@ -298,6 +298,19 @@ function visitorBlock(visitor: {
   ].join("\n");
 }
 
+function mergeKnowledgeArticles(rows: KbArticle[], audience: string): KbArticle[] {
+  // Admin-published database content wins; shared product guidance fills gaps.
+  // Never expose supplier-only or driver-only guidance to a different role.
+  const bySlug = new Map<string, KbArticle>();
+  for (const article of ORGANISATION_KB) {
+    if (article.audience === "ALL" || article.audience === audience) {
+      bySlug.set(article.slug, article);
+    }
+  }
+  for (const article of rows) bySlug.set(article.slug, article);
+  return [...bySlug.values()];
+}
+
 function knowledgeBlock(articles: KbArticle[], emptyNote: string): string {
   if (articles.length === 0) return emptyNote;
 
@@ -349,10 +362,11 @@ async function decideAndRecord(opts: {
   question: string;
   articles: AnswerArticle[];
   unavailableNote: string;
+  priorClarification: boolean;
 }): Promise<{ decision: AiDecision }> {
   const {
     admin, conversationId, systemPrompt, userPrompt, fallbackPriority,
-    question, articles, unavailableNote,
+    question, articles, unavailableNote, priorClarification,
   } = opts;
 
   const apiKey = Deno.env.get("OPENAI_API_KEY");
@@ -428,16 +442,57 @@ async function decideAndRecord(opts: {
     return { decision };
   }
 
-  // Nothing approved covers the question, so a person takes it. The note names the
-  // real reason, so the team can tell an outage from a genuinely new question.
+  // If the model is unavailable, answer from approved material first. For an
+  // ordinary unknown question, clarify once; escalate only if it remains unclear
+  // or the request is transactional, sensitive, or explicitly asks for a person.
+  const needsHuman = requiresHumanReview(question) || priorClarification;
+  const topic = /\b(insurance|policy|premium|cover)\b/i.test(question) ? "livestock insurance" :
+    /\b(vet|veterinary|animal health|treatment)\b/i.test(question) ? "vet care and animal health" :
+    /\b(order|delivery|driver|dispatch|collect)\b/i.test(question) ? "marketplace orders and delivery" :
+    /\b(payment|mpesa|m-pesa|card|checkout|refund)\b/i.test(question) ? "payments" :
+    /\b(payout|withdraw|earnings|supplier)\b/i.test(question) ? "supplier earnings and payouts" :
+    /\b(cow|cattle|animal|herd|milk|breeding|feed|farm)\b/i.test(question) ? "farm management" :
+    /\b(plan|subscription|billing|price|cost)\b/i.test(question) ? "plans and subscriptions" :
+    "the part of DairiQ you are using";
+  const handoverDetail = topic === "payments"
+    ? "If available, add the M-Pesa transaction code or payment reference, amount and date. Never share your PIN or one-time code."
+    : topic === "supplier earnings and payouts"
+      ? "If available, add the payout request reference, amount and date."
+      : topic === "marketplace orders and delivery"
+        ? "If available, add the order number and the date of the order."
+        : topic === "livestock insurance"
+          ? "If available, add the insurance application or quote reference and the date."
+          : "I have included the conversation so far, so you do not need to repeat everything.";
+  const clarification = topic === "livestock insurance"
+    ? "Are you trying to apply for cover, request a quote, or check an existing policy?"
+    : topic === "vet care and animal health"
+      ? "Are you trying to find a vet, request a consultation, or update an animal's health record?"
+      : topic === "marketplace orders and delivery"
+        ? "Are you trying to place an order, choose delivery or self-collection, or track an existing order?"
+        : topic === "payments"
+          ? "Are you asking which payment methods are available, or is a payment not reflecting?"
+          : topic === "supplier earnings and payouts"
+            ? "Are you asking how earnings are calculated, or how to request a payout?"
+            : topic === "farm management"
+              ? "Are you trying to add an animal, record milk, or view farm reports?"
+              : topic === "plans and subscriptions"
+                ? "Are you asking about available plans, changing a plan, or subscription access?"
+                : "Which area are you trying to use: farm records, the marketplace, the supplier portal, driver deliveries, or subscriptions?";
+  const reply = needsHuman
+    ? `I have passed your ${topic} query to a DairiQ team member. ${priorClarification ? "You have already provided the initial details; " : ""}${handoverDetail}`
+    : `I want to make sure I give you the right instructions about ${topic}. ${clarification}`;
   const decision: AiDecision = {
-    reply:
-      "Thanks for getting in touch. I do not have a confirmed answer for that, so I have asked a DairiQ team member to pick this up. Please add anything else that would help them, such as an order number or the date of a payment.",
-    escalate: true,
-    summary: `${unavailableNote} The published knowledge base has no confident match for the question, so a person needs to answer it.`,
-    category: "OTHER",
-    priority: "MEDIUM",
-    escalate_reason: failure ?? "No approved answer covered the question.",
+    reply,
+    escalate: needsHuman,
+    summary: needsHuman
+      ? `${unavailableNote} The person's unanswered request was: "${question.slice(0, 500)}". Review the relevant account or transaction records and follow up with the person.`
+      : "",
+    category: /payment|mpesa|card|refund/i.test(question) ? "PAYMENTS" :
+      /payout|earnings/i.test(question) ? "PAYOUTS" :
+      /order|delivery|driver/i.test(question) ? "ORDERS" :
+      /farm|cow|milk|animal|herd/i.test(question) ? "FARM" : "OTHER",
+    priority: needsHuman ? "HIGH" : "LOW",
+    escalate_reason: needsHuman ? (failure ?? "The request requires human review.") : "",
     troubleshooting: "",
   };
   await record(admin, conversationId, decision);
@@ -458,11 +513,10 @@ function historyText(turns: { sender_role: string; body: string }[]): string {
 }
 
 /** The most recent thing the person actually asked. */
-function latestQuestion(turns: { sender_role: string; body: string }[]): string {
-  for (let i = turns.length - 1; i >= 0; i -= 1) {
-    if (turns[i].sender_role === "USER") return turns[i].body;
-  }
-  return "";
+/** Short follow-ups retain the subject of the last few user turns. */
+function recentUserContext(turns: { sender_role: string; body: string }[]): string {
+  return turns.filter((turn) => turn.sender_role === "USER").slice(-3)
+    .map((turn) => turn.body).join(" ");
 }
 
 Deno.serve(async (req: Request) => {
@@ -543,10 +597,7 @@ Deno.serve(async (req: Request) => {
       const { data: kbRows } = await admin.rpc("support_kb_for_role", {
         p_audience: "ALL",
       });
-      const articles = [
-        ...((kbRows ?? []) as KbArticle[]),
-        ...ORGANISATION_KB,
-      ];
+      const articles = mergeKnowledgeArticles((kbRows ?? []) as KbArticle[], "ALL");
 
       const userPrompt = [
         visitorBlock({
@@ -574,9 +625,13 @@ Deno.serve(async (req: Request) => {
         systemPrompt: VISITOR_PROMPT,
         userPrompt,
         fallbackPriority: "LOW",
-        question: latestQuestion(turns),
+        question: recentUserContext(turns),
         articles,
         unavailableNote: "A landing-page visitor was not answered by the assistant.",
+        priorClarification: turns.some((turn) =>
+          turn.sender_role === "AI" &&
+          /\?|which|what|could you|can you|are you|tell me/i.test(turn.body)
+        ),
       });
 
       return json({
@@ -654,7 +709,7 @@ Deno.serve(async (req: Request) => {
     const { data: kbRows } = await userClient.rpc("support_kb_for_role", {
       p_audience: audience,
     });
-    const articles = (kbRows ?? []) as KbArticle[];
+    const articles = mergeKnowledgeArticles((kbRows ?? []) as KbArticle[], audience);
 
     const roleLabel =
       profile?.role === "SUPPLIER" ? "a supplier"
@@ -684,9 +739,13 @@ Deno.serve(async (req: Request) => {
       systemPrompt: SYSTEM_PROMPT,
       userPrompt,
       fallbackPriority: "MEDIUM",
-      question: latestQuestion(turns),
+      question: recentUserContext(turns),
       articles,
       unavailableNote: "A signed-in person was not answered by the assistant.",
+      priorClarification: turns.some((turn) =>
+        turn.sender_role === "AI" &&
+        /\?|which|what|could you|can you|are you|tell me/i.test(turn.body)
+      ),
     });
 
     return json({
