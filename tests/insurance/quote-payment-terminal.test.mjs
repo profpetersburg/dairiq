@@ -38,8 +38,8 @@ test('database marks confirmed quotes PAID and prevents stale syncs reopening th
 
 test('sandbox lifecycle automation remains intact when present in the deployed proxy', () => {
   if (proxy.includes('advanceSyntheticSandboxLifecycle')) {
-    assert.match(proxy, /EdgeRuntime\\.waitUntil/);
-    assert.match(proxy, /verified\\.environment !== "sandbox"/);
+    assert.match(proxy, /EdgeRuntime\.waitUntil/);
+    assert.match(proxy, /verified\.environment !== "sandbox"/);
   } else {
     assert.match(proxy, /if \(action === "pay"\)/);
   }
