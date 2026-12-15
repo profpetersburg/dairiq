@@ -361,26 +361,7 @@ export function SupportChatWidget() {
                 )}
                 <p className="px-1 text-center text-[11px] text-muted-foreground">WhatsApp opens outside DairiQ. In-app conversations remain available in your support history.</p>
               </div>
-            {marker}
-                      <ArrowLeft className="h-3 w-3" aria-hidden />
-                    ) : (
-                      <Ticket className="h-3 w-3" aria-hidden />
-                    )}
-                    {view === 'tickets' ? t('mp.support.my.back') : t('mp.support.my.view')}
-                  </button>}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                className="-mr-1 -mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-muted"
-                aria-label={t('common.close')}
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            {view === 'tickets' ? (
+            ) : view === 'tickets' ? (
               <div className="flex-1 space-y-2 overflow-y-auto bg-muted/20 p-3">
                 <p className="px-1 text-xs text-muted-foreground">{t('mp.support.my.intro')}</p>
                 {ticketsLoading ? (
