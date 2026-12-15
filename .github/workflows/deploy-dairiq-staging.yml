@@ -83,6 +83,11 @@ jobs:
           # reconcile its generated remote timestamp to the committed migration file.
           supabase migration repair 20261214201016 --status reverted --yes --remote
           supabase migration repair 20261214190000 --status applied --yes --remote
+          # Insurance quote terminal-state and support-channel migrations were
+          # applied directly to staging and recorded with generated timestamps.
+          # Restore their committed source files and map history to those versions.
+          supabase migration repair 20261215112207 20261215150100 20261215162353 --status reverted --yes --remote
+          supabase migration repair 20261215110000 20261215143000 20261215160000 --status applied --yes --remote
 
       - name: Preview pending database migrations (no changes applied)
         if: env.SUPABASE_ACCESS_TOKEN != '' && env.SUPABASE_DB_PASSWORD != ''
