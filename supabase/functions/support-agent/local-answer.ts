@@ -63,6 +63,7 @@ const STOPWORDS = new Set([
   'make', 'many', 'may', 'more', 'most', 'much', 'must', 'need', 'not', 'now',
   'off', 'once', 'only', 'other', 'our', 'ours', 'out', 'over', 'own', 'please',
   'same', 'she', 'should', 'some', 'still', 'such', 'than', 'that', 'the',
+  'work', 'works', 'using', 'use', 'show', 'help', 'explain',
   'their', 'them', 'then', 'there', 'these', 'they', 'this', 'those', 'through',
   'too', 'under', 'until', 'very', 'want', 'wants', 'was', 'were', 'what',
   'when', 'where', 'which', 'while', 'who', 'whom', 'why', 'will', 'with',
@@ -79,7 +80,9 @@ function canonicalWord(word: string): string {
     rider: 'driver', courier: 'delivery', withdraw: 'payout',
     withdrawal: 'payout', charged: 'charge', charging: 'charge',
     billed: 'billing', signin: 'login', synced: 'sync', syncing: 'sync',
-    synchronise: 'sync', synchronize: 'sync',
+    synchronise: 'sync', synchronize: 'sync', tracking: 'track', tracked: 'track',
+    delivered: 'deliver', delivering: 'deliver', booking: 'book', booked: 'book',
+    recording: 'record', recorded: 'record', buying: 'buy', bought: 'buy',
   };
   return aliases[word] ?? word;
 }
@@ -167,6 +170,7 @@ export function findLocalAnswer(
 
   for (const article of articles) {
     const keywords = (article.keywords ?? []).map((k) => k.toLowerCase());
+    const keywordTokens = new Set(keywords.flatMap((keyword) => tokenize(keyword)));
     const titleTokens = new Set(tokenize(article.title));
     const bodyTokens = new Set(
       tokenize(`${article.summary ?? ''} ${article.body}`)
@@ -184,7 +188,7 @@ export function findLocalAnswer(
 
     for (const token of tokens) {
       const weight = rarity.get(token) ?? 1;
-      if (keywords.some((k) => k.split(/\s+/).includes(token))) score += 3 * weight;
+      if (keywordTokens.has(token)) score += 3 * weight;
       else if (titleTokens.has(token)) score += 2 * weight;
       else if (bodyTokens.has(token)) score += 1 * weight;
     }
@@ -195,7 +199,7 @@ export function findLocalAnswer(
     const topic = tokens.filter(
       (token) =>
         titleTokens.has(token) ||
-        keywords.some((k) => k.split(/\s+/).includes(token))
+        keywordTokens.has(token)
     ).length;
 
     scored.push({ article, score, topic });
