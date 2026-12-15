@@ -35,3 +35,9 @@ test('database marks confirmed quotes PAID and prevents stale syncs reopening th
   assert.match(migration, /CREATE TRIGGER trg_sync_insurance_quote_payment_state/);
   assert.match(migration, /a\.payment_confirmed_at IS NOT NULL/);
 });
+
+test('staging keeps its verified synthetic sandbox lifecycle automation', () => {
+  assert.match(proxy, /advanceSyntheticSandboxLifecycle/);
+  assert.match(proxy, /EdgeRuntime\\.waitUntil/);
+  assert.match(proxy, /verified\\.environment !== "sandbox"/);
+});
