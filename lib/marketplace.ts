@@ -454,7 +454,7 @@ export async function fetchDriverKycDocuments(driverId: string): Promise<DriverK
 }
 
 export async function driverKycDocumentUrl(storagePath: string): Promise<string | null> {
-  const { data, error } = await supabase.storage.from('driver-kyc').createSignedUrl(storagePath, 120);
+  const { data, error } = await supabase.storage.from('driver-kyc').createSignedUrl(storagePath, 3600);
   if (error) return null;
   return data?.signedUrl ?? null;
 }
