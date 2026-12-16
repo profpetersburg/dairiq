@@ -121,9 +121,11 @@ BEGIN
       ON ra.farm_id = p_farm_id AND ra.target_group = ag.target_group
     LEFT JOIN public.ration_plans rp
       ON rp.id = ra.ration_plan_id AND rp.farm_id = p_farm_id AND rp.is_active
-    WHERE ag.target_group IS NOT NULL AND rp.id IS NULL AND ag.animal_count > 0
+    LEFT JOIN public.ration_components rc
+      ON rc.ration_plan_id = rp.id AND rc.farm_id = p_farm_id
+    WHERE ag.animal_count > 0 AND (ag.target_group IS NULL OR rp.id IS NULL OR rc.id IS NULL)
   )
-  SELECT string_agg(target_group, ', ') INTO v_missing FROM missing;
+  SELECT string_agg(coalesce(target_group, 'Unmapped animal status'), ', ') INTO v_missing FROM missing;
 
   IF v_missing IS NOT NULL THEN
     RAISE EXCEPTION 'No active ration assigned for: %', v_missing;
@@ -137,7 +139,7 @@ BEGIN
     ', available ' || round(fi.current_stock,2) || ')', '; ')
   INTO v_shortage
   FROM (
-    SELECT rc.feed_inventory_id, sum(rc.quantity_per_day * ag.animal_count) AS required_qty
+    SELECT rc.feed_inventory_id, sum(rc.quantity_per_day) AS required_qty
     FROM public.animals a
     JOIN LATERAL (SELECT CASE
       WHEN lower(trim(coalesce(a.status,''))) = 'lactating' THEN 'Lactating'
