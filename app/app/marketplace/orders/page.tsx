@@ -232,7 +232,7 @@ export default function MyOrdersPage() {
                       : ['Received', 'Preparing', 'Driver', 'Delivered']
                     ).map((step, index) => {
                       const activeStep = order.status === 'DELIVERED' ? 3
-                        : order.status === 'OUT_FOR_DELIVERY' ? 3
+                        : order.status === 'OUT_FOR_DELIVERY' ? 2
                         : order.status === 'DISPATCHED' ? (order.fulfilment_method === 'COLLECTION' ? 2 : 2)
                         : order.status === 'ACCEPTED' || order.status === 'PREPARING' ? 1 : 0;
                       const complete = index <= activeStep;
