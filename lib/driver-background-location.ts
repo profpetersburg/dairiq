@@ -37,7 +37,9 @@ export function isNativeDriverRuntime(): boolean {
 }
 
 function toBrowserPosition(location: NativeLocation): GeolocationPosition {
-  const coords: GeolocationCoordinates = {
+  // Adapt the native fix structurally to the DOM fields consumed by the
+  // existing GPS pipeline. Native plugin values do not need browser toJSON methods.
+  const coords = {
     latitude: location.latitude,
     longitude: location.longitude,
     accuracy: location.accuracy,
@@ -45,12 +47,12 @@ function toBrowserPosition(location: NativeLocation): GeolocationPosition {
     altitudeAccuracy: location.altitudeAccuracy,
     heading: location.bearing,
     speed: location.speed,
-  };
+  } as GeolocationCoordinates;
 
   return {
     coords,
     timestamp: location.time,
-  };
+  } as GeolocationPosition;
 }
 
 /**
