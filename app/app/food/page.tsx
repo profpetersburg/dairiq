@@ -655,7 +655,7 @@ function FeedAutomationPanel({ farmId, currency }: { farmId: string; currency: s
     if (settingRes.data) setSetting({ enabled: settingRes.data.enabled, schedule_time: String(settingRes.data.schedule_time).slice(0,5), time_zone: settingRes.data.time_zone });
     setPlans(planRes.data || []);
     setAssignments(assignmentRes.data || []);
-    setAnimals(animalRes.data || []);
+    setAnimals((animalRes.data || []).filter((animal) => !['sold', 'deceased', 'sick'].includes((animal.status || '').toLowerCase().trim())));
     const [componentRes, inventoryRes] = await Promise.all([
       supabase.from('ration_components').select('id,ration_plan_id,feed_inventory_id,quantity_per_day,unit').eq('farm_id', farmId),
       supabase.from('feed_inventory').select('*').eq('farm_id', farmId),
