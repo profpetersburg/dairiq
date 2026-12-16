@@ -1,4 +1,4 @@
-name: Driver request range and Homeward checks (staging)
+name: Driver request range and Homeward checks - staging verification
 
 on:
   pull_request:
