@@ -619,7 +619,9 @@ function FeedAutomationPanel({ farmId, currency }: { farmId: string; currency: s
   const [setting, setSetting] = useState<FeedAutomationSetting>({ enabled: false, schedule_time: '18:00', time_zone: 'Africa/Nairobi' });
   const [plans, setPlans] = useState<RationPlan[]>([]);
   const [assignments, setAssignments] = useState<FeedRationAssignment[]>([]);
-  const [animals, setAnimals] = useState<Array<{status: string; sex: string; pregnant: boolean}>>([]);
+  const [animals, setAnimals] = useState<Array<{status: string | null; sex: string | null; pregnant: boolean | null}>>([]);
+  const [components, setComponents] = useState<RationComponent[]>([]);
+  const [inventory, setInventory] = useState<FeedItem[]>([]);
   const [runs, setRuns] = useState<FeedAutomationRun[]>([]);
   const [saving, setSaving] = useState(false);
   const [running, setRunning] = useState(false);
@@ -627,7 +629,7 @@ function FeedAutomationPanel({ farmId, currency }: { farmId: string; currency: s
   const [error, setError] = useState('');
 
   const groups = ['Lactating', 'Dry', 'In-calf', 'Heifer', 'Calf', 'Bull'];
-  const classify = (animal: {status: string; sex: string; pregnant: boolean}) => {
+  const classify = (animal: {status: string | null; sex: string | null; pregnant: boolean | null}) => {
     const status = (animal.status || '').toLowerCase().trim();
     if (['m', 'male', 'bull'].includes((animal.sex || '').toLowerCase()) || status === 'bull') return 'Bull';
     if (['lactating', 'milking', 'in milk'].includes(status)) return 'Lactating';
@@ -638,7 +640,7 @@ function FeedAutomationPanel({ farmId, currency }: { farmId: string; currency: s
     return 'Unmapped';
   };
 
-  const refresh = async () => {
+  const refresh = useCallback(async () => {
     setLoading(true);
     setError('');
     const [settingRes, planRes, assignmentRes, animalRes, runRes] = await Promise.all([
@@ -646,6 +648,8 @@ function FeedAutomationPanel({ farmId, currency }: { farmId: string; currency: s
       supabase.from('ration_plans').select('*').eq('farm_id', farmId).eq('is_active', true).order('name'),
       supabase.from('feed_ration_assignments').select('id,target_group,ration_plan_id').eq('farm_id', farmId),
       supabase.from('animals').select('status,sex,pregnant').eq('farm_id', farmId).is('sold_date', null).is('deceased_date', null),
+      supabase.from('ration_components').select('ration_plan_id,feed_inventory_id,quantity_per_day,unit').eq('farm_id', farmId),
+      supabase.from('feed_inventory').select('*').eq('farm_id', farmId),
       supabase.from('feed_automation_runs').select('id,run_date,status,animals_processed,feed_lines,total_cost,triggered_by,created_at').eq('farm_id', farmId).order('run_date', { ascending: false }).limit(5),
     ]);
     const firstError = settingRes.error || planRes.error || assignmentRes.error || animalRes.error || runRes.error;
@@ -654,11 +658,18 @@ function FeedAutomationPanel({ farmId, currency }: { farmId: string; currency: s
     setPlans(planRes.data || []);
     setAssignments(assignmentRes.data || []);
     setAnimals(animalRes.data || []);
+    const [componentRes, inventoryRes] = await Promise.all([
+      supabase.from('ration_components').select('ration_plan_id,feed_inventory_id,quantity_per_day,unit').eq('farm_id', farmId),
+      supabase.from('feed_inventory').select('*').eq('farm_id', farmId),
+    ]);
+    if (componentRes.error || inventoryRes.error) setError(componentRes.error?.message || inventoryRes.error?.message || '');
+    setComponents(componentRes.data || []);
+    setInventory(inventoryRes.data || []);
     setRuns(runRes.data || []);
     setLoading(false);
-  };
+  }, [farmId]);
 
-  useEffect(() => { refresh(); }, [farmId]);
+  useEffect(() => { refresh(); }, [refresh]);
 
   const counts = groups.map((group) => ({ group, count: animals.filter((animal) => classify(animal) === group).length }));
   const unmapped = animals.filter((animal) => classify(animal) === 'Unmapped').length;
@@ -669,6 +680,18 @@ function FeedAutomationPanel({ farmId, currency }: { farmId: string; currency: s
   }, 0);
   const animalsAssigned = counts.reduce((sum, item) => sum + (assignments.some((a) => a.target_group === item.group && plans.some((p) => p.id === a.ration_plan_id)) ? item.count : 0), 0);
   const unassigned = animals.length - animalsAssigned;
+  const plannedFeed = new Map<string, number>();
+  counts.forEach(({ group, count }) => {
+    const assignment = assignments.find((item) => item.target_group === group);
+    if (!assignment || count === 0) return;
+    components.filter((component) => component.ration_plan_id === assignment.ration_plan_id).forEach((component) => {
+      plannedFeed.set(component.feed_inventory_id, (plannedFeed.get(component.feed_inventory_id) || 0) + Number(component.quantity_per_day) * count);
+    });
+  });
+  const feedPreview = Array.from(plannedFeed.entries()).map(([feedId, quantity]) => {
+    const feed = inventory.find((item) => item.id === feedId);
+    return { id: feedId, name: feed?.name || 'Unknown feed', unit: feed?.unit || '', quantity, stock: Number(feed?.current_stock || 0), cost: Number(feed?.cost_per_unit || 0) };
+  });
 
   const saveSettings = async (next: FeedAutomationSetting) => {
     setSaving(true);
@@ -733,6 +756,10 @@ function FeedAutomationPanel({ farmId, currency }: { farmId: string; currency: s
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-2"><Label>Posting time</Label><Input type="time" value={setting.schedule_time} disabled={saving || loading} onChange={(e) => setSetting({ ...setting, schedule_time: e.target.value })} onBlur={() => saveSettings(setting)} /></div>
             <div className="space-y-2"><Label>Farm timezone</Label><Input value={setting.time_zone} disabled readOnly /><p className="text-xs text-muted-foreground">Uses the timezone configured for this farm.</p></div>
+          </div>
+          <div className="rounded-xl border p-3">
+            <p className="mb-2 text-sm font-medium">Today's planned consumption preview</p>
+            {feedPreview.length === 0 ? <p className="text-xs text-muted-foreground">Assign active rations and add ration components to see expected daily usage.</p> : <div className="space-y-2">{feedPreview.map((item) => <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 text-sm"><span>{item.name}</span><span className="text-right tabular-nums">{item.quantity.toFixed(1)} {item.unit} planned · {item.stock.toFixed(1)} available {item.stock < item.quantity ? <Badge variant="destructive" className="ml-1">Short</Badge> : <Badge variant="secondary" className="ml-1">Sufficient</Badge>}</span></div>)}</div>}
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted/40 p-3">
             <div className="text-sm"><span className="font-medium">Run today manually</span><p className="text-xs text-muted-foreground">Safe to retry: one run per farm per local date.</p></div>
