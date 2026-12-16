@@ -359,11 +359,15 @@ export default function DriverPortalPage() {
     lastPresenceFixAtRef.current = 0;
     setPresenceUpdatedAt(null);
 
+    const hasActiveTrackedAssignment = queue.some((item) =>
+      ['ACCEPTED', 'IN_TRANSIT', 'ARRIVED'].includes(item.assignment_status)
+    );
     if (!driver || !driver.is_active || driver.verification_status !== 'VERIFIED' ||
-        driver.availability !== 'AVAILABLE' || !driver.accepts_location_tracking) {
+        driver.availability !== 'AVAILABLE' || !driver.accepts_location_tracking || hasActiveTrackedAssignment) {
       setCurrentLocation(null);
       setPresenceStatus('ineligible');
       setPresenceMessage(!driver ? 'Driver profile unavailable.' :
+        hasActiveTrackedAssignment ? 'Your location is being used for your active delivery.' :
         !driver.is_active ? 'Your driver profile is inactive.' :
         driver.verification_status !== 'VERIFIED' ? 'Your driver profile must be verified before appearing as a nearby driver.' :
         driver.availability !== 'AVAILABLE' ? 'Set your availability to Available to appear to nearby buyers.' :
@@ -483,7 +487,7 @@ export default function DriverPortalPage() {
         presenceWatchRef.current = null;
       }
     };
-  }, [driver?.id, driver?.is_active, driver?.verification_status, driver?.availability, driver?.accepts_location_tracking, presenceRetry]);
+  }, [queue, driver?.id, driver?.is_active, driver?.verification_status, driver?.availability, driver?.accepts_location_tracking, presenceRetry]);
 
   const register = async () => {
     setFormError('');
