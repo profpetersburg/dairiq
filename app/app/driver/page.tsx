@@ -121,7 +121,8 @@ export default function DriverPortalPage() {
   const watchRef = useRef<number | null>(null);
   const presenceWatchRef = useRef<number | null>(null);
   const lastPresenceSentAtRef = useRef(0);
-  const [presenceStatus, setPresenceStatus] = useState<'idle' | 'requesting' | 'active' | 'error' | 'ineligible'>('idle');
+  const [presenceStatus, setPresenceStatus] = useState<'idle' | 'requesting' | 'active' | 'stale' | 'error' | 'ineligible'>('idle');
+  const lastPresenceFixAtRef = useRef(0);
   const [presenceMessage, setPresenceMessage] = useState('');
   const [presenceUpdatedAt, setPresenceUpdatedAt] = useState<string | null>(null);
   const [currentLocation, setCurrentLocation] = useState<{ latitude: number; longitude: number } | null>(null);
@@ -270,30 +271,45 @@ export default function DriverPortalPage() {
     );
     if (activeAssignments.length === 0 || !('geolocation' in navigator)) return;
 
+    const publishAssignmentLocation = (position: GeolocationPosition) => {
+      if (position.coords.accuracy != null && position.coords.accuracy > 100) return;
+      setCurrentLocation({ latitude: position.coords.latitude, longitude: position.coords.longitude });
+      setPresenceUpdatedAt(new Date(position.timestamp || Date.now()).toLocaleTimeString());
+      void Promise.all(activeAssignments.map((item) =>
+        recordDeliveryLocation({
+          assignmentId: item.assignment_id,
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
+          accuracyM: position.coords.accuracy ?? null,
+          speedKmh: position.coords.speed != null ? position.coords.speed * 3.6 : null,
+          headingDeg: position.coords.heading ?? null,
+        }).catch(() => undefined)
+      ));
+    };
+    const requestAssignmentLocation = () => {
+      if (document.visibilityState !== 'visible') return;
+      navigator.geolocation.getCurrentPosition(
+        publishAssignmentLocation,
+        () => { /* retain the last valid fix until GPS resumes */ },
+        { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 }
+      );
+    };
     watchRef.current = navigator.geolocation.watchPosition(
-      (position) => {
-        // Ignore very imprecise fixes rather than showing a misleading live marker.
-        if (position.coords.accuracy != null && position.coords.accuracy > 100) return;
-        setCurrentLocation({ latitude: position.coords.latitude, longitude: position.coords.longitude });
-        setPresenceUpdatedAt(new Date().toLocaleTimeString());
-        void Promise.all(activeAssignments.map((item) =>
-          recordDeliveryLocation({
-            assignmentId: item.assignment_id,
-            latitude: position.coords.latitude,
-            longitude: position.coords.longitude,
-            accuracyM: position.coords.accuracy ?? null,
-            speedKmh: position.coords.speed != null ? position.coords.speed * 3.6 : null,
-            headingDeg: position.coords.heading ?? null,
-          }).catch(() => undefined)
-        ));
-      },
-      () => {
-        /* permission refused; delivery completion remains available */
-      },
+      publishAssignmentLocation,
+      () => { /* permission refused; delivery completion remains available */ },
       { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 }
     );
+    // Mobile browsers commonly suspend GPS callbacks while locked. Reacquire immediately
+    // when the app returns to the foreground instead of waiting for watchPosition.
+    document.addEventListener('visibilitychange', requestAssignmentLocation);
+    window.addEventListener('pageshow', requestAssignmentLocation);
+    window.addEventListener('online', requestAssignmentLocation);
+    requestAssignmentLocation();
 
     return () => {
+      document.removeEventListener('visibilitychange', requestAssignmentLocation);
+      window.removeEventListener('pageshow', requestAssignmentLocation);
+      window.removeEventListener('online', requestAssignmentLocation);
       if (watchRef.current !== null) {
         navigator.geolocation.clearWatch(watchRef.current);
         watchRef.current = null;
@@ -310,6 +326,7 @@ export default function DriverPortalPage() {
       presenceWatchRef.current = null;
     }
     lastPresenceSentAtRef.current = 0;
+    lastPresenceFixAtRef.current = 0;
     setPresenceUpdatedAt(null);
 
     if (!driver || !driver.is_active || driver.verification_status !== 'VERIFIED' ||
@@ -342,6 +359,7 @@ export default function DriverPortalPage() {
         return;
       }
       setCurrentLocation({ latitude: position.coords.latitude, longitude: position.coords.longitude });
+      lastPresenceFixAtRef.current = position.timestamp || Date.now();
       // Avoid unnecessary database writes when the browser emits frequent GPS updates.
       const now = Date.now();
       if (now - lastPresenceSentAtRef.current < 10000) return;
@@ -381,19 +399,39 @@ export default function DriverPortalPage() {
       setPresenceMessage(reason);
     };
 
-    navigator.geolocation.getCurrentPosition(
-      (position) => { void publishPresence(position); },
-      onPositionError,
-      { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 }
-    );
+    const requestFreshPresence = () => {
+      if (disposed || document.visibilityState !== 'visible') return;
+      navigator.geolocation.getCurrentPosition(
+        (position) => { void publishPresence(position); },
+        onPositionError,
+        { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 }
+      );
+    };
+    requestFreshPresence();
     presenceWatchRef.current = navigator.geolocation.watchPosition(
       (position) => { void publishPresence(position); },
       onPositionError,
       { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 }
     );
+    // Browsers can pause geolocation while a phone is locked. Reacquire and publish
+    // a fresh fix on resume, tab visibility restoration, and network reconnection.
+    document.addEventListener('visibilitychange', requestFreshPresence);
+    window.addEventListener('pageshow', requestFreshPresence);
+    window.addEventListener('online', requestFreshPresence);
+    const freshnessWatchdog = window.setInterval(() => {
+      if (document.visibilityState !== 'visible' || lastPresenceFixAtRef.current === 0) return;
+      if (Date.now() - lastPresenceFixAtRef.current > 90000) {
+        setPresenceStatus('stale');
+        setPresenceMessage('Your GPS update is delayed. Keep DairiQ open and check that location services are enabled; a fresh fix will be requested automatically.');
+      }
+    }, 15000);
 
     return () => {
       disposed = true;
+      window.clearInterval(freshnessWatchdog);
+      document.removeEventListener('visibilitychange', requestFreshPresence);
+      window.removeEventListener('pageshow', requestFreshPresence);
+      window.removeEventListener('online', requestFreshPresence);
       if (presenceWatchRef.current !== null) {
         navigator.geolocation.clearWatch(presenceWatchRef.current);
         presenceWatchRef.current = null;
@@ -997,7 +1035,7 @@ export default function DriverPortalPage() {
         destinationLabel={mapDestinationLabel}
         journeyLabel={mapJourneyLabel}
         lastUpdatedAt={presenceUpdatedAt}
-        locationStatus={currentLocation ? 'active' : presenceStatus}
+        locationStatus={presenceStatus === 'stale' ? 'stale' : currentLocation ? 'active' : presenceStatus}
         onRetry={() => setPresenceRetry((value) => value + 1)}
       />
 
@@ -1015,12 +1053,13 @@ export default function DriverPortalPage() {
         </CardContent>
       </Card>
 
-      <Card className={presenceStatus === 'active' ? 'border-primary/30 bg-primary/5' : presenceStatus === 'error' ? 'border-destructive/30 bg-destructive/5' : ''}>
+      <Card className={presenceStatus === 'active' ? 'border-primary/30 bg-primary/5' : presenceStatus === 'error' ? 'border-destructive/30 bg-destructive/5' : presenceStatus === 'stale' ? 'border-amber-500/40 bg-amber-50/60' : ''}>
         <CardContent className="flex items-start gap-3 p-4">
-          <MapPin className={cn('mt-0.5 h-5 w-5 shrink-0', presenceStatus === 'active' ? 'text-primary' : presenceStatus === 'error' ? 'text-destructive' : 'text-muted-foreground')} />
+          <MapPin className={cn('mt-0.5 h-5 w-5 shrink-0', presenceStatus === 'active' ? 'text-primary' : presenceStatus === 'error' ? 'text-destructive' : presenceStatus === 'stale' ? 'text-amber-600' : 'text-muted-foreground')} />
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold">
               {presenceStatus === 'active' ? 'GPS location sharing is active' :
+                presenceStatus === 'stale' ? 'GPS update delayed' :
                 presenceStatus === 'requesting' ? 'Waiting for GPS location' :
                 presenceStatus === 'error' ? 'GPS location unavailable' :
                 presenceStatus === 'ineligible' ? 'Not currently discoverable by nearby buyers' : 'GPS location status'}
@@ -1028,7 +1067,7 @@ export default function DriverPortalPage() {
             <p className="mt-0.5 text-sm text-muted-foreground">{presenceMessage || 'Your location is only used to match you with nearby deliveries while you are available.'}</p>
             {presenceUpdatedAt && <p className="mt-1 text-xs text-muted-foreground">Last location update: {presenceUpdatedAt}</p>}
           </div>
-          {presenceStatus === 'error' && <Button size="sm" variant="outline" onClick={() => setPresenceRetry((value) => value + 1)}>Retry GPS</Button>}
+          {(presenceStatus === 'error' || presenceStatus === 'stale') && <Button size="sm" variant="outline" onClick={() => setPresenceRetry((value) => value + 1)}>Retry GPS</Button>}
         </CardContent>
       </Card>
 
