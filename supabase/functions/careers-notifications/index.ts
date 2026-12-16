@@ -12,11 +12,11 @@ const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;",
 }[char] || char));
 
-async function sendEmail(apiKey: string, from: string, to: string, subject: string, html: string) {
+async function sendEmail(apiKey: string, from: string, to: string, subject: string, html: string, bcc: string[] = []) {
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from, to: [to], subject, html }),
+    body: JSON.stringify({ from, to: [to], ...(bcc.length ? { bcc } : {}), subject, html }),
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(String(payload?.message || `Resend returned ${response.status}`).slice(0, 400));
@@ -64,11 +64,15 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    const { data: settings } = await admin.from("site_settings")
-      .select("contact_email, from_email").eq("id", 1).maybeSingle();
-    const recruitmentEmail = String(settings?.contact_email || "").trim();
+    const [{ data: settings }, { data: notificationSettings }] = await Promise.all([
+      admin.from("site_settings").select("contact_email, from_email").eq("id", 1).maybeSingle(),
+      admin.from("careers_notification_settings").select("recipient_emails").eq("id", 1).maybeSingle(),
+    ]);
+    const configuredRecipients = String(notificationSettings?.recipient_emails || "").split(/[;,\n]+/).map((email) => email.trim()).filter(Boolean);
+    const recruitmentRecipients = [...new Set((configuredRecipients.length ? configuredRecipients : [String(settings?.contact_email || "")]).map((email) => email.trim().toLowerCase()).filter(Boolean))];
+    const recruitmentEmail = recruitmentRecipients[0] || "";
     const fromEmail = String(settings?.from_email || "noreply@dairiq.app").trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recruitmentEmail)) {
+    if (recruitmentRecipients.length === 0 || recruitmentRecipients.some((email) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
       console.error("[careers-notifications] Recruitment contact email is not configured");
       return json({ error: "Recruitment notification address is not configured" }, 503);
     }
@@ -81,7 +85,7 @@ Deno.serve(async (req: Request) => {
     const safeEmail = escapeHtml(String(application.email || ""));
     const safePhone = escapeHtml(String(application.phone || "Not provided"));
     const date = new Date(application.created_at).toLocaleString("en-GB", { timeZone: "UTC", dateStyle: "medium", timeStyle: "short" });
-    const templates = [
+    const templates: { type: "APPLICANT" | "RECRUITMENT"; recipient: string; bcc?: string[]; subject: string; html: string }[] = [
       {
         type: "APPLICANT",
         recipient: String(application.email).trim(),
@@ -91,6 +95,7 @@ Deno.serve(async (req: Request) => {
       {
         type: "RECRUITMENT",
         recipient: recruitmentEmail,
+        bcc: recruitmentRecipients.slice(1),
         subject: `New careers application: ${application.vacancy_title}`,
         html: `<div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;color:#17251f"><div style="background:#0d4a36;padding:24px;color:#fff"><h1 style="margin:0;font-size:22px">New DairiQ job application</h1></div><div style="padding:24px;border:1px solid #e5e7eb"><p>A new application has been submitted through the DairiQ Careers page.</p><p><strong>Vacancy:</strong> ${safeVacancy}<br><strong>Applicant:</strong> ${safeName}<br><strong>Email:</strong> ${safeEmail}<br><strong>Phone:</strong> ${safePhone}<br><strong>Received:</strong> ${escapeHtml(date)} (UTC)</p><p>Sign in to Platform Settings → Careers → Applications to review the application and securely view or download the uploaded CV and cover letter.</p></div></div>`,
       },
@@ -99,7 +104,7 @@ Deno.serve(async (req: Request) => {
     const outcomes: Record<string, string> = {};
     for (const item of templates) {
       const { error: insertError } = await admin.from("job_application_email_log")
-        .upsert({ application_id: applicationId, recipient_type: item.type, recipient_email: item.recipient, status: "PENDING", updated_at: new Date().toISOString() }, { onConflict: "application_id,recipient_type", ignoreDuplicates: true });
+        .upsert({ application_id: applicationId, recipient_type: item.type, recipient_email: item.type === "RECRUITMENT" ? recruitmentRecipients.join(", ") : item.recipient, status: "PENDING", updated_at: new Date().toISOString() }, { onConflict: "application_id,recipient_type", ignoreDuplicates: true });
       if (insertError) throw insertError;
 
       const staleBefore = new Date(Date.now() - 5 * 60 * 1000).toISOString();
@@ -108,7 +113,7 @@ Deno.serve(async (req: Request) => {
       const { data: existing } = await admin.from("job_application_email_log").select("attempts")
         .eq("application_id", applicationId).eq("recipient_type", item.type).maybeSingle();
       const { data: claim } = await admin.from("job_application_email_log")
-        .update({ status: "PROCESSING", attempts: (existing?.attempts || 0) + 1, last_error: null, recipient_email: item.recipient, updated_at: new Date().toISOString() })
+        .update({ status: "PROCESSING", attempts: (existing?.attempts || 0) + 1, last_error: null, recipient_email: item.type === "RECRUITMENT" ? recruitmentRecipients.join(", ") : item.recipient, updated_at: new Date().toISOString() })
         .eq("application_id", applicationId).eq("recipient_type", item.type).in("status", ["PENDING", "FAILED"])
         .select("id").maybeSingle();
       if (!claim) {
@@ -123,7 +128,7 @@ Deno.serve(async (req: Request) => {
         let deliveryError: unknown = null;
         for (let attempt = 1; attempt <= 2; attempt += 1) {
           try {
-            providerId = await sendEmail(resendKey, `DairiQ <${fromEmail}>`, item.recipient, item.subject, item.html);
+            providerId = await sendEmail(resendKey, `DairiQ <${fromEmail}>`, item.recipient, item.subject, item.html, item.bcc || []);
             deliveryError = null;
             break;
           } catch (error) {
