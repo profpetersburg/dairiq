@@ -20,15 +20,15 @@ CREATE POLICY feed_ration_assignments_select ON public.feed_ration_assignments
 DROP POLICY IF EXISTS feed_ration_assignments_insert ON public.feed_ration_assignments;
 CREATE POLICY feed_ration_assignments_insert ON public.feed_ration_assignments
   FOR INSERT TO authenticated WITH CHECK (
-    public.user_has_farm_access(farm_id)
-    AND EXISTS (SELECT 1 FROM public.ration_plans rp WHERE rp.id = ration_plan_id AND rp.farm_id = farm_id AND rp.is_active)
+    public.user_has_farm_access(feed_ration_assignments.farm_id)
+    AND EXISTS (SELECT 1 FROM public.ration_plans rp WHERE rp.id = ration_plan_id AND rp.farm_id = feed_ration_assignments.farm_id AND rp.is_active)
   );
 DROP POLICY IF EXISTS feed_ration_assignments_update ON public.feed_ration_assignments;
 CREATE POLICY feed_ration_assignments_update ON public.feed_ration_assignments
-  FOR UPDATE TO authenticated USING (public.user_has_farm_access(farm_id))
+  FOR UPDATE TO authenticated USING (public.user_has_farm_access(feed_ration_assignments.farm_id))
   WITH CHECK (
-    public.user_has_farm_access(farm_id)
-    AND EXISTS (SELECT 1 FROM public.ration_plans rp WHERE rp.id = ration_plan_id AND rp.farm_id = farm_id AND rp.is_active)
+    public.user_has_farm_access(feed_ration_assignments.farm_id)
+    AND EXISTS (SELECT 1 FROM public.ration_plans rp WHERE rp.id = ration_plan_id AND rp.farm_id = feed_ration_assignments.farm_id AND rp.is_active)
   );
 DROP POLICY IF EXISTS feed_ration_assignments_delete ON public.feed_ration_assignments;
 CREATE POLICY feed_ration_assignments_delete ON public.feed_ration_assignments
@@ -85,7 +85,6 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
 AS $$
 DECLARE
   v_run_id uuid;
-  v_animals integer := 0;
   v_lines integer := 0;
   v_cost numeric := 0;
   v_missing text;
@@ -130,7 +129,11 @@ BEGIN
     RAISE EXCEPTION 'No active ration assigned for: %', v_missing;
   END IF;
 
-  PERFORM 1 FROM public.feed_inventory\n  WHERE farm_id = p_farm_id\n  ORDER BY id FOR UPDATE;\n\n  SELECT string_agg(fi.name || ' (need ' || round(req.required_qty,2) || ' ' || fi.unit ||
+  PERFORM 1 FROM public.feed_inventory
+  WHERE farm_id = p_farm_id
+  ORDER BY id FOR UPDATE;
+
+  SELECT string_agg(fi.name || ' (need ' || round(req.required_qty,2) || ' ' || fi.unit ||
     ', available ' || round(fi.current_stock,2) || ')', '; ')
   INTO v_shortage
   FROM (
