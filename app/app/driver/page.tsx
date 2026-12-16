@@ -146,10 +146,10 @@ export default function DriverPortalPage() {
       if (profile) {
         try {
           const mediaDocs = await fetchDriverKycDocuments(profile.id);
-          const [selfieDoc, vehicleDoc] = [
-            mediaDocs.filter((doc) => doc.document_type === 'driver-selfie').at(-1),
-            mediaDocs.filter((doc) => doc.document_type === 'vehicle-photo').at(-1),
-          ];
+          const selfieDocs = mediaDocs.filter((doc) => doc.document_type === 'driver-selfie');
+          const vehicleDocs = mediaDocs.filter((doc) => doc.document_type === 'vehicle-photo');
+          const selfieDoc = selfieDocs[selfieDocs.length - 1];
+          const vehicleDoc = vehicleDocs[vehicleDocs.length - 1];
           const [selfieUrl, vehiclePhotoUrl] = await Promise.all([
             selfieDoc && /\\.(jpe?g|png|webp)$/i.test(selfieDoc.storage_path) ? driverKycDocumentUrl(selfieDoc.storage_path) : Promise.resolve(null),
             vehicleDoc && /\\.(jpe?g|png|webp)$/i.test(vehicleDoc.storage_path) ? driverKycDocumentUrl(vehicleDoc.storage_path) : Promise.resolve(null),
@@ -424,7 +424,8 @@ export default function DriverPortalPage() {
       if (!user) throw new Error('Please sign in again before submitting your application.');
       const uploadDocument = async (kind: string, file: File | null) => {
         if (!file) return;
-        const extension = file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin';
+        const mimeExtensions: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+        const extension = file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') || mimeExtensions[file.type] || 'bin';
         const path = `${user.id}/${kind}-${crypto.randomUUID()}.${extension}`;
         const { error } = await supabase.storage.from('driver-kyc').upload(path, file, {
           contentType: file.type, upsert: false,
