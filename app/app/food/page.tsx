@@ -633,8 +633,8 @@ function FeedAutomationPanel({ farmId, currency }: { farmId: string; currency: s
     const status = (animal.status || '').toLowerCase().trim();
     if (['m', 'male', 'bull'].includes((animal.sex || '').toLowerCase()) || status === 'bull') return 'Bull';
     if (['lactating', 'milking', 'in milk'].includes(status)) return 'Lactating';
-    if (status === 'dry') return 'Dry';
     if (['pregnant', 'in-calf', 'in calf'].includes(status) || animal.pregnant) return 'In-calf';
+    if (status === 'dry') return 'Dry';
     if (status === 'heifer') return 'Heifer';
     if (status === 'calf') return 'Calf';
     return 'Unmapped';
