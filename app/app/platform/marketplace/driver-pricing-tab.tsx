@@ -292,7 +292,7 @@ export default function DriverPricingTab() {
                         value={driverRangeEdits[driver.driver_id] ?? String(driver.request_radius_km)}
                         onChange={(event) => setDriverRangeEdits((current) => ({ ...current, [driver.driver_id]: event.target.value }))} />
                     </div>
-                    <Button size="sm" disabled={savingDriverRange === driver.driver_id || !rangeConfig.allow_driver_override}
+                    <Button size="sm" disabled={savingDriverRange === driver.driver_id}
                       onClick={() => void saveDriverRange(driver.driver_id)}>
                       {savingDriverRange === driver.driver_id ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Set'}
                     </Button>
