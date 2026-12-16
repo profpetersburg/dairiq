@@ -47,6 +47,7 @@ import { DeliveryRouteMap } from '@/components/driver/delivery-route-map';
 import { DriverHomeMap } from '@/components/driver/driver-home-map';
 import { DriverDelayClaim } from '@/components/driver/delay-claim';
 import { playNotificationSound } from '@/lib/notification-sound';
+import { isNativeDriverRuntime, watchNativeDriverLocation } from '@/lib/driver-background-location';
 
 type InviteRow = {
   id: string;
@@ -270,7 +271,7 @@ export default function DriverPortalPage() {
         ['ACCEPTED', 'IN_TRANSIT', 'ARRIVED'].includes(item.assignment_status) &&
         driver?.accepts_location_tracking
     );
-    if (activeAssignments.length === 0 || !('geolocation' in navigator)) return;
+    if (activeAssignments.length === 0 || (!('geolocation' in navigator) && !isNativeDriverRuntime())) return;
 
     const publishAssignmentLocation = (position: GeolocationPosition) => {
       if (position.coords.accuracy != null && position.coords.accuracy > 100) return;
@@ -289,6 +290,23 @@ export default function DriverPortalPage() {
         }).catch(() => undefined)
       ));
     };
+    if (isNativeDriverRuntime()) {
+      let disposed = false;
+      let stopNative: (() => void) | null = null;
+      void watchNativeDriverLocation(publishAssignmentLocation).then((stop) => {
+        if (disposed) stop();
+        else stopNative = stop;
+      }).catch((error: unknown) => {
+        if (disposed) return;
+        setPresenceStatus('error');
+        setPresenceMessage(error instanceof Error ? error.message : 'Native background GPS could not start. Check location and notification permissions.');
+      });
+      return () => {
+        disposed = true;
+        stopNative?.();
+      };
+    }
+
     const requestAssignmentLocation = () => {
       if (document.visibilityState !== 'visible') return;
       navigator.geolocation.getCurrentPosition(
@@ -398,6 +416,22 @@ export default function DriverPortalPage() {
         return;
       }
     };
+
+    if (isNativeDriverRuntime()) {
+      let stopNative: (() => void) | null = null;
+      void watchNativeDriverLocation((position) => { void publishPresence(position); }).then((stop) => {
+        if (disposed) stop();
+        else stopNative = stop;
+      }).catch((error: unknown) => {
+        if (disposed) return;
+        setPresenceStatus('error');
+        setPresenceMessage(error instanceof Error ? error.message : 'Native background GPS could not start. Check location and notification permissions.');
+      });
+      return () => {
+        disposed = true;
+        stopNative?.();
+      };
+    }
 
     const onPositionError = (error: GeolocationPositionError) => {
       if (disposed) return;
