@@ -1,17 +1,27 @@
-const config = {
+import type { CapacitorConfig } from '@capacitor/cli';
+
+const config: CapacitorConfig = {
   appId: 'com.ecodrops.dairiq',
   appName: 'DairiQ',
   webDir: 'public',
+  // DairiQ is server-rendered Next.js. The native shell intentionally loads staging.
   server: {
-    // Native builds load staging only. Production requires a separate approved release.
     url: 'https://profpetersburg-dairi-f71x.bolt.host/',
     cleartext: false,
     allowNavigation: ['profpetersburg-dairi-f71x.bolt.host'],
   },
+  android: {
+    // Required by the community background-geolocation plugin for sustained callbacks.
+    useLegacyBridge: true,
+  },
   plugins: {
+    // Route fetch/XHR through native networking while the WebView is backgrounded.
+    CapacitorHttp: {
+      enabled: true,
+    },
     BackgroundGeolocation: {
       backgroundMessage: 'DairiQ is sharing your location for delivery tracking.',
-      requestPermissions: true,
+      backgroundTitle: 'DairiQ driver location active',
     },
   },
 };
