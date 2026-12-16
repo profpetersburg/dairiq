@@ -162,10 +162,6 @@ BEGIN
     RAISE EXCEPTION 'Insufficient feed stock. No transactions were posted: %', v_shortage;
   END IF;
 
-  PERFORM 1 FROM public.feed_inventory
-  WHERE farm_id = p_farm_id
-  ORDER BY id FOR UPDATE;
-
   WITH animal_groups AS (
     SELECT CASE
       WHEN lower(trim(coalesce(a.status,''))) = 'lactating' THEN 'Lactating'
@@ -196,11 +192,8 @@ BEGIN
     'Automated ration consumption · ' || p_run_date::text, 'ration_automation', v_run_id
   FROM requirements r;
 
-  SELECT count(*)::integer, coalesce(sum(ag.animal_count),0)::integer
-  INTO v_lines, v_animals
+  SELECT count(*)::integer INTO v_lines
   FROM public.feed_transactions ft
-  JOIN public.feed_inventory fi ON fi.id = ft.feed_inventory_id
-  CROSS JOIN LATERAL (SELECT 1) x
   WHERE ft.automation_run_id = v_run_id;
 
   SELECT coalesce(sum(ft.quantity * fi.cost_per_unit),0)
