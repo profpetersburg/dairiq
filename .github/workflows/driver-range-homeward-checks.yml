@@ -7,8 +7,11 @@ on:
     paths:
       - 'app/app/driver/page.tsx'
       - 'app/app/platform/marketplace/driver-pricing-tab.tsx'
+      - 'app/app/marketplace/checkout/page.tsx'
       - 'supabase/migrations/*driver*range*.sql'
       - 'supabase/migrations/*homeward*.sql'
+      - 'supabase/migrations/*destination_aware*.sql'
+      - 'supabase/migrations/*deny_direct_driver_preference_access.sql'
       - 'supabase/migrations/*separate_driver_and_admin_request_ranges.sql'
       - '.github/workflows/driver-range-homeward-checks.yml'
   push:
