@@ -657,7 +657,7 @@ function FeedAutomationPanel({ farmId, currency }: { farmId: string; currency: s
     setAssignments(assignmentRes.data || []);
     setAnimals(animalRes.data || []);
     const [componentRes, inventoryRes] = await Promise.all([
-      supabase.from('ration_components').select('ration_plan_id,feed_inventory_id,quantity_per_day,unit').eq('farm_id', farmId),
+      supabase.from('ration_components').select('id,ration_plan_id,feed_inventory_id,quantity_per_day,unit').eq('farm_id', farmId),
       supabase.from('feed_inventory').select('*').eq('farm_id', farmId),
     ]);
     if (componentRes.error || inventoryRes.error) setError(componentRes.error?.message || inventoryRes.error?.message || '');
