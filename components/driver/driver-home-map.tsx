@@ -9,7 +9,7 @@ type DriverHomeMapProps = {
   destinationLabel: string | null;
   journeyLabel: string;
   lastUpdatedAt: string | null;
-  locationStatus: 'active' | 'requesting' | 'error' | 'ineligible' | 'idle';
+  locationStatus: 'active' | 'requesting' | 'stale' | 'error' | 'ineligible' | 'idle';
   onRetry?: () => void;
 };
 
@@ -47,11 +47,11 @@ export function DriverHomeMap({
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <span className={`h-2 w-2 rounded-full ${locationStatus === 'active' ? 'bg-emerald-500' : locationStatus === 'error' ? 'bg-destructive' : 'bg-amber-500'}`} />
+          <span className={`h-2 w-2 rounded-full ${locationStatus === 'active' ? 'bg-emerald-500' : locationStatus === 'error' ? 'bg-destructive' : locationStatus === 'stale' ? 'bg-amber-600' : 'bg-amber-500'}`} />
           <span className="text-xs text-muted-foreground">
-            {locationStatus === 'active' ? 'GPS live' : locationStatus === 'requesting' ? 'Finding GPS' : locationStatus === 'error' ? 'GPS unavailable' : 'GPS not sharing'}
+            {locationStatus === 'active' ? 'GPS live' : locationStatus === 'requesting' ? 'Finding GPS' : locationStatus === 'stale' ? 'GPS update delayed' : locationStatus === 'error' ? 'GPS unavailable' : 'GPS not sharing'}
           </span>
-          {locationStatus === 'error' && onRetry && (
+          {(locationStatus === 'error' || locationStatus === 'stale') && onRetry && (
             <button type="button" onClick={onRetry} className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">
               <RefreshCw className="h-3 w-3" /> Retry
             </button>
