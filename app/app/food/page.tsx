@@ -631,12 +631,16 @@ function FeedAutomationPanel({ farmId, currency }: { farmId: string; currency: s
   const groups = ['Lactating', 'Dry', 'In-calf', 'Heifer', 'Calf', 'Bull'];
   const classify = (animal: {status: string | null; sex: string | null; pregnant: boolean | null}) => {
     const status = (animal.status || '').toLowerCase().trim();
-    if (['m', 'male', 'bull'].includes((animal.sex || '').toLowerCase()) || status === 'bull') return 'Bull';
+    const sex = (animal.sex || '').toLowerCase().trim();
+    // Preserve the animal's lifecycle state before using sex as a fallback.
+    // In particular, male calves remain Calves and pregnant lactating cows remain Lactating.
+    if (status === 'bull') return 'Bull';
     if (['lactating', 'milking', 'in milk'].includes(status)) return 'Lactating';
     if (['pregnant', 'in-calf', 'in calf'].includes(status) || animal.pregnant) return 'In-calf';
     if (status === 'dry') return 'Dry';
     if (status === 'heifer') return 'Heifer';
     if (status === 'calf') return 'Calf';
+    if (['m', 'male'].includes(sex)) return 'Bull';
     return 'Unmapped';
   };
 
