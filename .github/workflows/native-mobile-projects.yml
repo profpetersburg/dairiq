@@ -98,9 +98,17 @@ jobs:
       - name: Validate TypeScript and web build
         run: |
           npm run typecheck
+          npx eslint app/app/driver/page.tsx lib/driver-background-location.ts
           npm run build
         env:
           NEXT_TELEMETRY_DISABLED: '1'
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-anon-key-not-for-deployment
+
+      - name: Build Android debug APK
+        run: |
+          cd android
+          ./gradlew assembleDebug
 
       - name: Commit generated native projects and lockfile
         run: |
