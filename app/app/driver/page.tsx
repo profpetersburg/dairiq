@@ -1169,19 +1169,19 @@ export default function DriverPortalPage() {
                   {requestPreferencesBusy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Save range
                 </Button>
               </div>
-              <div className="space-y-2 rounded-lg border p-3">
+              <div className="space-y-3 rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/[0.07] via-background to-background p-4 shadow-sm">
                 <div className="space-y-1">
-                  <p className="text-sm font-semibold">Homeward destination</p>
-                  <p className="text-xs text-muted-foreground">Save your home location once while you are there. When you are away, switch on Homeward mode to receive suitable deliveries that take you back in that direction.</p>
+                  <div className="flex items-center justify-between gap-2"><p className="flex items-center gap-2 text-sm font-semibold"><Navigation className="h-4 w-4 text-primary" aria-hidden />Homeward destination</p><Badge variant={requestPreferences?.homeward_enabled ? "success" : "secondary"}>{requestPreferences?.homeward_enabled ? "Active" : "Optional"}</Badge></div>
+                  <p className="text-xs text-muted-foreground">Set a preferred destination and keep earning on suitable deliveries that move you closer. DairiQ matches by route direction and the configured detour limit — not an exact drop-off match.</p>
                 </div>
                 <div className="flex flex-col gap-2 sm:flex-row">
                   <Input value={homeLabel} onChange={(event) => setHomeLabel(event.target.value)} maxLength={120}
                     placeholder="Home label, e.g. Langas, Eldoret" aria-label="Home location label" />
-                  <Button variant="outline" onClick={saveHomeFromCurrentLocation} disabled={requestPreferencesBusy}>
+                  <Button variant="outline" className="shrink-0 rounded-xl" onClick={saveHomeFromCurrentLocation} disabled={requestPreferencesBusy}>
                     <MapPin className="mr-2 h-4 w-4" />Save current location as Home
                   </Button>
                 </div>
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center justify-between gap-3 rounded-xl bg-background/80 p-3">
                   <div className="min-w-0">
                     <p className="text-sm font-medium">{requestPreferences?.homeward_enabled ? 'Homeward mode is on' : 'Homeward mode is off'}</p>
                     <p className="text-xs text-muted-foreground">
