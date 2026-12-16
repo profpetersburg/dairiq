@@ -45,21 +45,11 @@ function toBrowserPosition(location: NativeLocation): GeolocationPosition {
     altitudeAccuracy: location.altitudeAccuracy,
     heading: location.bearing,
     speed: location.speed,
-    toJSON: () => ({
-      latitude: location.latitude,
-      longitude: location.longitude,
-      accuracy: location.accuracy,
-      altitude: location.altitude,
-      altitudeAccuracy: location.altitudeAccuracy,
-      heading: location.bearing,
-      speed: location.speed,
-    }),
   };
 
   return {
     coords,
     timestamp: location.time,
-    toJSON: () => ({ coords, timestamp: location.time }),
   };
 }
 
