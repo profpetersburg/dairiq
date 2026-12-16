@@ -21,6 +21,7 @@ concurrency:
 jobs:
   generate-native-projects:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Check out feature branch
         uses: actions/checkout@v4
