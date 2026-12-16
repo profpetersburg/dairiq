@@ -14,6 +14,7 @@ import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
 import { usePreferences } from '@/lib/preferences-context';
 import { useAuth } from '@/lib/auth-context';
+import { cn } from '@/lib/utils';
 import { useBasket, type BasketLine } from '@/lib/marketplace-basket';
 import {
   fetchMyOrders, fetchOrderItems, formatMoney, formatDate, orderStatusTone,
