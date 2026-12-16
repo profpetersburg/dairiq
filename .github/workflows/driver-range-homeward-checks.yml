@@ -14,6 +14,7 @@ on:
   push:
     branches:
       - feat/driver-request-range-homeward
+      - staging
     paths:
       - 'app/app/driver/page.tsx'
       - 'app/app/platform/marketplace/driver-pricing-tab.tsx'
