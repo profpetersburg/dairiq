@@ -8,6 +8,9 @@ on:
       - 'app/app/driver/page.tsx'
       - 'app/app/platform/marketplace/driver-pricing-tab.tsx'
       - 'app/app/marketplace/checkout/page.tsx'
+      - 'app/app/marketplace/orders/page.tsx'
+      - 'app/app/marketplace/orders/[id]/page.tsx'
+      - 'components/marketplace/buyer-delivery-tracking.tsx'
       - 'supabase/migrations/*driver*range*.sql'
       - 'supabase/migrations/*homeward*.sql'
       - 'supabase/migrations/*destination_aware*.sql'
@@ -22,6 +25,9 @@ on:
       - 'app/app/driver/page.tsx'
       - 'app/app/platform/marketplace/driver-pricing-tab.tsx'
       - 'app/app/marketplace/checkout/page.tsx'
+      - 'app/app/marketplace/orders/page.tsx'
+      - 'app/app/marketplace/orders/[id]/page.tsx'
+      - 'components/marketplace/buyer-delivery-tracking.tsx'
       - 'supabase/migrations/*driver*range*.sql'
       - 'supabase/migrations/*homeward*.sql'
       - 'supabase/migrations/*destination_aware*.sql'
@@ -46,7 +52,7 @@ jobs:
       - name: TypeScript typecheck
         run: npm run typecheck
       - name: ESLint on driver range and checkout changes
-        run: npx eslint app/app/driver/page.tsx app/app/platform/marketplace/driver-pricing-tab.tsx app/app/marketplace/checkout/page.tsx
+        run: npx eslint app/app/driver/page.tsx app/app/platform/marketplace/driver-pricing-tab.tsx app/app/marketplace/checkout/page.tsx app/app/marketplace/orders/page.tsx 'app/app/marketplace/orders/[id]/page.tsx' components/marketplace/buyer-delivery-tracking.tsx
       - name: Production build
         run: npm run build
         env:
