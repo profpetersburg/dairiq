@@ -997,7 +997,7 @@ export default function DriverPortalPage() {
         destinationLabel={mapDestinationLabel}
         journeyLabel={mapJourneyLabel}
         lastUpdatedAt={presenceUpdatedAt}
-        locationStatus={presenceStatus}
+        locationStatus={currentLocation ? 'active' : presenceStatus}
         onRetry={() => setPresenceRetry((value) => value + 1)}
       />
 
