@@ -438,7 +438,7 @@ export function productImageUrl(imagePath: string | null): string | null {
 export type DriverKycDocument = {
   id: string;
   driver_id: string;
-  document_type: 'national-id-front' | 'national-id-back' | 'driving-licence' | 'vehicle-logbook' | 'vehicle-photo';
+  document_type: 'national-id-front' | 'national-id-back' | 'driving-licence' | 'vehicle-logbook' | 'vehicle-photo' | 'driver-selfie';
   storage_path: string;
   created_at: string;
 };
