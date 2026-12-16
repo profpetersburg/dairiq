@@ -11,9 +11,11 @@ type NewOrder = { id: string; supplier_id: string; order_number: string; status:
 export function SupplierOrderNotificationListener({
   enabled,
   userId,
+  soundEnabled,
 }: {
   enabled: boolean;
   userId: string;
+  soundEnabled: boolean;
 }) {
   const router = useRouter();
 
@@ -42,7 +44,7 @@ export function SupplierOrderNotificationListener({
       const notifyPaidOrder = (record: NewOrder) => {
         if (record.supplier_id !== supplier.id || record.status !== 'PAID' || alertedOrderIds.has(record.id)) return;
         alertedOrderIds.add(record.id);
-        playNotificationSound('supplier');
+        if (soundEnabled) playNotificationSound('supplier');
         window.dispatchEvent(new CustomEvent('dairiq:supplier-new-order', { detail: { orderId: record.id } }));
         toast('New marketplace order received', {
           description: record.order_number ? `Order ${record.order_number} is awaiting your attention.` : 'A buyer has placed an order with your store.',
@@ -89,7 +91,7 @@ export function SupplierOrderNotificationListener({
       document.removeEventListener('visibilitychange', resumeAudio);
       if (channel) void supabase.removeChannel(channel);
     };
-  }, [enabled, userId, router]);
+  }, [enabled, userId, router, soundEnabled]);
 
   return null;
 }

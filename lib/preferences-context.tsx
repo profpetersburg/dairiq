@@ -20,6 +20,8 @@ type PreferencesContextType = {
   setLanguage: (language: Language) => Promise<void>;
   t: (key: string, params?: Record<string, string | number> | string, fallback?: string) => string;
   preferencesLoaded: boolean;
+  notificationSoundEnabled: boolean;
+  setNotificationSoundEnabled: (enabled: boolean) => Promise<void>;
   tourCompleted: boolean;
   tourOpen: boolean;
   startTour: () => void;
@@ -32,6 +34,8 @@ const PreferencesContext = createContext<PreferencesContextType>({
   setLanguage: async () => {},
   t: (key, params, fallback) => translate('en', key, params, fallback),
   preferencesLoaded: false,
+  notificationSoundEnabled: true,
+  setNotificationSoundEnabled: async () => {},
   tourCompleted: true,
   tourOpen: false,
   startTour: () => {},
@@ -51,6 +55,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   const [tourCompleted, setTourCompleted] = useState(true);
   const [tourOpen, setTourOpen] = useState(false);
   const [preferencesLoaded, setPreferencesLoaded] = useState(false);
+  const [notificationSoundEnabled, setNotificationSoundEnabledState] = useState(true);
 
   // Load saved preferences once the user is known
   useEffect(() => {
@@ -65,7 +70,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       try {
         const { data, error } = await supabase
           .from('user_preferences')
-          .select('language, tour_completed')
+          .select('language, tour_completed, notification_sound_enabled')
           .eq('user_id', user.id)
           .maybeSingle();
 
@@ -74,6 +79,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
         if (error) {
           // Fall back to local defaults rather than blocking the dashboard
           setTourCompleted(false);
+          setNotificationSoundEnabledState(true);
           setPreferencesLoaded(true);
           return;
         }
@@ -85,14 +91,17 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
             window.localStorage.setItem(STORAGE_KEY, stored);
           }
           setTourCompleted(Boolean(data.tour_completed));
+          setNotificationSoundEnabledState(data.notification_sound_enabled !== false);
         } else {
           // First visit: show the tour, language stays at the local default
           setTourCompleted(false);
+          setNotificationSoundEnabledState(true);
         }
         setPreferencesLoaded(true);
       } catch {
         if (cancelled) return;
         setTourCompleted(false);
+        setNotificationSoundEnabledState(true);
         setPreferencesLoaded(true);
       }
     })();
@@ -133,6 +142,21 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     [persist]
   );
 
+
+  const setNotificationSoundEnabled = useCallback(
+    async (next: boolean) => {
+      const previous = notificationSoundEnabled;
+      setNotificationSoundEnabledState(next);
+      try {
+        await persist({ notification_sound_enabled: next });
+      } catch (error) {
+        setNotificationSoundEnabledState(previous);
+        throw error;
+      }
+    },
+    [notificationSoundEnabled, persist]
+  );
+
   const completeTour = useCallback(async () => {
     setTourOpen(false);
     setTourCompleted(true);
@@ -165,13 +189,15 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       setLanguage,
       t,
       preferencesLoaded,
+      notificationSoundEnabled,
+      setNotificationSoundEnabled,
       tourCompleted,
       tourOpen,
       startTour,
       closeTour,
       completeTour,
     }),
-    [language, setLanguage, t, preferencesLoaded, tourCompleted, tourOpen, startTour, closeTour, completeTour]
+    [language, setLanguage, t, preferencesLoaded, notificationSoundEnabled, setNotificationSoundEnabled, tourCompleted, tourOpen, startTour, closeTour, completeTour]
   );
 
   return <PreferencesContext.Provider value={value}>{children}</PreferencesContext.Provider>;

@@ -11,7 +11,7 @@ type AssignmentInsert = {
   status: string;
 };
 
-export function DriverJobRequestListener({ enabled }: { enabled: boolean }) {
+export function DriverJobRequestListener({ enabled, soundEnabled }: { enabled: boolean; soundEnabled: boolean }) {
   useEffect(() => {
     if (!enabled) return;
 
@@ -32,7 +32,7 @@ export function DriverJobRequestListener({ enabled }: { enabled: boolean }) {
 
     const alertDriver = () => {
       // The driver portal owns the persistent offer dialog and repeating alert tone.
-      window.dispatchEvent(new CustomEvent('dairiq:driver-job-request'));
+      window.dispatchEvent(new CustomEvent('dairiq:driver-job-request', { detail: { soundEnabled } }));
     };
 
     const subscribe = async () => {
@@ -73,7 +73,7 @@ export function DriverJobRequestListener({ enabled }: { enabled: boolean }) {
       document.removeEventListener('visibilitychange', resumeAudio);
       if (channel) void supabase.removeChannel(channel);
     };
-  }, [enabled]);
+  }, [enabled, soundEnabled]);
 
   return null;
 }
