@@ -438,7 +438,7 @@ export function productImageUrl(imagePath: string | null): string | null {
 export type DriverKycDocument = {
   id: string;
   driver_id: string;
-  document_type: 'national-id-front' | 'national-id-back' | 'driving-licence' | 'vehicle-logbook' | 'vehicle-photo';
+  document_type: 'national-id-front' | 'national-id-back' | 'driving-licence' | 'vehicle-logbook' | 'vehicle-photo' | 'driver-selfie';
   storage_path: string;
   created_at: string;
 };
@@ -454,7 +454,7 @@ export async function fetchDriverKycDocuments(driverId: string): Promise<DriverK
 }
 
 export async function driverKycDocumentUrl(storagePath: string): Promise<string | null> {
-  const { data, error } = await supabase.storage.from('driver-kyc').createSignedUrl(storagePath, 120);
+  const { data, error } = await supabase.storage.from('driver-kyc').createSignedUrl(storagePath, 3600);
   if (error) return null;
   return data?.signedUrl ?? null;
 }

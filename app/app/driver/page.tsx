@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import Image from 'next/image';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bike, Loader2, AlertTriangle, MapPin, Package, Phone, Truck,
@@ -25,7 +26,7 @@ import { supabase } from '@/lib/supabase';
 import { usePreferences } from '@/lib/preferences-context';
 import {
   fetchMyDriverProfile, fetchDriverQueue, fetchDeliverySettings,
-  fetchDeliveryProof, registerAsDriver, updateDriverProfile,
+  fetchDeliveryProof, fetchDriverKycDocuments, driverKycDocumentUrl, registerAsDriver, updateDriverProfile,
   driverRespondToAssignment, recordDeliveryLocation,
   submitDeliveryProof, uploadDeliveryProofFile, deliveryProofUrl,
   assignmentStatusTone, driverVerificationTone, vehicleLabelKey,
@@ -110,8 +111,9 @@ export default function DriverPortalPage() {
   const [form, setForm] = useState(EMPTY_REGISTRATION);
   const [kycFiles, setKycFiles] = useState<{
     idFront: File | null; idBack: File | null; licence: File | null;
-    logbook: File | null; vehiclePhoto: File | null;
-  }>({ idFront: null, idBack: null, licence: null, logbook: null, vehiclePhoto: null });
+    logbook: File | null; vehiclePhoto: File | null; selfie: File | null;
+  }>({ idFront: null, idBack: null, licence: null, logbook: null, vehiclePhoto: null, selfie: null });
+  const [driverMedia, setDriverMedia] = useState<{ selfieUrl: string | null; vehiclePhotoUrl: string | null }>({ selfieUrl: null, vehiclePhotoUrl: null });
   const [formError, setFormError] = useState('');
   const [expanded, setExpanded] = useState<string | null>(null);
   const [proofDraft, setProofDraft] = useState<Record<string, ProofDraft>>({});
@@ -142,6 +144,20 @@ export default function DriverPortalPage() {
       setSettings(await fetchDeliverySettings());
 
       if (profile) {
+        try {
+          const mediaDocs = await fetchDriverKycDocuments(profile.id);
+          const selfieDocs = mediaDocs.filter((doc) => doc.document_type === 'driver-selfie');
+          const vehicleDocs = mediaDocs.filter((doc) => doc.document_type === 'vehicle-photo');
+          const selfieDoc = selfieDocs[selfieDocs.length - 1];
+          const vehicleDoc = vehicleDocs[vehicleDocs.length - 1];
+          const [selfieUrl, vehiclePhotoUrl] = await Promise.all([
+            selfieDoc && /\.(jpe?g|png|webp)$/i.test(selfieDoc.storage_path) ? driverKycDocumentUrl(selfieDoc.storage_path) : Promise.resolve(null),
+            vehicleDoc && /\.(jpe?g|png|webp)$/i.test(vehicleDoc.storage_path) ? driverKycDocumentUrl(vehicleDoc.storage_path) : Promise.resolve(null),
+          ]);
+          setDriverMedia({ selfieUrl, vehiclePhotoUrl });
+        } catch {
+          setDriverMedia({ selfieUrl: null, vehiclePhotoUrl: null });
+        }
         const { data: preferenceData, error: preferenceError } = await supabase.rpc('get_my_driver_request_preferences');
         if (!preferenceError && preferenceData) {
           const preferences = preferenceData as DriverRequestPreferences;
@@ -394,7 +410,9 @@ export default function DriverPortalPage() {
     if (!form.baseCounty || !form.baseTown) return setFormError('Select the driver’s base county and town.');
     const capacity = Number(form.vehicleCapacity);
     if (!form.vehicleCapacity || !Number.isFinite(capacity) || capacity <= 0) return setFormError('Enter vehicle carrying capacity in kilograms.');
-    if (!kycFiles.idFront || !kycFiles.idBack || !kycFiles.vehiclePhoto) return setFormError('Upload both sides of the National ID and a clear vehicle photo.');
+    if (!kycFiles.idFront || !kycFiles.idBack || !kycFiles.vehiclePhoto || !kycFiles.selfie) return setFormError('Upload both sides of the National ID, a clear vehicle photo and a selfie of yourself.');
+    const imageTypes = ['image/jpeg', 'image/png', 'image/webp'];
+    if (![kycFiles.vehiclePhoto, kycFiles.selfie].every((file) => file && imageTypes.includes(file.type))) return setFormError('The vehicle photo and driver selfie must be JPG, PNG or WebP images.');
     if (isMotorVehicle && (!kycFiles.licence || !kycFiles.logbook)) return setFormError('Upload the driving licence and vehicle logbook or proof of authorisation.');
     const allFiles = Object.values(kycFiles).filter((file): file is File => file instanceof File);
     if (allFiles.some(file => file.size > 10 * 1024 * 1024)) return setFormError('Each document must be 10 MB or smaller.');
@@ -406,7 +424,8 @@ export default function DriverPortalPage() {
       if (!user) throw new Error('Please sign in again before submitting your application.');
       const uploadDocument = async (kind: string, file: File | null) => {
         if (!file) return;
-        const extension = file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin';
+        const mimeExtensions: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+        const extension = file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') || mimeExtensions[file.type] || 'bin';
         const path = `${user.id}/${kind}-${crypto.randomUUID()}.${extension}`;
         const { error } = await supabase.storage.from('driver-kyc').upload(path, file, {
           contentType: file.type, upsert: false,
@@ -419,6 +438,7 @@ export default function DriverPortalPage() {
       await uploadDocument('driving-licence', kycFiles.licence);
       await uploadDocument('vehicle-logbook', kycFiles.logbook);
       await uploadDocument('vehicle-photo', kycFiles.vehiclePhoto);
+      await uploadDocument('driver-selfie', kycFiles.selfie);
       const registeredDriver = await registerAsDriver({
         fullName: form.fullName.trim(),
         phone: `+${normalizedPhone}`,
@@ -444,7 +464,7 @@ export default function DriverPortalPage() {
       );
       if (documentError) throw documentError;
       toast.success('Application submitted. Your documents are private and your driver profile is pending verification.');
-      setKycFiles({ idFront: null, idBack: null, licence: null, logbook: null, vehiclePhoto: null });
+      setKycFiles({ idFront: null, idBack: null, licence: null, logbook: null, vehiclePhoto: null, selfie: null });
       await load();
     } catch (error) {
       if (uploadedDocuments.length) await supabase.storage.from('driver-kyc').remove(uploadedDocuments.map((document) => document.storage_path));
@@ -833,16 +853,19 @@ export default function DriverPortalPage() {
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 {([
-                  ['idFront', 'National ID – front', true],
-                  ['idBack', 'National ID – back', true],
-                  ['licence', 'Driving licence', form.vehicleType !== 'BICYCLE'],
-                  ['logbook', 'Vehicle logbook / proof of authorisation', form.vehicleType !== 'BICYCLE'],
-                  ['vehiclePhoto', 'Vehicle photo', true],
-                ] as const).filter(([, , required]) => required).map(([key, label]) => (
+                  ['idFront', 'National ID – front', true, 'image/jpeg,image/png,image/webp,application/pdf', undefined],
+                  ['idBack', 'National ID – back', true, 'image/jpeg,image/png,image/webp,application/pdf', undefined],
+                  ['licence', 'Driving licence', form.vehicleType !== 'BICYCLE', 'image/jpeg,image/png,image/webp,application/pdf', undefined],
+                  ['logbook', 'Vehicle logbook / proof of authorisation', form.vehicleType !== 'BICYCLE', 'image/jpeg,image/png,image/webp,application/pdf', undefined],
+                  ['vehiclePhoto', 'Vehicle photo', true, 'image/jpeg,image/png,image/webp', 'environment'],
+                  ['selfie', 'Driver selfie', true, 'image/jpeg,image/png,image/webp', 'user'],
+                ] as const).filter(([, , required]) => required).map(([key, label, , accept, capture]) => (
                   <div className="space-y-1.5" key={key}>
                     <Label htmlFor={`drv-doc-${key}`}>{label} <span className="text-destructive">*</span></Label>
-                    <Input id={`drv-doc-${key}`} type="file" accept="image/jpeg,image/png,image/webp,application/pdf"
+                    <Input id={`drv-doc-${key}`} type="file" accept={accept} capture={capture}
                       onChange={(e) => setKycFiles(prev => ({ ...prev, [key]: e.target.files?.[0] ?? null }))} />
+                    {key === 'vehiclePhoto' && <p className="text-xs text-muted-foreground">Take a clear photo showing the whole vehicle. On mobile, the rear camera will open.</p>}
+                    {key === 'selfie' && <p className="text-xs text-muted-foreground">Take a clear, front-facing photo of yourself. On mobile, the front camera will open.</p>}
                   </div>
                 ))}
               </div>
@@ -951,6 +974,20 @@ export default function DriverPortalPage() {
           </div>
         </div>
       </section>
+
+      <Card>
+        <CardHeader className="pb-3"><CardTitle className="text-base">Your driver profile photos</CardTitle></CardHeader>
+        <CardContent className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-2">
+            <p className="text-sm font-medium">Driver selfie</p>
+            {driverMedia.selfieUrl ? <Image src={driverMedia.selfieUrl} alt="Your driver profile selfie" width={480} height={480} unoptimized className="h-40 w-40 rounded-xl border object-cover" /> : <p className="text-xs text-muted-foreground">No selfie uploaded yet. Contact support if your profile needs updating.</p>}
+          </div>
+          <div className="space-y-2">
+            <p className="text-sm font-medium">Vehicle photo</p>
+            {driverMedia.vehiclePhotoUrl ? <Image src={driverMedia.vehiclePhotoUrl} alt="Your registered vehicle" width={640} height={420} unoptimized className="h-40 w-full max-w-sm rounded-xl border object-cover" /> : <p className="text-xs text-muted-foreground">No vehicle photo uploaded yet.</p>}
+          </div>
+        </CardContent>
+      </Card>
 
       <Card className={presenceStatus === 'active' ? 'border-primary/30 bg-primary/5' : presenceStatus === 'error' ? 'border-destructive/30 bg-destructive/5' : ''}>
         <CardContent className="flex items-start gap-3 p-4">
