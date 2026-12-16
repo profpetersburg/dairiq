@@ -77,7 +77,7 @@ const PROOF_ICONS: Record<DeliveryProofType, typeof Camera> = {
 };
 
 export default function DriverPortalPage() {
-  const { t } = usePreferences();
+  const { t, notificationSoundEnabled } = usePreferences();
 
   const [driver, setDriver] = useState<DeliveryDriver | null>(null);
   const [queue, setQueue] = useState<DriverQueueItem[]>([]);
@@ -186,7 +186,7 @@ export default function DriverPortalPage() {
     }
     offerSoundActiveRef.current = true;
     const sound = () => {
-      if (offerSoundActiveRef.current) playNotificationSound('driver');
+      if (offerSoundActiveRef.current && notificationSoundEnabled) playNotificationSound('driver');
     };
     sound();
     const repeat = window.setInterval(sound, 3000);
@@ -194,7 +194,7 @@ export default function DriverPortalPage() {
       offerSoundActiveRef.current = false;
       window.clearInterval(repeat);
     };
-  }, [incomingOffer?.assignment_id]);
+  }, [incomingOffer?.assignment_id, notificationSoundEnabled]);
 
   // Keep driver requests fresh and process expired 90-second offers while the portal is open.
   useEffect(() => {
