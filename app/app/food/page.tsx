@@ -648,8 +648,6 @@ function FeedAutomationPanel({ farmId, currency }: { farmId: string; currency: s
       supabase.from('ration_plans').select('*').eq('farm_id', farmId).eq('is_active', true).order('name'),
       supabase.from('feed_ration_assignments').select('id,target_group,ration_plan_id').eq('farm_id', farmId),
       supabase.from('animals').select('status,sex,pregnant').eq('farm_id', farmId).is('sold_date', null).is('deceased_date', null),
-      supabase.from('ration_components').select('id,ration_plan_id,feed_inventory_id,quantity_per_day,unit').eq('farm_id', farmId),
-      supabase.from('feed_inventory').select('*').eq('farm_id', farmId),
       supabase.from('feed_automation_runs').select('id,run_date,status,animals_processed,feed_lines,total_cost,triggered_by,created_at').eq('farm_id', farmId).order('run_date', { ascending: false }).limit(5),
     ]);
     const firstError = settingRes.error || planRes.error || assignmentRes.error || animalRes.error || runRes.error;
