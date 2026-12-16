@@ -648,7 +648,7 @@ function FeedAutomationPanel({ farmId, currency }: { farmId: string; currency: s
       supabase.from('ration_plans').select('*').eq('farm_id', farmId).eq('is_active', true).order('name'),
       supabase.from('feed_ration_assignments').select('id,target_group,ration_plan_id').eq('farm_id', farmId),
       supabase.from('animals').select('status,sex,pregnant').eq('farm_id', farmId).is('sold_date', null).is('deceased_date', null),
-      supabase.from('ration_components').select('ration_plan_id,feed_inventory_id,quantity_per_day,unit').eq('farm_id', farmId),
+      supabase.from('ration_components').select('id,ration_plan_id,feed_inventory_id,quantity_per_day,unit').eq('farm_id', farmId),
       supabase.from('feed_inventory').select('*').eq('farm_id', farmId),
       supabase.from('feed_automation_runs').select('id,run_date,status,animals_processed,feed_lines,total_cost,triggered_by,created_at').eq('farm_id', farmId).order('run_date', { ascending: false }).limit(5),
     ]);
@@ -678,7 +678,12 @@ function FeedAutomationPanel({ farmId, currency }: { farmId: string; currency: s
     const plan = plans.find((p) => p.id === assignment?.ration_plan_id);
     return sum + item.count * Number(plan?.daily_feed_cost || 0);
   }, 0);
-  const animalsAssigned = counts.reduce((sum, item) => sum + (assignments.some((a) => a.target_group === item.group && plans.some((p) => p.id === a.ration_plan_id)) ? item.count : 0), 0);
+  const animalsAssigned = counts.reduce((sum, item) => {
+    const assignment = assignments.find((a) => a.target_group === item.group);
+    const hasComponents = assignment && plans.some((plan) => plan.id === assignment.ration_plan_id)
+      && components.some((component) => component.ration_plan_id === assignment.ration_plan_id);
+    return sum + (hasComponents ? item.count : 0);
+  }, 0);
   const unassigned = animals.length - animalsAssigned;
   const plannedFeed = new Map<string, number>();
   counts.forEach(({ group, count }) => {
