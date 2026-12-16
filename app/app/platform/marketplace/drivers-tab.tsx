@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import Image from 'next/image';
 import {
   Loader2, AlertTriangle, Truck, Search, IdCard, Phone, Mail, MapPin,
   ShieldCheck, XCircle, Ban, RotateCcw, CalendarClock, Users, ExternalLink,
@@ -364,13 +365,20 @@ export default function MarketplaceDriversTab() {
                 ) : (
                   <div className="grid gap-2 sm:grid-cols-2">
                     {reviewDocuments.map((doc) => (
-                      <div key={doc.id} className="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
-                        <span className="min-w-0 truncate text-xs">{doc.document_type.replace(/-/g, ' ')}</span>
-                        {doc.signedUrl ? (
-                          <a href={doc.signedUrl} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-primary hover:underline">
-                            View <ExternalLink className="h-3 w-3" />
+                      <div key={doc.id} className="space-y-2 rounded-md border border-border p-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="min-w-0 truncate text-xs font-medium">{doc.document_type.replace(/-/g, ' ')}</span>
+                          {doc.signedUrl ? (
+                            <a href={doc.signedUrl} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-primary hover:underline">
+                              View <ExternalLink className="h-3 w-3" />
+                            </a>
+                          ) : <span className="text-xs text-muted-foreground">Unavailable</span>}
+                        </div>
+                        {doc.signedUrl && ['driver-selfie', 'vehicle-photo'].includes(doc.document_type) && /\\.(jpe?g|png|webp)$/i.test(doc.storage_path) && (
+                          <a href={doc.signedUrl} target="_blank" rel="noreferrer" className="block">
+                            <Image src={doc.signedUrl} alt={doc.document_type === 'driver-selfie' ? 'Driver selfie' : 'Registered vehicle'} width={640} height={420} unoptimized className="h-36 w-full rounded-md border object-cover" />
                           </a>
-                        ) : <span className="text-xs text-muted-foreground">Unavailable</span>}
+                        )}
                       </div>
                     ))}
                   </div>
