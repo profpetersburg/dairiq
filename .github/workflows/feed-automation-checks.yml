@@ -28,3 +28,7 @@ jobs:
         run: npm run typecheck
       - name: Build
         run: npm run build
+        env:
+          # Build-time placeholders only; no production or staging credentials.
+          NEXT_PUBLIC_SUPABASE_URL: https://build-placeholder.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: build-placeholder-anon-key
