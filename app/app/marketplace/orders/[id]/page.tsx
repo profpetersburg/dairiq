@@ -30,6 +30,7 @@ import {
 import { cn } from '@/lib/utils';
 import { OrderChat } from '@/components/order/order-chat';
 import { RefundRequestPanel } from '@/components/marketplace/refund-request-panel';
+import { BuyerDeliveryTracking } from '@/components/marketplace/buyer-delivery-tracking';
 
 const TIMELINE: MarketplaceOrder['status'][] = [
   'PENDING_PAYMENT', 'PAID', 'ACCEPTED', 'PREPARING', 'DISPATCHED',
@@ -453,6 +454,8 @@ export default function OrderDetailPage() {
           </CardContent>
         </Card>
       )}
+
+      <BuyerDeliveryTracking orderId={order.id} fulfilmentMethod={order.fulfilment_method} orderStatus={order.status} />
 
       <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
         <div className="space-y-4">
