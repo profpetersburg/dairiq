@@ -72,6 +72,14 @@
     "tailwindcss-animate": "^1.0.7",
     "typescript": "5.2.2",
     "vaul": "^0.9.9",
-    "zod": "^3.23.8"
+    "zod": "^3.23.8",
+    "@capacitor/core": "7.6.11",
+    "@capacitor-community/background-geolocation": "1.2.25",
+    "@capacitor/local-notifications": "7.0.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "7.6.11",
+    "@capacitor/android": "7.6.11",
+    "@capacitor/ios": "7.6.11"
   }
 }
