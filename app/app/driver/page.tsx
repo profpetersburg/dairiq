@@ -314,6 +314,7 @@ export default function DriverPortalPage() {
 
     if (!driver || !driver.is_active || driver.verification_status !== 'VERIFIED' ||
         driver.availability !== 'AVAILABLE' || !driver.accepts_location_tracking) {
+      setCurrentLocation(null);
       setPresenceStatus('ineligible');
       setPresenceMessage(!driver ? 'Driver profile unavailable.' :
         !driver.is_active ? 'Your driver profile is inactive.' :
@@ -370,6 +371,7 @@ export default function DriverPortalPage() {
 
     const onPositionError = (error: GeolocationPositionError) => {
       if (disposed) return;
+      setCurrentLocation(null);
       setPresenceStatus('error');
       const reason = error.code === error.PERMISSION_DENIED
         ? 'Location permission is blocked. Allow location access for this site in your browser settings, then reload the driver portal.'
