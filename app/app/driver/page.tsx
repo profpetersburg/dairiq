@@ -44,6 +44,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { PushNotifications } from '@/components/driver/push-notifications';
 import { DriverPayoutRequest } from '@/components/driver/payout-request';
 import { DeliveryRouteMap } from '@/components/driver/delivery-route-map';
+import { DriverHomeMap } from '@/components/driver/driver-home-map';
 import { DriverDelayClaim } from '@/components/driver/delay-claim';
 import { playNotificationSound } from '@/lib/notification-sound';
 
@@ -123,6 +124,7 @@ export default function DriverPortalPage() {
   const [presenceStatus, setPresenceStatus] = useState<'idle' | 'requesting' | 'active' | 'error' | 'ineligible'>('idle');
   const [presenceMessage, setPresenceMessage] = useState('');
   const [presenceUpdatedAt, setPresenceUpdatedAt] = useState<string | null>(null);
+  const [currentLocation, setCurrentLocation] = useState<{ latitude: number; longitude: number } | null>(null);
   const [presenceRetry, setPresenceRetry] = useState(0);
 
   const [failItem, setFailItem] = useState<DriverQueueItem | null>(null);
@@ -272,6 +274,8 @@ export default function DriverPortalPage() {
       (position) => {
         // Ignore very imprecise fixes rather than showing a misleading live marker.
         if (position.coords.accuracy != null && position.coords.accuracy > 100) return;
+        setCurrentLocation({ latitude: position.coords.latitude, longitude: position.coords.longitude });
+        setPresenceUpdatedAt(new Date().toLocaleTimeString());
         void Promise.all(activeAssignments.map((item) =>
           recordDeliveryLocation({
             assignmentId: item.assignment_id,
@@ -336,6 +340,7 @@ export default function DriverPortalPage() {
         setPresenceMessage(`GPS accuracy is currently ${Math.round(accuracy)}m. Waiting for a more accurate fix (100m or better).`);
         return;
       }
+      setCurrentLocation({ latitude: position.coords.latitude, longitude: position.coords.longitude });
       // Avoid unnecessary database writes when the browser emits frequent GPS updates.
       const now = Date.now();
       if (now - lastPresenceSentAtRef.current < 10000) return;
@@ -687,6 +692,14 @@ export default function DriverPortalPage() {
     if (url) window.open(url, '_blank', 'noopener,noreferrer');
   };
 
+  const mapJob = useMemo(() => queue.find((item) => ['ACCEPTED', 'IN_TRANSIT', 'ARRIVED'].includes(item.assignment_status)) ?? queue.find((item) => item.assignment_status === 'ASSIGNED') ?? null, [queue]);
+  const mapIsCollectionLeg = Boolean(mapJob && ['OFFERED', 'TO_SUPPLIER', 'AT_SUPPLIER'].includes(mapJob.journey_stage));
+  const mapDestinationLat = mapIsCollectionLeg ? mapJob?.supplier_lat : mapJob?.delivery_lat;
+  const mapDestinationLng = mapIsCollectionLeg ? mapJob?.supplier_lng : mapJob?.delivery_lng;
+  const mapDestination = mapDestinationLat != null && mapDestinationLng != null ? `${mapDestinationLat},${mapDestinationLng}` : mapIsCollectionLeg ? mapJob?.supplier_address || mapJob?.supplier_name || null : mapJob?.delivery_address || null;
+  const mapDestinationLabel = mapIsCollectionLeg ? mapJob?.supplier_address || mapJob?.supplier_name || 'Collection point' : mapJob?.delivery_address || (mapJob ? 'Buyer delivery location' : null);
+  const mapJourneyLabel = mapJob ? `${mapJob.order_number} · ${mapIsCollectionLeg ? 'Collection' : 'Buyer delivery'}` : driver?.availability === 'AVAILABLE' ? 'Available · waiting for a delivery request' : 'Off duty · map available when location sharing is enabled';
+
   const totals = useMemo(
     () => ({
       open: queue.filter((q) =>
@@ -974,6 +987,17 @@ export default function DriverPortalPage() {
           </div>
         </div>
       </section>
+
+      <DriverHomeMap
+        latitude={currentLocation?.latitude ?? null}
+        longitude={currentLocation?.longitude ?? null}
+        destination={mapDestination}
+        destinationLabel={mapDestinationLabel}
+        journeyLabel={mapJourneyLabel}
+        lastUpdatedAt={presenceUpdatedAt}
+        locationStatus={presenceStatus}
+        onRetry={() => setPresenceRetry((value) => value + 1)}
+      />
 
       <Card>
         <CardHeader className="pb-3"><CardTitle className="text-base">Your driver profile photos</CardTitle></CardHeader>
