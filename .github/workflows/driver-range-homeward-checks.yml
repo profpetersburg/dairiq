@@ -1,0 +1,61 @@
+name: Driver request range and Homeward checks
+
+on:
+  pull_request:
+    branches:
+      - staging
+    paths:
+      - 'app/app/driver/page.tsx'
+      - 'app/app/platform/marketplace/driver-pricing-tab.tsx'
+      - 'supabase/migrations/*driver*range*.sql'
+      - 'supabase/migrations/*homeward*.sql'
+      - 'supabase/migrations/*separate_driver_and_admin_request_ranges.sql'
+      - '.github/workflows/driver-range-homeward-checks.yml'
+  push:
+    branches:
+      - feat/driver-request-range-homeward
+    paths:
+      - 'app/app/driver/page.tsx'
+      - 'app/app/platform/marketplace/driver-pricing-tab.tsx'
+      - 'supabase/migrations/*driver*range*.sql'
+      - 'supabase/migrations/*homeward*.sql'
+      - 'supabase/migrations/*separate_driver_and_admin_request_ranges.sql'
+      - '.github/workflows/driver-range-homeward-checks.yml'
+
+concurrency:
+  group: dairiq-driver-range-homeward-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  app-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: TypeScript typecheck
+        run: npm run typecheck
+      - name: ESLint on driver range changes
+        run: npx eslint app/app/driver/page.tsx app/app/platform/marketplace/driver-pricing-tab.tsx
+      - name: Production build
+        run: npm run build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-anon-key-not-for-deployment
+
+  database-migration-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.5.0
+      - name: Start disposable local Supabase
+        run: supabase start -x studio,edge-runtime,logflare,vector
+      - name: Rebuild local database from migrations
+        run: supabase db reset
+      - name: Run database assertions
+        run: supabase test db
