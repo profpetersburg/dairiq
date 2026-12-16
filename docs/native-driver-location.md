@@ -11,6 +11,15 @@
 
 DairiQ is a server-rendered Next.js application. The native wrapper must load the hosted staging application; it must not switch the web application to static export. The Capacitor `server.url` in `capacitor.config.ts` is staging-only and must be replaced through a separate, explicitly approved release process before any production mobile build.
 
+## Implemented in this feature branch
+
+- Capacitor 7 dependencies are pinned to 7.6.11; the community background-location plugin is pinned to 1.2.25 (the Capacitor 7-compatible release).
+- Native driver tracking is started only inside the existing driver eligibility and consent checks: an accepted delivery requiring tracking, or a verified, active, available driver who has enabled tracking consent.
+- The native watcher feeds the existing `recordDeliveryLocation` and `record_driver_presence_location` paths; it does not introduce a service-role key or a new location-write endpoint.
+- Android notification permission is requested when native tracking starts so the foreground tracking service can display its persistent indicator.
+- Capacitor HTTP is enabled to route WebView network calls through native networking when backgrounded.
+- A GitHub Actions workflow generates the Android/iOS projects, applies location permission declarations, creates the lockfile, runs typecheck/lint/build and builds an Android debug APK.
+
 ## Background-location requirements
 
 The native implementation must:
@@ -28,14 +37,13 @@ The native implementation must:
 
 ## Delivery note
 
-A Capacitor configuration file alone does not provide native background tracking. The Android and iOS projects, compatible Capacitor runtime, background-geolocation plugin, native permission declarations, authenticated native upload path, and device validation must be added before this can be considered operational. In particular, do not rely on background WebView JavaScript fetch calls for sustained uploads: mobile operating systems throttle or suspend WebView execution.
+This branch now includes the Capacitor runtime integration and a native background watcher. It is still not operationally certified until the project-generation workflow passes, Android and iOS builds are validated, and physical-device screen-lock tests confirm sustained GPS and authenticated location uploads. CapacitorHttp is enabled to avoid relying on ordinary WebView fetch throttling; validate this behavior on devices.
 
 ## Build sequence
 
-- Install a mutually compatible Capacitor CLI/core/platform set and the community background-geolocation plugin; update the lockfile using npm, not by hand.
-- Generate Android and iOS projects with Capacitor and commit the generated native project files.
-- Implement a platform adapter guarded by `Capacitor.isNativePlatform()`; retain current browser GPS behavior.
-- Use native HTTP/background execution for reliable authenticated location uploads while the WebView is suspended.
+- Verify the native project generation workflow and committed lockfile/project files.
+- Confirm the platform adapter is guarded by `Capacitor.isNativePlatform()` and the browser GPS path remains intact.
+- Validate native HTTP/background execution for authenticated location uploads while the WebView is suspended.
 - Add privacy disclosures and explicit driver controls before enabling tracking.
 - Run Android and iOS builds, then test on physical devices with the screen locked.
 - Keep all work on this feature branch and merge to `staging` only after checks and review. No production release is included.
