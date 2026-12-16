@@ -130,7 +130,7 @@ BEGIN
     RAISE EXCEPTION 'No active ration assigned for: %', v_missing;
   END IF;
 
-  SELECT string_agg(fi.name || ' (need ' || round(req.required_qty,2) || ' ' || fi.unit ||
+  PERFORM 1 FROM public.feed_inventory\n  WHERE farm_id = p_farm_id\n  ORDER BY id FOR UPDATE;\n\n  SELECT string_agg(fi.name || ' (need ' || round(req.required_qty,2) || ' ' || fi.unit ||
     ', available ' || round(fi.current_stock,2) || ')', '; ')
   INTO v_shortage
   FROM (
