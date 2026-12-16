@@ -374,7 +374,7 @@ export default function MarketplaceDriversTab() {
                             </a>
                           ) : <span className="text-xs text-muted-foreground">Unavailable</span>}
                         </div>
-                        {doc.signedUrl && ['driver-selfie', 'vehicle-photo'].includes(doc.document_type) && /\\.(jpe?g|png|webp)$/i.test(doc.storage_path) && (
+                        {doc.signedUrl && ['driver-selfie', 'vehicle-photo'].includes(doc.document_type) && /\.(jpe?g|png|webp)$/i.test(doc.storage_path) && (
                           <a href={doc.signedUrl} target="_blank" rel="noreferrer" className="block">
                             <Image src={doc.signedUrl} alt={doc.document_type === 'driver-selfie' ? 'Driver selfie' : 'Registered vehicle'} width={640} height={420} unoptimized className="h-36 w-full rounded-md border object-cover" />
                           </a>
