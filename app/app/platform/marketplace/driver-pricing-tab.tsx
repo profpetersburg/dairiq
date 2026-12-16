@@ -366,7 +366,7 @@ export default function DriverPricingTab() {
       </Card>
 
       <Card>
-        <CardHeader><CardTitle className="flex items-center gap-2 text-base"><Clock className="h-4 w-4" />Delay claims</CardTitle><CardDescription>GPS alone does not approve compensation. Review the driver's reason and route evidence before approving.</CardDescription></CardHeader>
+        <CardHeader><CardTitle className="flex items-center gap-2 text-base"><Clock className="h-4 w-4" />Delay claims</CardTitle><CardDescription>GPS alone does not approve compensation. Review the driver&apos;s reason and route evidence before approving.</CardDescription></CardHeader>
         <CardContent className="space-y-3">
           {claims.length === 0 ? <p className="py-6 text-center text-sm text-muted-foreground">No delay claims have been submitted.</p> : claims.map((claim) => (
             <div key={claim.claim_id} className="flex flex-col gap-3 rounded-lg border border-border p-3 sm:flex-row sm:items-center sm:justify-between">
