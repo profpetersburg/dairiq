@@ -70,7 +70,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     isPlatformAdmin, isSuperAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, isVeterinarian, vetVerificationStatus, activeSupportSession, endSupportSession, subscription, subscriptionAccessRestricted,
   } = useFarm();
   const { isOnline } = useOffline();
-  const { t, startTour } = usePreferences();
+  const { t, startTour, notificationSoundEnabled, setNotificationSoundEnabled } = usePreferences();
   const router = useRouter();
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -489,8 +489,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <a href="#main-content" className="sr-only z-[100] rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground focus:not-sr-only focus:fixed focus:left-4 focus:top-4">Skip to content</a>
       {!isDriverOnlyAccount && <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />}
       <Toaster richColors position="top-center" />
-      <DriverJobRequestListener enabled={isDriver} />
-      <SupplierOrderNotificationListener enabled={isSupplier} userId={user.id} />
+      <DriverJobRequestListener enabled={isDriver} soundEnabled={notificationSoundEnabled} />
+      <SupplierOrderNotificationListener enabled={isSupplier} userId={user.id} soundEnabled={notificationSoundEnabled} />
       <GuidedTour />
 
       <aside className="fixed inset-y-0 left-0 hidden w-[17rem] flex-col border-r border-border/80 bg-card lg:flex">
@@ -616,7 +616,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
             {!isDriverOnlyAccount && <div className="hidden sm:block"><LanguageSwitcher /></div>}
             <NotificationHub isSupplier={isSupplier} isDriver={isDriver} isVeterinarian={isVeterinarian} isPlatformAdmin={isPlatformAdmin} isFarmMember={isFarmMember} canManageFarmAlerts={isAdmin} />
-            <div className="hidden sm:block"><NotificationSoundControl enabled={isSupplier || isDriver} /></div>
+            <div className="hidden sm:block"><NotificationSoundControl enabled={isSupplier || isDriver} soundEnabled={notificationSoundEnabled} onSoundEnabledChange={setNotificationSoundEnabled} /></div>
 
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
