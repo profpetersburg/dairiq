@@ -50,6 +50,17 @@ export default function DriverPricingTab() {
   const [driverCommissionReason, setDriverCommissionReason] = useState('');
   const [driverCommissionEffectiveFrom, setDriverCommissionEffectiveFrom] = useState<string | null>(null);
   const [savingDriverCommission, setSavingDriverCommission] = useState(false);
+  const [rangeConfig, setRangeConfig] = useState({
+    default_radius_km: 10, min_radius_km: 1, max_radius_km: 50,
+    allow_driver_override: true, homeward_max_detour_km: 12,
+  });
+  const [driverRanges, setDriverRanges] = useState<Array<{
+    driver_id: string; full_name: string; phone: string; request_radius_km: number;
+    uses_override: boolean; homeward_enabled: boolean;
+  }>>([]);
+  const [driverRangeEdits, setDriverRangeEdits] = useState<Record<string, string>>({});
+  const [rangeSettingsBusy, setRangeSettingsBusy] = useState(false);
+  const [savingDriverRange, setSavingDriverRange] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -72,6 +83,59 @@ export default function DriverPricingTab() {
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+
+  const loadRequestRanges = useCallback(async () => {
+    const { data, error } = await supabase.rpc('admin_driver_request_range_overview');
+    if (error) { toast.error(error.message || 'Could not load driver request ranges.'); return; }
+    const overview = data as {
+      default_radius_km: number; min_radius_km: number; max_radius_km: number;
+      allow_driver_override: boolean; homeward_max_detour_km: number;
+      drivers: Array<{ driver_id: string; full_name: string; phone: string; request_radius_km: number; uses_override: boolean; homeward_enabled: boolean }>;
+    };
+    setRangeConfig({
+      default_radius_km: overview.default_radius_km,
+      min_radius_km: overview.min_radius_km,
+      max_radius_km: overview.max_radius_km,
+      allow_driver_override: overview.allow_driver_override,
+      homeward_max_detour_km: overview.homeward_max_detour_km,
+    });
+    setDriverRanges(overview.drivers ?? []);
+  }, []);
+
+  useEffect(() => { void loadRequestRanges(); }, [loadRequestRanges]);
+
+  const saveRangeSettings = async () => {
+    setRangeSettingsBusy(true);
+    const { error } = await supabase.rpc('admin_update_driver_request_range_settings', {
+      p_default_radius_km: Number(rangeConfig.default_radius_km),
+      p_min_radius_km: Number(rangeConfig.min_radius_km),
+      p_max_radius_km: Number(rangeConfig.max_radius_km),
+      p_allow_driver_override: rangeConfig.allow_driver_override,
+      p_homeward_max_detour_km: Number(rangeConfig.homeward_max_detour_km),
+    });
+    setRangeSettingsBusy(false);
+    if (error) { toast.error(error.message || 'Could not save driver range settings.'); return; }
+    toast.success('Central driver request range settings saved.');
+    await loadRequestRanges();
+  };
+
+  const saveDriverRange = async (driverId: string, useDefault = false) => {
+    setSavingDriverRange(driverId);
+    const radius = useDefault ? null : Number(driverRangeEdits[driverId]);
+    if (!useDefault && (!Number.isFinite(radius) || radius! < rangeConfig.min_radius_km || radius! > rangeConfig.max_radius_km)) {
+      setSavingDriverRange(null);
+      toast.error(`Choose a range between ${rangeConfig.min_radius_km} and ${rangeConfig.max_radius_km} km.`);
+      return;
+    }
+    const { error } = await supabase.rpc('admin_set_driver_request_radius', {
+      p_driver_id: driverId, p_request_radius_km: radius,
+    });
+    setSavingDriverRange(null);
+    if (error) { toast.error(error.message || 'Could not update this driver range.'); return; }
+    toast.success(useDefault ? 'Driver now uses the platform default range.' : 'Driver request range updated.');
+    setDriverRangeEdits((current) => { const next = { ...current }; delete next[driverId]; return next; });
+    await loadRequestRanges();
+  };
 
   const updateRule = (vehicle: string, patch: Partial<RuleForm>) => {
     setRules((current) => current.map((r) => r.vehicle_type === vehicle ? { ...r, ...patch } : r));
@@ -179,6 +243,70 @@ export default function DriverPricingTab() {
       </div>
 
       <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Driver request range & Homeward policy</CardTitle>
+          <CardDescription>Set the platform-wide default and permitted driver range. Drivers may choose their own range when overrides are enabled. Individual driver ranges can also be centrally overridden here.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            {([
+              ['default_radius_km', 'Default range (km)'],
+              ['min_radius_km', 'Minimum range (km)'],
+              ['max_radius_km', 'Maximum range (km)'],
+              ['homeward_max_detour_km', 'Homeward detour allowance (km)'],
+            ] as const).map(([key, label]) => (
+              <div key={key} className="space-y-1">
+                <Label>{label}</Label>
+                <Input type="number" min="0.5" step="0.5" value={rangeConfig[key]}
+                  onChange={(event) => setRangeConfig((current) => ({ ...current, [key]: Number(event.target.value) }))} />
+              </div>
+            ))}
+            <div className="flex items-center gap-2 pt-5">
+              <input id="allow-driver-range" type="checkbox" checked={rangeConfig.allow_driver_override}
+                onChange={(event) => setRangeConfig((current) => ({ ...current, allow_driver_override: event.target.checked }))} />
+              <Label htmlFor="allow-driver-range">Allow driver overrides</Label>
+            </div>
+          </div>
+          <div className="flex justify-end">
+            <Button onClick={() => void saveRangeSettings()} disabled={rangeSettingsBusy}>
+              {rangeSettingsBusy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+              Save central range policy
+            </Button>
+          </div>
+          <div className="border-t pt-4">
+            <div className="mb-3">
+              <p className="text-sm font-semibold">Individual driver ranges</p>
+              <p className="text-xs text-muted-foreground">Set a driver-specific range or reset them to the platform default. Homeward status is shown for operational visibility; private home addresses and coordinates are never displayed here.</p>
+            </div>
+            <div className="space-y-2">
+              {driverRanges.length === 0 ? <p className="py-4 text-center text-sm text-muted-foreground">No active drivers found.</p> : driverRanges.map((driver) => (
+                <div key={driver.driver_id} className="flex flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-center">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium">{driver.full_name}</p>
+                    <p className="text-xs text-muted-foreground">{driver.phone} · {driver.homeward_enabled ? 'Homeward mode active' : 'Homeward mode off'} · {driver.uses_override ? 'Individual range' : 'Platform default'}</p>
+                  </div>
+                  <div className="flex items-end gap-2">
+                    <div className="w-28 space-y-1">
+                      <Label className="text-xs">Range (km)</Label>
+                      <Input type="number" min={rangeConfig.min_radius_km} max={rangeConfig.max_radius_km} step="0.5"
+                        value={driverRangeEdits[driver.driver_id] ?? String(driver.request_radius_km)}
+                        onChange={(event) => setDriverRangeEdits((current) => ({ ...current, [driver.driver_id]: event.target.value }))} />
+                    </div>
+                    <Button size="sm" disabled={savingDriverRange === driver.driver_id}
+                      onClick={() => void saveDriverRange(driver.driver_id)}>
+                      {savingDriverRange === driver.driver_id ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Set'}
+                    </Button>
+                    <Button size="sm" variant="outline" disabled={savingDriverRange === driver.driver_id}
+                      onClick={() => void saveDriverRange(driver.driver_id, true)}>Default</Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
         <CardHeader><CardTitle className="flex items-center gap-2 text-base"><Truck className="h-4 w-4" />Vehicle rates</CardTitle><CardDescription>These rates are snapshots on each new assignment. Existing accepted jobs are not repriced.</CardDescription></CardHeader>
         <CardContent className="space-y-4">
           <p className="text-xs text-muted-foreground">A vehicle type must have a centrally configured maximum payload before it can be offered at checkout. Add cargo volume limits where vehicle space is a constraint.</p>
@@ -238,7 +366,7 @@ export default function DriverPricingTab() {
       </Card>
 
       <Card>
-        <CardHeader><CardTitle className="flex items-center gap-2 text-base"><Clock className="h-4 w-4" />Delay claims</CardTitle><CardDescription>GPS alone does not approve compensation. Review the driver's reason and route evidence before approving.</CardDescription></CardHeader>
+        <CardHeader><CardTitle className="flex items-center gap-2 text-base"><Clock className="h-4 w-4" />Delay claims</CardTitle><CardDescription>GPS alone does not approve compensation. Review the driver&apos;s reason and route evidence before approving.</CardDescription></CardHeader>
         <CardContent className="space-y-3">
           {claims.length === 0 ? <p className="py-6 text-center text-sm text-muted-foreground">No delay claims have been submitted.</p> : claims.map((claim) => (
             <div key={claim.claim_id} className="flex flex-col gap-3 rounded-lg border border-border p-3 sm:flex-row sm:items-center sm:justify-between">
