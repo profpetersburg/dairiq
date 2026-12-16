@@ -1,5 +1,10 @@
 name: Deploy DairiQ staging database
-# Staging-only workflow; push performs a dry-run, manual approval input applies migrations.
+# Forward-only staging migration runner.
+# The staging database contains historical migration versions whose original
+# local files are missing or timestamp-renamed. Do not use db push here: it
+# refuses to proceed and must not be worked around by reverting applied history.
+# This runner only applies newly-created migrations newer than the current
+# remote migration head, then records each successful migration as applied.
 
 on:
   push:
@@ -8,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       apply_staging_migrations:
-        description: "Apply the reviewed migrations to the DairiQ staging project only"
+        description: "Apply newly-added migrations to the DairiQ staging project only"
         required: true
         type: boolean
         default: false
@@ -22,7 +27,7 @@ concurrency:
 
 jobs:
   staging-database:
-    name: Preview / apply staging migrations
+    name: Preview / apply forward-only staging migrations
     if: github.ref == 'refs/heads/staging'
     runs-on: ubuntu-latest
     env:
@@ -38,34 +43,119 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "${GITHUB_REF}" != "refs/heads/staging" ]]; then
-            echo "::error::Refusing to run outside the staging branch."
-            exit 1
-          fi
-          if [[ "${STAGING_PROJECT_REF}" != "qggzkwovufvxcqyuxzla" ]]; then
-            echo "::error::Staging project reference mismatch. Refusing to continue."
-            exit 1
-          fi
+          [[ "${GITHUB_REF}" == "refs/heads/staging" ]] || { echo "::error::Refusing to run outside staging."; exit 1; }
+          [[ "${STAGING_PROJECT_REF}" == "qggzkwovufvxcqyuxzla" ]] || { echo "::error::Staging project reference mismatch."; exit 1; }
           echo "Target locked to DairiQ staging: ${STAGING_PROJECT_REF}"
 
-      - name: Explain missing staging credentials
+      - name: Check staging credentials
         if: env.SUPABASE_ACCESS_TOKEN == '' || env.SUPABASE_DB_PASSWORD == ''
-        run: echo "Dry-run skipped. Add SUPABASE_ACCESS_TOKEN and STAGING_DB_PASSWORD as GitHub Actions secrets, then rerun this workflow."
+        run: |
+          echo "::error::Add SUPABASE_ACCESS_TOKEN and STAGING_DB_PASSWORD as GitHub Actions secrets."
+          exit 1
 
       - name: Set up Supabase CLI
-        if: env.SUPABASE_ACCESS_TOKEN != '' && env.SUPABASE_DB_PASSWORD != ''
         uses: supabase/setup-cli@v1
         with:
           version: 3.5.0
 
       - name: Link the staging project
-        if: env.SUPABASE_ACCESS_TOKEN != '' && env.SUPABASE_DB_PASSWORD != ''
         run: supabase link --project-ref "${STAGING_PROJECT_REF}"
 
-      - name: Preview pending database migrations (no changes applied)
-        if: env.SUPABASE_ACCESS_TOKEN != '' && env.SUPABASE_DB_PASSWORD != ''
-        run: supabase db push --dry-run --remote
+      - name: Preview forward-only migrations
+        id: migration_plan
+        shell: bash
+        run: |
+          set -euo pipefail
+          supabase db query "select version from supabase_migrations.schema_migrations order by version" --remote --read-only --output json > "${RUNNER_TEMP}/remote-migrations.json"
 
-      - name: Apply migrations to staging only
-        if: github.event_name == 'workflow_dispatch' && inputs.apply_staging_migrations && env.SUPABASE_ACCESS_TOKEN != '' && env.SUPABASE_DB_PASSWORD != ''
-        run: supabase db push --yes --remote
+          python3 - <<'PY'
+          import glob, json, os, re, sys
+          path = os.path.join(os.environ["RUNNER_TEMP"], "remote-migrations.json")
+          with open(path, encoding="utf-8") as f:
+              payload = json.load(f)
+
+          def rows(value):
+              if isinstance(value, list):
+                  for item in value:
+                      yield from rows(item)
+              elif isinstance(value, dict):
+                  if isinstance(value.get("version"), str):
+                      yield value["version"]
+                  else:
+                      for item in value.values():
+                          yield from rows(item)
+
+          remote = set(rows(payload))
+          if not remote:
+              print("::error::Could not read remote migration history; refusing to continue.")
+              sys.exit(1)
+          head = max(remote)
+          pending = []
+          for file in sorted(glob.glob("supabase/migrations/*.sql")):
+              name = os.path.basename(file)
+              match = re.match(r"^(\d{14})_(.+)\.sql$", name)
+              if not match:
+                  print(f"::error::Unexpected migration filename: {name}")
+                  sys.exit(1)
+              version = match.group(1)
+              if version > head and version not in remote:
+                  pending.append((version, file))
+          print(f"Remote migration head: {head}")
+          if pending:
+              for version, file in pending:
+                  print(f"Pending: {version} {file}")
+          else:
+              print("No new forward migrations to apply.")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write("has_pending=" + ("true" if pending else "false") + "\n")
+          PY
+
+      - name: Apply newly-added migrations to staging only
+        if: github.event_name == 'workflow_dispatch' && inputs.apply_staging_migrations
+        shell: bash
+        run: |
+          set -euo pipefail
+          supabase db query "select version from supabase_migrations.schema_migrations order by version" --remote --read-only --output json > "${RUNNER_TEMP}/remote-migrations.json"
+
+          python3 - <<'PY' > "${RUNNER_TEMP}/pending-migrations.txt"
+          import glob, json, os, re, sys
+          with open(os.path.join(os.environ["RUNNER_TEMP"], "remote-migrations.json"), encoding="utf-8") as f:
+              payload = json.load(f)
+          def rows(value):
+              if isinstance(value, list):
+                  for item in value:
+                      yield from rows(item)
+              elif isinstance(value, dict):
+                  if isinstance(value.get("version"), str):
+                      yield value["version"]
+                  else:
+                      for item in value.values():
+                          yield from rows(item)
+          remote = set(rows(payload))
+          if not remote:
+              print("Unable to read remote migration history.", file=sys.stderr)
+              sys.exit(1)
+          head = max(remote)
+          for file in sorted(glob.glob("supabase/migrations/*.sql")):
+              name = os.path.basename(file)
+              match = re.match(r"^(\d{14})_(.+)\.sql$", name)
+              if not match:
+                  print(f"Unexpected migration filename: {name}", file=sys.stderr)
+                  sys.exit(1)
+              version = match.group(1)
+              if version > head and version not in remote:
+                  print(file)
+          PY
+
+          while IFS= read -r file; do
+            [[ -n "${file}" ]] || continue
+            version="$(basename "${file}" | cut -d_ -f1)"
+            name="$(basename "${file}" .sql | cut -d_ -f2-)"
+            echo "Applying ${version} (${name}) to staging..."
+            supabase db query --remote --yes --file "${file}"
+            supabase migration repair "${version}" --status applied --remote --yes
+          done < "${RUNNER_TEMP}/pending-migrations.txt"
+
+      - name: Confirm staging migration history after apply
+        if: github.event_name == 'workflow_dispatch' && inputs.apply_staging_migrations
+        run: supabase migration list --remote
