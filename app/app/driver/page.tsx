@@ -123,6 +123,7 @@ export default function DriverPortalPage() {
   const lastPresenceSentAtRef = useRef(0);
   const [presenceStatus, setPresenceStatus] = useState<'idle' | 'requesting' | 'active' | 'stale' | 'error' | 'ineligible'>('idle');
   const lastPresenceFixAtRef = useRef(0);
+  const lastAssignmentFixAtRef = useRef(0);
   const [presenceMessage, setPresenceMessage] = useState('');
   const [presenceUpdatedAt, setPresenceUpdatedAt] = useState<string | null>(null);
   const [currentLocation, setCurrentLocation] = useState<{ latitude: number; longitude: number } | null>(null);
@@ -274,6 +275,8 @@ export default function DriverPortalPage() {
     const publishAssignmentLocation = (position: GeolocationPosition) => {
       if (position.coords.accuracy != null && position.coords.accuracy > 100) return;
       setCurrentLocation({ latitude: position.coords.latitude, longitude: position.coords.longitude });
+      lastAssignmentFixAtRef.current = position.timestamp || Date.now();
+      setPresenceStatus('active');
       setPresenceUpdatedAt(new Date(position.timestamp || Date.now()).toLocaleTimeString());
       void Promise.all(activeAssignments.map((item) =>
         recordDeliveryLocation({
@@ -304,9 +307,18 @@ export default function DriverPortalPage() {
     document.addEventListener('visibilitychange', requestAssignmentLocation);
     window.addEventListener('pageshow', requestAssignmentLocation);
     window.addEventListener('online', requestAssignmentLocation);
+    lastAssignmentFixAtRef.current = 0;
+    const assignmentFreshnessWatchdog = window.setInterval(() => {
+      if (document.visibilityState !== 'visible' || lastAssignmentFixAtRef.current === 0) return;
+      if (Date.now() - lastAssignmentFixAtRef.current > 90000) {
+        setPresenceStatus('stale');
+        setPresenceMessage('Your delivery GPS update is delayed. Keep DairiQ open and check location services; a fresh fix will be requested when the app resumes.');
+      }
+    }, 15000);
     requestAssignmentLocation();
 
     return () => {
+      window.clearInterval(assignmentFreshnessWatchdog);
       document.removeEventListener('visibilitychange', requestAssignmentLocation);
       window.removeEventListener('pageshow', requestAssignmentLocation);
       window.removeEventListener('online', requestAssignmentLocation);
@@ -360,6 +372,9 @@ export default function DriverPortalPage() {
       }
       setCurrentLocation({ latitude: position.coords.latitude, longitude: position.coords.longitude });
       lastPresenceFixAtRef.current = position.timestamp || Date.now();
+      setPresenceStatus('active');
+      setPresenceMessage('Your current location is being shared securely with nearby marketplace buyers while you are available.');
+      setPresenceUpdatedAt(new Date(position.timestamp || Date.now()).toLocaleTimeString());
       // Avoid unnecessary database writes when the browser emits frequent GPS updates.
       const now = Date.now();
       if (now - lastPresenceSentAtRef.current < 10000) return;
@@ -382,9 +397,6 @@ export default function DriverPortalPage() {
         setPresenceMessage('The server did not accept this GPS fix. Check that you are verified, active, available and have location tracking consent enabled.');
         return;
       }
-      setPresenceStatus('active');
-      setPresenceMessage('Your current location is being shared securely with nearby marketplace buyers while you are available.');
-      setPresenceUpdatedAt(new Date(position.timestamp || Date.now()).toLocaleTimeString());
     };
 
     const onPositionError = (error: GeolocationPositionError) => {
