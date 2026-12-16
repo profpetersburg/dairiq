@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback } from 'react';
 import {
   Plus, Wheat, Loader2, TrendingDown, Package, AlertTriangle,
   Pencil, Trash2, Save, ArrowDownCircle, ArrowUpCircle,
-  ClipboardList, Calculator, Beaker,
+  ClipboardList, Calculator, Beaker, Clock, Play, Pause, Settings2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -75,7 +75,7 @@ type RationComponent = {
 
 const feedCategories = ['Concentrate', 'Forage', 'Mineral', 'Supplement', 'Other'];
 const feedUnits = ['kg', 'bags', 'bales', 'litres', 'tons'];
-const targetGroups = ['Lactating', 'Dry', 'Heifer', 'Calf', 'All'];
+const targetGroups = ['Lactating', 'Dry', 'In-calf', 'Heifer', 'Calf', 'Bull', 'All'];
 
 export default function FoodPage() {
   const { t } = usePreferences();
@@ -85,7 +85,7 @@ export default function FoodPage() {
   const [rationPlans, setRationPlans] = useState<RationPlan[]>([]);
   const [rationComponents, setRationComponents] = useState<RationComponent[]>([]);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<'inventory' | 'transactions' | 'rations'>('inventory');
+  const [tab, setTab] = useState<'inventory' | 'transactions' | 'rations' | 'automation'>('inventory');
   const [addFeedOpen, setAddFeedOpen] = useState(false);
   const [editFeed, setEditFeed] = useState<FeedItem | null>(null);
   const [deleteFeed, setDeleteFeed] = useState<FeedItem | null>(null);
@@ -240,7 +240,7 @@ export default function FoodPage() {
 
       {/* Tabs */}
       <div className="flex gap-1.5 overflow-x-auto rounded-xl bg-muted/60 p-1" role="tablist" aria-label={t('food.title')}>
-        {(['inventory', 'transactions', 'rations'] as const).map((tabKey) => (
+        {(['inventory', 'transactions', 'rations', 'automation'] as const).map((tabKey) => (
           <button
             key={tabKey}
             role="tab"
@@ -251,7 +251,7 @@ export default function FoodPage() {
               tab === tabKey ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:bg-card/60 hover:text-foreground'
             )}
           >
-            {t(`food.tab.${tabKey}`)}
+            {tabKey === 'automation' ? 'Automation' : t(`food.tab.${tabKey}`)}
           </button>
         ))}
       </div>
@@ -381,6 +381,8 @@ export default function FoodPage() {
           </CardContent>
         </Card>
       )}
+
+      {tab === 'automation' && <FeedAutomationPanel farmId={farm.id} currency={cur} />}
 
       {tab === 'rations' && (
         <div className="space-y-3">
@@ -604,6 +606,167 @@ export default function FoodPage() {
           )}
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+
+type FeedAutomationSetting = { enabled: boolean; schedule_time: string; time_zone: string };
+type FeedRationAssignment = { id: string; target_group: string; ration_plan_id: string };
+type FeedAutomationRun = { id: string; run_date: string; status: string; animals_processed: number; feed_lines: number; total_cost: number; triggered_by: string; created_at: string };
+
+function FeedAutomationPanel({ farmId, currency }: { farmId: string; currency: string }) {
+  const [setting, setSetting] = useState<FeedAutomationSetting>({ enabled: false, schedule_time: '18:00', time_zone: 'Africa/Nairobi' });
+  const [plans, setPlans] = useState<RationPlan[]>([]);
+  const [assignments, setAssignments] = useState<FeedRationAssignment[]>([]);
+  const [animals, setAnimals] = useState<Array<{status: string; sex: string; pregnant: boolean}>>([]);
+  const [runs, setRuns] = useState<FeedAutomationRun[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [running, setRunning] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const groups = ['Lactating', 'Dry', 'In-calf', 'Heifer', 'Calf', 'Bull'];
+  const classify = (animal: {status: string; sex: string; pregnant: boolean}) => {
+    const status = (animal.status || '').toLowerCase().trim();
+    if (['m', 'male', 'bull'].includes((animal.sex || '').toLowerCase()) || status === 'bull') return 'Bull';
+    if (['lactating', 'milking', 'in milk'].includes(status)) return 'Lactating';
+    if (status === 'dry') return 'Dry';
+    if (['pregnant', 'in-calf', 'in calf'].includes(status) || animal.pregnant) return 'In-calf';
+    if (status === 'heifer') return 'Heifer';
+    if (status === 'calf') return 'Calf';
+    return 'Unmapped';
+  };
+
+  const refresh = async () => {
+    setLoading(true);
+    setError('');
+    const [settingRes, planRes, assignmentRes, animalRes, runRes] = await Promise.all([
+      supabase.from('feed_automation_settings').select('enabled,schedule_time,time_zone').eq('farm_id', farmId).maybeSingle(),
+      supabase.from('ration_plans').select('*').eq('farm_id', farmId).eq('is_active', true).order('name'),
+      supabase.from('feed_ration_assignments').select('id,target_group,ration_plan_id').eq('farm_id', farmId),
+      supabase.from('animals').select('status,sex,pregnant').eq('farm_id', farmId).is('sold_date', null).is('deceased_date', null),
+      supabase.from('feed_automation_runs').select('id,run_date,status,animals_processed,feed_lines,total_cost,triggered_by,created_at').eq('farm_id', farmId).order('run_date', { ascending: false }).limit(5),
+    ]);
+    const firstError = settingRes.error || planRes.error || assignmentRes.error || animalRes.error || runRes.error;
+    if (firstError) setError(firstError.message);
+    if (settingRes.data) setSetting({ enabled: settingRes.data.enabled, schedule_time: String(settingRes.data.schedule_time).slice(0,5), time_zone: settingRes.data.time_zone });
+    setPlans(planRes.data || []);
+    setAssignments(assignmentRes.data || []);
+    setAnimals(animalRes.data || []);
+    setRuns(runRes.data || []);
+    setLoading(false);
+  };
+
+  useEffect(() => { refresh(); }, [farmId]);
+
+  const counts = groups.map((group) => ({ group, count: animals.filter((animal) => classify(animal) === group).length }));
+  const unmapped = animals.filter((animal) => classify(animal) === 'Unmapped').length;
+  const estimatedDailyCost = counts.reduce((sum, item) => {
+    const assignment = assignments.find((a) => a.target_group === item.group);
+    const plan = plans.find((p) => p.id === assignment?.ration_plan_id);
+    return sum + item.count * Number(plan?.daily_feed_cost || 0);
+  }, 0);
+  const animalsAssigned = counts.reduce((sum, item) => sum + (assignments.some((a) => a.target_group === item.group && plans.some((p) => p.id === a.ration_plan_id)) ? item.count : 0), 0);
+  const unassigned = animals.length - animalsAssigned;
+
+  const saveSettings = async (next: FeedAutomationSetting) => {
+    setSaving(true);
+    setError('');
+    const { error: saveError } = await supabase.from('feed_automation_settings').upsert({
+      farm_id: farmId, enabled: next.enabled, schedule_time: next.schedule_time, time_zone: next.time_zone, updated_at: new Date().toISOString(),
+    }, { onConflict: 'farm_id' });
+    if (saveError) setError(saveError.message);
+    else { setSetting(next); toast.success('Feed automation settings saved'); }
+    setSaving(false);
+  };
+
+  const assignGroup = async (group: string, planId: string) => {
+    setSaving(true);
+    setError('');
+    const existing = assignments.find((a) => a.target_group === group);
+    const result = planId
+      ? existing
+        ? await supabase.from('feed_ration_assignments').update({ ration_plan_id: planId, updated_at: new Date().toISOString() }).eq('id', existing.id)
+        : await supabase.from('feed_ration_assignments').insert({ farm_id: farmId, target_group: group, ration_plan_id: planId })
+      : existing
+        ? await supabase.from('feed_ration_assignments').delete().eq('id', existing.id)
+        : { error: null };
+    if (result.error) setError(result.error.message);
+    else await refresh();
+    setSaving(false);
+  };
+
+  const runToday = async () => {
+    setRunning(true);
+    setError('');
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: setting.time_zone }).format(new Date());
+    const { data, error: runError } = await supabase.rpc('run_daily_feed_automation', { p_farm_id: farmId, p_run_date: today });
+    if (runError) setError(runError.message);
+    else {
+      const result = data as { already_processed?: boolean; animals_processed?: number; feed_lines?: number; total_cost?: number; run_date?: string };
+      toast.success(result?.already_processed ? 'Feed transactions have already been processed for this date' : 'Daily feed transactions processed');
+      await refresh();
+    }
+    setRunning(false);
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <StatTile label="Active animals" value={animals.length} icon={Wheat} tone="primary" />
+        <StatTile label="Animals with ration" value={animalsAssigned} icon={ClipboardList} tone="info" />
+        <StatTile label="Unassigned" value={unassigned} icon={AlertTriangle} tone={unassigned ? 'danger' : 'primary'} />
+        <StatTile label="Estimated daily cost" value={`${currency} ${estimatedDailyCost.toLocaleString(undefined, { maximumFractionDigits: 0 })}`} icon={Calculator} tone="accent" />
+      </div>
+
+      <Card className="rounded-2xl border-border/80">
+        <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
+          <div><CardTitle className="text-base">Daily feed automation</CardTitle><p className="mt-1 text-xs text-muted-foreground">Automatically posts feed consumption from each group's assigned ration.</p></div>
+          <Badge variant={setting.enabled ? 'default' : 'secondary'}>{setting.enabled ? 'Enabled' : 'Paused'}</Badge>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex items-center justify-between rounded-xl border p-3">
+            <div><p className="text-sm font-medium">Automatic daily posting</p><p className="text-xs text-muted-foreground">Off by default. Enable only after reviewing group assignments and stock.</p></div>
+            <Switch checked={setting.enabled} disabled={saving || loading} onCheckedChange={(enabled) => saveSettings({ ...setting, enabled })} />
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-2"><Label>Posting time</Label><Input type="time" value={setting.schedule_time} disabled={saving || loading} onChange={(e) => setSetting({ ...setting, schedule_time: e.target.value })} onBlur={() => saveSettings(setting)} /></div>
+            <div className="space-y-2"><Label>Farm timezone</Label><Input value={setting.time_zone} disabled readOnly /><p className="text-xs text-muted-foreground">Uses the timezone configured for this farm.</p></div>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted/40 p-3">
+            <div className="text-sm"><span className="font-medium">Run today manually</span><p className="text-xs text-muted-foreground">Safe to retry: one run per farm per local date.</p></div>
+            <Button onClick={runToday} disabled={running || loading || unassigned > 0 || animals.length === 0}><Play className="mr-1.5 h-4 w-4" />{running ? 'Processing…' : 'Run today'}</Button>
+          </div>
+          {unassigned > 0 && <p className="text-xs text-warning-700">{unassigned} animals do not have an active ration mapping. Assign a ration to each group before running automation.</p>}
+          {error && <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
+        </CardContent>
+      </Card>
+
+      <Card className="rounded-2xl border-border/80">
+        <CardHeader><CardTitle className="text-base">Ration assignments by animal state</CardTitle><p className="text-xs text-muted-foreground">Pregnant cows that are still lactating remain in Lactating. Dry cows use Dry; pregnant non-lactating cows use In-calf.</p></CardHeader>
+        <CardContent className="space-y-3">
+          {groups.map((group) => {
+            const count = counts.find((item) => item.group === group)?.count || 0;
+            const selected = assignments.find((a) => a.target_group === group)?.ration_plan_id || '';
+            return <div key={group} className="grid items-center gap-2 sm:grid-cols-[1fr_2fr]">
+              <div><p className="text-sm font-medium">{group}</p><p className="text-xs text-muted-foreground">{count} animals</p></div>
+              <Select value={selected || 'unassigned'} disabled={saving || loading} onValueChange={(value) => assignGroup(group, value === 'unassigned' ? '' : value)}>
+                <SelectTrigger><SelectValue placeholder="Select ration plan" /></SelectTrigger>
+                <SelectContent><SelectItem value="unassigned">No ration assigned</SelectItem>{plans.filter((plan) => plan.target_group === group || plan.target_group === 'All').map((plan) => <SelectItem key={plan.id} value={plan.id}>{plan.name} · {currency} {Number(plan.daily_feed_cost).toFixed(2)}/animal/day</SelectItem>)}</SelectContent>
+              </Select>
+            </div>;
+          })}
+          {unmapped > 0 && <p className="text-xs text-warning-700">{unmapped} animals have an unrecognised status. Update their animal status before automating feed deductions.</p>}
+        </CardContent>
+      </Card>
+
+      <Card className="rounded-2xl border-border/80">
+        <CardHeader><CardTitle className="text-base">Recent automation runs</CardTitle></CardHeader>
+        <CardContent>
+          {runs.length === 0 ? <p className="text-sm text-muted-foreground">No automated feed runs recorded yet.</p> : <div className="space-y-2">{runs.map((run) => <div key={run.id} className="flex flex-wrap items-center justify-between gap-2 border-b pb-2 last:border-0"><div><p className="text-sm font-medium">{run.run_date}</p><p className="text-xs text-muted-foreground">{run.animals_processed} animals · {run.feed_lines} feed lines · {run.triggered_by}</p></div><div className="text-right"><Badge variant={run.status === 'completed' ? 'default' : 'destructive'}>{run.status}</Badge><p className="text-xs text-muted-foreground">{currency} {Number(run.total_cost).toFixed(2)}</p></div></div>)}</div>}
+        </CardContent>
+      </Card>
     </div>
   );
 }
