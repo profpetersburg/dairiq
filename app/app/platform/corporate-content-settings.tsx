@@ -23,17 +23,22 @@ export default function CorporateContentSettings({ canEdit }: { canEdit: boolean
   const [saving, setSaving] = useState(false);
   const [partnerDraft, setPartnerDraft] = useState<Partial<Partner> | null>(null);
   const [vacancyDraft, setVacancyDraft] = useState<Partial<Vacancy> | null>(null);
+  const [careersNotificationEmails, setCareersNotificationEmails] = useState('');
+  const [savingNotificationEmails, setSavingNotificationEmails] = useState(false);
 
   const refresh = async () => {
     setLoading(true);
-    const [p, v, a] = await Promise.all([
+    const [p, v, a, settings] = await Promise.all([
       supabase.from('site_partners').select('*').order('display_order').order('name'),
       supabase.from('job_vacancies').select('*').order('created_at', { ascending: false }),
       supabase.from('job_applications').select('*').order('created_at', { ascending: false }).limit(250),
+      supabase.from('careers_notification_settings').select('recipient_emails').eq('id', 1).maybeSingle(),
     ]);
     if (p.error) toast.error('Could not load partners: ' + p.error.message);
     if (v.error) toast.error('Could not load vacancies: ' + v.error.message);
     if (a.error) toast.error('Could not load applications: ' + a.error.message);
+    if (settings.error) toast.error('Could not load careers notification settings: ' + settings.error.message);
+    setCareersNotificationEmails(settings.data?.recipient_emails || '');
     setPartners((p.data || []) as Partner[]);
     setVacancies((v.data || []) as Vacancy[]);
     setApplications((a.data || []) as Application[]);
@@ -100,6 +105,19 @@ export default function CorporateContentSettings({ canEdit }: { canEdit: boolean
     const { error } = await supabase.from('job_applications').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', app.id);
     if (error) toast.error(error.message);
     else { toast.success('Application updated'); await refresh(); }
+  };
+
+  const saveCareersNotificationEmails = async () => {
+    if (!canEdit || savingNotificationEmails) return;
+    const recipients = careersNotificationEmails.split(/[;,\\n]+/).map((email) => email.trim()).filter(Boolean);
+    const valid = recipients.every((email) => /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email));
+    if (!valid) { toast.error('Enter valid email addresses separated by commas or new lines.'); return; }
+    const normalized = Array.from(new Set(recipients.map((email) => email.toLowerCase()))).join(',');
+    setSavingNotificationEmails(true);
+    const { error } = await supabase.from('careers_notification_settings').upsert({ id: 1, recipient_emails: normalized, updated_at: new Date().toISOString(), updated_by: user?.id || null }, { onConflict: 'id' });
+    if (error) toast.error('Could not save notification recipients: ' + error.message);
+    else { setCareersNotificationEmails(normalized); toast.success('Careers notification recipients saved'); }
+    setSavingNotificationEmails(false);
   };
 
   const removePartner = async (partner: Partner) => {
@@ -170,6 +188,12 @@ export default function CorporateContentSettings({ canEdit }: { canEdit: boolean
       </section>}
 
       {tab === 'applications' && <section className="space-y-3">
+        <div className="rounded-xl border border-border bg-muted/20 p-4">
+          <h4 className="font-semibold">New application email notifications</h4>
+          <p className="mt-1 text-sm text-muted-foreground">Notify these administrators whenever a candidate submits an application. Enter one or more addresses separated by commas or new lines. If left blank, notifications go to the general contact email.</p>
+          <textarea className={inputClass + ' mt-3'} rows={2} value={careersNotificationEmails} onChange={(e) => setCareersNotificationEmails(e.target.value)} placeholder="admin@dairiq.app, recruitment@dairiq.app" />
+          <div className="mt-3 flex justify-end"><button type="button" className={buttonClass} disabled={savingNotificationEmails} onClick={() => void saveCareersNotificationEmails()}>{savingNotificationEmails ? 'Saving…' : 'Save notification emails'}</button></div>
+        </div>
         <p className="text-sm text-muted-foreground">Candidate information is private and visible only to platform super admins.</p>
         {loading ? <p className="text-sm text-muted-foreground">Loading applications…</p> : applications.length === 0 ? <div className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">No applications received yet.</div> : applications.map(a => <article key={a.id} className="space-y-3 rounded-xl border border-border p-4">
           <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="font-semibold">{a.full_name}</p><p className="text-sm text-muted-foreground">{a.email}{a.phone ? ' · ' + a.phone : ''}</p><p className="mt-1 text-xs text-muted-foreground">Applied for {a.vacancy_title} · {new Date(a.created_at).toLocaleDateString()}</p></div><select className={inputClass + ' max-w-48'} value={a.status} onChange={e => void updateApplication(a, { status: e.target.value })}><option value="NEW">New</option><option value="REVIEWING">Reviewing</option><option value="SHORTLISTED">Shortlisted</option><option value="REJECTED">Rejected</option><option value="ACCEPTED">Accepted</option></select></div>
