@@ -14,6 +14,7 @@ import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
 import { usePreferences } from '@/lib/preferences-context';
 import { useAuth } from '@/lib/auth-context';
+import { cn } from '@/lib/utils';
 import { useBasket, type BasketLine } from '@/lib/marketplace-basket';
 import {
   fetchMyOrders, fetchOrderItems, formatMoney, formatDate, orderStatusTone,
@@ -214,6 +215,33 @@ export default function MyOrdersPage() {
                   <p className="text-xs text-muted-foreground">
                     + {count - 3} {t('mp.orders.itemsCountMany', { count: count - 3 })}
                   </p>
+                )}
+              </div>
+
+              <div className="rounded-xl border border-border/70 bg-muted/20 p-3">
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{order.fulfilment_method === 'COLLECTION' ? 'Collection progress' : 'Delivery progress'}</p>
+                  <span className="text-xs font-medium text-primary">{order.status === 'CANCELLED' ? 'Cancelled' : order.status === 'DELIVERED' ? (order.fulfilment_method === 'COLLECTION' ? 'Collected' : 'Delivered') : order.status === 'OUT_FOR_DELIVERY' ? 'On the way' : order.status === 'DISPATCHED' ? (order.fulfilment_method === 'COLLECTION' ? 'Ready for collection' : 'Driver assignment') : order.status === 'PROCESSING' || order.status === 'CONFIRMED' ? 'Being prepared' : 'Order received'}</span>
+                </div>
+                {order.status === 'CANCELLED' ? (
+                  <p className="text-sm text-muted-foreground">This order was cancelled. Open the order details if you need more information.</p>
+                ) : (
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {(order.fulfilment_method === 'COLLECTION'
+                      ? ['Received', 'Preparing', 'Ready', 'Collected']
+                      : ['Received', 'Preparing', 'Driver', 'Delivered']
+                    ).map((step, index) => {
+                      const activeStep = order.status === 'DELIVERED' ? 3
+                        : order.status === 'OUT_FOR_DELIVERY' ? 3
+                        : order.status === 'DISPATCHED' ? (order.fulfilment_method === 'COLLECTION' ? 2 : 2)
+                        : order.status === 'PROCESSING' || order.status === 'CONFIRMED' ? 1 : 0;
+                      const complete = index <= activeStep;
+                      return <div key={step} className="space-y-1.5">
+                        <div className={cn('h-1.5 rounded-full', complete ? 'bg-primary' : 'bg-border')} />
+                        <p className={cn('text-[10px] leading-tight sm:text-xs', complete ? 'font-semibold text-foreground' : 'text-muted-foreground')}>{step}</p>
+                      </div>;
+                    })}
+                  </div>
                 )}
               </div>
 
