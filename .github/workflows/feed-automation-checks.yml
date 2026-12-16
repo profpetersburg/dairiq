@@ -1,0 +1,30 @@
+name: Feed automation release checks
+
+on:
+  pull_request:
+    paths:
+      - "app/app/food/page.tsx"
+      - "supabase/migrations/*feed*"
+      - "supabase/migrations/*ration*"
+      - ".github/workflows/feed-automation-checks.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Type-check
+        run: npm run typecheck
+      - name: Build
+        run: npm run build
