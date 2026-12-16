@@ -151,8 +151,8 @@ export default function DriverPortalPage() {
           const selfieDoc = selfieDocs[selfieDocs.length - 1];
           const vehicleDoc = vehicleDocs[vehicleDocs.length - 1];
           const [selfieUrl, vehiclePhotoUrl] = await Promise.all([
-            selfieDoc && /\\.(jpe?g|png|webp)$/i.test(selfieDoc.storage_path) ? driverKycDocumentUrl(selfieDoc.storage_path) : Promise.resolve(null),
-            vehicleDoc && /\\.(jpe?g|png|webp)$/i.test(vehicleDoc.storage_path) ? driverKycDocumentUrl(vehicleDoc.storage_path) : Promise.resolve(null),
+            selfieDoc && /\.(jpe?g|png|webp)$/i.test(selfieDoc.storage_path) ? driverKycDocumentUrl(selfieDoc.storage_path) : Promise.resolve(null),
+            vehicleDoc && /\.(jpe?g|png|webp)$/i.test(vehicleDoc.storage_path) ? driverKycDocumentUrl(vehicleDoc.storage_path) : Promise.resolve(null),
           ]);
           setDriverMedia({ selfieUrl, vehiclePhotoUrl });
         } catch {
