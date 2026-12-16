@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback } from 'react';
 import {
   Plus, Wheat, Loader2, TrendingDown, Package, AlertTriangle,
   Pencil, Trash2, Save, ArrowDownCircle, ArrowUpCircle,
-  ClipboardList, Calculator, Beaker, Clock, Play, Pause, Settings2,
+  ClipboardList, Calculator, Beaker, Play,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -697,6 +697,8 @@ function FeedAutomationPanel({ farmId, currency }: { farmId: string; currency: s
     const feed = inventory.find((item) => item.id === feedId);
     return { id: feedId, name: feed?.name || 'Unknown feed', unit: feed?.unit || '', quantity, stock: Number(feed?.current_stock || 0), cost: Number(feed?.cost_per_unit || 0) };
   });
+  const hasShortage = feedPreview.some((item) => item.stock < item.quantity);
+  const canEnable = unassigned === 0 && feedPreview.length > 0 && !hasShortage;
 
   const saveSettings = async (next: FeedAutomationSetting) => {
     setSaving(true);
@@ -756,7 +758,7 @@ function FeedAutomationPanel({ farmId, currency }: { farmId: string; currency: s
         <CardContent className="space-y-4">
           <div className="flex items-center justify-between rounded-xl border p-3">
             <div><p className="text-sm font-medium">Automatic daily posting</p><p className="text-xs text-muted-foreground">Off by default. Enable only after reviewing group assignments and stock.</p></div>
-            <Switch checked={setting.enabled} disabled={saving || loading} onCheckedChange={(enabled) => saveSettings({ ...setting, enabled })} />
+            <Switch checked={setting.enabled} disabled={saving || loading || (!setting.enabled && !canEnable)} onCheckedChange={(enabled) => saveSettings({ ...setting, enabled })} />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-2"><Label>Posting time</Label><Input type="time" value={setting.schedule_time} disabled={saving || loading} onChange={(e) => setSetting({ ...setting, schedule_time: e.target.value })} onBlur={() => saveSettings(setting)} /></div>
@@ -768,9 +770,10 @@ function FeedAutomationPanel({ farmId, currency }: { farmId: string; currency: s
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted/40 p-3">
             <div className="text-sm"><span className="font-medium">Run today manually</span><p className="text-xs text-muted-foreground">Safe to retry: one run per farm per local date.</p></div>
-            <Button onClick={runToday} disabled={running || loading || unassigned > 0 || animals.length === 0}><Play className="mr-1.5 h-4 w-4" />{running ? 'Processing…' : 'Run today'}</Button>
+            <Button onClick={runToday} disabled={running || loading || unassigned > 0 || hasShortage || animals.length === 0}><Play className="mr-1.5 h-4 w-4" />{running ? 'Processing…' : 'Run today'}</Button>
           </div>
-          {unassigned > 0 && <p className="text-xs text-warning-700">{unassigned} animals do not have an active ration mapping. Assign a ration to each group before running automation.</p>}
+          {unassigned > 0 && <p className="text-xs text-warning-700">{unassigned} animals do not have a complete active ration mapping. Assign a ration with components to every group before enabling automation.</p>}
+          {hasShortage && <p className="text-xs text-destructive">Stock is below the planned daily requirement for one or more feeds. Restock before enabling automation.</p>}
           {error && <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
         </CardContent>
       </Card>
