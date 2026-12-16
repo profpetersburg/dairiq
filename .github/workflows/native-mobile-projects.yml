@@ -128,3 +128,34 @@ jobs:
           else
             echo "No generated native project changes to commit."
           fi
+
+  ios-simulator-build:
+    needs: generate-native-projects
+    runs-on: macos-15
+    steps:
+      - name: Check out generated native projects
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Sync iOS native dependencies
+        run: npx cap sync ios
+
+      - name: Build iOS simulator app
+        run: |
+          xcodebuild \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -sdk iphonesimulator \
+            -configuration Debug \
+            CODE_SIGNING_ALLOWED=NO \
+            build
