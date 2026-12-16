@@ -54,6 +54,18 @@ type InviteRow = {
   supplier_name: string | null;
 };
 
+type DriverRequestPreferences = {
+  request_radius_km: number;
+  default_radius_km: number;
+  min_radius_km: number;
+  max_radius_km: number;
+  driver_override_allowed: boolean;
+  home_label: string | null;
+  has_home_location: boolean;
+  homeward_enabled: boolean;
+  homeward_max_detour_km: number;
+};
+
 const EMPTY_REGISTRATION = {
   fullName: '',
   phone: '',
@@ -84,6 +96,10 @@ export default function DriverPortalPage() {
   const [invites, setInvites] = useState<InviteRow[]>([]);
   const [proofs, setProofs] = useState<Map<string, DeliveryProof>>(new Map());
   const [settings, setSettings] = useState<DeliverySettings | null>(null);
+  const [requestPreferences, setRequestPreferences] = useState<DriverRequestPreferences | null>(null);
+  const [requestRadius, setRequestRadius] = useState('10');
+  const [homeLabel, setHomeLabel] = useState('');
+  const [requestPreferencesBusy, setRequestPreferencesBusy] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -126,6 +142,13 @@ export default function DriverPortalPage() {
       setSettings(await fetchDeliverySettings());
 
       if (profile) {
+        const { data: preferenceData, error: preferenceError } = await supabase.rpc('get_my_driver_request_preferences');
+        if (!preferenceError && preferenceData) {
+          const preferences = preferenceData as DriverRequestPreferences;
+          setRequestPreferences(preferences);
+          setRequestRadius(String(preferences.request_radius_km));
+          setHomeLabel(preferences.home_label ?? '');
+        }
         const rows = await fetchDriverQueue();
         setQueue(rows);
         setRouteItem((current) => current ?? rows.find((item) =>
@@ -511,6 +534,55 @@ export default function DriverPortalPage() {
       toast.error(t('mp.drv.actionFailed'));
     }
     setBusy(null);
+  };
+
+  const saveRequestRadius = async () => {
+    const radius = Number(requestRadius);
+    if (!requestPreferences || !Number.isFinite(radius) ||
+        radius < requestPreferences.min_radius_km || radius > requestPreferences.max_radius_km) {
+      toast.error(`Choose a range between ${requestPreferences?.min_radius_km ?? 1} and ${requestPreferences?.max_radius_km ?? 50} km.`);
+      return;
+    }
+    setRequestPreferencesBusy(true);
+    const { data, error } = await supabase.rpc('update_my_driver_request_preferences', {
+      p_request_radius_km: radius,
+      p_homeward_enabled: null,
+    });
+    setRequestPreferencesBusy(false);
+    if (error) { toast.error(error.message || 'Could not update your request range.'); return; }
+    setRequestPreferences(data as DriverRequestPreferences);
+    toast.success('Your delivery request range has been updated.');
+  };
+
+  const saveHomeFromCurrentLocation = () => {
+    if (!('geolocation' in navigator)) { toast.error('Location services are not available on this device.'); return; }
+    setRequestPreferencesBusy(true);
+    navigator.geolocation.getCurrentPosition(async (position) => {
+      const { data, error } = await supabase.rpc('update_my_driver_request_preferences', {
+        p_home_latitude: position.coords.latitude,
+        p_home_longitude: position.coords.longitude,
+        p_home_label: homeLabel.trim() || 'Home',
+        p_homeward_enabled: false,
+      });
+      setRequestPreferencesBusy(false);
+      if (error) { toast.error(error.message || 'Could not save your home location.'); return; }
+      setRequestPreferences(data as DriverRequestPreferences);
+      toast.success('Home destination saved. You can now enable Homeward mode when you are away.');
+    }, () => {
+      setRequestPreferencesBusy(false);
+      toast.error('Could not read your location. Enable location access and try again while at home.');
+    }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+  };
+
+  const toggleHomewardMode = async (enabled: boolean) => {
+    setRequestPreferencesBusy(true);
+    const { data, error } = await supabase.rpc('update_my_driver_request_preferences', {
+      p_homeward_enabled: enabled,
+    });
+    setRequestPreferencesBusy(false);
+    if (error) { toast.error(error.message || 'Could not update Homeward mode.'); return; }
+    setRequestPreferences(data as DriverRequestPreferences);
+    toast.success(enabled ? 'Homeward mode is on. You will only be offered suitable jobs towards home.' : 'Homeward mode is off.');
   };
 
   const loadEarningsAndHistory = useCallback(async () => {
@@ -1034,6 +1106,59 @@ export default function DriverPortalPage() {
                 {busy === 'availability' && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden />}
                 {driver.availability === 'OFF_DUTY' ? t('mp.drv.goAvailable') : t('mp.drv.goOffDuty')}
               </Button>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Delivery request range</CardTitle>
+              <p className="text-sm text-muted-foreground">Choose how far from your current GPS location you are willing to travel to collect a delivery. Larger ranges can mean more requests and longer collection journeys.</p>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+                <div className="flex-1 space-y-1.5">
+                  <Label htmlFor="driver-request-range">Maximum collection range (km)</Label>
+                  <Input id="driver-request-range" type="number" min={requestPreferences?.min_radius_km ?? 1}
+                    max={requestPreferences?.max_radius_km ?? 50} step="1" value={requestRadius}
+                    disabled={!requestPreferences?.driver_override_allowed || requestPreferencesBusy}
+                    onChange={(event) => setRequestRadius(event.target.value)} />
+                  <p className="text-xs text-muted-foreground">
+                    {requestPreferences?.driver_override_allowed
+                      ? `Allowed range: ${requestPreferences.min_radius_km}–${requestPreferences.max_radius_km} km. Platform default: ${requestPreferences.default_radius_km} km.`
+                      : `DairiQ currently manages the request range centrally: ${requestPreferences?.default_radius_km ?? 10} km.`}
+                  </p>
+                </div>
+                <Button onClick={() => void saveRequestRadius()} disabled={requestPreferencesBusy || !requestPreferences?.driver_override_allowed}>
+                  {requestPreferencesBusy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Save range
+                </Button>
+              </div>
+              <div className="space-y-2 rounded-lg border p-3">
+                <div className="space-y-1">
+                  <p className="text-sm font-semibold">Homeward destination</p>
+                  <p className="text-xs text-muted-foreground">Save your home location once while you are there. When you are away, switch on Homeward mode to receive suitable deliveries that take you back in that direction.</p>
+                </div>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <Input value={homeLabel} onChange={(event) => setHomeLabel(event.target.value)} maxLength={120}
+                    placeholder="Home label, e.g. Langas, Eldoret" aria-label="Home location label" />
+                  <Button variant="outline" onClick={saveHomeFromCurrentLocation} disabled={requestPreferencesBusy}>
+                    <MapPin className="mr-2 h-4 w-4" />Save current location as Home
+                  </Button>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium">{requestPreferences?.homeward_enabled ? 'Homeward mode is on' : 'Homeward mode is off'}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {requestPreferences?.has_home_location
+                        ? `Saved destination: ${requestPreferences.home_label || 'Home'}. Suitable requests are matched using an estimated detour of up to ${requestPreferences.homeward_max_detour_km} km.`
+                        : 'Save your home location before enabling this mode.'}
+                    </p>
+                  </div>
+                  <Switch checked={requestPreferences?.homeward_enabled ?? false}
+                    disabled={requestPreferencesBusy || !requestPreferences?.has_home_location}
+                    onCheckedChange={(enabled) => void toggleHomewardMode(enabled)}
+                    aria-label="Enable Homeward mode" />
+                </div>
+              </div>
             </CardContent>
           </Card>
 

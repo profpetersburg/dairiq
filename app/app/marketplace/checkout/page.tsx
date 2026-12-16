@@ -131,7 +131,7 @@ export default function CheckoutPage() {
   }, [fulfilmentMethod, supplierId, coords?.lat, coords?.lng, routeRefresh]);
 
   useEffect(() => {
-    if (fulfilmentMethod !== 'DELIVERY' || !supplierId || !routeQuote || !basket) {
+    if (fulfilmentMethod !== 'DELIVERY' || !supplierId || !routeQuote || !basket || !coords) {
       setVehicleOptions([]);
       setSelectedVehicleType('');
       setLoadSummary(null);
@@ -144,10 +144,12 @@ export default function CheckoutPage() {
     setVehicleOptionsError('');
     setVehicleOptions([]);
     setSelectedVehicleType('');
-    supabase.rpc('marketplace_delivery_vehicle_options', {
+    supabase.rpc('marketplace_delivery_vehicle_options_for_destination', {
       p_supplier_id: supplierId,
       p_items: basket.lines.map((line) => ({ product_id: line.productId, quantity: line.quantity })),
       p_road_distance_km: routeQuote.roadDistanceKm,
+      p_delivery_lat: coords.lat,
+      p_delivery_lng: coords.lng,
     }).then(({ data, error }) => {
       if (cancelled) return;
       if (error) {
@@ -173,7 +175,7 @@ export default function CheckoutPage() {
     });
 
     return () => { cancelled = true; };
-  }, [fulfilmentMethod, supplierId, routeQuote?.routeQuoteId, basket]);
+  }, [fulfilmentMethod, supplierId, routeQuote?.routeQuoteId, basket, coords?.lat, coords?.lng]);
 
 
   const selectedVehicle = vehicleOptions.find((v) => v.vehicleType === selectedVehicleType) ?? null;
