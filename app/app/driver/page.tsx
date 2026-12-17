@@ -791,6 +791,21 @@ export default function DriverPortalPage() {
     [queue, driver]
   );
 
+  // The driver home screen mirrors the prototype's daily performance snapshot.
+  // Use completed delivery records and the device's local calendar day so the
+  // figure follows the driver's local timezone rather than a fixed UTC boundary.
+  const todayPerformance = useMemo(() => {
+    const today = new Date().toDateString();
+    const completedToday = history.filter((item) =>
+      item.completed_at && new Date(item.completed_at).toDateString() === today
+    );
+    return {
+      deliveries: completedToday.length,
+      earnings: completedToday.reduce((total, item) => total + Number(item.net_earnings || 0), 0),
+      currency: completedToday[0]?.currency ?? earnings?.currency ?? 'KES',
+    };
+  }, [history, earnings?.currency]);
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-20">
@@ -1085,14 +1100,14 @@ export default function DriverPortalPage() {
           </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             <div className="rounded-xl border border-white/10 bg-white/[0.07] p-3">
-              <p className="text-xs text-white/65">Earnings</p>
-              <p className="mt-1 text-xl font-bold tabular-nums">{earnings ? formatMoney(earnings.total_earnings, earnings.currency) : '—'}</p>
-              <p className="text-[11px] text-white/55">Total recorded</p>
+              <p className="text-xs text-white/65">Today’s earnings</p>
+              <p className="mt-1 text-xl font-bold tabular-nums">{historyLoading ? '—' : formatMoney(todayPerformance.earnings, todayPerformance.currency)}</p>
+              <p className="text-[11px] text-white/55">Net from completed deliveries</p>
             </div>
             <div className="rounded-xl border border-white/10 bg-white/[0.07] p-3">
-              <p className="text-xs text-white/65">Deliveries</p>
-              <p className="mt-1 text-xl font-bold tabular-nums">{totals.delivered}</p>
-              <p className="text-[11px] text-white/55">Completed</p>
+              <p className="text-xs text-white/65">Deliveries today</p>
+              <p className="mt-1 text-xl font-bold tabular-nums">{historyLoading ? '—' : todayPerformance.deliveries}</p>
+              <p className="text-[11px] text-white/55">Completed today</p>
             </div>
             <div className="col-span-2 rounded-xl border border-white/10 bg-white/[0.07] p-3 sm:col-span-1">
               <p className="text-xs text-white/65">Driver rating</p>
