@@ -148,13 +148,21 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
 
-      - name: Sync iOS native dependencies
-        run: npx cap sync ios
+      - name: Install CocoaPods dependencies
+        run: |
+          cd ios/App
+          pod install --repo-update
+
+      - name: Verify CocoaPods workspace and Capacitor pod
+        run: |
+          test -d ios/App/App.xcworkspace
+          test -d ios/App/Pods/Capacitor
+          grep -q "Capacitor" ios/App/Podfile.lock
 
       - name: Build iOS simulator app
         run: |
           xcodebuild \
-            -project ios/App/App.xcodeproj \
+            -workspace ios/App/App.xcworkspace \
             -scheme App \
             -sdk iphonesimulator \
             -configuration Debug \
