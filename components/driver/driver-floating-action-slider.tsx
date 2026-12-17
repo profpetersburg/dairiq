@@ -32,8 +32,13 @@ export function DriverFloatingActionSlider({
     setProgress(next);
   };
 
-  const finish = () => {
-    const confirmed = progress >= 0.82;
+  const finish = (clientX: number) => {
+    const track = trackRef.current;
+    const bounds = track?.getBoundingClientRect();
+    const thumbWidth = 52;
+    const usableWidth = Math.max(1, (bounds?.width ?? thumbWidth) - thumbWidth);
+    const finalProgress = bounds ? Math.max(0, Math.min(1, (clientX - bounds.left - thumbWidth / 2) / usableWidth)) : progress;
+    const confirmed = finalProgress >= 0.82;
     setDragging(false);
     setProgress(0);
     if (confirmed && !disabled && !loading) onConfirm();
@@ -62,14 +67,14 @@ export function DriverFloatingActionSlider({
         >
           <div
             className="absolute inset-y-0 left-0 rounded-xl bg-primary/15 transition-[width] duration-75"
-            style={{ width: `calc(\${progress * 100}% + 3.25rem)` }}
+            style={{ width: `calc(${progress * 100}% + 3.25rem)` }}
           />
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-14 text-center text-xs font-semibold text-foreground">
             {loading ? 'Updating delivery…' : disabled ? 'Reconnect to continue' : dragging ? 'Release to confirm' : 'Slide to confirm'}
           </div>
           <button
             type="button"
-            aria-label={`Slide to confirm: \${label}`}
+            aria-label={`Slide to confirm: ${label}`}
             disabled={disabled || loading}
             onPointerDown={(event) => {
               if (disabled || loading) return;
@@ -82,7 +87,7 @@ export function DriverFloatingActionSlider({
             }}
             onPointerUp={(event) => {
               if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
-              finish();
+              finish(event.clientX);
             }}
             onPointerCancel={() => {
               setDragging(false);
@@ -95,7 +100,7 @@ export function DriverFloatingActionSlider({
               }
             }}
             className="absolute left-0 top-0 z-10 flex h-14 w-[3.25rem] touch-pan-y items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-md transition-transform disabled:cursor-not-allowed disabled:opacity-60"
-            style={{ transform: `translateX(\${progress * 100}%)`, touchAction: 'pan-y pinch-zoom' }}
+            style={{ left: `calc(${progress * 100}% - ${progress * 52}px)`, touchAction: 'pan-y pinch-zoom' }}
           >
             {loading ? <Loader2 className="h-5 w-5 animate-spin" /> : progress >= 0.82 ? <Check className="h-5 w-5" /> : <ChevronRight className="h-6 w-6" />}
           </button>
