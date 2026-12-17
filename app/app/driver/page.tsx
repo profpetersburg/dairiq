@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import Image from 'next/image';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bike, Loader2, AlertTriangle, MapPin, Package, Phone, Truck,
@@ -26,7 +25,7 @@ import { supabase } from '@/lib/supabase';
 import { usePreferences } from '@/lib/preferences-context';
 import {
   fetchMyDriverProfile, fetchDriverQueue, fetchDeliverySettings,
-  fetchDeliveryProof, fetchDriverKycDocuments, driverKycDocumentUrl, registerAsDriver, updateDriverProfile,
+  fetchDeliveryProof, registerAsDriver, updateDriverProfile,
   driverRespondToAssignment, recordDeliveryLocation,
   submitDeliveryProof, uploadDeliveryProofFile, deliveryProofUrl,
   assignmentStatusTone, driverVerificationTone, vehicleLabelKey,
@@ -105,6 +104,7 @@ export default function DriverPortalPage() {
 
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  const [isOnline, setIsOnline] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [offerClock, setOfferClock] = useState(Date.now());
   const offerSoundActiveRef = useRef(true);
@@ -114,7 +114,6 @@ export default function DriverPortalPage() {
     idFront: File | null; idBack: File | null; licence: File | null;
     logbook: File | null; vehiclePhoto: File | null; selfie: File | null;
   }>({ idFront: null, idBack: null, licence: null, logbook: null, vehiclePhoto: null, selfie: null });
-  const [driverMedia, setDriverMedia] = useState<{ selfieUrl: string | null; vehiclePhotoUrl: string | null }>({ selfieUrl: null, vehiclePhotoUrl: null });
   const [formError, setFormError] = useState('');
   const [expanded, setExpanded] = useState<string | null>(null);
   const [proofDraft, setProofDraft] = useState<Record<string, ProofDraft>>({});
@@ -148,20 +147,6 @@ export default function DriverPortalPage() {
       setSettings(await fetchDeliverySettings());
 
       if (profile) {
-        try {
-          const mediaDocs = await fetchDriverKycDocuments(profile.id);
-          const selfieDocs = mediaDocs.filter((doc) => doc.document_type === 'driver-selfie');
-          const vehicleDocs = mediaDocs.filter((doc) => doc.document_type === 'vehicle-photo');
-          const selfieDoc = selfieDocs[selfieDocs.length - 1];
-          const vehicleDoc = vehicleDocs[vehicleDocs.length - 1];
-          const [selfieUrl, vehiclePhotoUrl] = await Promise.all([
-            selfieDoc && /\.(jpe?g|png|webp)$/i.test(selfieDoc.storage_path) ? driverKycDocumentUrl(selfieDoc.storage_path) : Promise.resolve(null),
-            vehicleDoc && /\.(jpe?g|png|webp)$/i.test(vehicleDoc.storage_path) ? driverKycDocumentUrl(vehicleDoc.storage_path) : Promise.resolve(null),
-          ]);
-          setDriverMedia({ selfieUrl, vehiclePhotoUrl });
-        } catch {
-          setDriverMedia({ selfieUrl: null, vehiclePhotoUrl: null });
-        }
         const { data: preferenceData, error: preferenceError } = await supabase.rpc('get_my_driver_request_preferences');
         if (!preferenceError && preferenceData) {
           const preferences = preferenceData as DriverRequestPreferences;
@@ -208,6 +193,17 @@ export default function DriverPortalPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    const syncConnection = () => setIsOnline(navigator.onLine);
+    syncConnection();
+    window.addEventListener('online', syncConnection);
+    window.addEventListener('offline', syncConnection);
+    return () => {
+      window.removeEventListener('online', syncConnection);
+      window.removeEventListener('offline', syncConnection);
+    };
+  }, []);
 
   // A new delivery offer is a blocking, Uber-style decision prompt. Repeat the alert
   // while it is pending, and stop immediately when the driver responds or it expires.
@@ -552,6 +548,10 @@ export default function DriverPortalPage() {
     action: 'ACCEPT' | 'DECLINE' | 'START' | 'ARRIVE' | 'PICKUP' | 'COMPLETE' | 'FAIL',
     reason?: string
   ) => {
+    if (!isOnline) {
+      toast.error('No connection. Your action will be available when you are back online.');
+      return;
+    }
     setBusy(item.assignment_id);
     try {
       await driverRespondToAssignment(item.assignment_id, action, reason);
@@ -565,6 +565,7 @@ export default function DriverPortalPage() {
 
   const toggleAvailability = async () => {
     if (!driver) return;
+    if (!isOnline) { toast.error('No connection. Reconnect before changing your duty status.'); return; }
     const next: DriverAvailability = driver.availability === 'OFF_DUTY' ? 'AVAILABLE' : 'OFF_DUTY';
     setBusy('availability');
     try {
@@ -744,7 +745,22 @@ export default function DriverPortalPage() {
     if (url) window.open(url, '_blank', 'noopener,noreferrer');
   };
 
-  const mapJob = useMemo(() => queue.find((item) => ['ACCEPTED', 'IN_TRANSIT', 'ARRIVED'].includes(item.assignment_status)) ?? queue.find((item) => item.assignment_status === 'ASSIGNED') ?? null, [queue]);
+  const activeDelivery = useMemo(() => queue.find((item) =>
+    ['ACCEPTED', 'IN_TRANSIT', 'ARRIVED'].includes(item.assignment_status) &&
+    !['COMPLETED', 'FAILED', 'DECLINED'].includes(item.journey_stage)
+  ) ?? null, [queue]);
+  const activeDeliveryAction = activeDelivery?.journey_stage === 'TO_SUPPLIER' && activeDelivery.assignment_status === 'ACCEPTED'
+    ? { action: 'START' as const, label: 'Start navigation to supplier' }
+    : activeDelivery?.journey_stage === 'TO_SUPPLIER' && activeDelivery.assignment_status === 'IN_TRANSIT'
+      ? { action: 'ARRIVE' as const, label: 'Arrived at supplier' }
+      : activeDelivery?.journey_stage === 'AT_SUPPLIER' && activeDelivery.order_status === 'DISPATCHED'
+        ? { action: 'PICKUP' as const, label: 'Confirm goods collected' }
+        : activeDelivery?.journey_stage === 'TO_BUYER'
+          ? { action: 'ARRIVE' as const, label: 'Arrived at buyer farm' }
+          : activeDelivery?.journey_stage === 'AT_BUYER'
+            ? { action: 'COMPLETE' as const, label: 'Complete delivery' }
+            : null;
+  const mapJob = useMemo(() => activeDelivery ?? queue.find((item) => item.assignment_status === 'ASSIGNED') ?? null, [queue, activeDelivery]);
   const mapIsCollectionLeg = Boolean(mapJob && ['OFFERED', 'TO_SUPPLIER', 'AT_SUPPLIER'].includes(mapJob.journey_stage));
   const mapDestinationLat = mapIsCollectionLeg ? mapJob?.supplier_lat : mapJob?.delivery_lat;
   const mapDestinationLng = mapIsCollectionLeg ? mapJob?.supplier_lng : mapJob?.delivery_lng;
@@ -1006,36 +1022,70 @@ export default function DriverPortalPage() {
 
   return (
     <div className="mx-auto max-w-[90rem] space-y-6">
-      <section className="relative isolate overflow-hidden rounded-[1.75rem] bg-[#0f3d2e] px-5 py-6 text-white shadow-[0_18px_50px_rgba(15,61,46,0.16)] sm:px-7 sm:py-8">
+      <section className="relative isolate overflow-hidden rounded-[1.75rem] bg-[#0f3d2e] px-5 py-5 text-white shadow-[0_18px_50px_rgba(15,61,46,0.16)] sm:px-7 sm:py-6">
         <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-24 h-72 w-72 rounded-full border-[38px] border-white/[0.06]" />
         <div aria-hidden="true" className="pointer-events-none absolute -bottom-28 right-1/4 h-56 w-56 rounded-full bg-[#2f7d57]/35 blur-3xl" />
-        <div className="relative flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
-          <div className="max-w-2xl">
-            <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-medium text-white/85">
-              <Bike className="h-3.5 w-3.5" aria-hidden /> DairiQ delivery partner
+        <div className="relative flex flex-col gap-5">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0">
+              <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-medium text-white/85">
+                <Bike className="h-3.5 w-3.5" aria-hidden /> DairiQ delivery partner
+              </div>
+              <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">{t('mp.drv.title')}</h1>
+              <p className="mt-1 text-sm text-white/70">{driver.full_name} · {t(vehicleLabelKey(driver.vehicle_type))}{driver.vehicle_registration ? ` · ${driver.vehicle_registration}` : ''}</p>
             </div>
-            <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">{t('mp.drv.title')}</h1>
-            <p className="mt-2 max-w-xl text-sm leading-6 text-white/70">{t('mp.drv.subtitle')}</p>
-            <div className="mt-4 flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className={cn('inline-flex items-center gap-2 rounded-full border px-3 py-2 text-xs font-semibold', isOnline ? 'border-emerald-300/30 bg-emerald-400/10 text-emerald-100' : 'border-amber-200/30 bg-amber-300/10 text-amber-100')}>
+                <span className={cn('h-2 w-2 rounded-full', isOnline ? 'bg-emerald-300' : 'bg-amber-300')} />
+                {isOnline ? 'Connected' : 'No connection'}
+              </span>
               <Badge variant="outline" className="border-white/20 bg-white/10 text-white">
                 <ShieldCheck className="mr-1.5 h-3.5 w-3.5" aria-hidden />
                 {t(`mp.drv.verification.${driver.verification_status}`)}
               </Badge>
-              <Badge variant="outline" className="border-white/20 bg-white/10 text-white">
-                <span className={cn('mr-1.5 h-1.5 w-1.5 rounded-full', driver.availability === 'AVAILABLE' ? 'bg-emerald-300' : 'bg-white/50')} />
-                {t(`mp.drv.avail.${driver.availability}`)}
-              </Badge>
             </div>
           </div>
-          <div className="flex shrink-0 flex-wrap gap-2">
-            <Link href="/app/settings#driver-profile">
-              <Button variant="secondary" className="rounded-xl bg-white text-[#0f3d2e] hover:bg-white/90">
-                <ShieldCheck className="mr-2 h-4 w-4" /> Driver profile
+          <div className="flex flex-col gap-3 rounded-2xl border border-white/15 bg-white/[0.08] p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-3">
+              <span className={cn('flex h-11 w-11 items-center justify-center rounded-full', driver.availability === 'AVAILABLE' ? 'bg-emerald-300/15 text-emerald-200' : 'bg-white/10 text-white/70')}>
+                <Power className="h-5 w-5" aria-hidden />
+              </span>
+              <div>
+                <p className="font-semibold">{driver.availability === 'AVAILABLE' ? 'You’re on duty' : 'You’re off duty'}</p>
+                <p className="text-xs text-white/65">{driver.availability === 'AVAILABLE' ? `Receiving requests within ${requestPreferences?.request_radius_km ?? requestPreferences?.default_radius_km ?? 10} km` : 'Go on duty when you are ready to receive delivery requests'}{requestPreferences?.homeward_enabled ? ' · Homeward mode on' : ''}</p>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button className="min-h-11 rounded-xl bg-white text-[#0f3d2e] hover:bg-white/90" disabled={busy === 'availability' || !isOnline} onClick={toggleAvailability}>
+                {busy === 'availability' && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {driver.availability === 'AVAILABLE' ? 'Go off duty' : 'Go on duty'}
               </Button>
-            </Link>
-            <Button variant="outline" className="rounded-xl border-white/25 bg-white/5 text-white hover:bg-white/10 hover:text-white" onClick={load}>
-              <RefreshCw className="mr-2 h-4 w-4" /> Refresh
-            </Button>
+              <Link href="/app/settings#driver-profile">
+                <Button variant="outline" className="min-h-11 rounded-xl border-white/25 bg-white/5 text-white hover:bg-white/10 hover:text-white">
+                  <ShieldCheck className="mr-2 h-4 w-4" /> Profile
+                </Button>
+              </Link>
+              <Button variant="outline" className="min-h-11 rounded-xl border-white/25 bg-white/5 text-white hover:bg-white/10 hover:text-white" onClick={load}>
+                <RefreshCw className="mr-2 h-4 w-4" /> Refresh
+              </Button>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <div className="rounded-xl border border-white/10 bg-white/[0.07] p-3">
+              <p className="text-xs text-white/65">Earnings</p>
+              <p className="mt-1 text-xl font-bold tabular-nums">{earnings ? formatMoney(earnings.total_earnings, earnings.currency) : '—'}</p>
+              <p className="text-[11px] text-white/55">Total recorded</p>
+            </div>
+            <div className="rounded-xl border border-white/10 bg-white/[0.07] p-3">
+              <p className="text-xs text-white/65">Deliveries</p>
+              <p className="mt-1 text-xl font-bold tabular-nums">{totals.delivered}</p>
+              <p className="text-[11px] text-white/55">Completed</p>
+            </div>
+            <div className="col-span-2 rounded-xl border border-white/10 bg-white/[0.07] p-3 sm:col-span-1">
+              <p className="text-xs text-white/65">Driver rating</p>
+              <p className="mt-1 flex items-center gap-1.5 text-xl font-bold tabular-nums"><Star className="h-4 w-4 fill-[#f2b632] text-[#f2b632]" />{driver.rating_count > 0 ? driver.rating_avg?.toFixed(1) : 'New'}</p>
+              <p className="text-[11px] text-white/55">{driver.rating_count} ratings</p>
+            </div>
           </div>
         </div>
       </section>
@@ -1051,19 +1101,63 @@ export default function DriverPortalPage() {
         onRetry={() => setPresenceRetry((value) => value + 1)}
       />
 
-      <Card>
-        <CardHeader className="pb-3"><CardTitle className="text-base">Your driver profile photos</CardTitle></CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-2">
-            <p className="text-sm font-medium">Driver selfie</p>
-            {driverMedia.selfieUrl ? <Image src={driverMedia.selfieUrl} alt="Your driver profile selfie" width={480} height={480} unoptimized className="h-40 w-40 rounded-xl border object-cover" /> : <p className="text-xs text-muted-foreground">No selfie uploaded yet. Contact support if your profile needs updating.</p>}
-          </div>
-          <div className="space-y-2">
-            <p className="text-sm font-medium">Vehicle photo</p>
-            {driverMedia.vehiclePhotoUrl ? <Image src={driverMedia.vehiclePhotoUrl} alt="Your registered vehicle" width={640} height={420} unoptimized className="h-40 w-full max-w-sm rounded-xl border object-cover" /> : <p className="text-xs text-muted-foreground">No vehicle photo uploaded yet.</p>}
-          </div>
-        </CardContent>
-      </Card>
+      {activeDelivery && (
+        <Card className="overflow-hidden rounded-[1.5rem] border-primary/20 shadow-sm">
+          <CardHeader className="space-y-3 bg-primary/[0.04] pb-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-primary">On a delivery</p>
+                <CardTitle className="mt-1 text-lg">{activeDelivery.order_number}</CardTitle>
+                <p className="mt-1 text-sm text-muted-foreground">{activeDelivery.supplier_name}</p>
+              </div>
+              <Badge variant="outline" className="border-primary/25 bg-background text-primary">{activeDelivery.journey_stage.replace(/_/g, ' ')}</Badge>
+            </div>
+            <div className="grid grid-cols-4 gap-1.5" aria-label="Delivery progress">
+              {[
+                { label: 'Accepted', done: true },
+                { label: 'To supplier', done: ['AT_SUPPLIER', 'TO_BUYER', 'AT_BUYER'].includes(activeDelivery.journey_stage) },
+                { label: 'Collected', done: ['TO_BUYER', 'AT_BUYER'].includes(activeDelivery.journey_stage) },
+                { label: 'To buyer', done: activeDelivery.journey_stage === 'AT_BUYER' },
+              ].map((step) => (
+                <div key={step.label} className="min-w-0">
+                  <div className={cn('h-1.5 rounded-full', step.done ? 'bg-primary' : 'bg-muted')} />
+                  <p className={cn('mt-1.5 truncate text-[10px] sm:text-xs', step.done ? 'font-semibold text-primary' : 'text-muted-foreground')}>{step.label}</p>
+                </div>
+              ))}
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-4 p-4 sm:p-5">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="flex gap-3 rounded-xl border p-3">
+                <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                <div className="min-w-0"><p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Collect from</p><p className="mt-1 text-sm font-semibold">{activeDelivery.supplier_name}</p><p className="text-xs text-muted-foreground">{activeDelivery.supplier_address || 'Collection address not supplied'}</p></div>
+              </div>
+              <div className="flex gap-3 rounded-xl border p-3">
+                <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                <div className="min-w-0"><p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Deliver to</p><p className="mt-1 text-sm font-semibold">{activeDelivery.delivery_address || 'Buyer address'}</p>{activeDelivery.delivery_instructions && <p className="mt-1 text-xs text-muted-foreground">{activeDelivery.delivery_instructions}</p>}</div>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
+              <div><p className="text-xs text-muted-foreground">Expected driver earnings</p><p className="text-xl font-bold tabular-nums">{activeDelivery.fee_to_driver != null ? formatMoney(activeDelivery.fee_to_driver, activeDelivery.currency) : 'Pending'}</p><p className="mt-0.5 text-xs text-muted-foreground">{activeDelivery.billable_distance_km != null ? `${Number(activeDelivery.billable_distance_km).toFixed(1)} km billable distance` : 'Distance details unavailable'}</p></div>
+              <div className="flex flex-wrap gap-2">
+                {activeDelivery.recipient_phone && <a href={`tel:${activeDelivery.recipient_phone}`}><Button variant="outline" className="min-h-11"><Phone className="mr-2 h-4 w-4" />Call buyer</Button></a>}
+                {activeDeliveryAction && <Button className="min-h-11" disabled={!isOnline || busy === activeDelivery.assignment_id} onClick={() => void act(activeDelivery, activeDeliveryAction.action)}>{busy === activeDelivery.assignment_id && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{activeDeliveryAction.label}</Button>}
+              </div>
+            </div>
+            {(activeDelivery.base_fee != null || activeDelivery.distance_fee != null || Number(activeDelivery.rural_return_km ?? 0) > 0) && (
+              <details className="rounded-xl border px-3 py-2">
+                <summary className="cursor-pointer text-sm font-semibold">Fee breakdown and order</summary>
+                <div className="mt-3 space-y-2 text-sm">
+                  <div className="flex justify-between gap-3"><span className="text-muted-foreground">Order value</span><span className="font-medium tabular-nums">{formatMoney(activeDelivery.total_amount, activeDelivery.currency)}</span></div>
+                  {activeDelivery.base_fee != null && <div className="flex justify-between gap-3"><span className="text-muted-foreground">Base fee</span><span className="tabular-nums">{formatMoney(activeDelivery.base_fee, activeDelivery.currency)}</span></div>}
+                  {activeDelivery.distance_fee != null && <div className="flex justify-between gap-3"><span className="text-muted-foreground">Distance fee</span><span className="tabular-nums">{formatMoney(activeDelivery.distance_fee, activeDelivery.currency)}</span></div>}
+                  {Number(activeDelivery.rural_return_km ?? 0) > 0 && <div className="flex justify-between gap-3"><span className="text-muted-foreground">Rural return distance</span><span className="tabular-nums">{Number(activeDelivery.rural_return_km).toFixed(1)} km</span></div>}
+                </div>
+              </details>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       <Card className={presenceStatus === 'active' ? 'border-primary/30 bg-primary/5' : presenceStatus === 'error' ? 'border-destructive/30 bg-destructive/5' : presenceStatus === 'stale' ? 'border-amber-500/40 bg-amber-50/60' : ''}>
         <CardContent className="flex items-start gap-3 p-4">
@@ -1197,31 +1291,6 @@ export default function DriverPortalPage() {
               </Card>
             )}
           </div>
-
-          <Card>
-            <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
-              <div className="flex min-w-0 items-start gap-3">
-                <Power className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
-                <div className="min-w-0">
-                  <p className="text-sm font-medium">
-                    {driver.availability === 'OFF_DUTY' ? t('mp.drv.avail.OFF_DUTY') : t('mp.drv.avail.AVAILABLE')}
-                  </p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    {driver.availability === 'OFF_DUTY' ? t('mp.drv.goAvailableHint') : t('mp.drv.goOffDutyHint')}
-                  </p>
-                </div>
-              </div>
-              <Button
-                size="sm"
-                variant={driver.availability === 'OFF_DUTY' ? 'default' : 'outline'}
-                disabled={busy === 'availability'}
-                onClick={toggleAvailability}
-              >
-                {busy === 'availability' && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden />}
-                {driver.availability === 'OFF_DUTY' ? t('mp.drv.goAvailable') : t('mp.drv.goOffDuty')}
-              </Button>
-            </CardContent>
-          </Card>
 
           <Card>
             <CardHeader>
@@ -1907,7 +1976,7 @@ export default function DriverPortalPage() {
                   type="button"
                   variant="outline"
                   className="h-12 w-full border-destructive text-destructive hover:bg-destructive/10"
-                  disabled={busy === incomingOffer.assignment_id}
+                  disabled={!isOnline || busy === incomingOffer.assignment_id}
                   onClick={() => {
                     offerSoundActiveRef.current = false;
                     void act(incomingOffer, 'DECLINE', 'Declined by driver');
