@@ -113,10 +113,15 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      - name: Set up Gradle dependency cache
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
       - name: Build Android debug APK
         run: |
           cd android
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug --no-daemon --max-workers=2 --refresh-dependencies
 
       - name: Commit generated native projects and lockfile
         run: |
