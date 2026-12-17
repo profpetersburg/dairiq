@@ -1159,24 +1159,6 @@ export default function DriverPortalPage() {
         </Card>
       )}
 
-      <Card className={presenceStatus === 'active' ? 'border-primary/30 bg-primary/5' : presenceStatus === 'error' ? 'border-destructive/30 bg-destructive/5' : presenceStatus === 'stale' ? 'border-amber-500/40 bg-amber-50/60' : ''}>
-        <CardContent className="flex items-start gap-3 p-4">
-          <MapPin className={cn('mt-0.5 h-5 w-5 shrink-0', presenceStatus === 'active' ? 'text-primary' : presenceStatus === 'error' ? 'text-destructive' : presenceStatus === 'stale' ? 'text-amber-600' : 'text-muted-foreground')} />
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold">
-              {presenceStatus === 'active' ? 'GPS location sharing is active' :
-                presenceStatus === 'stale' ? 'GPS update delayed' :
-                presenceStatus === 'requesting' ? 'Waiting for GPS location' :
-                presenceStatus === 'error' ? 'GPS location unavailable' :
-                presenceStatus === 'ineligible' ? 'Not currently discoverable by nearby buyers' : 'GPS location status'}
-            </p>
-            <p className="mt-0.5 text-sm text-muted-foreground">{presenceMessage || 'Your location is only used to match you with nearby deliveries while you are available.'}</p>
-            {presenceUpdatedAt && <p className="mt-1 text-xs text-muted-foreground">Last location update: {presenceUpdatedAt}</p>}
-          </div>
-          {(presenceStatus === 'error' || presenceStatus === 'stale') && <Button size="sm" variant="outline" onClick={() => setPresenceRetry((value) => value + 1)}>Retry GPS</Button>}
-        </CardContent>
-      </Card>
-
       {failed && (
         <Card className="border-destructive/30 bg-destructive/5" role="alert">
           <CardContent className="flex items-center gap-3 p-4">
@@ -1257,63 +1239,45 @@ export default function DriverPortalPage() {
         </TabsList>
 
         <TabsContent value="jobs" className="mt-0 space-y-5">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Card>
-              <CardContent className="flex items-center gap-3 p-4">
-                <Truck className="h-5 w-5 shrink-0 text-primary" aria-hidden />
-                <div>
-                  <p className="text-xs text-muted-foreground">{t('mp.sd.liveJobs')}</p>
-                  <p className="font-display text-xl font-bold tabular-nums">{totals.open}</p>
-                </div>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent className="flex items-center gap-3 p-4">
-                <CheckCircle2 className="h-5 w-5 shrink-0 text-success" aria-hidden />
-                <div>
-                  <p className="text-xs text-muted-foreground">{t('mp.sd.completedJobs')}</p>
-                  <p className="font-display text-xl font-bold tabular-nums">{totals.delivered}</p>
-                </div>
-              </CardContent>
-            </Card>
-            {driver.rating_count > 0 && (
-              <Card>
-                <CardContent className="flex items-center gap-3 p-4">
-                  <Star className="h-5 w-5 shrink-0 text-gold-500" aria-hidden />
-                  <div>
-                    <p className="text-xs text-muted-foreground">{t('mp.drv.rating')}</p>
-                    <p className="font-display text-xl font-bold tabular-nums">
-                      {driver.rating_avg?.toFixed(1)}{' '}
-                      <span className="text-sm font-normal text-muted-foreground">({driver.rating_count})</span>
-                    </p>
-                  </div>
-                </CardContent>
-              </Card>
-            )}
-          </div>
-
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Delivery request range</CardTitle>
               <p className="text-sm text-muted-foreground">Choose how far from your current GPS location you are willing to travel to collect a delivery. Larger ranges can mean more requests and longer collection journeys.</p>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-                <div className="flex-1 space-y-1.5">
-                  <Label htmlFor="driver-request-range">Maximum collection range (km)</Label>
-                  <Input id="driver-request-range" type="number" min={requestPreferences?.min_radius_km ?? 1}
-                    max={requestPreferences?.max_radius_km ?? 50} step="1" value={requestRadius}
-                    disabled={!requestPreferences?.driver_override_allowed || requestPreferencesBusy}
-                    onChange={(event) => setRequestRadius(event.target.value)} />
+              <div className="space-y-4">
+                <div className="flex items-center justify-between gap-3">
+                  <Label htmlFor="driver-request-range">Maximum collection range</Label>
+                  <span className="rounded-lg bg-primary/10 px-3 py-1.5 text-lg font-bold tabular-nums text-primary">
+                    {Number(requestRadius)} km
+                  </span>
+                </div>
+                <input
+                  id="driver-request-range"
+                  type="range"
+                  min={requestPreferences?.min_radius_km ?? 1}
+                  max={requestPreferences?.max_radius_km ?? 50}
+                  step="1"
+                  value={requestRadius}
+                  disabled={!requestPreferences?.driver_override_allowed || requestPreferencesBusy}
+                  onChange={(event) => setRequestRadius(event.target.value)}
+                  aria-valuetext={`${requestRadius} kilometres`}
+                  className="h-2 w-full cursor-pointer appearance-none rounded-full bg-muted accent-primary disabled:cursor-not-allowed disabled:opacity-50"
+                />
+                <div className="flex items-center justify-between text-xs text-muted-foreground">
+                  <span>{requestPreferences?.min_radius_km ?? 1} km</span>
+                  <span>{requestPreferences?.max_radius_km ?? 50} km</span>
+                </div>
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                   <p className="text-xs text-muted-foreground">
                     {requestPreferences?.driver_override_allowed
-                      ? `Allowed range: ${requestPreferences.min_radius_km}–${requestPreferences.max_radius_km} km. Platform default: ${requestPreferences.default_radius_km} km.`
-                      : `DairiQ currently manages the request range centrally: ${requestPreferences?.default_radius_km ?? 10} km.`}
+                      ? `Choose your preferred pickup radius. Platform default: ${requestPreferences.default_radius_km} km.`
+                      : `DairiQ manages this setting centrally at ${requestPreferences?.default_radius_km ?? 10} km.`}
                   </p>
+                  <Button className="min-h-11 shrink-0" onClick={() => void saveRequestRadius()} disabled={requestPreferencesBusy || !requestPreferences?.driver_override_allowed || Number(requestRadius) === requestPreferences?.request_radius_km}>
+                    {requestPreferencesBusy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Save range
+                  </Button>
                 </div>
-                <Button onClick={() => void saveRequestRadius()} disabled={requestPreferencesBusy || !requestPreferences?.driver_override_allowed}>
-                  {requestPreferencesBusy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Save range
-                </Button>
               </div>
               <div className="space-y-3 rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/[0.07] via-background to-background p-4 shadow-sm">
                 <div className="space-y-1">
