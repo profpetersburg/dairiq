@@ -775,7 +775,11 @@ export default function DriverPortalPage() {
   const mapDestinationLng = mapIsCollectionLeg ? mapJob?.supplier_lng : mapJob?.delivery_lng;
   const mapDestination = mapDestinationLat != null && mapDestinationLng != null ? `${mapDestinationLat},${mapDestinationLng}` : mapIsCollectionLeg ? mapJob?.supplier_address || mapJob?.supplier_name || null : mapJob?.delivery_address || null;
   const mapDestinationLabel = mapIsCollectionLeg ? mapJob?.supplier_address || mapJob?.supplier_name || 'Collection point' : mapJob?.delivery_address || (mapJob ? 'Buyer delivery location' : null);
-  const mapJourneyLabel = mapJob ? `${mapJob.order_number} · ${mapIsCollectionLeg ? 'Collection' : 'Buyer delivery'}` : driver?.availability === 'AVAILABLE' ? 'Available · waiting for a delivery request' : 'Off duty · map available when location sharing is enabled';
+  const mapJourneyLabel = activeDelivery
+    ? `${activeDelivery.order_number} · ${mapIsCollectionLeg ? 'Collection' : 'Buyer delivery'}`
+    : driver?.availability === 'AVAILABLE'
+      ? (incomingOffer ? 'Available · delivery offer awaiting your response' : 'Available · waiting for a delivery request')
+      : 'Off duty · map available when location sharing is enabled';
 
   const totals = useMemo(
     () => ({
@@ -1108,6 +1112,7 @@ export default function DriverPortalPage() {
         lastUpdatedAt={presenceUpdatedAt}
         locationStatus={presenceStatus === 'stale' ? 'stale' : currentLocation ? 'active' : presenceStatus}
         locationMessage={presenceMessage}
+        awaitingDelivery={!activeDelivery && driver.availability === 'AVAILABLE'}
         onRetry={() => setPresenceRetry((value) => value + 1)}
       />
 
