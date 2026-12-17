@@ -97,6 +97,26 @@ jobs:
       - name: Sync Capacitor plugins and native projects
         run: npx cap sync
 
+      - name: Prepare local fallback resources for remote-shell iOS app
+        run: |
+          mkdir -p ios/App/App/public
+          cat > ios/App/App/public/index.html <<'HTML'
+          <!doctype html>
+          <html lang="en">
+            <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+            <body>
+              <main>
+                <h1>DairiQ</h1>
+                <p>Connect to the internet to open DairiQ.</p>
+              </main>
+            </body>
+          </html>
+          HTML
+          cat > ios/App/App/config.xml <<'XML'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <widget id="com.ecodrops.dairiq" version="1.0.0" xmlns="http://www.w3.org/ns/widgets"></widget>
+          XML
+
       - name: Validate TypeScript and web build
         run: |
           npm run typecheck
