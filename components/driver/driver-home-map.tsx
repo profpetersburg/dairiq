@@ -49,14 +49,14 @@ export function DriverHomeMap({
 
   const mapOrigin = mapLocation ? `${mapLocation.latitude},${mapLocation.longitude}` : null;
   const mapUrl = mapOrigin
-    ? destination
+    ? destination && !awaitingDelivery
       ? `https://www.google.com/maps?output=embed&saddr=${encodeURIComponent(mapOrigin)}&daddr=${encodeURIComponent(destination)}`
       : `https://www.google.com/maps?output=embed&q=${encodeURIComponent(mapOrigin)}`
     : null;
   const directionsUrl = mapOrigin && destination
     ? `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(mapOrigin)}&destination=${encodeURIComponent(destination)}&travelmode=driving`
     : null;
-  const isBeaconMode = awaitingDelivery && !destination;
+  const isBeaconMode = awaitingDelivery;
 
   return (
     <section aria-label="Driver map and live journey" className="overflow-hidden rounded-2xl border border-border/70 bg-card shadow-sm">
@@ -108,7 +108,7 @@ export function DriverHomeMap({
                     <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-75" />
                     <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-600" />
                   </span>
-                  DRIVER BEACON · VISIBLE FOR REQUESTS
+                  {locationStatus === 'active' ? 'DRIVER BEACON · SHARING LOCATION' : 'DRIVER BEACON · GPS UPDATE NEEDED'}
                 </div>
               </>
             )}
