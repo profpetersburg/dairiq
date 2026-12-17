@@ -10,6 +10,7 @@ type DriverHomeMapProps = {
   journeyLabel: string;
   lastUpdatedAt: string | null;
   locationStatus: 'active' | 'requesting' | 'stale' | 'error' | 'ineligible' | 'idle';
+  locationMessage?: string | null;
   onRetry?: () => void;
 };
 
@@ -21,6 +22,7 @@ export function DriverHomeMap({
   journeyLabel,
   lastUpdatedAt,
   locationStatus,
+  locationMessage,
   onRetry,
 }: DriverHomeMapProps) {
   const hasLocation = latitude != null && longitude != null;
@@ -94,9 +96,12 @@ export function DriverHomeMap({
           </div>
         )}
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs text-muted-foreground sm:px-5">
-        <span className="flex items-center gap-1.5"><MapPin className="h-3.5 w-3.5" />{hasLocation ? 'Showing your latest device location' : 'Waiting for a location fix'}</span>
-        <span>{lastUpdatedAt ? `Updated ${lastUpdatedAt}` : 'Location timestamp unavailable'}</span>
+      <div className="space-y-1.5 px-4 py-2.5 text-xs text-muted-foreground sm:px-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="flex items-center gap-1.5"><MapPin className="h-3.5 w-3.5" />{hasLocation ? 'Showing your latest device location' : 'Waiting for a location fix'}</span>
+          <span>{lastUpdatedAt ? `Updated ${lastUpdatedAt}` : 'Location timestamp unavailable'}</span>
+        </div>
+        {locationMessage && <p className="leading-relaxed">{locationMessage}</p>}
       </div>
     </section>
   );
