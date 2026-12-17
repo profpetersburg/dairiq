@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">DairiQ</string>
+    <string name="title_activity_main">DairiQ</string>
+    <string name="package_name">com.ecodrops.dairiq</string>
+    <string name="custom_url_scheme">com.ecodrops.dairiq</string>
+</resources>
