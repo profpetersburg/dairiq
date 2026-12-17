@@ -75,6 +75,7 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           import xml.etree.ElementTree as ET
+          ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           tree = ET.parse(manifest)
           root = tree.getroot()
@@ -88,7 +89,7 @@ jobs:
           }
           existing = {node.attrib.get(android + "name") for node in root.findall("uses-permission")}
           for permission in sorted(permissions - existing):
-              ET.ElementTree(root).getroot().insert(0, ET.Element("uses-permission", {android + "name": permission}))
+              root.insert(0, ET.Element("uses-permission", {android + "name": permission}))
           ET.indent(tree, space="    ")
           tree.write(manifest, encoding="utf-8", xml_declaration=True)
           PY
