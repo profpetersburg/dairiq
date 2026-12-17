@@ -769,7 +769,7 @@ export default function DriverPortalPage() {
     if (offered) return { item: offered, action: 'ACCEPT' as const, label: 'Accept delivery request' };
     return null;
   }, [activeDelivery, activeDeliveryAction, queue]);
-  const mapJob = useMemo(() => activeDelivery ?? queue.find((item) => item.assignment_status === 'ASSIGNED') ?? null, [queue, activeDelivery]);
+  const mapJob = activeDelivery;
   const mapIsCollectionLeg = Boolean(mapJob && ['OFFERED', 'TO_SUPPLIER', 'AT_SUPPLIER'].includes(mapJob.journey_stage));
   const mapDestinationLat = mapIsCollectionLeg ? mapJob?.supplier_lat : mapJob?.delivery_lat;
   const mapDestinationLng = mapIsCollectionLeg ? mapJob?.supplier_lng : mapJob?.delivery_lng;
@@ -1106,8 +1106,10 @@ export default function DriverPortalPage() {
       <DriverHomeMap
         latitude={currentLocation?.latitude ?? null}
         longitude={currentLocation?.longitude ?? null}
-        destination={mapDestination}
-        destinationLabel={mapDestinationLabel}
+        destination={activeDelivery ? mapDestination : null}
+        destinationLabel={activeDelivery ? mapDestinationLabel : null}
+        destinationLatitude={activeDelivery ? (mapDestinationLat ?? null) : null}
+        destinationLongitude={activeDelivery ? (mapDestinationLng ?? null) : null}
         journeyLabel={mapJourneyLabel}
         lastUpdatedAt={presenceUpdatedAt}
         locationStatus={presenceStatus === 'stale' ? 'stale' : currentLocation ? 'active' : presenceStatus}
