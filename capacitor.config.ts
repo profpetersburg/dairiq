@@ -12,6 +12,7 @@ const config: CapacitorConfig = {
   },
   android: {
     // Required by the community background-geolocation plugin for sustained callbacks.
+    // Android dependency repositories are prioritised in the generated native project.
     useLegacyBridge: true,
   },
   plugins: {
