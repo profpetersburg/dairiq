@@ -1356,12 +1356,6 @@ export default function DriverPortalPage() {
               <div className="space-y-3">
                 {queue.map((item) => {
                   const proof = proofs.get(item.assignment_id);
-                  const next = item.journey_stage === 'OFFERED' ? { action: 'ACCEPT' as const, label: 'Accept delivery request' }
-                    : item.journey_stage === 'TO_SUPPLIER' && item.assignment_status === 'ACCEPTED' ? { action: 'START' as const, label: 'Start navigation to supplier' }
-                    : item.journey_stage === 'TO_SUPPLIER' && item.assignment_status === 'IN_TRANSIT' ? { action: 'ARRIVE' as const, label: 'Arrived at supplier' }
-                    : item.journey_stage === 'AT_SUPPLIER' && item.order_status === 'DISPATCHED' ? { action: 'PICKUP' as const, label: 'Confirm goods collected' }
-                    : item.journey_stage === 'TO_BUYER' ? { action: 'ARRIVE' as const, label: 'Arrived at buyer farm' }
-                    : item.journey_stage === 'AT_BUYER' ? { action: 'COMPLETE' as const, label: 'Complete delivery' } : null;
                   const isOpen = expanded === item.assignment_id;
                   const draft = draftFor(item.assignment_id);
                   const canReport = ['ACCEPTED', 'IN_TRANSIT', 'ARRIVED'].includes(item.assignment_status);
