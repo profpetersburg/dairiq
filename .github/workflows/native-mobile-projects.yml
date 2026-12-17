@@ -141,7 +141,7 @@ jobs:
       - name: Build Android debug APK
         run: |
           cd android
-          ./gradlew assembleDebug --no-daemon --max-workers=2 --refresh-dependencies
+          ./gradlew assembleDebug --no-daemon --max-workers=2
 
       - name: Commit generated native projects and lockfile
         run: |
