@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Bike, LocateFixed, MapPin, Navigation, RefreshCw, Route } from 'lucide-react';
 
 type DriverHomeMapProps = {
@@ -8,6 +8,8 @@ type DriverHomeMapProps = {
   longitude: number | null;
   destination: string | null;
   destinationLabel: string | null;
+  destinationLatitude?: number | null;
+  destinationLongitude?: number | null;
   journeyLabel: string;
   lastUpdatedAt: string | null;
   locationStatus: 'active' | 'requesting' | 'stale' | 'error' | 'ineligible' | 'idle';
@@ -16,11 +18,31 @@ type DriverHomeMapProps = {
   onRetry?: () => void;
 };
 
+function calculateDirectDistanceKm(
+  fromLat: number,
+  fromLng: number,
+  toLat: number,
+  toLng: number
+): number {
+  const radians = (degrees: number) => (degrees * Math.PI) / 180;
+  const earthRadiusKm = 6371;
+  const latitudeDelta = radians(toLat - fromLat);
+  const longitudeDelta = radians(toLng - fromLng);
+  const a =
+    Math.sin(latitudeDelta / 2) ** 2 +
+    Math.cos(radians(fromLat)) *
+      Math.cos(radians(toLat)) *
+      Math.sin(longitudeDelta / 2) ** 2;
+  return earthRadiusKm * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
 export function DriverHomeMap({
   latitude,
   longitude,
   destination,
   destinationLabel,
+  destinationLatitude = null,
+  destinationLongitude = null,
   journeyLabel,
   lastUpdatedAt,
   locationStatus,
@@ -36,8 +58,6 @@ export function DriverHomeMap({
 
   latestLocation.current = hasLocation ? { latitude: latitude!, longitude: longitude! } : null;
 
-  // Keep the map centred on the latest GPS fix without reloading the embedded map
-  // for every high-frequency browser geolocation event.
   useEffect(() => {
     const refresh = () => {
       if (latestLocation.current) setMapLocation(latestLocation.current);
@@ -57,6 +77,20 @@ export function DriverHomeMap({
     ? `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(mapOrigin)}&destination=${encodeURIComponent(destination)}&travelmode=driving`
     : null;
   const isBeaconMode = awaitingDelivery;
+  const directDistanceKm = useMemo(() => {
+    if (
+      !hasLocation ||
+      destinationLatitude == null ||
+      destinationLongitude == null ||
+      awaitingDelivery
+    ) return null;
+    return calculateDirectDistanceKm(
+      latitude,
+      longitude,
+      destinationLatitude,
+      destinationLongitude
+    );
+  }, [hasLocation, latitude, longitude, destinationLatitude, destinationLongitude, awaitingDelivery]);
 
   return (
     <section aria-label="Driver map and live journey" className="overflow-hidden rounded-2xl border border-border/70 bg-card shadow-sm">
@@ -87,7 +121,7 @@ export function DriverHomeMap({
         {mapUrl ? (
           <>
             <iframe
-              title={destinationLabel ? `Map from your location to ${destinationLabel}` : 'Map showing your live driver beacon'}
+              title={destinationLabel && !isBeaconMode ? `Map from your location to ${destinationLabel}` : 'Map showing your live driver beacon'}
               src={mapUrl}
               className="h-[360px] w-full border-0 sm:h-[430px]"
               loading="lazy"
@@ -129,7 +163,7 @@ export function DriverHomeMap({
             )}
           </div>
         )}
-        {destinationLabel && (
+        {destinationLabel && !isBeaconMode && (
           <div className="absolute bottom-3 left-3 right-3 flex items-start gap-2 rounded-xl border border-border/60 bg-background/95 p-3 shadow-lg backdrop-blur sm:bottom-4 sm:left-4 sm:right-auto sm:max-w-sm">
             <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
             <div className="min-w-0">
@@ -144,11 +178,38 @@ export function DriverHomeMap({
           </div>
         )}
       </div>
+
+      {!isBeaconMode && destinationLabel && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 bg-primary/[0.035] px-4 py-3 sm:px-5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><MapPin className="h-4 w-4" /></span>
+            <div className="min-w-0">
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-primary">Current journey leg</p>
+              <p className="truncate text-sm font-semibold">{destinationLabel}</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            {directDistanceKm != null && (
+              <div className="text-right">
+                <p className="text-lg font-bold tabular-nums">{directDistanceKm < 1 ? `${Math.round(directDistanceKm * 1000)} m` : `${directDistanceKm.toFixed(1)} km`}</p>
+                <p className="text-[10px] text-muted-foreground">Direct distance</p>
+              </div>
+            )}
+            {directionsUrl && (
+              <a href={directionsUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-primary/20 bg-background px-3 py-2 text-xs font-semibold text-primary hover:bg-primary/5">
+                <Navigation className="h-3.5 w-3.5" /> Open route
+              </a>
+            )}
+          </div>
+        </div>
+      )}
+
       <div className="space-y-1.5 px-4 py-2.5 text-xs text-muted-foreground sm:px-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="flex items-center gap-1.5"><MapPin className="h-3.5 w-3.5" />{hasLocation ? (isBeaconMode ? 'Your beacon is centred on your latest GPS position' : 'Showing your latest device location') : 'Waiting for a location fix'}</span>
           <span>{lastUpdatedAt ? `Updated ${lastUpdatedAt}` : 'Location timestamp unavailable'}</span>
         </div>
+        {directDistanceKm != null && <p>Distance is a straight-line estimate, not road distance or navigation ETA.</p>}
         {locationMessage && <p className="leading-relaxed">{locationMessage}</p>}
       </div>
     </section>
