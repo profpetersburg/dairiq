@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import Image from 'next/image';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bike, Loader2, AlertTriangle, MapPin, Package, Phone, Truck,
@@ -26,7 +25,6 @@ import { supabase } from '@/lib/supabase';
 import { usePreferences } from '@/lib/preferences-context';
 import {
   fetchMyDriverProfile, fetchDriverQueue, fetchDeliverySettings,
-  fetchDeliveryProof, fetchDriverKycDocuments, driverKycDocumentUrl, registerAsDriver, updateDriverProfile,
   driverRespondToAssignment, recordDeliveryLocation,
   submitDeliveryProof, uploadDeliveryProofFile, deliveryProofUrl,
   assignmentStatusTone, driverVerificationTone, vehicleLabelKey,
@@ -115,7 +113,6 @@ export default function DriverPortalPage() {
     idFront: File | null; idBack: File | null; licence: File | null;
     logbook: File | null; vehiclePhoto: File | null; selfie: File | null;
   }>({ idFront: null, idBack: null, licence: null, logbook: null, vehiclePhoto: null, selfie: null });
-  const [driverMedia, setDriverMedia] = useState<{ selfieUrl: string | null; vehiclePhotoUrl: string | null }>({ selfieUrl: null, vehiclePhotoUrl: null });
   const [formError, setFormError] = useState('');
   const [expanded, setExpanded] = useState<string | null>(null);
   const [proofDraft, setProofDraft] = useState<Record<string, ProofDraft>>({});
@@ -149,20 +146,6 @@ export default function DriverPortalPage() {
       setSettings(await fetchDeliverySettings());
 
       if (profile) {
-        try {
-          const mediaDocs = await fetchDriverKycDocuments(profile.id);
-          const selfieDocs = mediaDocs.filter((doc) => doc.document_type === 'driver-selfie');
-          const vehicleDocs = mediaDocs.filter((doc) => doc.document_type === 'vehicle-photo');
-          const selfieDoc = selfieDocs[selfieDocs.length - 1];
-          const vehicleDoc = vehicleDocs[vehicleDocs.length - 1];
-          const [selfieUrl, vehiclePhotoUrl] = await Promise.all([
-            selfieDoc && /\.(jpe?g|png|webp)$/i.test(selfieDoc.storage_path) ? driverKycDocumentUrl(selfieDoc.storage_path) : Promise.resolve(null),
-            vehicleDoc && /\.(jpe?g|png|webp)$/i.test(vehicleDoc.storage_path) ? driverKycDocumentUrl(vehicleDoc.storage_path) : Promise.resolve(null),
-          ]);
-          setDriverMedia({ selfieUrl, vehiclePhotoUrl });
-        } catch {
-          setDriverMedia({ selfieUrl: null, vehiclePhotoUrl: null });
-        }
         const { data: preferenceData, error: preferenceError } = await supabase.rpc('get_my_driver_request_preferences');
         if (!preferenceError && preferenceData) {
           const preferences = preferenceData as DriverRequestPreferences;
@@ -1167,7 +1150,7 @@ export default function DriverPortalPage() {
                   <div className="flex justify-between gap-3"><span className="text-muted-foreground">Order value</span><span className="font-medium tabular-nums">{formatMoney(activeDelivery.total_amount, activeDelivery.currency)}</span></div>
                   {activeDelivery.base_fee != null && <div className="flex justify-between gap-3"><span className="text-muted-foreground">Base fee</span><span className="tabular-nums">{formatMoney(activeDelivery.base_fee, activeDelivery.currency)}</span></div>}
                   {activeDelivery.distance_fee != null && <div className="flex justify-between gap-3"><span className="text-muted-foreground">Distance fee</span><span className="tabular-nums">{formatMoney(activeDelivery.distance_fee, activeDelivery.currency)}</span></div>}
-                  {Number(activeDelivery.rural_return_km ?? 0) > 0 && <div className="flex justify-between gap-3"><span className="text-muted-foreground">Rural return allowance</span><span className="tabular-nums">{formatMoney(activeDelivery.fee_to_driver ?? 0, activeDelivery.currency)}</span></div>}
+                  {Number(activeDelivery.rural_return_km ?? 0) > 0 && <div className="flex justify-between gap-3"><span className="text-muted-foreground">Rural return distance</span><span className="tabular-nums">{Number(activeDelivery.rural_return_km).toFixed(1)} km</span></div>}
                 </div>
               </details>
             )}
