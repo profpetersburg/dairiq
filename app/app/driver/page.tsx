@@ -45,6 +45,7 @@ import { DriverPayoutRequest } from '@/components/driver/payout-request';
 import { DeliveryRouteMap } from '@/components/driver/delivery-route-map';
 import { DriverHomeMap } from '@/components/driver/driver-home-map';
 import { DriverDelayClaim } from '@/components/driver/delay-claim';
+import { DriverFloatingActionSlider } from '@/components/driver/driver-floating-action-slider';
 import { playNotificationSound } from '@/lib/notification-sound';
 
 type InviteRow = {
@@ -760,6 +761,14 @@ export default function DriverPortalPage() {
           : activeDelivery?.journey_stage === 'AT_BUYER'
             ? { action: 'COMPLETE' as const, label: 'Complete delivery' }
             : null;
+  const floatingDriverAction = useMemo(() => {
+    if (activeDelivery && activeDeliveryAction) {
+      return { item: activeDelivery, ...activeDeliveryAction };
+    }
+    const offered = queue.find((item) => item.journey_stage === 'OFFERED' && ['ASSIGNED', 'OFFERED'].includes(item.assignment_status));
+    if (offered) return { item: offered, action: 'ACCEPT' as const, label: 'Accept delivery request' };
+    return null;
+  }, [activeDelivery, activeDeliveryAction, queue]);
   const mapJob = useMemo(() => activeDelivery ?? queue.find((item) => item.assignment_status === 'ASSIGNED') ?? null, [queue, activeDelivery]);
   const mapIsCollectionLeg = Boolean(mapJob && ['OFFERED', 'TO_SUPPLIER', 'AT_SUPPLIER'].includes(mapJob.journey_stage));
   const mapDestinationLat = mapIsCollectionLeg ? mapJob?.supplier_lat : mapJob?.delivery_lat;
@@ -1142,7 +1151,7 @@ export default function DriverPortalPage() {
               <div><p className="text-xs text-muted-foreground">Expected driver earnings</p><p className="text-xl font-bold tabular-nums">{activeDelivery.fee_to_driver != null ? formatMoney(activeDelivery.fee_to_driver, activeDelivery.currency) : 'Pending'}</p><p className="mt-0.5 text-xs text-muted-foreground">{activeDelivery.billable_distance_km != null ? `${Number(activeDelivery.billable_distance_km).toFixed(1)} km billable distance` : 'Distance details unavailable'}</p></div>
               <div className="flex flex-wrap gap-2">
                 {activeDelivery.recipient_phone && <a href={`tel:${activeDelivery.recipient_phone}`}><Button variant="outline" className="min-h-11"><Phone className="mr-2 h-4 w-4" />Call buyer</Button></a>}
-                {activeDeliveryAction && <Button className="min-h-11" disabled={!isOnline || busy === activeDelivery.assignment_id} onClick={() => void act(activeDelivery, activeDeliveryAction.action)}>{busy === activeDelivery.assignment_id && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{activeDeliveryAction.label}</Button>}
+
               </div>
             </div>
             {(activeDelivery.base_fee != null || activeDelivery.distance_fee != null || Number(activeDelivery.rural_return_km ?? 0) > 0) && (
@@ -1488,18 +1497,7 @@ export default function DriverPortalPage() {
                                 {t('mp.drv.declineJob')}
                               </Button>
                             )}
-                            {next && (
-                              <Button
-                                size="sm"
-                                disabled={busy === item.assignment_id}
-                                onClick={() => act(item, next.action)}
-                              >
-                                {busy === item.assignment_id && (
-                                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                                )}
-                                {next.label}
-                              </Button>
-                            )}
+
                           </div>
                         </div>
 
