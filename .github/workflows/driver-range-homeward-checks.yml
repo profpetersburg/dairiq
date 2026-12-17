@@ -6,6 +6,10 @@ on:
       - staging
     paths:
       - 'app/app/driver/page.tsx'
+      - 'lib/driver-background-location.ts'
+      - 'capacitor.config.ts'
+      - 'package.json'
+      - 'package-lock.json'
       - 'components/driver/driver-home-map.tsx'
       - 'app/app/platform/marketplace/driver-pricing-tab.tsx'
       - 'app/app/marketplace/checkout/page.tsx'
