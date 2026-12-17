@@ -25,6 +25,7 @@ import { supabase } from '@/lib/supabase';
 import { usePreferences } from '@/lib/preferences-context';
 import {
   fetchMyDriverProfile, fetchDriverQueue, fetchDeliverySettings,
+  fetchDeliveryProof, registerAsDriver, updateDriverProfile,
   driverRespondToAssignment, recordDeliveryLocation,
   submitDeliveryProof, uploadDeliveryProofFile, deliveryProofUrl,
   assignmentStatusTone, driverVerificationTone, vehicleLabelKey,
