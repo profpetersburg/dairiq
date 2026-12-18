@@ -9,6 +9,7 @@ import { usePreferences } from '@/lib/preferences-context';
 import { playNotificationSound, unlockNotificationSound } from '@/lib/notification-sound';
 import { formatMoney, type MarketplaceOrder } from '@/lib/marketplace';
 import { toast } from 'sonner';
+import { decisionBlocked, pendingOrders } from './portal-workflow';
 import { useOrderData } from './use-supplier-data';
 
 const reasons = ['stock', 'prepare', 'price', 'other'] as const;
@@ -45,7 +46,7 @@ export function RejectOrderSheet({ order, open, onClose }: {
           {error && <p role="alert" className="text-sm text-destructive">{t('mp.sord.actionFailed')}</p>}
           <div className="grid grid-cols-2 gap-2">
             <Button variant="outline" className="h-14 rounded-full" disabled={acting} onClick={onClose}>{t('common.cancel')}</Button>
-            <Button variant="destructive" className="h-14 rounded-full" disabled={!reason || acting || !online || failed} onClick={() => void submit()}>{acting && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}{t('mp.sui.confirmReject')}</Button>
+            <Button variant="destructive" className="h-14 rounded-full" disabled={!reason || decisionBlocked(online, acting, failed)} onClick={() => void submit()}>{acting && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}{t('mp.sui.confirmReject')}</Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>
@@ -111,8 +112,8 @@ function DecisionPrompt({ order, remaining }: { order: MarketplaceOrder; remaini
             </div>}
             {error && <p role="alert" className="text-sm text-destructive">{t('mp.sord.actionFailed')}</p>}
             <div className="grid grid-cols-2 gap-3">
-              <Button variant="outline" className="h-14 rounded-full border-destructive text-destructive" disabled={acting || !online || failed} onClick={() => setRejecting(true)}>{t('mp.sui.reject')}</Button>
-              <Button className="h-14 rounded-full" disabled={acting || !online || failed} onClick={() => void accept()}>{acting && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}{t('mp.sord.accept')}</Button>
+              <Button variant="outline" className="h-14 rounded-full border-destructive text-destructive" disabled={decisionBlocked(online, acting, failed)} onClick={() => setRejecting(true)}>{t('mp.sui.reject')}</Button>
+              <Button className="h-14 rounded-full" disabled={decisionBlocked(online, acting, failed)} onClick={() => void accept()}>{acting && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}{t('mp.sord.accept')}</Button>
             </div>
           </Dialog.Content>
         </Dialog.Portal>
@@ -124,6 +125,6 @@ function DecisionPrompt({ order, remaining }: { order: MarketplaceOrder; remaini
 
 export function OrderDecision() {
   const { data } = useOrderData();
-  const pending = data?.orders.filter(order => order.status === 'PAID').slice().reverse() ?? [];
+  const pending = pendingOrders(data?.orders ?? []);
   return pending[0] ? <DecisionPrompt key={pending[0].id} order={pending[0]} remaining={pending.length} /> : null;
 }

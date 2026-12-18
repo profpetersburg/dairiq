@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { fetchMySupplier, type Supplier } from '@/lib/marketplace';
 import { sessionExpired, timeout } from '@/components/driver/journey';
 
-export type SupplierState = 'loading' | 'ready' | 'none' | 'failed' | 'expired';
+import type { SupplierState } from '@/components/supplier/portal-workflow';
 
 export function useSupplierRecord() {
   const [supplier, setRecord] = useState<Supplier | null>(null);

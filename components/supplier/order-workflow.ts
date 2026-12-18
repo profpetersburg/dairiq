@@ -51,7 +51,7 @@ export function mergeOrders(current: MarketplaceOrder[], updated: MarketplaceOrd
       records.set(order.id, order);
     }
   }
-  return [...records.values()].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  return Array.from(records.values()).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
 }
 
 export function kenyaDay(value: Date) {

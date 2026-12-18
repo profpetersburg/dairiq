@@ -55,3 +55,27 @@ test('new supplier translations are present in both languages', async () => {
   assert.ok(keys.length > 40);
   for (const key of keys) assert.ok(marketplaceMessages.sw[key], key);
 });
+
+test('supplier profile failure cannot be mistaken for onboarding, including direct onboarding visits', async () => {
+  const { supplierView } = await import('../../components/supplier/portal-workflow.ts');
+  assert.equal(supplierView('failed', false, false), 'failed');
+  assert.equal(supplierView('failed', false, true), 'failed');
+  assert.equal(supplierView('failed', true, false), 'workspace');
+  assert.equal(supplierView('expired', true, false), 'expired');
+  assert.equal(supplierView('none', false, false), 'onboarding');
+  assert.equal(supplierView('none', false, true), 'workspace');
+});
+
+test('paid decision queue has no artificial deadline and blocks offline or busy writes', async () => {
+  const { pendingOrders, decisionBlocked } = await import('../../components/supplier/portal-workflow.ts');
+  const pending = pendingOrders([
+    { id: 'later', status: 'PAID', created_at: '2026-12-18T10:00:00Z' },
+    { id: 'accepted', status: 'ACCEPTED', created_at: '2026-12-17T10:00:00Z' },
+    { id: 'old', status: 'PAID', created_at: '2026-11-18T10:00:00Z' },
+  ]);
+  assert.deepEqual(pending.map(order => order.id), ['old', 'later']);
+  assert.equal(decisionBlocked(true, false, false), false);
+  assert.equal(decisionBlocked(false, false, false), true);
+  assert.equal(decisionBlocked(true, true, false), true);
+  assert.equal(decisionBlocked(true, false, true), true);
+});

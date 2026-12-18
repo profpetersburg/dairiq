@@ -48,6 +48,7 @@ export function useSupplierOrders(supplierId: string | undefined) {
   const inFlight = useRef(false);
   const generation = useRef(0);
   const request = useRef(0);
+  const orderRequests = useRef(new Map<string, number>());
   const ready = useRef(false);
   const alive = useRef(false);
 
@@ -59,7 +60,7 @@ export function useSupplierOrders(supplierId: string | undefined) {
       const orders = await timeout(fetchSupplierOrders(supplierId));
       const more = await timeout(details(orders.map(order => order.id)));
       if (!alive.current || generation.current !== scope || request.current !== seq) return;
-      setData({ orders, ...more });
+      setData(previous => ({ orders: previous ? mergeOrders(orders, previous.orders.filter(order => orders.some(row => row.id === order.id))) : orders, ...more }));
       ready.current = true;
       setFailed(false);
     } catch (error) {
@@ -72,14 +73,15 @@ export function useSupplierOrders(supplierId: string | undefined) {
   const refreshOrder = useCallback(async (id: string) => {
     if (!supplierId || !ready.current) { await reload(); return; }
     const scope = generation.current;
-    ++request.current;
+    const version = (orderRequests.current.get(id) ?? 0) + 1;
+    orderRequests.current.set(id, version);
     try {
       const [row, more] = await Promise.all([
         timeout(supabase.from('marketplace_orders').select('*').eq('supplier_id', supplierId).eq('id', id).maybeSingle()),
         timeout(details([id])),
       ]);
       if (row.error) throw row.error;
-      if (!alive.current || scope !== generation.current) return;
+      if (!alive.current || scope !== generation.current || orderRequests.current.get(id) !== version) return;
       setData(previous => {
         if (!previous) return previous;
         // Never regress an order due to an older realtime response.
@@ -94,7 +96,7 @@ export function useSupplierOrders(supplierId: string | undefined) {
         };
       });
     } catch (error) {
-      if (alive.current && scope === generation.current) {
+      if (alive.current && scope === generation.current && orderRequests.current.get(id) === version) {
         reportError(error);
         setFailed(true);
       }
@@ -110,6 +112,7 @@ export function useSupplierOrders(supplierId: string | undefined) {
     alive.current = true;
     generation.current++;
     ready.current = false;
+    orderRequests.current.clear();
     setData(null);
     setFailed(false);
     let connected = false;
