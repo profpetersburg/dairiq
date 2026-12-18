@@ -1,7 +1,8 @@
 'use client';
-/* eslint-disable @next/next/no-img-element -- Private signed document URLs are not sent to an image optimiser. */
 import { useEffect,useState } from 'react';
 import { DriverDocuments } from './driver-documents';
+import { PrivateDriverPhoto } from './profile-photo';
+import { latestDocuments } from './document-rules';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
@@ -11,15 +12,16 @@ import { cn } from '@/lib/utils';
 
 export type RequestPreferences={request_radius_km:number;default_radius_km:number;min_radius_km:number;max_radius_km:number;driver_override_allowed:boolean;home_label:string|null;has_home_location:boolean;homeward_enabled:boolean;homeward_max_detour_km:number};
 export type Invite={id:string;supplier_name:string|null;invited_at:string};
-export function ProfilePanel({driver,preferences,invites,documents,media,online,verified,busy,onRange,onHome,onHomeward,onTracking,onInvite,onRefresh,onUploaded,onAccount,onVerification,onSignOut}:{driver:DeliveryDriver;preferences:RequestPreferences|null;invites:Invite[]|null;documents:DriverKycDocument[]|null;media:{selfie:string|null;vehicle:string|null};online:boolean;verified:boolean;busy:boolean;onHome:(label:string)=>void;onHomeward:(v:boolean)=>void;onRange:(n:number)=>Promise<void>;onTracking:(v:boolean)=>void;onInvite:(id:string,accept:boolean)=>void;onRefresh:()=>void;onUploaded:(doc:DriverKycDocument)=>void;onAccount:()=>void;onVerification:()=>void;onSignOut:()=>void}) {
+export function ProfilePanel({driver,preferences,invites,documents,online,verified,busy,onRange,onHome,onHomeward,onTracking,onInvite,onRefresh,onUploaded,onAccount,onVerification,onSignOut}:{driver:DeliveryDriver;preferences:RequestPreferences|null;invites:Invite[]|null;documents:DriverKycDocument[]|null;online:boolean;verified:boolean;busy:boolean;onHome:(label:string)=>void;onHomeward:(v:boolean)=>void;onRange:(n:number)=>Promise<void>;onTracking:(v:boolean)=>void;onInvite:(id:string,accept:boolean)=>void;onRefresh:()=>void;onUploaded:(doc:DriverKycDocument)=>void;onAccount:()=>void;onVerification:()=>void;onSignOut:()=>void}) {
  const {t,notificationSoundEnabled,setNotificationSoundEnabled}=usePreferences();const [range,setRange]=useState(preferences?.request_radius_km??null);const [homeLabel,setHomeLabel]=useState(preferences?.home_label??'');
  useEffect(()=>{setHomeLabel(preferences?.home_label??'')},[preferences?.home_label]);
  useEffect(()=>{setRange(preferences?.request_radius_km??null)},[preferences?.request_radius_km]);
  const initial=driver.full_name.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase();
+ const photos=latestDocuments((documents??[]).filter(doc=>doc.driver_id===driver.id&&doc.storage_path.startsWith(driver.user_id+'/')));
  return <div className="grid gap-4 min-[960px]:grid-cols-2">
- <section className="space-y-4 rounded-[1.25rem] border bg-card p-5 shadow-sm"><div className="flex items-center justify-between gap-2"><div className="flex min-w-0 items-center gap-3">{media.selfie?<img src={media.selfie} alt={t('mp.drv.ui.selfie')} className="h-14 w-14 shrink-0 rounded-full object-cover"/>:<span className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-primary text-lg font-bold text-primary-foreground">{initial}</span>}<div className="min-w-0"><h2 className="font-display font-bold break-words">{driver.full_name}</h2><p className="text-sm text-muted-foreground">{[driver.base_town,driver.base_county].filter(Boolean).join(', ')||'—'}</p></div></div><Badge variant="outline" className={cn('shrink-0 text-xs',driverVerificationTone(driver.verification_status))}>{t('mp.drv.verification.'+driver.verification_status)}</Badge></div>
+ <section className="space-y-4 rounded-[1.25rem] border bg-card p-5 shadow-sm"><div className="flex items-center justify-between gap-2"><div className="flex min-w-0 items-center gap-3"><PrivateDriverPhoto kind="driver-selfie" document={photos.get('driver-selfie')?.[0]??null} online={online} initials={initial} documentsLoading={documents===null}/><div className="min-w-0"><h2 className="font-display font-bold break-words">{driver.full_name}</h2><p className="text-sm text-muted-foreground">{[driver.base_town,driver.base_county].filter(Boolean).join(', ')||'—'}</p></div></div><Badge variant="outline" className={cn('shrink-0 text-xs',driverVerificationTone(driver.verification_status))}>{t('mp.drv.verification.'+driver.verification_status)}</Badge></div>
  <div className="grid grid-cols-3 gap-2 border-t pt-4"><div><p className="text-xs text-muted-foreground">{t('mp.drv.vehicleType')}</p><p className="font-semibold">{t(vehicleLabelKey(driver.vehicle_type))}</p></div><div><p className="text-xs text-muted-foreground">{t('mp.drv.vehicleRegistration')}</p><p className="font-semibold break-words">{driver.vehicle_registration??'—'}</p></div><div><p className="text-xs text-muted-foreground">{t('mp.drv.rating')}</p><p className="font-semibold">{driver.rating_count?Number(driver.rating_avg).toFixed(1):'—'}</p></div></div>
- {media.vehicle&&<img src={media.vehicle} alt={t('mp.drv.ui.vehiclePhoto')} className="max-h-44 w-full rounded-xl object-contain"/>}
+ <PrivateDriverPhoto kind="vehicle-photo" document={photos.get('vehicle-photo')?.[0]??null} online={online} documentsLoading={documents===null}/>
  {driver.verification_notes&&<p className="rounded-xl bg-muted p-3 text-sm">{driver.verification_notes}</p>}
  <div className="grid gap-2"><Button variant="outline" className="min-h-11 rounded-full w-full" onClick={onVerification}>{t('mp.drv.ui.verificationDetails')}</Button><Button variant="outline" className="min-h-11 rounded-full w-full" onClick={onAccount}>{t('mp.drv.ui.accountSettings')}</Button></div>
  </section>

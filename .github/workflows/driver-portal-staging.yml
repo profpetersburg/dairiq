@@ -51,3 +51,5 @@ jobs:
         run: npm run build
       - name: Mobile Chrome slider interaction
         run: node --test tests/driver/action-slider-browser.mjs
+      - name: Mobile Chrome private profile photos
+        run: node --test tests/driver/profile-photo-browser.mjs

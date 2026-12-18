@@ -1,7 +1,7 @@
 'use client';
 import { useCallback,useEffect,useRef,useState } from 'react';
 import { supabase } from '@/lib/supabase';
-import { fetchDriverQueue,fetchDeliverySettings,fetchDeliveryProof,fetchDriverKycDocuments,driverKycDocumentUrl,fetchDriverDeliveryHistory,fetchDriverAvailableBalance,fetchDriverEarningsSummary,type DeliveryDriver,type DriverQueueItem,type DeliverySettings,type DeliveryProof,type DriverKycDocument,type DeliveryHistoryItem,type DriverAvailableBalance,type DriverEarningsSummary,type AssignmentStatus,type DeliveryAssignment } from '@/lib/marketplace';
+import { fetchDriverQueue,fetchDeliverySettings,fetchDeliveryProof,fetchDriverKycDocuments,fetchDriverDeliveryHistory,fetchDriverAvailableBalance,fetchDriverEarningsSummary,type DeliveryDriver,type DriverQueueItem,type DeliverySettings,type DeliveryProof,type DriverKycDocument,type DeliveryHistoryItem,type DriverAvailableBalance,type DriverEarningsSummary,type AssignmentStatus,type DeliveryAssignment } from '@/lib/marketplace';
 import { isActive,sessionExpired,timeout } from './journey';
 import type { RequestPreferences,Invite } from './profile-panel';
 
@@ -11,10 +11,10 @@ export function clearDriverCache(userId:string){try{sessionStorage.removeItem('d
 export function useDriverData(userId:string,online:boolean) {
  const [driver,setDriver]=useState<DeliveryDriver|null>(null);const [profileState,setProfileState]=useState<'loading'|'ready'|'failed'>('loading');
  const [queue,setQueue]=useState<DriverQueueItem[]|null>(null);const [settings,setSettings]=useState<DeliverySettings|null>(null);const [proofs,setProofs]=useState<Map<string,DeliveryProof>>(new Map());
- const [preferences,setPreferences]=useState<RequestPreferences|null>(null);const [invites,setInvites]=useState<Invite[]|null>(null);const [documents,setDocuments]=useState<DriverKycDocument[]|null>(null);const [media,setMedia]=useState({selfie:null as string|null,vehicle:null as string|null});
+ const [preferences,setPreferences]=useState<RequestPreferences|null>(null);const [invites,setInvites]=useState<Invite[]|null>(null);const [documents,setDocuments]=useState<DriverKycDocument[]|null>(null);
  const [history,setHistory]=useState<DeliveryHistoryItem[]|null>(null);const [balance,setBalance]=useState<DriverAvailableBalance|null>(null);const [summary,setSummary]=useState<DriverEarningsSummary|null>(null);
  const [errors,setErrors]=useState<Set<string>>(new Set());const [expired,setExpired]=useState(false);const [refreshing,setRefreshing]=useState(false);
- const loadVersion=useRef(0);const queueVersion=useRef(0);const current=useRef<DeliveryDriver|null>(null);
+ const documentRevision=useRef(0);const loadVersion=useRef(0);const queueVersion=useRef(0);const current=useRef<DeliveryDriver|null>(null);
  const markError=useCallback((key:string,error:unknown)=>{if(sessionExpired(error))setExpired(true);setErrors(prev=>new Set(prev).add(key))},[]);
  const clearError=useCallback((key:string)=>setErrors(prev=>{const n=new Set(prev);n.delete(key);return n}),[]);
  const refreshQueue=useCallback(async()=>{
@@ -39,9 +39,14 @@ export function useDriverData(userId:string,online:boolean) {
     const profile=await timeout(supabase.from('delivery_drivers').select('*').eq('user_id',userId).maybeSingle().then(({data,error})=>{if(error)throw error;return data as DeliveryDriver|null}));if(version!==loadVersion.current)return;
     if(profile&&profile.user_id!==userId)throw new Error('profile mismatch');
     setDriver(profile);current.current=profile;setProfileState('ready');clearError('profile');
-    if(!profile){clearDriverCache(userId);setQueue([]);return}
+    if(!profile){clearDriverCache(userId);setQueue([]);setDocuments([]);return}
     const run=async<T,>(key:string,work:PromiseLike<T>,apply:(value:T)=>void)=>{try{const value=await timeout(work);if(version===loadVersion.current){apply(value);clearError(key)}}catch(e){if(version===loadVersion.current)markError(key,e)}};
-    const docs=run('documents',fetchDriverKycDocuments(profile.id),v=>{setDocuments(v);const self=v.filter(d=>d.document_type==='driver-selfie').slice(-1)[0],vehicle=v.filter(d=>d.document_type==='vehicle-photo').slice(-1)[0];void Promise.all([self?driverKycDocumentUrl(self.storage_path):null,vehicle?driverKycDocumentUrl(vehicle.storage_path):null]).then(([selfie,vehicle])=>{if(version===loadVersion.current)setMedia({selfie,vehicle})}).catch(()=>{})});
+    const documentRevisionAtLoad=documentRevision.current;
+    const docs=run('documents',fetchDriverKycDocuments(profile.id),v=>{
+      setDocuments(prev=>documentRevisionAtLoad===documentRevision.current?v:[
+        ...v,...(prev??[]).filter(d=>d.driver_id===profile.id&&!v.some(fetched=>fetched.id===d.id))
+      ]);
+    });
     if(!profile.is_active||profile.verification_status!=='VERIFIED'){await docs;return}
     await Promise.all([
       docs,run('settings',fetchDeliverySettings(),setSettings),
@@ -63,12 +68,11 @@ export function useDriverData(userId:string,online:boolean) {
    setQueue(prev=>{const rows=(prev??[]).map(r=>r.assignment_id===id?{...r,assignment_status:status,journey_stage:stage??r.journey_stage}:r);cache(userId,rows);return rows})
  };
  const addDocument=(doc:DriverKycDocument)=>{
-   setDocuments(prev=>[...(prev??[]).filter(d=>d.id!==doc.id),doc]);
-   if(doc.document_type==='driver-selfie'||doc.document_type==='vehicle-photo'){
-     const key=doc.document_type==='driver-selfie'?'selfie':'vehicle';
-     void driverKycDocumentUrl(doc.storage_path).then(url=>setMedia(prev=>({...prev,[key]:url}))).catch(()=>{});
-   }
+   const profile=current.current;
+   if(!profile||doc.driver_id!==profile.id||profile.user_id!==userId)return;
+   documentRevision.current++;
+   setDocuments(prev=>[...(prev??[]).filter(d=>d.driver_id===doc.driver_id&&d.id!==doc.id),doc]);
  };
  const patchProof=(proof:DeliveryProof)=>{queueVersion.current++;setProofs(prev=>new Map(prev).set(proof.assignment_id,proof));setQueue(prev=>{const rows=prev?.map(r=>r.assignment_id===proof.assignment_id?{...r,has_proof:true}:r)??prev;if(rows)cache(userId,rows);return rows})};
- return {driver,setDriver,profileState,queue,setQueue,patchAssignment,settings,proofs,patchProof,preferences,setPreferences,invites,documents,addDocument,media,history,balance,summary,errors,expired,refreshing,load,refreshQueue,refreshEarnings,markError};
+ return {driver,setDriver,profileState,queue,setQueue,patchAssignment,settings,proofs,patchProof,preferences,setPreferences,invites,documents,addDocument,history,balance,summary,errors,expired,refreshing,load,refreshQueue,refreshEarnings,markError};
 }
