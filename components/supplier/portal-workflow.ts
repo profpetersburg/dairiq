@@ -28,3 +28,13 @@ export function validPayoutAmount(amount: number, available: number) {
   return Number.isFinite(amount) && Number.isFinite(available) && amount > 0
     && amount <= available && Math.abs(amount * 100 - Math.round(amount * 100)) <= 0.000001;
 }
+
+export type StockMode = 'add' | 'remove' | 'set';
+
+export function adjustedQuantity(mode: StockMode, current: number, input: string, reserved: number) {
+  if (!input.trim()) return null;
+  const number = Number(input);
+  if (![current, number, reserved].every(Number.isFinite) || number < 0 || (mode !== 'set' && number === 0)) return null;
+  const next = mode === 'add' ? current + number : mode === 'remove' ? current - number : number;
+  return next >= Math.max(0, reserved) ? Math.round(next * 1000000) / 1000000 : null;
+}

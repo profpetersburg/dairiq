@@ -42,6 +42,6 @@ jobs:
       - name: TypeScript
         run: npm run typecheck
       - name: Supplier lint
-        run: npx eslint app/app/supplier/layout.tsx app/app/supplier/page.tsx app/app/supplier/orders/page.tsx app/app/supplier/reviews/page.tsx app/app/supplier/alerts/page.tsx app/app/supplier/delivery/page.tsx app/app/supplier/payouts/page.tsx components/supplier components/app/supplier-order-notification-listener.tsx lib/use-supplier.ts lib/i18n/pages/marketplace.ts
+        run: npx eslint app/app/supplier/layout.tsx app/app/supplier/page.tsx app/app/supplier/orders/page.tsx app/app/supplier/reviews/page.tsx app/app/supplier/alerts/page.tsx app/app/supplier/delivery/page.tsx app/app/supplier/payouts/page.tsx app/app/supplier/products/page.tsx components/supplier components/app/supplier-order-notification-listener.tsx lib/use-supplier.ts lib/i18n/pages/marketplace.ts
       - name: Production build (no deployment)
         run: npm run build
