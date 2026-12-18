@@ -1,0 +1,196 @@
+name: Native mobile project generation
+
+on:
+  push:
+    branches:
+      - feat/native-driver-background-gps
+    paths:
+      - 'package.json'
+      - 'capacitor.config.ts'
+      - 'lib/driver-background-location.ts'
+      - 'app/app/driver/page.tsx'
+      - '.github/workflows/native-mobile-projects.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: native-mobile-projects-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  generate-native-projects:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out feature branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Generate lockfile and install dependencies
+        run: |
+          npm install --package-lock-only --ignore-scripts
+          npm ci
+
+      - name: Generate Android project
+        run: |
+          if [ ! -d android ]; then
+            npx cap add android
+          fi
+
+      - name: Generate iOS project
+        run: |
+          if [ ! -d ios ]; then
+            npx cap add ios
+          fi
+
+      - name: Add native location permissions
+        run: |
+          python3 - <<'PY'
+          import plistlib
+          from pathlib import Path
+          plist_path = Path("ios/App/App/Info.plist")
+          with plist_path.open("rb") as handle:
+              data = plistlib.load(handle)
+          data["NSLocationWhenInUseUsageDescription"] = (
+              "DairiQ uses your location while you are available to receive deliveries."
+          )
+          data["NSLocationAlwaysAndWhenInUseUsageDescription"] = (
+              "DairiQ shares your location during an active delivery, including when your phone is locked, so buyers can follow the delivery."
+          )
+          modes = set(data.get("UIBackgroundModes", []))
+          modes.add("location")
+          data["UIBackgroundModes"] = sorted(modes)
+          with plist_path.open("wb") as handle:
+              plistlib.dump(data, handle, sort_keys=False)
+          PY
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          tree = ET.parse(manifest)
+          root = tree.getroot()
+          android = "{http://schemas.android.com/apk/res/android}"
+          permissions = {
+              "android.permission.ACCESS_COARSE_LOCATION",
+              "android.permission.ACCESS_FINE_LOCATION",
+              "android.permission.POST_NOTIFICATIONS",
+              "android.permission.FOREGROUND_SERVICE",
+              "android.permission.FOREGROUND_SERVICE_LOCATION",
+          }
+          existing = {node.attrib.get(android + "name") for node in root.findall("uses-permission")}
+          for permission in sorted(permissions - existing):
+              root.insert(0, ET.Element("uses-permission", {android + "name": permission}))
+          ET.indent(tree, space="    ")
+          tree.write(manifest, encoding="utf-8", xml_declaration=True)
+          PY
+
+      - name: Sync Capacitor plugins and native projects
+        run: npx cap sync
+
+      - name: Prepare local fallback resources for remote-shell iOS app
+        run: |
+          mkdir -p ios/App/App/public
+          cat > ios/App/App/public/index.html <<'HTML'
+          <!doctype html>
+          <html lang="en">
+            <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+            <body>
+              <main>
+                <h1>DairiQ</h1>
+                <p>Connect to the internet to open DairiQ.</p>
+              </main>
+            </body>
+          </html>
+          HTML
+          cat > ios/App/App/config.xml <<'XML'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <widget id="com.ecodrops.dairiq" version="1.0.0" xmlns="http://www.w3.org/ns/widgets"></widget>
+          XML
+
+      - name: Validate TypeScript and web build
+        run: |
+          npm run typecheck
+          npx eslint app/app/driver/page.tsx lib/driver-background-location.ts
+          npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-anon-key-not-for-deployment
+
+      - name: Set up Java for Android build
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle dependency cache
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - name: Build Android debug APK
+        run: |
+          cd android
+          ./gradlew assembleDebug --no-daemon --max-workers=2
+
+      - name: Commit generated native projects and lockfile
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json android ios
+          if ! git diff --cached --quiet; then
+            git commit -m "build(native): generate Android and iOS Capacitor projects"
+            git push origin "${{ github.ref_name }}"
+          else
+            echo "No generated native project changes to commit."
+          fi
+
+  ios-simulator-build:
+    needs: generate-native-projects
+    runs-on: macos-15
+    steps:
+      - name: Check out generated native projects
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Install CocoaPods dependencies
+        run: |
+          cd ios/App
+          pod install --repo-update
+
+      - name: Verify CocoaPods workspace and Capacitor pod
+        run: |
+          test -d ios/App/App.xcworkspace
+          test -f ios/App/Pods/Manifest.lock
+          grep -q "Capacitor (" ios/App/Podfile.lock
+          test -f "ios/App/Pods/Target Support Files/Pods-App/Pods-App.debug.xcconfig"
+
+      - name: Build iOS simulator app
+        run: |
+          xcodebuild \
+            -workspace ios/App/App.xcworkspace \
+            -scheme App \
+            -sdk iphonesimulator \
+            -configuration Debug \
+            CODE_SIGNING_ALLOWED=NO \
+            build
