@@ -124,7 +124,7 @@ export function SignaturePad({ onChange, hint, clearLabel, ariaLabel, initialFil
         )}
         <span aria-hidden="true" className="pointer-events-none absolute inset-x-6 bottom-9 border-b border-slate-300" />
       </div>
-      <Button type="button" variant="outline" className="min-h-touch" onClick={clear} disabled={!hasInk}>
+      <Button type="button" variant="outline" className="min-h-11" onClick={clear} disabled={!hasInk}>
         <Eraser className="mr-2 h-4 w-4" aria-hidden="true" />
         {clearLabel}
       </Button>

@@ -6,6 +6,7 @@ import type { PageMessages } from '../dictionary';
  */
 export const marketplaceMessages: PageMessages = {
   en: {
+    "mp.drv.ui.notificationSound": "Notification sound",
     // Driver portal redesign
     "mp.drv.ui.gpsActive": "GPS active",
     "mp.drv.ui.gpsPaused": "GPS paused",
@@ -1863,6 +1864,7 @@ export const marketplaceMessages: PageMessages = {
   },
 
   sw: {
+    "mp.drv.ui.notificationSound": "Sauti ya arifa",
     // Driver portal redesign
     "mp.drv.ui.gpsActive": "GPS imewashwa",
     "mp.drv.ui.gpsPaused": "GPS imesitishwa",

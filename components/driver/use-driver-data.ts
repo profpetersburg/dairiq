@@ -1,7 +1,7 @@
 'use client';
 import { useCallback,useEffect,useRef,useState } from 'react';
 import { supabase } from '@/lib/supabase';
-import { fetchMyDriverProfile,fetchDriverQueue,fetchDeliverySettings,fetchDeliveryProof,fetchDriverKycDocuments,driverKycDocumentUrl,fetchDriverDeliveryHistory,fetchDriverAvailableBalance,fetchDriverEarningsSummary,type DeliveryDriver,type DriverQueueItem,type DeliverySettings,type DeliveryProof,type DriverKycDocument,type DeliveryHistoryItem,type DriverAvailableBalance,type DriverEarningsSummary,type AssignmentStatus,type DeliveryAssignment } from '@/lib/marketplace';
+import { fetchDriverQueue,fetchDeliverySettings,fetchDeliveryProof,fetchDriverKycDocuments,driverKycDocumentUrl,fetchDriverDeliveryHistory,fetchDriverAvailableBalance,fetchDriverEarningsSummary,type DeliveryDriver,type DriverQueueItem,type DeliverySettings,type DeliveryProof,type DriverKycDocument,type DeliveryHistoryItem,type DriverAvailableBalance,type DriverEarningsSummary,type AssignmentStatus,type DeliveryAssignment } from '@/lib/marketplace';
 import { isActive,sessionExpired,timeout } from './journey';
 import type { RequestPreferences,Invite } from './profile-panel';
 
@@ -36,7 +36,7 @@ export function useDriverData(userId:string,online:boolean) {
   if(!online){const saved=readCache(userId);if(saved.length)setQueue(saved);if(!current.current)setProfileState('failed');return}
   setRefreshing(true);
   try{
-    const profile=await timeout(fetchMyDriverProfile());if(version!==loadVersion.current)return;
+    const profile=await timeout(supabase.from('delivery_drivers').select('*').eq('user_id',userId).maybeSingle().then(({data,error})=>{if(error)throw error;return data as DeliveryDriver|null}));if(version!==loadVersion.current)return;
     if(profile&&profile.user_id!==userId)throw new Error('profile mismatch');
     setDriver(profile);current.current=profile;setProfileState('ready');clearError('profile');
     if(!profile){clearDriverCache(userId);setQueue([]);return}

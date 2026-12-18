@@ -23,6 +23,7 @@ import { ProfilePanel,type RequestPreferences } from '@/components/driver/profil
 import { isActive,isOffered,offerSeconds,nextAction,completionNeedsProof,weekStats,sessionExpired,type DriverAction,timeout } from '@/components/driver/journey';
 import { userFacingError } from '@/components/driver/proof-utils';
 import { DriverPayoutRequest } from '@/components/driver/payout-request';
+import { SupportChatWidget } from '@/components/support/support-chat-widget';
 import { PushNotifications } from '@/components/driver/push-notifications';
 import { playNotificationSound } from '@/lib/notification-sound';
 
@@ -90,7 +91,7 @@ export default function DriverPortalPage(){
    </nav>
    {errorKeys.length>0&&<div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm"><span>{t('mp.drv.ui.refreshFailed')}: {errorKeys.map(k=>t('mp.drv.ui.section.'+k)).join(', ')}</span><Button className="min-h-11 rounded-full" variant="outline" onClick={()=>void load()} disabled={!online||data.refreshing}>{t('mp.drv.ui.retry')}</Button></div>}
    {!verified&&<p role="status" className="mb-4 rounded-xl bg-warning/10 p-3 text-sm text-warning">{t('mp.drv.ui.verificationRequired')}</p>}
-   {(!verified||tab==='profile')?<><ProfilePanel driver={driver} preferences={data.preferences} invites={data.invites} documents={data.documents} media={data.media} online={online} verified={verified} busy={busy} onRange={setRange} onHome={setHome} onHomeward={setHomeward} onTracking={toggleTracking} onInvite={invite} onRefresh={()=>void load()} onViewDoc={viewDoc} onSignOut={()=>void recover()}/>{verified&&online&&<div className="mt-4"><PushNotifications/></div>}</>:
+   {(!verified||tab==='profile')?<><ProfilePanel driver={driver} preferences={data.preferences} invites={data.invites} documents={data.documents} media={data.media} online={online} verified={verified} busy={busy} onRange={setRange} onHome={setHome} onHomeward={setHomeward} onTracking={toggleTracking} onInvite={invite} onRefresh={()=>void load()} onViewDoc={viewDoc} onSignOut={()=>void recover()}/>{verified&&online&&<div className="mt-4"><PushNotifications/></div>}<SupportChatWidget/></>:
    tab==='earnings'?<div className="space-y-4"><EarningsChart history={data.history} balance={data.balance} currency={currency}/>{online&&<DriverPayoutRequest/>}</div>:
    tab==='history'?(data.history?<DriverHistory history={data.history}/>:<p role="status">{t('mp.drv.historyLoading')}</p>):
    <div className="grid gap-4 min-[960px]:grid-cols-[1.05fr_1fr]">

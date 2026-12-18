@@ -141,6 +141,7 @@ export function DriverProofSheet({ item, open, driverId, existing, online, onOpe
       }
 
       if (source) {
+        if (!SLIP_ACCEPT.split(',').includes(source.type) || (kind === 'photo' && !source.type.startsWith('image/'))) { setErrors({ [kind === 'photo' ? 'photo' : 'signature']: 'err.type' }); return; }
         if (source.size > MAX_PROOF_BYTES) { setErrors({ [kind === 'photo' ? 'photo' : 'signature']: 'err.size' }); setStatus(null); return; }
         let path = uploaded.current?.file === source ? uploaded.current.path : null;
         if (!path) {
@@ -195,7 +196,7 @@ export function DriverProofSheet({ item, open, driverId, existing, online, onOpe
               </p>
               {existing.recipient_name && <p className="mt-1 text-muted-foreground">{t('mp.sd.proofRecipient')}: {existing.recipient_name}</p>}
               {(existing.photo_path || existing.signature_path) && (
-                <button type="button" className="mt-1 min-h-touch font-medium text-primary hover:underline" onClick={() => onViewExisting(existing)}>
+                <button type="button" className="mt-1 min-h-11 font-medium text-primary hover:underline" onClick={() => onViewExisting(existing)}>
                   {t('mp.sd.viewProof')}
                 </button>
               )}
@@ -236,11 +237,11 @@ export function DriverProofSheet({ item, open, driverId, existing, online, onOpe
                 </>
               ) : null}
               <div className="grid grid-cols-2 gap-2">
-                <Button id={`${uid}-photo`} type="button" className="min-h-touch" variant={photoUrl ? 'outline' : 'default'} aria-invalid={Boolean(errors.photo)} onClick={() => cameraRef.current?.click()}>
+                <Button id={`${uid}-photo`} type="button" className="min-h-11" variant={photoUrl ? 'outline' : 'default'} aria-invalid={Boolean(errors.photo)} onClick={() => cameraRef.current?.click()}>
                   {photoUrl ? <RotateCcw className="mr-2 h-4 w-4" aria-hidden="true" /> : <Camera className="mr-2 h-4 w-4" aria-hidden="true" />}
                   {photoUrl ? tr('retake', 'Retake') : tr('takePhoto', 'Take photo')}
                 </Button>
-                <Button type="button" variant="outline" className="min-h-touch" onClick={() => galleryRef.current?.click()}>
+                <Button type="button" variant="outline" className="min-h-11" onClick={() => galleryRef.current?.click()}>
                   <ImagePlus className="mr-2 h-4 w-4" aria-hidden="true" />{tr('gallery', 'Choose photo')}
                 </Button>
               </div>
@@ -258,13 +259,13 @@ export function DriverProofSheet({ item, open, driverId, existing, online, onOpe
                 <div className="rounded-xl border border-border p-3 text-sm">
                   <p className="font-medium">{form.slip?.name}</p>
                   <p className="text-xs text-muted-foreground">{form.slip ? formatBytes(form.slip.size) : ''}</p>
-                  <button type="button" className="mt-1 min-h-touch font-medium text-primary hover:underline" onClick={() => patch({ sigMode: 'pad', slip: null })}>
+                  <button type="button" className="mt-1 min-h-11 font-medium text-primary hover:underline" onClick={() => patch({ sigMode: 'pad', slip: null })}>
                     {tr('usePad', 'Sign on the phone instead')}
                   </button>
                 </div>
               )}
               {form.sigMode === 'pad' && (
-                <label className="inline-flex min-h-touch cursor-pointer items-center gap-2 text-sm font-medium text-primary hover:underline">
+                <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium text-primary hover:underline">
                   <Upload className="h-4 w-4" aria-hidden="true" />{tr('uploadSlip', 'Or upload a signed slip')}
                   <input id={`${uid}-signature`} type="file" accept={SLIP_ACCEPT} className="sr-only" onChange={pickSlip} />
                 </label>
@@ -276,24 +277,24 @@ export function DriverProofSheet({ item, open, driverId, existing, online, onOpe
           {showName && (
             <div className="space-y-1.5">
               <Label htmlFor={`${uid}-name`}>{t('mp.drv.recipientName')}{nameRequired && <span aria-hidden="true" className="text-destructive"> *</span>}</Label>
-              <Input id={`${uid}-name`} className="min-h-touch" autoComplete="off" value={form.name} aria-invalid={Boolean(errors.name)} aria-describedby={errors.name ? `${uid}-name-err` : undefined} onChange={(e) => patch({ name: e.target.value })} />
+              <Input id={`${uid}-name`} className="min-h-11" autoComplete="off" value={form.name} aria-invalid={Boolean(errors.name)} aria-describedby={errors.name ? `${uid}-name-err` : undefined} onChange={(e) => patch({ name: e.target.value })} />
               {errors.name && <p id={`${uid}-name-err`} role="alert" className="text-sm text-destructive">{err(errors.name)}</p>}
             </div>
           )}
 
           {showName && (
             <details open={errors.phone?true:undefined} className="group rounded-xl border border-border px-3">
-              <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between text-sm font-medium [&::-webkit-details-marker]:hidden">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between text-sm font-medium [&::-webkit-details-marker]:hidden">
                 {tr('more', 'More details (optional)')}
               </summary>
               <div className="space-y-3 pb-3">
                 <div className="space-y-1.5">
                   <Label htmlFor={`${uid}-rel`}>{t('mp.drv.recipientRelationship')}</Label>
-                  <Input id={`${uid}-rel`} className="min-h-touch" placeholder={t('mp.drv.recipientRelationshipPlaceholder')} value={form.relationship} onChange={(e) => patch({ relationship: e.target.value })} />
+                  <Input id={`${uid}-rel`} className="min-h-11" placeholder={t('mp.drv.recipientRelationshipPlaceholder')} value={form.relationship} onChange={(e) => patch({ relationship: e.target.value })} />
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor={`${uid}-phone`}>{t('mp.drv.recipientPhone')}</Label>
-                  <Input id={`${uid}-phone`} className="min-h-touch" inputMode="tel" autoComplete="off" value={form.phone} aria-invalid={Boolean(errors.phone)} aria-describedby={errors.phone ? `${uid}-phone-err` : undefined} onChange={(e) => patch({ phone: e.target.value })} />
+                  <Input id={`${uid}-phone`} className="min-h-11" inputMode="tel" autoComplete="off" value={form.phone} aria-invalid={Boolean(errors.phone)} aria-describedby={errors.phone ? `${uid}-phone-err` : undefined} onChange={(e) => patch({ phone: e.target.value })} />
                   {errors.phone && <p id={`${uid}-phone-err`} role="alert" className="text-sm text-destructive">{err(errors.phone)}</p>}
                 </div>
               </div>
