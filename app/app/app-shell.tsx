@@ -248,10 +248,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   // Driver-only accounts are restricted to their delivery portal and settings.
   useEffect(() => {
-    if (!isDriverOnlyAccount) return;
-    if (pathname === '/app/driver' || pathname === '/app/settings' || pathname.startsWith('/app/settings/')) return;
+    if (!isDriverOnlyAccount || (twoFactorRequired && !twoFactorVerified)) return;
+    if (pathname === '/app/driver' || pathname === '/app/verify-2fa') return;
+    if (pathname === '/app/settings/driver-profile' || pathname === '/app/driver/verification' || (pathname === '/app/settings' && window.location.hash === '#driver-profile')) {
+      router.replace('/app/driver?view=verification');
+      return;
+    }
+    if (pathname === '/app/settings') { router.replace('/app/driver?view=account'); return; }
+    if (pathname.startsWith('/app/settings/')) return;
     router.replace('/app/driver');
-  }, [isDriverOnlyAccount, pathname, router]);
+  }, [isDriverOnlyAccount, pathname, router, twoFactorRequired, twoFactorVerified]);
 
   // Veterinarian-only accounts are scoped to the vet portal, onboarding and
   // settings: redirect every other app route to their vet home.
@@ -308,6 +314,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       return <div className="min-h-screen bg-background p-4 sm:p-6">{children}</div>;
     }
     return <SubscriptionRestrictionScreen subscription={subscription} />;
+  }
+
+  // The dedicated driver workspace owns its header and four tabs. Keep the
+  // authentication, role and subscription gates above it, and retain the
+  // app-wide job listener and notifications without a second navigation bar.
+  if (isDriverOnlyAccount && pathname === '/app/driver') {
+    return <div className="min-h-screen bg-background">
+      <Toaster richColors position="top-center" />
+      <DriverJobRequestListener enabled={isDriver} soundEnabled={notificationSoundEnabled} />
+      {children}
+    </div>;
   }
 
   const roleBadge = role ? roleBadgeConfig[role] : null;

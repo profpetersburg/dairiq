@@ -1,0 +1,55 @@
+name: Driver portal staging checks
+on:
+  pull_request:
+    branches: [staging]
+    paths:
+      - 'app/app/driver/**'
+      - 'app/app/app-shell.tsx'
+      - 'app/app/settings/**'
+      - 'app/app/platform/marketplace/drivers-tab.tsx'
+      - 'components/account/account-security-settings.tsx'
+      - 'components/driver/**'
+      - 'lib/i18n/pages/marketplace.ts'
+      - 'tests/driver/**'
+      - '.github/workflows/driver-portal-staging.yml'
+  push:
+    branches: [staging]
+    paths:
+      - 'app/app/driver/**'
+      - 'app/app/app-shell.tsx'
+      - 'app/app/settings/**'
+      - 'app/app/platform/marketplace/drivers-tab.tsx'
+      - 'components/account/account-security-settings.tsx'
+      - 'components/driver/**'
+      - 'lib/i18n/pages/marketplace.ts'
+      - 'tests/driver/**'
+      - '.github/workflows/driver-portal-staging.yml'
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-not-a-real-key
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Driver workflow tests
+        run: node --experimental-strip-types --test tests/driver/*.test.mjs
+      - name: TypeScript
+        run: npm run typecheck
+      - name: Driver lint
+        run: npx eslint app/app/driver/page.tsx app/app/app-shell.tsx components/driver components/account/account-security-settings.tsx app/app/settings/page.tsx app/app/platform/marketplace/drivers-tab.tsx lib/i18n/pages/marketplace.ts
+      - name: Production build (no deployment)
+        run: npm run build
+      - name: Mobile Chrome slider interaction
+        run: node --test tests/driver/action-slider-browser.mjs
+      - name: Mobile Chrome private profile photos
+        run: node --test tests/driver/profile-photo-browser.mjs
