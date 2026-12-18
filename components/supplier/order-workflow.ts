@@ -75,7 +75,7 @@ export type DashboardOrder = Pick<MarketplaceOrder,
   'supplier_payable' | 'created_at'>;
 type SalesOrder = Pick<DashboardOrder, 'status' | 'created_at' | 'supplier_payable'>;
 
-const salesStatuses: ReadonlySet<OrderStatus> = new Set([
+const salesStatuses: ReadonlySet<OrderStatus> = new Set<OrderStatus>([
   'PAID', 'ACCEPTED', 'PREPARING', 'DISPATCHED', 'OUT_FOR_DELIVERY', 'DELIVERED',
 ]);
 
