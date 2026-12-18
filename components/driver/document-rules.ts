@@ -27,7 +27,7 @@ export function latestDocuments<T extends Pick<DriverKycDocument,'id'|'document_
     const list = result.get(doc.document_type) ?? [];
     list.push(doc); result.set(doc.document_type,list);
   }
-  for (const list of result.values()) list.sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)||b.id.localeCompare(a.id));
+  result.forEach(list=>list.sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)||b.id.localeCompare(a.id)));
   return result;
 }
 export function submittedAfterReview(createdAt: string, verifiedAt: string | null) {

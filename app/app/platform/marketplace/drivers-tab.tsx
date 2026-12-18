@@ -41,6 +41,7 @@ export default function MarketplaceDriversTab() {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [updatedDrivers,setUpdatedDrivers]=useState<Set<string>|null>(null);
+  const [reviewCutoffs,setReviewCutoffs]=useState<Map<string,string>>(new Map());
 
   const [reviewing, setReviewing] = useState<DriverReviewRow | null>(null);
   const [notes, setNotes] = useState('');
@@ -57,19 +58,35 @@ export default function MarketplaceDriversTab() {
       const reviewRows=await fetchDriverReviewQueue();setRows(reviewRows);
       // Only metadata is needed to find new uploads; no storage URLs or document bodies.
       try{
-        const candidates=reviewRows.filter(r=>r.verification_status==='VERIFIED'&&r.verified_at);
+        const candidates=reviewRows.filter(r=>r.verification_status!=='PENDING_VERIFICATION');
         const updated=new Set<string>();
+        const cutoffs=new Map<string,string>();
         for(let i=0;i<candidates.length;i+=100){
           const chunk=candidates.slice(i,i+100);
-          const times=new Map(chunk.map(r=>[r.driver_id,r.verified_at]));
-          const fromDate=chunk.map(r=>r.verified_at!).sort()[0];
+          const ids=chunk.map(r=>r.driver_id);
+          // The last explicit administrator decision is the cutoff, including rejected,
+          // suspended or expired drivers who have never been approved. Verified-at is
+          // the fallback for older records without a corresponding audit event.
+          const times=new Map<string,string>();
+          for(const row of chunk)if(row.verified_at)times.set(row.driver_id,row.verified_at);
           for(let offset=0;;offset+=1000){
-            const {data,error}=await supabase.from('driver_kyc_documents').select('driver_id,created_at').in('driver_id',chunk.map(r=>r.driver_id)).gt('created_at',fromDate).order('created_at',{ascending:true}).order('id',{ascending:true}).range(offset,offset+999);
+            const {data,error}=await supabase.from('marketplace_audit_events').select('entity_id,created_at').eq('action','DRIVER_VERIFICATION_CHANGED').eq('entity_type','delivery_driver').in('entity_id',ids).order('created_at',{ascending:false}).order('id',{ascending:false}).range(offset,offset+999);
+            if(error)throw error;
+            for(const event of data??[]){const prev=times.get(event.entity_id);if(!prev||Date.parse(event.created_at)>Date.parse(prev))times.set(event.entity_id,event.created_at)}
+            if(!data||data.length<1000)break;
+          }
+          times.forEach((time,id)=>cutoffs.set(id,time));
+          const withCutoff=ids.filter(id=>times.has(id));
+          if(!withCutoff.length)continue;
+          const fromDate=Array.from(times.values()).sort((a,b)=>Date.parse(a)-Date.parse(b))[0];
+          for(let offset=0;;offset+=1000){
+            const {data,error}=await supabase.from('driver_kyc_documents').select('driver_id,created_at').in('driver_id',withCutoff).gt('created_at',fromDate).order('created_at',{ascending:true}).order('id',{ascending:true}).range(offset,offset+999);
             if(error)throw error;
             for(const doc of data??[])if(submittedAfterReview(doc.created_at,times.get(doc.driver_id)??null))updated.add(doc.driver_id);
             if(!data||data.length<1000)break;
           }
         }
+        setReviewCutoffs(cutoffs);
         setUpdatedDrivers(updated);
       }catch{setUpdatedDrivers(null)}
     } catch {
@@ -393,7 +410,7 @@ export default function MarketplaceDriversTab() {
                     {reviewDocuments.map((doc) => (
                       <div key={doc.id} className="space-y-2 rounded-md border border-border p-3">
                         <div className="flex items-center justify-between gap-2">
-                          <div className="min-w-0 text-xs"><p className="font-semibold break-words">{t('mp.drv.ui.doc.'+doc.document_type)}</p><p className="text-muted-foreground">{formatDate(doc.created_at)} · {latestDocuments(reviewDocuments).get(doc.document_type)?.[0]?.id===doc.id?t('mp.drv.docs.latestVersion'):t('mp.drv.docs.previousVersion')}</p>{submittedAfterReview(doc.created_at,reviewing.verified_at)&&<Badge variant="outline" className="mt-1 border-warning text-warning">{t('mp.drv.docs.newSubmission')}</Badge>}</div>
+                          <div className="min-w-0 text-xs"><p className="font-semibold break-words">{t('mp.drv.ui.doc.'+doc.document_type)}</p><p className="text-muted-foreground">{formatDate(doc.created_at)} · {latestDocuments(reviewDocuments).get(doc.document_type)?.[0]?.id===doc.id?t('mp.drv.docs.latestVersion'):t('mp.drv.docs.previousVersion')}</p>{submittedAfterReview(doc.created_at,reviewCutoffs.get(reviewing.driver_id)??reviewing.verified_at)&&<Badge variant="outline" className="mt-1 border-warning text-warning">{t('mp.drv.docs.newSubmission')}</Badge>}</div>
                           {doc.signedUrl ? (
                             <a href={doc.signedUrl} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-primary hover:underline">
                               View <ExternalLink className="h-3 w-3" />
@@ -461,7 +478,7 @@ export default function MarketplaceDriversTab() {
                     {t('mp.dvr.reject')}
                   </Button>
                 )}
-                {reviewing.verification_status === 'VERIFIED' && reviewDocuments.some(doc=>submittedAfterReview(doc.created_at,reviewing.verified_at)) && <Button disabled={!!busy||documentsLoading} onClick={()=>decide('VERIFIED')}><ShieldCheck className="mr-2 h-4 w-4"/>{t('mp.drv.docs.adminConfirm')}</Button>}
+                {reviewing.verification_status === 'VERIFIED' && reviewDocuments.some(doc=>submittedAfterReview(doc.created_at,reviewCutoffs.get(reviewing.driver_id)??reviewing.verified_at)) && <Button disabled={!!busy||documentsLoading} onClick={()=>decide('VERIFIED')}><ShieldCheck className="mr-2 h-4 w-4"/>{t('mp.drv.docs.adminConfirm')}</Button>}
                 {reviewing.verification_status === 'PENDING_VERIFICATION' ? (
                   <Button disabled={!!busy} onClick={() => decide('VERIFIED')}>
                     {busy === 'VERIFIED' ? (
