@@ -167,7 +167,7 @@ export function DriverHomeMap({
           <div className="absolute bottom-3 left-3 right-3 flex items-start gap-2 rounded-xl border border-border/60 bg-background/95 p-3 shadow-lg backdrop-blur sm:bottom-4 sm:left-4 sm:right-auto sm:max-w-sm">
             <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
             <div className="min-w-0">
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Next stop</p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Next stop</p>
               <p className="truncate text-sm font-semibold">{destinationLabel}</p>
             </div>
             {directionsUrl && (
@@ -184,7 +184,7 @@ export function DriverHomeMap({
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><MapPin className="h-4 w-4" /></span>
             <div className="min-w-0">
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-primary">Current journey leg</p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-primary">Current journey leg</p>
               <p className="truncate text-sm font-semibold">{destinationLabel}</p>
             </div>
           </div>
@@ -192,7 +192,7 @@ export function DriverHomeMap({
             {directDistanceKm != null && (
               <div className="text-right">
                 <p className="text-lg font-bold tabular-nums">{directDistanceKm < 1 ? `${Math.round(directDistanceKm * 1000)} m` : `${directDistanceKm.toFixed(1)} km`}</p>
-                <p className="text-[10px] text-muted-foreground">Direct distance</p>
+                <p className="text-xs text-muted-foreground">Direct distance</p>
               </div>
             )}
             {directionsUrl && (

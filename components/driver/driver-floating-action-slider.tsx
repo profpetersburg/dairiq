@@ -53,9 +53,9 @@ export function DriverFloatingActionSlider({
       <div className="mx-auto max-w-xl rounded-2xl border border-primary/20 bg-background/95 p-3 shadow-[0_12px_40px_rgba(0,0,0,0.22)] backdrop-blur-md">
         <div className="mb-2 flex items-center justify-between gap-3 px-1">
           <div className="min-w-0">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-primary">Next delivery event</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">Next delivery event</p>
             <p className="truncate text-sm font-semibold">{label}</p>
-            <p className="text-[11px] text-muted-foreground">{orderNumber}</p>
+            <p className="text-xs text-muted-foreground">{orderNumber}</p>
           </div>
           <Truck className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
         </div>
@@ -107,7 +107,7 @@ export function DriverFloatingActionSlider({
         </div>
 
         <div className="mt-1.5 flex items-center justify-between gap-3 px-1">
-          <p className="text-[10px] text-muted-foreground">Swipe the control to complete this event</p>
+          <p className="text-xs text-muted-foreground">Swipe the control to complete this event</p>
           <button
             type="button"
             className="shrink-0 text-xs font-semibold text-primary underline-offset-2 hover:underline disabled:opacity-50"
