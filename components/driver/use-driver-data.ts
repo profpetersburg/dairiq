@@ -62,6 +62,13 @@ export function useDriverData(userId:string,online:boolean) {
    queueVersion.current++;
    setQueue(prev=>{const rows=(prev??[]).map(r=>r.assignment_id===id?{...r,assignment_status:status,journey_stage:stage??r.journey_stage}:r);cache(userId,rows);return rows})
  };
+ const addDocument=(doc:DriverKycDocument)=>{
+   setDocuments(prev=>[...(prev??[]).filter(d=>d.id!==doc.id),doc]);
+   if(doc.document_type==='driver-selfie'||doc.document_type==='vehicle-photo'){
+     const key=doc.document_type==='driver-selfie'?'selfie':'vehicle';
+     void driverKycDocumentUrl(doc.storage_path).then(url=>setMedia(prev=>({...prev,[key]:url}))).catch(()=>{});
+   }
+ };
  const patchProof=(proof:DeliveryProof)=>{queueVersion.current++;setProofs(prev=>new Map(prev).set(proof.assignment_id,proof));setQueue(prev=>{const rows=prev?.map(r=>r.assignment_id===proof.assignment_id?{...r,has_proof:true}:r)??prev;if(rows)cache(userId,rows);return rows})};
- return {driver,setDriver,profileState,queue,setQueue,patchAssignment,settings,proofs,patchProof,preferences,setPreferences,invites,documents,media,history,balance,summary,errors,expired,refreshing,load,refreshQueue,refreshEarnings,markError};
+ return {driver,setDriver,profileState,queue,setQueue,patchAssignment,settings,proofs,patchProof,preferences,setPreferences,invites,documents,addDocument,media,history,balance,summary,errors,expired,refreshing,load,refreshQueue,refreshEarnings,markError};
 }

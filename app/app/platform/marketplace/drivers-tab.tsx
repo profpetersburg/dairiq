@@ -20,10 +20,12 @@ import {
   type DriverReviewRow, type DriverVerificationStatus, type DriverKycDocument,
 } from '@/lib/marketplace';
 import { cn } from '@/lib/utils';
+import { supabase } from '@/lib/supabase';
+import { latestDocuments, submittedAfterReview } from '@/components/driver/document-rules';
 
-type Filter = 'PENDING_VERIFICATION' | 'VERIFIED' | 'SUSPENDED' | 'ALL';
+type Filter = 'PENDING_VERIFICATION' | 'UPDATED_DOCUMENTS' | 'VERIFIED' | 'SUSPENDED' | 'ALL';
 
-const FILTERS: Filter[] = ['PENDING_VERIFICATION', 'VERIFIED', 'SUSPENDED', 'ALL'];
+const FILTERS: Filter[] = ['PENDING_VERIFICATION', 'UPDATED_DOCUMENTS', 'VERIFIED', 'SUSPENDED', 'ALL'];
 
 /**
  * Platform review of drivers. A registered driver is inert until this screen verifies
@@ -38,6 +40,7 @@ export default function MarketplaceDriversTab() {
   const [rows, setRows] = useState<DriverReviewRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  const [updatedDrivers,setUpdatedDrivers]=useState<Set<string>|null>(null);
 
   const [reviewing, setReviewing] = useState<DriverReviewRow | null>(null);
   const [notes, setNotes] = useState('');
@@ -49,8 +52,26 @@ export default function MarketplaceDriversTab() {
   const load = useCallback(async () => {
     setLoading(true);
     setFailed(false);
+    setUpdatedDrivers(null);
     try {
-      setRows(await fetchDriverReviewQueue());
+      const reviewRows=await fetchDriverReviewQueue();setRows(reviewRows);
+      // Only metadata is needed to find new uploads; no storage URLs or document bodies.
+      try{
+        const candidates=reviewRows.filter(r=>r.verification_status==='VERIFIED'&&r.verified_at);
+        const updated=new Set<string>();
+        for(let i=0;i<candidates.length;i+=100){
+          const chunk=candidates.slice(i,i+100);
+          const times=new Map(chunk.map(r=>[r.driver_id,r.verified_at]));
+          const fromDate=chunk.map(r=>r.verified_at!).sort()[0];
+          for(let offset=0;;offset+=1000){
+            const {data,error}=await supabase.from('driver_kyc_documents').select('driver_id,created_at').in('driver_id',chunk.map(r=>r.driver_id)).gt('created_at',fromDate).order('created_at',{ascending:true}).order('id',{ascending:true}).range(offset,offset+999);
+            if(error)throw error;
+            for(const doc of data??[])if(submittedAfterReview(doc.created_at,times.get(doc.driver_id)??null))updated.add(doc.driver_id);
+            if(!data||data.length<1000)break;
+          }
+        }
+        setUpdatedDrivers(updated);
+      }catch{setUpdatedDrivers(null)}
     } catch {
       setFailed(true);
       setRows([]);
@@ -71,7 +92,9 @@ export default function MarketplaceDriversTab() {
   const visible = useMemo(() => {
     const needle = search.trim().toLowerCase();
     return rows.filter((r) => {
-      if (filter === 'SUSPENDED') {
+      if (filter === 'UPDATED_DOCUMENTS') {
+        if(!updatedDrivers?.has(r.driver_id))return false;
+      } else if (filter === 'SUSPENDED') {
         if (!['SUSPENDED', 'REJECTED', 'EXPIRED'].includes(r.verification_status)) return false;
       } else if (filter !== 'ALL' && r.verification_status !== filter) return false;
       if (!needle) return true;
@@ -79,12 +102,12 @@ export default function MarketplaceDriversTab() {
         .filter(Boolean)
         .some((v) => String(v).toLowerCase().includes(needle));
     });
-  }, [rows, filter, search]);
+  }, [rows, filter, search, updatedDrivers]);
 
   const openReview = async (row: DriverReviewRow) => {
     setReviewing(row);
     setNotes(row.verification_notes ?? '');
-    setExpiry('');
+    setExpiry(row.verification_status==='VERIFIED'&&row.verification_expires_at?row.verification_expires_at.slice(0,10):'');
     setReviewDocuments([]);
     setDocumentsLoading(true);
     try {
@@ -93,7 +116,7 @@ export default function MarketplaceDriversTab() {
         ...doc,
         signedUrl: await driverKycDocumentUrl(doc.storage_path),
       })));
-      setReviewDocuments(withUrls);
+      setReviewDocuments(Array.from(latestDocuments(withUrls).values()).flat());
     } catch {
       toast.error('Could not load driver verification documents.');
     } finally {
@@ -113,7 +136,7 @@ export default function MarketplaceDriversTab() {
         driverId: reviewing.driver_id,
         status,
         notes: notes.trim() || undefined,
-        expiresAt: status === 'VERIFIED' && expiry ? new Date(expiry).toISOString() : null,
+        expiresAt: status === 'VERIFIED' ? expiry && expiry!==reviewing.verification_expires_at?.slice(0,10) ? new Date(expiry).toISOString() : reviewing.verification_status==='VERIFIED'?reviewing.verification_expires_at:expiry?new Date(expiry).toISOString():null : null,
       });
     } catch {
       setBusy(null);
@@ -172,11 +195,13 @@ export default function MarketplaceDriversTab() {
         </Card>
       )}
 
+      {updatedDrivers===null&&!failed&&<p role="status" className="text-sm text-warning">{t('mp.drv.docs.adminLoadFailed')}</p>}
+      {!!updatedDrivers?.size&&filter!=='UPDATED_DOCUMENTS'&&<Button variant="outline" className="min-h-11" onClick={()=>setFilter('UPDATED_DOCUMENTS')}>{t('mp.drv.docs.adminUpdated')} ({updatedDrivers.size})</Button>}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="flex flex-1 gap-1 overflow-x-auto rounded-lg border border-border p-1">
           {FILTERS.map((key) => {
             const badge =
-              key === 'ALL'
+              key === 'UPDATED_DOCUMENTS' ? updatedDrivers?.size??'—' : key === 'ALL'
                 ? rows.length
                 : key === 'SUSPENDED'
                   ? counts.SUSPENDED + counts.REJECTED + counts.EXPIRED
@@ -186,6 +211,7 @@ export default function MarketplaceDriversTab() {
                 key={key}
                 type="button"
                 onClick={() => setFilter(key)}
+                disabled={key==='UPDATED_DOCUMENTS'&&updatedDrivers===null}
                 className={cn(
                   'flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
                   filter === key
@@ -193,7 +219,7 @@ export default function MarketplaceDriversTab() {
                     : 'text-muted-foreground hover:bg-muted'
                 )}
               >
-                {key === 'ALL' ? t('mp.dvr.filterAll') : t(`mp.drv.verification.${key}`)}
+                {key === 'UPDATED_DOCUMENTS'? t('mp.drv.docs.adminUpdated'):key === 'ALL' ? t('mp.dvr.filterAll') : t(`mp.drv.verification.${key}`)}
                 <span className="tabular-nums opacity-70">{badge}</span>
               </button>
             );
@@ -367,7 +393,7 @@ export default function MarketplaceDriversTab() {
                     {reviewDocuments.map((doc) => (
                       <div key={doc.id} className="space-y-2 rounded-md border border-border p-3">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="min-w-0 truncate text-xs font-medium">{doc.document_type.replace(/-/g, ' ')}</span>
+                          <div className="min-w-0 text-xs"><p className="font-semibold break-words">{t('mp.drv.ui.doc.'+doc.document_type)}</p><p className="text-muted-foreground">{formatDate(doc.created_at)} · {latestDocuments(reviewDocuments).get(doc.document_type)?.[0]?.id===doc.id?t('mp.drv.docs.latestVersion'):t('mp.drv.docs.previousVersion')}</p>{submittedAfterReview(doc.created_at,reviewing.verified_at)&&<Badge variant="outline" className="mt-1 border-warning text-warning">{t('mp.drv.docs.newSubmission')}</Badge>}</div>
                           {doc.signedUrl ? (
                             <a href={doc.signedUrl} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-primary hover:underline">
                               View <ExternalLink className="h-3 w-3" />
@@ -435,6 +461,7 @@ export default function MarketplaceDriversTab() {
                     {t('mp.dvr.reject')}
                   </Button>
                 )}
+                {reviewing.verification_status === 'VERIFIED' && reviewDocuments.some(doc=>submittedAfterReview(doc.created_at,reviewing.verified_at)) && <Button disabled={!!busy||documentsLoading} onClick={()=>decide('VERIFIED')}><ShieldCheck className="mr-2 h-4 w-4"/>{t('mp.drv.docs.adminConfirm')}</Button>}
                 {reviewing.verification_status === 'PENDING_VERIFICATION' ? (
                   <Button disabled={!!busy} onClick={() => decide('VERIFIED')}>
                     {busy === 'VERIFIED' ? (

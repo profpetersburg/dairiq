@@ -248,10 +248,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   // Driver-only accounts are restricted to their delivery portal and settings.
   useEffect(() => {
-    if (!isDriverOnlyAccount) return;
-    if (pathname === '/app/driver' || pathname === '/app/settings' || pathname.startsWith('/app/settings/')) return;
+    if (!isDriverOnlyAccount || (twoFactorRequired && !twoFactorVerified)) return;
+    if (pathname === '/app/driver' || pathname === '/app/verify-2fa') return;
+    if (pathname === '/app/settings/driver-profile' || pathname === '/app/driver/verification' || (pathname === '/app/settings' && window.location.hash === '#driver-profile')) {
+      router.replace('/app/driver?view=verification');
+      return;
+    }
+    if (pathname === '/app/settings') { router.replace('/app/driver?view=account'); return; }
+    if (pathname.startsWith('/app/settings/')) return;
     router.replace('/app/driver');
-  }, [isDriverOnlyAccount, pathname, router]);
+  }, [isDriverOnlyAccount, pathname, router, twoFactorRequired, twoFactorVerified]);
 
   // Veterinarian-only accounts are scoped to the vet portal, onboarding and
   // settings: redirect every other app route to their vet home.

@@ -1,12 +1,12 @@
 'use client';
 import { useCallback,useEffect,useMemo,useRef,useState } from 'react';
-import { Truck,Wallet,History,User,CheckCircle2,AlertTriangle,Loader2 } from 'lucide-react';
+import { Truck,Wallet,History,User,CheckCircle2,AlertTriangle,Loader2,ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { usePreferences } from '@/lib/preferences-context';
 import { useAuth } from '@/lib/auth-context';
 import { supabase } from '@/lib/supabase';
-import { driverRespondToAssignment,updateDriverProfile,driverKycDocumentUrl,deliveryProofUrl,formatMoney,type DriverQueueItem,type DriverKycDocument,type DeliveryProof } from '@/lib/marketplace';
+import { driverRespondToAssignment,updateDriverProfile,deliveryProofUrl,formatMoney,type DriverQueueItem,type DeliveryProof } from '@/lib/marketplace';
 import { useDriverData,clearDriverCache } from '@/components/driver/use-driver-data';
 import { useDriverLocation } from '@/components/driver/use-driver-location';
 import { DriverRegistration } from '@/components/driver/registration';
@@ -19,6 +19,8 @@ import { ActionSlider } from '@/components/driver/action-slider';
 import { DriverProofSheet } from '@/components/driver/proof-sheet';
 import { ProblemSheet } from '@/components/driver/problem-sheet';
 import { EarningsChart,DriverHistory } from '@/components/driver/earnings-chart';
+import { AccountSecuritySettings } from '@/components/account/account-security-settings';
+import { VerificationPanel } from '@/components/driver/verification-panel';
 import { ProfilePanel,type RequestPreferences } from '@/components/driver/profile-panel';
 import { isActive,isOffered,offerSeconds,nextAction,completionNeedsProof,weekStats,sessionExpired,type DriverAction,timeout } from '@/components/driver/journey';
 import { userFacingError } from '@/components/driver/proof-utils';
@@ -31,6 +33,7 @@ const tabs=[['jobs',Truck,'tabJobs'],['earnings',Wallet,'tabEarnings'],['history
 type Tab=typeof tabs[number][0];
 export default function DriverPortalPage(){
  const {t,notificationSoundEnabled}=usePreferences();const {user,signOut}=useAuth();
+ const [profileView,setProfileView]=useState<'overview'|'account'|'verification'>('overview');
  const [online,setOnline]=useState(true);const [tab,setTab]=useState<Tab>('jobs');const [busy,setBusy]=useState(false);const lock=useRef(false);
  const [proofItem,setProofItem]=useState<DriverQueueItem|null>(null);const [proofOpen,setProofOpen]=useState(false);
  const [problem,setProblem]=useState<'delay'|'fail'|null>(null);const [receipt,setReceipt]=useState<DriverQueueItem|null>(null);
@@ -72,9 +75,11 @@ export default function DriverPortalPage(){
  const setHomeward=(v:boolean)=>void exclusive(async()=>{const {data:updated,error}=await supabase.rpc('update_my_driver_request_preferences',{p_homeward_enabled:v});if(error)throw error;data.setPreferences(updated as RequestPreferences);toast.success(t('mp.drv.ui.homeUpdated'))});
  const invite=(id:string,accept:boolean)=>void exclusive(async()=>{const {error}=await supabase.rpc('respond_to_driver_invite',{p_relationship_id:id,p_accept:accept,p_reason:null});if(error)throw error;toast.success(t(accept?'mp.drv.inviteAccepted':'mp.drv.inviteDeclined'));void load()});
  const submitProblem=async(reason:string,details:string,minutes:number)=>{if(!active)return false;if(problem==='fail')return act(active,'FAIL',t('mp.drv.ui.reason.'+reason)+(details?' — '+details:''));return exclusive(async()=>{const {error}=await supabase.rpc('submit_delivery_delay_claim',{p_assignment_id:active.assignment_id,p_claim_type:reason,p_delay_minutes:minutes,p_notes:details,p_latitude:null,p_longitude:null});if(error)throw error;toast.success(t('mp.drv.ui.reportSent'))})};
- const viewDoc=async(doc:DriverKycDocument)=>{try{const url=await driverKycDocumentUrl(doc.storage_path);if(!url)throw new Error();window.open(url,'_blank','noopener,noreferrer')}catch(e){reportError(e)}};
  const viewProof=async(p:DeliveryProof)=>{try{const url=await deliveryProofUrl(p.photo_path??p.signature_path);if(!url)throw new Error();window.open(url,'_blank','noopener,noreferrer')}catch(e){reportError(e)}};
- const setSection=(next:Tab)=>{setTab(next);window.scrollTo({top:0,behavior:'auto'})};
+ const setSection=(next:Tab)=>{setTab(next);setProfileView('overview');window.scrollTo({top:0,behavior:'auto'})};
+ const openProfileView=(view:'overview'|'account'|'verification')=>{setTab('profile');setProfileView(view);window.scrollTo({top:0,behavior:'auto'})};
+ const openDocuments=()=>{openProfileView('overview');window.setTimeout(()=>document.getElementById('driver-documents')?.scrollIntoView({behavior:'smooth',block:'start'}),100)};
+ useEffect(()=>{const view=new URLSearchParams(window.location.search).get('view');if(view==='account'||view==='verification'){setTab('profile');setProfileView(view)}},[]);
  if(data.expired)return <div className="mx-auto max-w-lg p-5"><section role="alert" className="space-y-3 rounded-2xl border bg-card p-5"><AlertTriangle className="text-warning"/><h1 className="font-display text-xl font-bold">{t('mp.drv.ui.sessionExpired')}</h1><Button onClick={()=>void recover()}>{t('mp.drv.ui.signInAgain')}</Button></section></div>;
  if(!driver&&data.profileState==='loading')return <div role="status" className="flex items-center justify-center gap-2 py-20"><Loader2 className="animate-spin"/>{t('mp.drv.ui.loading')}</div>;
  if(!driver&&data.profileState==='failed')return <div className="mx-auto max-w-lg space-y-3 p-5" role="alert"><h1 className="font-display text-xl font-bold">{t('mp.drv.ui.profileFailed')}</h1><Button onClick={()=>void load()} disabled={!online}>{t('mp.drv.ui.retry')}</Button><Button variant="outline" onClick={()=>void recover()} className="ml-2">{t('mp.drv.ui.signInAgain')}</Button></div>;
@@ -91,7 +96,7 @@ export default function DriverPortalPage(){
    </nav>
    {errorKeys.length>0&&<div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm"><span>{t('mp.drv.ui.refreshFailed')}: {errorKeys.map(k=>t('mp.drv.ui.section.'+k)).join(', ')}</span><Button className="min-h-11 rounded-full" variant="outline" onClick={()=>void load()} disabled={!online||data.refreshing}>{t('mp.drv.ui.retry')}</Button></div>}
    {!verified&&<p role="status" className="mb-4 rounded-xl bg-warning/10 p-3 text-sm text-warning">{t('mp.drv.ui.verificationRequired')}</p>}
-   {(!verified||tab==='profile')?<><ProfilePanel driver={driver} preferences={data.preferences} invites={data.invites} documents={data.documents} media={data.media} online={online} verified={verified} busy={busy} onRange={setRange} onHome={setHome} onHomeward={setHomeward} onTracking={toggleTracking} onInvite={invite} onRefresh={()=>void load()} onViewDoc={viewDoc} onSignOut={()=>void recover()}/>{verified&&online&&<div className="mt-4"><PushNotifications/></div>}<SupportChatWidget/></>:
+   {(!verified||tab==='profile')?profileView==='account'?<div className="mx-auto max-w-3xl space-y-4 [&_button]:min-h-11"><Button variant="ghost" className="min-h-11 rounded-full" onClick={()=>openProfileView('overview')}><ArrowLeft className="mr-2 h-4 w-4"/>{t('mp.drv.review.back')}</Button><h1 className="font-display text-xl font-bold">{t('mp.drv.ui.accountSettings')}</h1><AccountSecuritySettings driverStyle onSignOut={recover}/><SupportChatWidget/></div>:profileView==='verification'?<><VerificationPanel driver={driver} documents={data.documents} onBack={()=>openProfileView('overview')} onDocuments={openDocuments}/><SupportChatWidget/></>:<><ProfilePanel driver={driver} preferences={data.preferences} invites={data.invites} documents={data.documents} media={data.media} online={online} verified={verified} busy={busy} onRange={setRange} onHome={setHome} onHomeward={setHomeward} onTracking={toggleTracking} onInvite={invite} onRefresh={()=>void load()} onUploaded={data.addDocument} onAccount={()=>openProfileView('account')} onVerification={()=>openProfileView('verification')} onSignOut={()=>void recover()}/>{verified&&online&&<div className="mt-4"><PushNotifications/></div>}<SupportChatWidget/></>:
    tab==='earnings'?<div className="space-y-4"><EarningsChart history={data.history} balance={data.balance} currency={currency}/>{online&&<DriverPayoutRequest/>}</div>:
    tab==='history'?(data.history?<DriverHistory history={data.history}/>:<p role="status">{t('mp.drv.historyLoading')}</p>):
    <div className="grid gap-4 min-[960px]:grid-cols-[1.05fr_1fr]">
