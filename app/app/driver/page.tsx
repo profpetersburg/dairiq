@@ -4,8 +4,8 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bike, Loader2, AlertTriangle, MapPin, Package, Phone, Truck,
-  Navigation, ShieldCheck, Camera, FileSignature, CheckCircle2, Clock,
-  ChevronDown, ChevronUp, Upload, LocateFixed, Star, Power, Wallet, History, Bell, RefreshCw,
+  Navigation, ShieldCheck, Camera, CheckCircle2, Clock,
+  Upload, LocateFixed, Star, Power, Wallet, History, Bell, RefreshCw,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -27,12 +27,11 @@ import {
   fetchMyDriverProfile, fetchDriverQueue, fetchDeliverySettings,
   fetchDeliveryProof, registerAsDriver, updateDriverProfile,
   driverRespondToAssignment, recordDeliveryLocation,
-  submitDeliveryProof, uploadDeliveryProofFile, deliveryProofUrl,
+  deliveryProofUrl,
   assignmentStatusTone, driverVerificationTone, vehicleLabelKey,
   DRIVER_VEHICLE_TYPES,
   type DeliveryDriver, type DriverQueueItem, type DeliverySettings,
-  type DeliveryProof, type DriverVehicleType, type DeliveryProofType,
-  type DriverAvailability, type DriverEarningsSummary,
+  type DeliveryProof, type DriverVehicleType, type DriverAvailability, type DriverEarningsSummary,
   type DeliveryHistoryItem,
   fetchDriverEarningsSummary, fetchDriverDeliveryHistory,
   formatMoney, formatDate,
@@ -46,6 +45,10 @@ import { DeliveryRouteMap } from '@/components/driver/delivery-route-map';
 import { DriverHomeMap } from '@/components/driver/driver-home-map';
 import { DriverDelayClaim } from '@/components/driver/delay-claim';
 import { DriverFloatingActionSlider } from '@/components/driver/driver-floating-action-slider';
+import { DriverOfferDialog } from '@/components/driver/offer-dialog';
+import { DriverProofSheet } from '@/components/driver/proof-sheet';
+import { DriverEarningsChart } from '@/components/driver/earnings-chart';
+import { userFacingError } from '@/components/driver/proof-utils';
 import { playNotificationSound } from '@/lib/notification-sound';
 
 type InviteRow = {
@@ -82,14 +85,6 @@ const EMPTY_REGISTRATION = {
   acceptsTracking: false,
 };
 
-const PROOF_ICONS: Record<DeliveryProofType, typeof Camera> = {
-  RECIPIENT_NAME: Package,
-  SIGNATURE: FileSignature,
-  PHOTO: Camera,
-  OTP: ShieldCheck,
-  GATE_NOTE: FileSignature,
-};
-
 export default function DriverPortalPage() {
   const { t, notificationSoundEnabled } = usePreferences();
 
@@ -117,7 +112,6 @@ export default function DriverPortalPage() {
   }>({ idFront: null, idBack: null, licence: null, logbook: null, vehiclePhoto: null, selfie: null });
   const [formError, setFormError] = useState('');
   const [expanded, setExpanded] = useState<string | null>(null);
-  const [proofDraft, setProofDraft] = useState<Record<string, ProofDraft>>({});
   const watchRef = useRef<number | null>(null);
   const presenceWatchRef = useRef<number | null>(null);
   const lastPresenceSentAtRef = useRef(0);
@@ -559,7 +553,7 @@ export default function DriverPortalPage() {
       toast.success(t('mp.drv.actionDone'));
       await load();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : t('mp.drv.actionFailed'));
+      toast.error(userFacingError(error, t('mp.drv.actionFailed')));
     }
     setBusy(null);
   };
@@ -685,60 +679,6 @@ export default function DriverPortalPage() {
     if (driver) loadEarningsAndHistory();
   }, [driver, loadEarningsAndHistory]);
 
-  const draftFor = (assignmentId: string): ProofDraft =>
-    proofDraft[assignmentId] ?? {
-      proofType: 'RECIPIENT_NAME',
-      recipientName: '',
-      recipientRelationship: '',
-      recipientPhone: '',
-      notes: '',
-      file: null,
-    };
-
-  const setDraft = (assignmentId: string, patch: Partial<ProofDraft>) =>
-    setProofDraft((prev) => ({
-      ...prev,
-      [assignmentId]: { ...draftFor(assignmentId), ...patch },
-    }));
-
-  const saveProof = async (item: DriverQueueItem) => {
-    if (!driver) return;
-    const draft = draftFor(item.assignment_id);
-    setBusy(`proof-${item.assignment_id}`);
-    try {
-      let signaturePath: string | undefined;
-      let photoPath: string | undefined;
-
-      if (draft.file && (draft.proofType === 'SIGNATURE' || draft.proofType === 'PHOTO')) {
-        const path = await uploadDeliveryProofFile(
-          driver.id,
-          item.assignment_id,
-          draft.file,
-          draft.proofType === 'SIGNATURE' ? 'signature' : 'photo'
-        );
-        if (draft.proofType === 'SIGNATURE') signaturePath = path;
-        else photoPath = path;
-      }
-
-      await submitDeliveryProof({
-        assignmentId: item.assignment_id,
-        proofType: draft.proofType,
-        recipientName: draft.recipientName || undefined,
-        recipientRelationship: draft.recipientRelationship || undefined,
-        recipientPhone: draft.recipientPhone || undefined,
-        signaturePath,
-        photoPath,
-        notes: draft.notes || undefined,
-      });
-
-      toast.success(t('mp.drv.proofSaved'));
-      await load();
-    } catch {
-      toast.error(t('mp.drv.proofFailed'));
-    }
-    setBusy(null);
-  };
-
   const viewProof = async (proof: DeliveryProof) => {
     const path = proof.photo_path ?? proof.signature_path;
     if (!path) return;
@@ -806,7 +746,9 @@ export default function DriverPortalPage() {
     };
   }, [history, earnings?.currency]);
 
-  if (loading) {
+  // Only block on the very first load; a background refresh must not unmount the page and
+  // discard a half-filled proof form.
+  if (loading && !driver) {
     return (
       <div className="flex items-center justify-center py-20">
         <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
@@ -1378,8 +1320,6 @@ export default function DriverPortalPage() {
               <div className="space-y-3">
                 {queue.map((item) => {
                   const proof = proofs.get(item.assignment_id);
-                  const isOpen = expanded === item.assignment_id;
-                  const draft = draftFor(item.assignment_id);
                   const canReport = ['ACCEPTED', 'IN_TRANSIT', 'ARRIVED'].includes(item.assignment_status);
                   const canReportDelay = ['ACCEPTED', 'IN_TRANSIT', 'ARRIVED', 'COMPLETED'].includes(item.assignment_status);
                   const canProve = item.journey_stage === 'AT_BUYER';
@@ -1518,26 +1458,19 @@ export default function DriverPortalPage() {
                         </div>
 
                         {canProve && (
-                          <button
-                            type="button"
-                            className="flex w-full items-center justify-between rounded-md border border-border px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                            onClick={() => setExpanded(isOpen ? null : item.assignment_id)}
-                          >
-                            <span className="flex items-center gap-1.5">
-                              {proof ? (
-                                <>
-                                  <CheckCircle2 className="h-3.5 w-3.5 text-success" />
-                                  {t('mp.drv.proofRecorded')}
-                                </>
-                              ) : (
-                                <>
-                                  <Camera className="h-3.5 w-3.5" />
-                                  {t('mp.drv.proofMissing')}
-                                </>
-                              )}
-                            </span>
-                            {isOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-                          </button>
+                          <div className={cn('flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3', proof ? 'border-success/25 bg-success/5' : 'border-border')}>
+                            <div className="min-w-0 text-sm">
+                              <p className="flex items-center gap-2 font-medium">
+                                {proof ? <CheckCircle2 className="h-4 w-4 text-success" aria-hidden /> : <Camera className="h-4 w-4 text-muted-foreground" aria-hidden />}
+                                {proof ? t('mp.drv.proofRecorded') : t('mp.drv.proofMissing')}
+                              </p>
+                              {proof?.recipient_name && <p className="mt-0.5 truncate text-xs text-muted-foreground">{t('mp.sd.proofRecipient')}: {proof.recipient_name}</p>}
+                            </div>
+                            <Button type="button" variant={proof ? 'outline' : 'default'} className="min-h-touch" onClick={() => setExpanded(item.assignment_id)}>
+                              {proof ? <RefreshCw className="mr-2 h-4 w-4" aria-hidden /> : <Camera className="mr-2 h-4 w-4" aria-hidden />}
+                              {proof ? t('mp.drv.proof.update', undefined, 'Update proof') : t('mp.drv.proof.record', undefined, 'Record proof of delivery')}
+                            </Button>
+                          </div>
                         )}
 
                     {routeItem === item.assignment_id && (
@@ -1559,154 +1492,6 @@ export default function DriverPortalPage() {
                       </div>
                     )}
 
-                    {isOpen && (
-                      <div className="space-y-3 rounded-lg border border-border bg-muted/30 p-3">
-                        <div>
-                          <p className="text-sm font-semibold">{t('mp.drv.proofTitle')}</p>
-                          <p className="mt-0.5 text-xs text-muted-foreground">{t('mp.drv.proofBody')}</p>
-                        </div>
-
-                        {proof && (
-                          <div className="rounded-md border border-success/20 bg-success/5 p-2.5 text-xs">
-                            <p className="font-medium text-success">{t('mp.drv.proofRecorded')}</p>
-                            {proof.recipient_name && (
-                              <p className="mt-0.5 text-muted-foreground">
-                                {t('mp.sd.proofRecipient')}: {proof.recipient_name}
-                              </p>
-                            )}
-                            {(proof.photo_path || proof.signature_path) && (
-                              <button
-                                type="button"
-                                className="mt-1 font-medium text-primary hover:underline"
-                                onClick={() => viewProof(proof)}
-                              >
-                                {t('mp.sd.viewProof')}
-                              </button>
-                            )}
-                          </div>
-                        )}
-
-                        <div className="space-y-1.5">
-                          <Label htmlFor={`proof-type-${item.assignment_id}`}>
-                            {t('mp.drv.proofType')}
-                          </Label>
-                          <Select
-                            value={draft.proofType}
-                            onValueChange={(v) =>
-                              setDraft(item.assignment_id, { proofType: v as DeliveryProofType, file: null })
-                            }
-                          >
-                            <SelectTrigger id={`proof-type-${item.assignment_id}`}>
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {(Object.keys(PROOF_ICONS) as DeliveryProofType[]).map((type) => {
-                                const Icon = PROOF_ICONS[type];
-                                return (
-                                  <SelectItem key={type} value={type}>
-                                    <span className="flex items-center gap-2">
-                                      <Icon className="h-3.5 w-3.5" />
-                                      {t(`mp.drv.proof.${type}`)}
-                                    </span>
-                                  </SelectItem>
-                                );
-                              })}
-                            </SelectContent>
-                          </Select>
-                        </div>
-
-                        {draft.proofType !== 'GATE_NOTE' && (
-                          <div className="space-y-1.5">
-                            <Label htmlFor={`proof-name-${item.assignment_id}`}>
-                              {t('mp.drv.recipientName')}
-                            </Label>
-                            <Input
-                              id={`proof-name-${item.assignment_id}`}
-                              value={draft.recipientName}
-                              onChange={(e) =>
-                                setDraft(item.assignment_id, { recipientName: e.target.value })
-                              }
-                            />
-                          </div>
-                        )}
-
-                        {draft.proofType === 'RECIPIENT_NAME' && (
-                          <div className="grid gap-3 sm:grid-cols-2">
-                            <div className="space-y-1.5">
-                              <Label htmlFor={`proof-rel-${item.assignment_id}`}>
-                                {t('mp.drv.recipientRelationship')}
-                              </Label>
-                              <Input
-                                id={`proof-rel-${item.assignment_id}`}
-                                placeholder={t('mp.drv.recipientRelationshipPlaceholder')}
-                                value={draft.recipientRelationship}
-                                onChange={(e) =>
-                                  setDraft(item.assignment_id, { recipientRelationship: e.target.value })
-                                }
-                              />
-                            </div>
-                            <div className="space-y-1.5">
-                              <Label htmlFor={`proof-phone-${item.assignment_id}`}>
-                                {t('mp.drv.recipientPhone')}
-                              </Label>
-                              <Input
-                                id={`proof-phone-${item.assignment_id}`}
-                                inputMode="tel"
-                                value={draft.recipientPhone}
-                                onChange={(e) =>
-                                  setDraft(item.assignment_id, { recipientPhone: e.target.value })
-                                }
-                              />
-                            </div>
-                          </div>
-                        )}
-
-                        {(draft.proofType === 'SIGNATURE' || draft.proofType === 'PHOTO') && (
-                          <div className="space-y-1.5">
-                            <Label htmlFor={`proof-file-${item.assignment_id}`}>
-                              {t('mp.drv.attachFile')}
-                            </Label>
-                            <Input
-                              id={`proof-file-${item.assignment_id}`}
-                              type="file"
-                              accept="image/jpeg,image/png,image/webp,image/heic,application/pdf"
-                              onChange={(e) =>
-                                setDraft(item.assignment_id, { file: e.target.files?.[0] ?? null })
-                              }
-                            />
-                            <p className="text-xs text-muted-foreground">{t('mp.drv.attachHint')}</p>
-                          </div>
-                        )}
-
-                        <div className="space-y-1.5">
-                          <Label htmlFor={`proof-notes-${item.assignment_id}`}>
-                            {t('mp.drv.proofNotes')}
-                          </Label>
-                          <Textarea
-                            id={`proof-notes-${item.assignment_id}`}
-                            rows={2}
-                            placeholder={t('mp.drv.proofNotesPlaceholder')}
-                            value={draft.notes}
-                            onChange={(e) => setDraft(item.assignment_id, { notes: e.target.value })}
-                          />
-                        </div>
-
-                        <div className="flex flex-wrap justify-end gap-2">
-                          <Button
-                            size="sm"
-                            disabled={busy === `proof-${item.assignment_id}`}
-                            onClick={() => saveProof(item)}
-                          >
-                            {busy === `proof-${item.assignment_id}` ? (
-                              <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                            ) : (
-                              <Upload className="mr-1.5 h-3.5 w-3.5" />
-                            )}
-                            {t('mp.drv.proofTitle')}
-                          </Button>
-                        </div>
-                      </div>
-                    )}
                   </CardContent>
                 </Card>
               );
@@ -1725,6 +1510,7 @@ export default function DriverPortalPage() {
               </CardContent>
             </Card>
           ) : earnings ? (
+            <>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
               <Card>
                 <CardContent className="flex items-center gap-3 p-4">
@@ -1787,6 +1573,8 @@ export default function DriverPortalPage() {
                 </CardContent>
               </Card>
             </div>
+            <DriverEarningsChart history={history} currency={earnings.currency ?? "KES"} />
+            </>
           ) : (
             <Card>
               <CardContent className="py-14 text-center text-sm text-muted-foreground">
@@ -1885,101 +1673,33 @@ export default function DriverPortalPage() {
         </TabsContent>
       </Tabs>
 
-      <Dialog
-        open={Boolean(incomingOffer)}
-        onOpenChange={() => { /* The driver must explicitly accept or decline this offer. */ }}
-      >
-        <DialogContent
-          className="max-h-[calc(100dvh-1rem)] max-w-md overflow-y-auto border-2 border-primary shadow-2xl"
-          onEscapeKeyDown={(event) => event.preventDefault()}
-          onPointerDownOutside={(event) => event.preventDefault()}
-        >
-          {incomingOffer && (
-            <>
-              <DialogHeader>
-                <div className="mx-auto mb-2 flex h-14 w-14 items-center justify-center rounded-full bg-primary/10">
-                  <Truck className="h-7 w-7 text-primary" aria-hidden />
-                </div>
-                <DialogTitle className="text-center text-2xl">New delivery request</DialogTitle>
-                <DialogDescription className="text-center">
-                  Accept this delivery before the countdown expires.
-                </DialogDescription>
-              </DialogHeader>
-              <div className="rounded-xl bg-primary/5 p-4 text-center">
-                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Expected earnings</p>
-                <p className="mt-1 text-3xl font-bold tabular-nums">
-                  {incomingOffer.fee_to_driver != null
-                    ? formatMoney(incomingOffer.fee_to_driver, incomingOffer.currency)
-                    : 'To be confirmed'}
-                </p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {incomingOffer.billable_distance_km != null
-                    ? `${Number(incomingOffer.billable_distance_km).toFixed(1)} km delivery distance`
-                    : 'Delivery distance shown in the route details'}
-                </p>
-              </div>
-              <div className="space-y-3 text-sm">
-                <div className="flex items-start gap-3">
-                  <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-                  <div>
-                    <p className="font-semibold">Collect from</p>
-                    <p>{incomingOffer.supplier_name}</p>
-                    {incomingOffer.supplier_address && <p className="text-muted-foreground">{incomingOffer.supplier_address}</p>}
-                  </div>
-                </div>
-                <div className="flex items-start gap-3">
-                  <Navigation className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-                  <div>
-                    <p className="font-semibold">Deliver to</p>
-                    <p>{incomingOffer.delivery_address || 'Buyer location provided in route details'}</p>
-                  </div>
-                </div>
-                <div className="flex items-center justify-between border-t border-border pt-3">
-                  <span className="text-muted-foreground">Vehicle</span>
-                  <span className="font-medium">{incomingOffer.vehicle_type?.replaceAll('_', ' ') || driver?.vehicle_type?.replaceAll('_', ' ') || 'Your registered vehicle'}</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground">Order</span>
-                  <span className="font-mono font-medium">{incomingOffer.order_number}</span>
-                </div>
-              </div>
-              {incomingOffer.response_expires_at && (
-                <div className="rounded-lg border border-amber-500/30 bg-amber-50 px-3 py-2 text-center text-sm text-amber-900">
-                  Request expires in <strong className="tabular-nums">
-                    {Math.max(0, Math.ceil((new Date(incomingOffer.response_expires_at).getTime() - offerClock) / 1000))} seconds
-                  </strong>
-                </div>
-              )}
-              <DialogFooter className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="h-12 w-full border-destructive text-destructive hover:bg-destructive/10"
-                  disabled={!isOnline || busy === incomingOffer.assignment_id}
-                  onClick={() => {
-                    offerSoundActiveRef.current = false;
-                    void act(incomingOffer, 'DECLINE', 'Declined by driver');
-                  }}
-                >
-                  Decline
-                </Button>
-                <Button
-                  type="button"
-                  className="h-12 w-full"
-                  disabled={busy === incomingOffer.assignment_id}
-                  onClick={() => {
-                    offerSoundActiveRef.current = false;
-                    void act(incomingOffer, 'ACCEPT');
-                  }}
-                >
-                  {busy === incomingOffer.assignment_id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-2 h-4 w-4" />}
-                  Accept delivery
-                </Button>
-              </DialogFooter>
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
+      <DriverOfferDialog
+        offer={incomingOffer}
+        now={offerClock}
+        vehicleFallback={driver?.vehicle_type}
+        busy={Boolean(incomingOffer && busy === incomingOffer.assignment_id)}
+        online={isOnline}
+        onAccept={() => {
+          if (!incomingOffer) return;
+          offerSoundActiveRef.current = false;
+          void act(incomingOffer, 'ACCEPT');
+        }}
+        onDecline={() => {
+          if (!incomingOffer) return;
+          offerSoundActiveRef.current = false;
+          void act(incomingOffer, 'DECLINE', 'Declined by driver');
+        }}
+      />
+      <DriverProofSheet
+        item={queue.find((q) => q.assignment_id === expanded) ?? null}
+        open={expanded !== null}
+        driverId={driver!.id}
+        existing={(expanded && proofs.get(expanded)) || null}
+        online={isOnline}
+        onOpenChange={(next) => { if (!next) setExpanded(null); }}
+        onSaved={load}
+        onViewExisting={viewProof}
+      />
 
       <Dialog open={Boolean(failItem)} onOpenChange={(open) => !open && setFailItem(null)}>
         <DialogContent className="max-h-[calc(100dvh-1rem)] overflow-y-auto">
@@ -2014,12 +1734,3 @@ export default function DriverPortalPage() {
     </div>
   );
 }
-
-type ProofDraft = {
-  proofType: DeliveryProofType;
-  recipientName: string;
-  recipientRelationship: string;
-  recipientPhone: string;
-  notes: string;
-  file: File | null;
-};
