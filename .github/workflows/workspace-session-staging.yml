@@ -1,0 +1,47 @@
+name: Workspace session staging checks
+on:
+  pull_request:
+    branches: [staging]
+    paths:
+      - 'lib/workspace-lookup.ts'
+      - 'lib/farm-context.tsx'
+      - 'app/app/app-shell.tsx'
+      - 'lib/i18n/dictionary.ts'
+      - 'supabase/migrations/20261218231229_retire_fixed_work_session_cutoff.sql'
+      - 'tests/workspace/session-cutoff.test.mjs'
+      - '.github/workflows/workspace-session-staging.yml'
+  push:
+    branches: [staging]
+    paths:
+      - 'lib/workspace-lookup.ts'
+      - 'lib/farm-context.tsx'
+      - 'app/app/app-shell.tsx'
+      - 'lib/i18n/dictionary.ts'
+      - 'supabase/migrations/20261218231229_retire_fixed_work_session_cutoff.sql'
+      - 'tests/workspace/session-cutoff.test.mjs'
+      - '.github/workflows/workspace-session-staging.yml'
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-not-a-real-key
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Workspace regression tests
+        run: node --experimental-strip-types --test tests/workspace/*.test.mjs
+      - name: TypeScript
+        run: npm run typecheck
+      - name: Workspace lint
+        run: npx eslint lib/workspace-lookup.ts lib/farm-context.tsx app/app/app-shell.tsx lib/i18n/dictionary.ts
+      - name: Application build (no deployment)
+        run: npm run build
