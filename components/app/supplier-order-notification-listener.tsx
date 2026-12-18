@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
 import { playNotificationSound, unlockNotificationSound } from '@/lib/notification-sound';
@@ -18,6 +18,8 @@ export function SupplierOrderNotificationListener({
   soundEnabled: boolean;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const inSupplierWorkspace = pathname === '/app/supplier' || pathname.startsWith('/app/supplier/');
 
   useEffect(() => {
     if (!enabled || !userId) return;
@@ -81,7 +83,8 @@ export function SupplierOrderNotificationListener({
         .subscribe();
     };
 
-    void subscribe();
+    // The supplier workspace owns its single order/assignment channel and blocking decision prompt.
+    if (!inSupplierWorkspace) void subscribe();
     return () => {
       cancelled = true;
       window.removeEventListener('pointerdown', unlockAudio);
@@ -91,7 +94,8 @@ export function SupplierOrderNotificationListener({
       document.removeEventListener('visibilitychange', resumeAudio);
       if (channel) void supabase.removeChannel(channel);
     };
-  }, [enabled, userId, router, soundEnabled]);
+  }, [enabled, userId, router, soundEnabled, inSupplierWorkspace]);
 
   return null;
 }
+
