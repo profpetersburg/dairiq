@@ -114,3 +114,52 @@ test('ready orders can still be cancelled from detail but delivery completion is
   assert.equal(canCancelOrder('DELIVERED'), false);
   assert.equal(canCancelOrder('REFUND_PENDING'), false);
 });
+
+test('dashboard reconciles the staging order ledger and includes paid orders awaiting handover', async () => {
+  const { summarizeDashboard } = await import('../../components/supplier/order-workflow.ts');
+  const row = (status, day, gross, net) => ({
+    status, created_at: day, subtotal: String(gross), commission_amount: String(gross - net), supplier_payable: String(net),
+  });
+  const rows = [
+    row('DELIVERED', '2026-12-18T12:00:00Z', 9000, 8280),
+    row('DELIVERED', '2026-12-17T14:00:00Z', 3500, 3220),
+    row('DISPATCHED', '2026-12-17T19:00:00Z', 3000, 2760),
+    row('DELIVERED', '2026-12-08T12:00:00Z', 18000, 16560),
+    row('DELIVERED', '2026-12-07T12:00:00Z', 500, 460),
+    ...['CANCELLED', 'PENDING_PAYMENT', 'REFUNDED', 'REFUND_PENDING', 'DISPUTED'].map(status =>
+      row(status, '2026-12-18T12:00:00Z', 9999, 9999)),
+  ];
+  const summary = summarizeDashboard(rows, new Date('2026-12-18T22:13:00Z'));
+  assert.equal(summary.gross, 34000);
+  assert.equal(summary.commission, 2720);
+  assert.equal(summary.net, 31280);
+  assert.equal(summary.weekTotal, 14260);
+  assert.equal(summary.days[4].value, 5980);
+  assert.equal(summary.days[5].value, 8280);
+  assert.equal(summary.days[6].value, 0);
+  assert.equal(summary.pending, 1);
+  assert.equal(summary.refunds, 2);
+});
+
+test('week window crosses month and year boundaries, excludes future and old orders, and sums cents exactly', async () => {
+  const { summarizeDashboard } = await import('../../components/supplier/order-workflow.ts');
+  const row = (created_at, supplier_payable) => ({ status: 'PAID', created_at, supplier_payable, subtotal: supplier_payable, commission_amount: 0 });
+  const result = summarizeDashboard([
+    row('2026-12-25T21:00:00Z', 0.1),
+    row('2026-12-25T21:30:00Z', 0.2),
+    row('2026-12-25T20:59:59Z', 100),
+    row('2027-01-02T00:00:00Z', 200),
+  ], new Date('2027-01-01T12:00:00Z'));
+  assert.equal(result.days[0].key, '2026-12-26');
+  assert.equal(result.days[0].value, 0.3);
+  assert.equal(result.weekTotal, 0.3);
+});
+
+test('dashboard pagination reads beyond the server row cap with no skipped orders', async () => {
+  const { readDashboardPages } = await import('../../components/supplier/order-workflow.ts');
+  const source = Array.from({ length: 1002 }, (_, i) => ({ id: String(i).padStart(4, '0') }));
+  const rows = await readDashboardPages(async (after, limit) =>
+    source.filter(row => !after || row.id > after).slice(0, Math.min(200, limit)));
+  assert.deepEqual(rows, source);
+  await assert.rejects(() => readDashboardPages(async () => [{ id: '0001' }]), /did not advance/);
+});

@@ -3,13 +3,13 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import {
-  fetchSupplierOrders, fetchOrderItems, fetchSupplierSettlements, fetchSupplierCatalogue,
-  fetchSupplierDashboardStats, fetchSupplierAvailableBalance,
+  fetchSupplierOrders, fetchOrderItems, fetchSupplierCatalogue,
+  fetchSupplierAvailableBalance,
   type MarketplaceOrder, type OrderItem, type OrderStatus, type CommissionConfig,
 } from '@/lib/marketplace';
 import { timeout } from '@/components/driver/journey';
 import { useSupplier } from '@/lib/use-supplier';
-import { canCancelOrder, mergeOrders, nextSupplierStatus } from './order-workflow';
+import { canCancelOrder, mergeOrders, nextSupplierStatus, readDashboardPages, type DashboardOrder } from './order-workflow';
 
 type Refund = { id: string; order_id: string; status: string; requested_amount: number; currency: string };
 type Journey = { order_id: string; status: string; journey_stage: string };
@@ -212,12 +212,55 @@ async function fetchCommissionConfigs() {
   return (data ?? []) as CommissionConfig[];
 }
 
+async function fetchDashboardOrders(supplierId: string) {
+  const rows = await readDashboardPages<DashboardOrder>(async (after, pageSize) => {
+    let query = supabase.from('marketplace_orders')
+      .select('id,order_number,status,currency,subtotal,commission_amount,supplier_payable,created_at')
+      .eq('supplier_id', supplierId).order('id', { ascending: true }).limit(pageSize);
+    if (after) query = query.gt('id', after);
+    const { data, error } = await query;
+    if (error) throw error;
+    return (data ?? []) as DashboardOrder[];
+  });
+  return rows.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at) || b.id.localeCompare(a.id));
+}
+
 export function useSupplierData(supplierId: string) {
   const { reportError } = useSupplier();
-  const settlements = useSection(useCallback(() => fetchSupplierSettlements(supplierId), [supplierId]), reportError);
+  const { data: liveOrders } = useOrderData();
+  const orders = useSection(useCallback(() => fetchDashboardOrders(supplierId), [supplierId]), reportError);
   const catalogue = useSection(fetchSupplierCatalogue, reportError);
-  const stats = useSection(fetchSupplierDashboardStats, reportError);
   const balance = useSection(fetchSupplierAvailableBalance, reportError);
   const commission = useSection(fetchCommissionConfigs, reportError);
-  return { settlements, catalogue, stats, balance, commission };
+  const refresh = useCallback(() => {
+    if (!navigator.onLine || document.visibilityState !== 'visible') return;
+    void orders.reload();
+    void catalogue.reload();
+    void balance.reload();
+    void commission.reload();
+  }, [orders.reload, catalogue.reload, balance.reload, commission.reload]);
+
+  // The orders provider owns the realtime subscription. Refresh the independent
+  // dashboard query on changes, then keep it current even if order details fail
+  // or a settlement/stock change has no order realtime event.
+  useEffect(() => {
+    if (!liveOrders) return;
+    const timer = window.setTimeout(refresh, 300);
+    return () => window.clearTimeout(timer);
+  }, [liveOrders, refresh]);
+
+  useEffect(() => {
+    const timer = window.setInterval(refresh, 30000);
+    window.addEventListener('focus', refresh);
+    window.addEventListener('online', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('online', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [refresh]);
+
+  return { orders, catalogue, balance, commission };
 }
