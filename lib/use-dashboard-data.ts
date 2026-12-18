@@ -1,10 +1,15 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useFarm } from '@/lib/farm-context';
+import { calendarDays, monthStart, dailyMilkTotals } from '@/lib/farm-date';
+import { useFarmToday } from '@/lib/use-farm-today';
+import type { MilkAnimal } from '@/components/app/add-milk-dialog';
 
 export type DashboardData = {
+  today: string;
+  milkAnimals: MilkAnimal[];
   animalCount: number;
   activeAnimalCount: number;
   lactatingCount: number;
@@ -26,34 +31,17 @@ export type DashboardData = {
   alerts: { severity: string; title: string; detail: string }[];
 };
 
-function localDateStr(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-}
-
-function dateStr(d: Date): string {
-  return localDateStr(d);
-}
-
-function getLast7Days(): string[] {
-  const days: string[] = [];
-  for (let i = 6; i >= 0; i--) {
-    const d = new Date();
-    d.setHours(0, 0, 0, 0);
-    d.setDate(d.getDate() - i);
-    days.push(dateStr(d));
-  }
-  return days;
-}
-
 export function useDashboardData() {
   const { farm } = useFarm();
+  const today = useFarmToday(farm?.timezone);
+  const scope = farm ? farm.id + ':' + today : '';
+  const [dataScope, setDataScope] = useState('');
+  const request = useRef(0);
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
 
   const fetchData = useCallback(async () => {
+    const requestId = ++request.current;
     if (!farm) {
       setData(null);
       setLoading(false);
@@ -61,20 +49,17 @@ export function useDashboardData() {
     }
     setLoading(true);
 
-    const now = new Date();
-    now.setHours(0, 0, 0, 0);
-    const today = dateStr(now);
-    const sevenDays = getLast7Days();
+    const sevenDays = calendarDays(today, 7);
     const weekAgo = sevenDays[0];
-    const monthStart = dateStr(new Date(now.getFullYear(), now.getMonth(), 1));
+    const fromMonth = monthStart(today);
 
     const [animalsRes, milkRes, monthMilkRes, todayMilkRes, expensesRes, salesRes, healthRes, tasksRes, feedRes] = await Promise.all([
       supabase.from('animals').select('*').eq('farm_id', farm.id),
-      supabase.from('milk_records').select('date, litres').eq('farm_id', farm.id).gte('date', weekAgo).order('date', { ascending: true }),
-      supabase.from('milk_records').select('litres').eq('farm_id', farm.id).gte('date', monthStart),
+      supabase.from('milk_records').select('date, litres').eq('farm_id', farm.id).gte('date', weekAgo).lte('date', today).order('date', { ascending: true }),
+      supabase.from('milk_records').select('litres').eq('farm_id', farm.id).gte('date', fromMonth).lte('date', today),
       supabase.from('milk_records').select('litres, animal_id').eq('farm_id', farm.id).eq('date', today),
-      supabase.from('expenses').select('amount').eq('farm_id', farm.id).gte('date', monthStart),
-      supabase.from('milk_sales').select('total, litres, price_per_litre').eq('farm_id', farm.id).gte('date', monthStart),
+      supabase.from('expenses').select('amount').eq('farm_id', farm.id).gte('date', fromMonth).lte('date', today),
+      supabase.from('milk_sales').select('total, litres, price_per_litre').eq('farm_id', farm.id).gte('date', fromMonth).lte('date', today),
       supabase.from('health_events').select('id, date, animal_id, event_type, status, withdrawal_end, animals(tag, name)').eq('farm_id', farm.id).order('date', { ascending: false }).limit(5),
       supabase.from('farm_tasks').select('id, title, due_date, priority, status').eq('farm_id', farm.id).order('created_at', { ascending: false }).limit(5),
       supabase.from('feed_inventory').select('name, current_stock, reorder_level, unit').eq('farm_id', farm.id),
@@ -92,16 +77,7 @@ export function useDashboardData() {
     // Today's milk: sum of all milk_records with today's date
     const todayMilkTotal = todayMilkRecords.reduce((s, r) => s + (Number(r.litres) || 0), 0);
 
-    // 7-day aggregation
-    const milkByDay: Record<string, number> = {};
-    for (const day of sevenDays) milkByDay[day] = 0;
-    for (const r of milkRecords) {
-      const dayKey = typeof r.date === 'string' ? r.date.slice(0, 10) : dateStr(new Date(r.date));
-      if (milkByDay[dayKey] !== undefined) {
-        milkByDay[dayKey] += Number(r.litres) || 0;
-      }
-    }
-    const recentMilk = sevenDays.map((date) => ({ date, litres: Math.round(milkByDay[date] * 10) / 10 }));
+    const recentMilk = dailyMilkTotals(sevenDays, milkRecords);
     const weekMilkTotal = recentMilk.reduce((s, r) => s + r.litres, 0);
 
     // Month-to-date milk: sum from the dedicated month query (not the 7-day one)
@@ -163,7 +139,11 @@ export function useDashboardData() {
       };
     });
 
+    if (request.current !== requestId) return;
+    setDataScope(scope);
     setData({
+      today,
+      milkAnimals: animals,
       animalCount: animals.length,
       activeAnimalCount: activeAnimals.length,
       lactatingCount,
@@ -185,16 +165,12 @@ export function useDashboardData() {
       alerts,
     });
     setLoading(false);
-  }, [farm]);
+  }, [farm, today, scope]);
 
   useEffect(() => {
-    if (!farm) {
-      setData(null);
-      setLoading(false);
-      return;
-    }
     fetchData();
-  }, [farm, fetchData]);
+    return () => { request.current += 1; };
+  }, [fetchData]);
 
-  return { data, loading, refresh: fetchData };
+  return { data: dataScope === scope ? data : null, loading, refresh: fetchData };
 }

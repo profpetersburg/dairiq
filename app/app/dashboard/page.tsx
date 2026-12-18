@@ -20,14 +20,13 @@ import { usePreferences } from '@/lib/preferences-context';
 import { WeatherWidget } from '@/components/app/weather-widget';
 import { FarmTelemetryPanel } from '@/components/app/farm-telemetry-panel';
 import { FarmPerformanceScore } from '@/components/app/farm-performance-score';
-import { useAuth } from '@/lib/auth-context';
+import { Dialog, DialogTrigger } from '@/components/ui/dialog';
+import { AddMilkDialog } from '@/components/app/add-milk-dialog';
 import { cn } from '@/lib/utils';
 
 const quickActions = [
-  { href: '/app/milk', labelKey: 'dashboard.recordMilk', icon: Droplets },
   { href: '/app/health', labelKey: 'dashboard.healthEvent', icon: Stethoscope },
   { href: '/app/breeding', labelKey: 'dashboard.recordBreeding', icon: Heart },
-  { href: '/app/food', labelKey: 'dashboard.feedStock', icon: Wheat },
   { href: '/app/herd', labelKey: 'dashboard.addAnimal', icon: Beef },
 ];
 
@@ -40,7 +39,8 @@ function greetingKey(hour: number) {
 export default function DashboardPage() {
   const { language, t } = usePreferences();
   const { farm, canAccessFinance, subscription, isSupplier, isDriver } = useFarm();
-  const { data, loading } = useDashboardData();
+  const { data, refresh } = useDashboardData();
+  const [milkOpen, setMilkOpen] = useState(false);
   const [greetingKeyState, setGreetingKeyState] = useState('dashboard.welcomeBack');
   const router = useRouter();
 
@@ -76,7 +76,7 @@ export default function DashboardPage() {
     );
   }
 
-  if (loading || !data) {
+  if (!data) {
     return (
       <div className="mx-auto max-w-[90rem] space-y-7">
         <div className="h-28 animate-pulse rounded-panel bg-muted" />
@@ -94,6 +94,7 @@ export default function DashboardPage() {
   }
 
   const d = data!;
+  const healthAlerts = d.alerts.filter((alert) => alert.severity !== 'warning');
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
@@ -177,13 +178,22 @@ export default function DashboardPage() {
                 {d.todayMilkTotal.toFixed(1)}L
               </p>
             </div>
+            <Dialog key={farm.id} open={milkOpen} onOpenChange={setMilkOpen}>
+              <DialogTrigger asChild>
+                <Button className="min-h-touch bg-white text-brand-800 hover:bg-white/90">
+                  <Droplets className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                  {t('dashboard.recordMilk')}
+                </Button>
+              </DialogTrigger>
+              {milkOpen && <AddMilkDialog farmId={farm.id} animals={d.milkAnimals} timezone={farm.timezone} onAdded={() => { setMilkOpen(false); void refresh(); }} />}
+            </Dialog>
             <div className="h-10 w-px bg-primary-foreground/25" aria-hidden="true" />
             <div>
               <p className="text-xs uppercase tracking-wide text-primary-foreground/70">
                 {t('dashboard.thisWeek')}
               </p>
               <p data-numeric className="font-display text-2xl font-bold tabular-nums">
-                {d.weekMilkTotal.toFixed(0)}L
+                {d.weekMilkTotal.toFixed(1)}L
               </p>
             </div>
             {canAccessFinance && (
@@ -203,36 +213,7 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      <FarmTelemetryPanel
-        data={d}
-        currency={farm.currency}
-        canAccessFinance={canAccessFinance}
-        language={language}
-      />
-
-      <FarmPerformanceScore data={d} language={language} />
-
-      <section aria-labelledby="quick-actions">
-        <SectionHeading title={t('dashboard.quickActions')} />
-        <div className="flex flex-wrap gap-2.5">
-          {[...quickActions, ...(canAccessFinance ? [{ href: '/app/finance', labelKey: 'dashboard.addExpense', icon: DollarSign }] : [])].map(
-            (action) => (
-              <Link
-                key={action.href}
-                href={action.href}
-                className="group flex min-h-touch items-center gap-2.5 rounded-xl border border-border/80 bg-card px-4 py-3 text-[13px] font-semibold shadow-[0_1px_2px_rgba(15,61,46,0.035)] transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-elevate"
-              >
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-secondary text-secondary-foreground transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
-                  <action.icon className="h-3.5 w-3.5" aria-hidden="true" />
-                </span>
-                {t(action.labelKey)}
-              </Link>
-            )
-          )}
-        </div>
-      </section>
-
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2">
         <Card variant="interactive">
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-sm font-semibold">
@@ -241,9 +222,9 @@ export default function DashboardPage() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            {d.alerts.length > 0 ? (
+            {healthAlerts.length > 0 ? (
               <div className="space-y-2">
-                {d.alerts.map((alert, i) => {
+                {healthAlerts.map((alert, i) => {
                   const critical = alert.severity === 'critical';
                   return (
                     <div
@@ -272,6 +253,50 @@ export default function DashboardPage() {
             )}
           </CardContent>
         </Card>
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-sm font-semibold">
+              <Wheat className="h-4 w-4 text-primary" aria-hidden="true" />
+              {t('dashboard.feedStock')}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <p className="text-xl font-semibold tabular-nums">{d.lowStockFeedCount} <span className="text-sm font-normal text-muted-foreground">{language === 'sw' ? 'bidhaa zenye akiba ndogo' : 'feeds running low'}</span></p>
+            <p className="text-xs text-muted-foreground">{d.feedInventoryCount} {language === 'sw' ? 'bidhaa zinazofuatiliwa' : 'feeds with reorder levels'}</p>
+            <Button variant="outline" size="sm" asChild><Link href="/app/food">{language === 'sw' ? 'Angalia malisho' : 'View Feed & Rations'} <ArrowRight className="ml-1.5 h-4 w-4" /></Link></Button>
+          </CardContent>
+        </Card>
+      </div>
+
+      <FarmTelemetryPanel
+        data={d}
+        currency={farm.currency}
+        canAccessFinance={canAccessFinance}
+        language={language}
+      />
+
+      <section aria-labelledby="quick-actions">
+        <SectionHeading title={t('dashboard.quickActions')} />
+        <div className="flex flex-wrap gap-2.5">
+          {[...quickActions, ...(canAccessFinance ? [{ href: '/app/finance', labelKey: 'dashboard.addExpense', icon: DollarSign }] : [])].map(
+            (action) => (
+              <Link
+                key={action.href}
+                href={action.href}
+                className="group flex min-h-touch items-center gap-2.5 rounded-xl border border-border/80 bg-card px-4 py-3 text-[13px] font-semibold shadow-[0_1px_2px_rgba(15,61,46,0.035)] transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-elevate"
+              >
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-secondary text-secondary-foreground transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
+                  <action.icon className="h-3.5 w-3.5" aria-hidden="true" />
+                </span>
+                {t(action.labelKey)}
+              </Link>
+            )
+          )}
+        </div>
+      </section>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+
 
         <Card variant="interactive">
           <CardHeader className="pb-3">
@@ -314,14 +339,6 @@ export default function DashboardPage() {
                 bordered={false}
                 icon={Beef}
                 title={t('dashboard.noMilkData')}
-                action={
-                  <Button size="sm" variant="outline" asChild>
-                    <Link href="/app/milk">
-                      {t('dashboard.recordMilkCta')}
-                      <ArrowRight className="ml-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                    </Link>
-                  </Button>
-                }
                 className="py-6"
               />
             )}
@@ -387,6 +404,8 @@ export default function DashboardPage() {
           </CardContent>
         </Card>
       </div>
+
+      <FarmPerformanceScore data={d} language={language} />
 
       {d.recentTasks.length > 0 && (
         <Card variant="interactive">

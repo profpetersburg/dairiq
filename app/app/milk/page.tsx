@@ -29,9 +29,11 @@ import { useFarm } from '@/lib/farm-context';
 import { useOffline } from '@/lib/offline/offline-context';
 import { fetchRecords, createRecord, updateRecord, deleteRecord as deleteRecordFromDB } from '@/lib/offline/data-access';
 import { cn } from '@/lib/utils';
-import { validateMilk, logAudit, ValidationIssue } from '@/lib/validation';
+import { logAudit } from '@/lib/validation';
 import { toast } from 'sonner';
-import { ValidationConfirmDialog } from '@/components/validation-confirm-dialog';
+import { AddMilkDialog } from '@/components/app/add-milk-dialog';
+import { calendarDays, monthStart } from '@/lib/farm-date';
+import { useFarmToday } from '@/lib/use-farm-today';
 import { usePreferences } from '@/lib/preferences-context';
 
 type Animal = { id: string; tag: string; name: string; today_milk: number; avg_milk: number; status: string };
@@ -39,39 +41,19 @@ type MilkRecord = { id: string; animal_id: string | null; date: string; session:
 
 type TrendRange = '7d' | '30d' | 'monthly';
 
-function dateStr(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-}
-
-function getLastNDays(n: number): string[] {
-  const days: string[] = [];
-  for (let i = n - 1; i >= 0; i--) {
-    const d = new Date();
-    d.setHours(0, 0, 0, 0);
-    d.setDate(d.getDate() - i);
-    days.push(dateStr(d));
-  }
-  return days;
-}
-
-function getLast6Months(): { key: string; label: string }[] {
-  const months: { key: string; label: string }[] = [];
-  const now = new Date();
-  for (let i = 5; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-    const label = d.toLocaleDateString('en', { month: 'short' });
-    months.push({ key, label });
-  }
-  return months;
+function getLast6Months(today: string): { key: string; label: string }[] {
+  return Array.from({ length: 6 }, (_, index) => {
+    const date = new Date(monthStart(today) + 'T00:00:00Z');
+    date.setUTCMonth(date.getUTCMonth() - (5 - index));
+    return { key: date.toISOString().slice(0, 7), label: date.toLocaleDateString('en', { month: 'short', timeZone: 'UTC' }) };
+  });
 }
 
 export default function MilkPage() {
   const { t } = usePreferences();
   const { farm } = useFarm();
+  const today = useFarmToday(farm?.timezone);
+  const [revision, setRevision] = useState(0);
   const { isOnline } = useOffline();
   const [animals, setAnimals] = useState<Animal[]>([]);
   const [records, setRecords] = useState<MilkRecord[]>([]);
@@ -87,16 +69,12 @@ export default function MilkPage() {
     if (!farm) return;
     setLoading(true);
 
-    const now = new Date();
-    now.setHours(0, 0, 0, 0);
-    const today = dateStr(now);
-    const monthStart = dateStr(new Date(now.getFullYear(), now.getMonth(), 1));
 
     const [animalsRes, milkRes, todayRes, monthRes] = await Promise.all([
       supabase.from('animals').select('id, tag, name, today_milk, avg_milk, status').eq('farm_id', farm.id).order('tag'),
       supabase.from('milk_records').select('id, animal_id, date, session, litres, notes, animals(tag, name)').eq('farm_id', farm.id).order('date', { ascending: false }).limit(30),
       supabase.from('milk_records').select('litres, animal_id').eq('farm_id', farm.id).eq('date', today),
-      supabase.from('milk_records').select('litres').eq('farm_id', farm.id).gte('date', monthStart),
+      supabase.from('milk_records').select('litres').eq('farm_id', farm.id).gte('date', monthStart(today)).lte('date', today),
     ]);
 
     setAnimals(animalsRes.data || []);
@@ -116,7 +94,8 @@ export default function MilkPage() {
     }
     setTodayByAnimal(perCow);
     setLoading(false);
-  }, [farm]);
+    setRevision((value) => value + 1);
+  }, [farm, today]);
 
   useEffect(() => { fetchAll(); }, [fetchAll]);
 
@@ -151,7 +130,7 @@ export default function MilkPage() {
                 {t('milk.recordMilk')}
               </Button>
             </DialogTrigger>
-            <AddMilkDialog farmId={farm.id} animals={animals} onAdded={() => { setAddOpen(false); fetchAll(); }} />
+            {addOpen && <AddMilkDialog key={farm.id} farmId={farm.id} timezone={farm.timezone} animals={animals} onAdded={() => { setAddOpen(false); fetchAll(); }} />}
           </Dialog>
         }
       />
@@ -163,7 +142,7 @@ export default function MilkPage() {
       </div>
 
       {/* Production Trend with range selector and per-cow drill-down */}
-      <CowTrendChart farmId={farm.id} animals={animals} selectedCow={selectedCow} onSelectCow={setSelectedCow} />
+      <CowTrendChart today={today} revision={revision} farmId={farm.id} animals={animals} selectedCow={selectedCow} onSelectCow={setSelectedCow} />
 
       <div className="grid lg:grid-cols-2 gap-4">
         <Card variant="interactive" className="rounded-2xl border-border/80 shadow-[0_1px_3px_rgba(15,61,46,0.035)]">
@@ -288,7 +267,7 @@ export default function MilkPage() {
   );
 }
 
-function CowTrendChart({ farmId, animals, selectedCow, onSelectCow }: { farmId: string; animals: Animal[]; selectedCow: string; onSelectCow: (v: string) => void }) {
+function CowTrendChart({ farmId, animals, selectedCow, onSelectCow, today, revision }: { today: string; revision: number; farmId: string; animals: Animal[]; selectedCow: string; onSelectCow: (v: string) => void }) {
   const { t } = usePreferences();
   const [trendRange, setTrendRange] = useState<TrendRange>('7d');
   const [trendData, setTrendData] = useState<{ label: string; litres: number; isToday?: boolean }[]>([]);
@@ -304,32 +283,30 @@ function CowTrendChart({ farmId, animals, selectedCow, onSelectCow }: { farmId: 
       }
 
       if (trendRange === '7d') {
-        const days = getLastNDays(7);
-        query = query.gte('date', days[0]);
+        const days = calendarDays(today, 7);
+        query = query.gte('date', days[0]).lte('date', today);
         const { data } = await query.order('date', { ascending: true });
         const byDay: Record<string, number> = {};
         for (const day of days) byDay[day] = 0;
         for (const r of data || []) {
-          const key = typeof r.date === 'string' ? r.date.slice(0, 10) : dateStr(new Date(r.date));
+          const key = r.date.slice(0, 10);
           if (byDay[key] !== undefined) byDay[key] += Number(r.litres) || 0;
         }
-        const today = dateStr(new Date());
         setTrendData(days.map((d) => ({
           label: new Date(d + 'T00:00:00').toLocaleDateString('en', { weekday: 'short' }),
           litres: Math.round(byDay[d] * 10) / 10,
           isToday: d === today,
         })));
       } else if (trendRange === '30d') {
-        const days = getLastNDays(30);
-        query = query.gte('date', days[0]);
+        const days = calendarDays(today, 30);
+        query = query.gte('date', days[0]).lte('date', today);
         const { data } = await query.order('date', { ascending: true });
         const byDay: Record<string, number> = {};
         for (const day of days) byDay[day] = 0;
         for (const r of data || []) {
-          const key = typeof r.date === 'string' ? r.date.slice(0, 10) : dateStr(new Date(r.date));
+          const key = r.date.slice(0, 10);
           if (byDay[key] !== undefined) byDay[key] += Number(r.litres) || 0;
         }
-        const today = dateStr(new Date());
         // Group into 3-day buckets for readability
         const buckets: { label: string; litres: number; isToday?: boolean }[] = [];
         for (let i = 0; i < days.length; i += 3) {
@@ -342,18 +319,18 @@ function CowTrendChart({ farmId, animals, selectedCow, onSelectCow }: { farmId: 
         setTrendData(buckets);
       } else {
         // Monthly: last 6 months
-        const months = getLast6Months();
+        const months = getLast6Months(today);
         const startMonth = months[0].key;
-        query = query.gte('date', `${startMonth}-01`);
+        query = query.gte('date', `${startMonth}-01`).lte('date', today);
         const { data } = await query.order('date', { ascending: true });
         const byMonth: Record<string, number> = {};
         for (const m of months) byMonth[m.key] = 0;
         for (const r of data || []) {
-          const dateVal = typeof r.date === 'string' ? r.date.slice(0, 10) : dateStr(new Date(r.date));
+          const dateVal = r.date.slice(0, 10);
           const monthKey = dateVal.slice(0, 7);
           if (byMonth[monthKey] !== undefined) byMonth[monthKey] += Number(r.litres) || 0;
         }
-        const currentMonth = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
+        const currentMonth = today.slice(0, 7);
         setTrendData(months.map((m) => ({
           label: m.label,
           litres: Math.round(byMonth[m.key] * 10) / 10,
@@ -363,7 +340,7 @@ function CowTrendChart({ farmId, animals, selectedCow, onSelectCow }: { farmId: 
 
       setLoadingTrend(false);
     })();
-  }, [farmId, selectedCow, trendRange]);
+  }, [farmId, selectedCow, trendRange, today, revision]);
 
   const max = Math.max(...trendData.map((d) => d.litres), 1);
   const total = trendData.reduce((s, d) => s + d.litres, 0);
@@ -451,141 +428,6 @@ function CowTrendChart({ farmId, animals, selectedCow, onSelectCow }: { farmId: 
         )}
       </CardContent>
     </Card>
-  );
-}
-
-function AddMilkDialog({ farmId, animals, onAdded }: { farmId: string; animals: Animal[]; onAdded: () => void }) {
-  const { t } = usePreferences();
-  const [animalId, setAnimalId] = useState('');
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
-  const [session, setSession] = useState('Morning');
-  const [litres, setLitres] = useState('');
-  const [notes, setNotes] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [pendingIssues, setPendingIssues] = useState<ValidationIssue[]>([]);
-
-  const doInsert = async (reason: string) => {
-    const litresNum = parseFloat(litres);
-    const insertData: any = {
-      farm_id: farmId,
-      date,
-      session,
-      litres: litresNum,
-      notes: notes.trim(),
-    };
-    if (animalId) {
-      insertData.animal_id = animalId;
-    }
-
-    const { id: insertedId, queued, error: insertError } = await createRecord('milk_records', insertData);
-    if (insertError) {
-      setError(insertError);
-      setLoading(false);
-      return;
-    }
-    if (queued) toast.info(t('milk.savedOffline'));
-
-    if (animalId) {
-      const animal = animals.find((a) => a.id === animalId);
-      if (animal) {
-        const isSameDay = date === new Date().toISOString().slice(0, 10);
-        const newToday = isSameDay ? (Number(animal.today_milk) || 0) + litresNum : litresNum;
-        const newAvg = Number(animal.avg_milk) > 0 ? (Number(animal.avg_milk) * 0.9 + litresNum * 0.1) : litresNum;
-        await updateRecord('animals', animalId, { today_milk: newToday, avg_milk: newAvg });
-      }
-    }
-
-    await logAudit({ farmId, tableName: 'milk_records', recordId: insertedId, action: 'INSERT', newValue: { animalId, date, session, litres } });
-    setLoading(false);
-    onAdded();
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!litres || parseFloat(litres) <= 0) {
-      setError(t('milk.enterLitres'));
-      return;
-    }
-    setLoading(true);
-    setError('');
-
-    const result = await validateMilk({ farmId, animalId, date, session, litres });
-    if (!result.canProceed) {
-      setError(result.issues.filter((i) => i.level === 'BLOCK').map((i) => i.message).join(' '));
-      setLoading(false);
-      return;
-    }
-    if (result.requiresConfirmation) {
-      setPendingIssues(result.issues);
-      setLoading(false);
-      return;
-    }
-    await doInsert('');
-  };
-
-  const handleConfirm = async (reason: string) => {
-    setPendingIssues([]);
-    setLoading(true);
-    await doInsert(reason);
-  };
-
-  return (
-    <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-h-[90vh]">
-      <DialogHeader>
-        <DialogTitle>{t('milk.recordMilk')}</DialogTitle>
-      </DialogHeader>
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="space-y-2">
-          <Label htmlFor="animal">{t('milk.label.animal')}</Label>
-          <Select value={animalId} onValueChange={setAnimalId}>
-            <SelectTrigger><SelectValue placeholder={t('milk.selectCow')} /></SelectTrigger>
-            <SelectContent>
-              {animals.filter((a) => a.status === 'Lactating' || a.status === 'Sick').map((a) => (
-                <SelectItem key={a.id} value={a.id}>{a.tag} — {a.name}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="space-y-2">
-            <Label htmlFor="date">{t('common.date')}</Label>
-            <Input id="date" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="session">{t('milk.label.session')}</Label>
-            <Select value={session} onValueChange={setSession}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="Morning">{t('milk.session.Morning')}</SelectItem>
-                <SelectItem value="Afternoon">{t('milk.session.Afternoon')}</SelectItem>
-                <SelectItem value="Evening">{t('milk.session.Evening')}</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="litres">{t('milk.label.litresRequired')}</Label>
-          <Input id="litres" type="number" step="0.1" value={litres} onChange={(e) => setLitres(e.target.value)} placeholder="24.2" required />
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="notes">{t('common.notes')}</Label>
-          <Input id="notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={t('milk.notesPlaceholder')} />
-        </div>
-        {error && <p className="text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2">{error}</p>}
-        <Button type="submit" className="w-full" disabled={loading}>
-          {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : t('milk.saveRecord')}
-        </Button>
-      </form>
-      <ValidationConfirmDialog
-        open={pendingIssues.length > 0}
-        issues={pendingIssues}
-        onConfirm={handleConfirm}
-        onCancel={() => setPendingIssues([])}
-        loading={loading}
-        title={t('milk.reviewTitle')}
-      />
-    </DialogContent>
   );
 }
 
