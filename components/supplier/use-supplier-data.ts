@@ -9,7 +9,7 @@ import {
 } from '@/lib/marketplace';
 import { timeout } from '@/components/driver/journey';
 import { useSupplier } from '@/lib/use-supplier';
-import { canReject, mergeOrders, nextSupplierStatus } from './order-workflow';
+import { canCancelOrder, mergeOrders, nextSupplierStatus } from './order-workflow';
 
 type Refund = { id: string; order_id: string; status: string; requested_amount: number; currency: string };
 type Journey = { order_id: string; status: string; journey_stage: string };
@@ -154,7 +154,7 @@ export function useSupplierOrders(supplierId: string | undefined) {
 
   const transition = async (order: MarketplaceOrder, next: OrderStatus, reason?: string) => {
     if (inFlight.current || !navigator.onLine || failed) return false;
-    if (next !== nextSupplierStatus(order.status) && !(next === 'CANCELLED' && canReject(order.status))) return false;
+    if (next !== nextSupplierStatus(order.status) && !(next === 'CANCELLED' && canCancelOrder(order.status))) return false;
     inFlight.current = true;
     setActing(true);
     try {

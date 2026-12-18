@@ -36,7 +36,7 @@ export function RejectOrderSheet({ order, open, onClose }: {
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/60" />
         <Dialog.Content className="fixed inset-x-0 bottom-0 z-50 mx-auto max-h-[95dvh] w-full max-w-lg space-y-4 overflow-y-auto rounded-t-[20px] border bg-card p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:bottom-auto sm:left-1/2 sm:right-auto sm:top-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-[20px]">
-          <Dialog.Title className="font-display text-xl font-bold">{t('mp.sui.reject')}</Dialog.Title>
+          <Dialog.Title className="font-display text-xl font-bold">{t(order.status === 'DISPATCHED' ? 'mp.orders.cancel' : 'mp.sui.reject')}</Dialog.Title>
           <Dialog.Description className="text-sm text-muted-foreground">{t('mp.orders.cancelPrompt')}</Dialog.Description>
           <div className="grid grid-cols-2 gap-2" role="group" aria-label={t('mp.orders.cancelReason')}>
             {reasons.map(value => <Button key={value} variant={reason === value ? 'default' : 'outline'} aria-pressed={reason === value} className="min-h-11 h-auto whitespace-normal rounded-full px-3 py-2" onClick={() => setReason(value)}>{t(`mp.sui.reason.${value}`)}</Button>)}
