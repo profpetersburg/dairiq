@@ -128,6 +128,11 @@ const coreEn: Dictionary = {
 
   // App shell
   'shell.loading': 'Loading DairiQ...',
+  'shell.workspaceLookupFailed': 'Could not load your workspace',
+  'shell.workspaceLookupFailedBody': 'Your profile has not changed. Check your connection and try again.',
+  'shell.workspaceSessionExpired': 'Your session has expired',
+  'shell.workspaceSessionExpiredBody': 'Sign in again to return to your workspace securely.',
+  'shell.workspaceSignInAgain': 'Sign in again',
   'shell.search': 'Search...',
   'shell.searchPages': 'Search pages and actions...',
   'shell.noResults': 'No matching page found.',
@@ -325,6 +330,11 @@ const coreSw: Dictionary = {
 
   // App shell
   'shell.loading': 'Inapakia DairiQ...',
+  'shell.workspaceLookupFailed': 'Imeshindwa kupakia eneo lako la kazi',
+  'shell.workspaceLookupFailedBody': 'Wasifu wako haujabadilika. Hakikisha una muunganisho na ujaribu tena.',
+  'shell.workspaceSessionExpired': 'Muda wa kipindi chako umekwisha',
+  'shell.workspaceSessionExpiredBody': 'Ingia tena ili urudi kwenye eneo lako la kazi kwa usalama.',
+  'shell.workspaceSignInAgain': 'Ingia tena',
   'shell.search': 'Tafuta...',
   'shell.searchPages': 'Tafuta kurasa na vitendo...',
   'shell.noResults': 'Hakuna ukurasa unaolingana.',
