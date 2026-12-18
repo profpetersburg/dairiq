@@ -10,6 +10,8 @@ on:
       - 'components/account/account-security-settings.tsx'
       - 'components/driver/**'
       - 'lib/i18n/pages/marketplace.ts'
+      - 'lib/marketplace-phone.ts'
+      - 'lib/marketplace.ts'
       - 'tests/driver/**'
       - '.github/workflows/driver-portal-staging.yml'
   push:
@@ -22,6 +24,8 @@ on:
       - 'components/account/account-security-settings.tsx'
       - 'components/driver/**'
       - 'lib/i18n/pages/marketplace.ts'
+      - 'lib/marketplace-phone.ts'
+      - 'lib/marketplace.ts'
       - 'tests/driver/**'
       - '.github/workflows/driver-portal-staging.yml'
 permissions:
@@ -53,3 +57,5 @@ jobs:
         run: node --test tests/driver/action-slider-browser.mjs
       - name: Mobile Chrome private profile photos
         run: node --test tests/driver/profile-photo-browser.mjs
+      - name: Mobile Chrome job contact actions
+        run: node --test tests/driver/job-contact-browser.mjs

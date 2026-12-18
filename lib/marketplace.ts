@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { mapDriverQueueContacts } from './marketplace-phone';
 
 export type SupplierStatus =
   | 'DRAFT'
@@ -807,6 +808,8 @@ export type DriverQueueItem = {
   delivery_lat: number | null;
   delivery_lng: number | null;
   delivery_instructions: string | null;
+  /** Contacts are independent; supplier phone is never used as a fallback for the buyer. */
+  supplier_phone: string | null;
   recipient_phone: string | null;
   total_amount: number;
   currency: string;
@@ -1001,7 +1004,8 @@ export async function fetchDriverQueue(): Promise<DriverQueueItem[]> {
   if (expiryError) throw expiryError;
   const { data, error } = await supabase.rpc('driver_delivery_queue');
   if (error) throw error;
-  return (data ?? []) as DriverQueueItem[];
+  // The legacy queue returns the supplier contact under recipient_phone.
+  return ((data ?? []) as (Omit<DriverQueueItem, 'supplier_phone'> & { supplier_phone?: string | null })[]).map(mapDriverQueueContacts);
 }
 
 export async function fetchSupplierDrivers(): Promise<SupplierDriver[]> {
