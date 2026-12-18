@@ -9,9 +9,9 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { usePreferences } from '@/lib/preferences-context';
 import { useSupplier } from '@/lib/use-supplier';
-import { useOrderData, useSupplierData } from '@/components/supplier/use-supplier-data';
+import { useSupplierData } from '@/components/supplier/use-supplier-data';
 import { PortalError, PortalLoading } from '@/components/supplier/portal-state';
-import { salesWeek } from '@/components/supplier/order-workflow';
+import { summarizeDashboard } from '@/components/supplier/order-workflow';
 import { formatMoney, formatDate, orderStatusTone, supplierStatusTone, effectiveCommissionPct, type Supplier } from '@/lib/marketplace';
 
 const base = '/app/supplier';
@@ -34,30 +34,31 @@ function StatusPanel({ supplier }: { supplier: Supplier }) {
 
 function Dashboard({ supplier }: { supplier: Supplier }) {
   const { t } = usePreferences();
-  const { data, failed, reload } = useOrderData();
-  const { catalogue, stats, balance, settlements, commission } = useSupplierData(supplier.id);
-  const orders = data?.orders;
-  const currency = stats.data?.currency ?? orders?.[0]?.currency ?? 'KES';
-  const days = salesWeek(orders ?? []);
+  const { orders: orderSection, catalogue, balance, commission } = useSupplierData(supplier.id);
+  const orders = orderSection.data;
+  const failed = orderSection.failed;
+  const currency = orders?.[0]?.currency ?? balance.data?.currency ?? 'KES';
+  const summary = orders && summarizeDashboard(orders);
+  const days = summary?.days ?? [];
   const max = Math.max(1, ...days.map(day => day.value));
   const today = days[6];
-  const newOrders = orders?.filter(order => order.status === 'PAID').length;
-  const inProgress = orders?.filter(order => ['ACCEPTED', 'PREPARING'].includes(order.status)).length;
-  const lowStock = catalogue.data?.filter(product => product.stock_available <= (product.low_stock_threshold ?? 0)).length;
-  const refunds = orders?.filter(order => ['REFUND_PENDING', 'DISPUTED'].includes(order.status)).length;
+  const newOrders = summary?.newOrders;
+  const inProgress = summary?.inProgress;
+  const lowStock = catalogue.data?.filter(product => Number(product.stock_available) <= Number(product.low_stock_threshold ?? 0)).length;
+  const refunds = summary?.refunds;
   const rate = effectiveCommissionPct(supplier, commission.data ?? []);
-  const sectionErrors = [catalogue, stats, balance, settlements, commission].filter(section => section.failed);
+  const sectionErrors = [catalogue, orderSection, balance, commission].filter(section => section.failed);
   return (
     <>
-      {(failed || sectionErrors.length > 0) && <PortalError stale={Boolean(data)} retry={() => { void reload(); sectionErrors.forEach(section => void section.reload()); }} />}
+      {sectionErrors.length > 0 && <PortalError stale={Boolean(orders)} retry={() => { sectionErrors.forEach(section => void section.reload()); }} />}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <div className="rounded-[20px] bg-primary p-5 text-primary-foreground shadow-sm sm:col-span-2 lg:col-span-1">
           <p className="text-sm font-medium opacity-90">{t('mp.sui.salesToday')}</p>
-          <p className="mt-2 font-display text-3xl font-bold tabular-nums">{orders ? formatMoney(today.value, currency) : '—'}</p>
+          <p className="mt-2 font-display text-3xl font-bold tabular-nums">{today ? formatMoney(today.value, currency) : '—'}</p>
           <p className="mt-2 text-xs opacity-90">{t('mp.sui.salesBasis')}</p>
         </div>
         <Link href={`${base}/orders`} className={`${card} flex items-center justify-between gap-3 hover:border-primary/50`}>
-          <div><p className="text-sm text-muted-foreground">{t('mp.sup.pendingOrders')}</p><p className="mt-1 font-display text-3xl font-bold tabular-nums">{orders ? (newOrders ?? 0) + (inProgress ?? 0) : '—'}</p></div>
+          <div><p className="text-sm text-muted-foreground">{t('mp.sup.pendingOrdersCount')}</p><p className="mt-1 font-display text-3xl font-bold tabular-nums">{summary?.pending ?? '—'}</p></div>
           <span className="grid h-12 w-12 place-items-center rounded-full bg-primary/10 text-primary"><ShoppingCart className="h-6 w-6" aria-hidden /></span>
         </Link>
         <Link href={`${base}/payouts`} className={`${card} flex items-center justify-between gap-3 hover:border-primary/50`}>
@@ -86,16 +87,17 @@ function Dashboard({ supplier }: { supplier: Supplier }) {
         </section>
         <section className={card}>
           <h2 className="font-display text-lg font-bold">{t('mp.sui.weekSales')}</h2>
-          <p className="mt-1 font-display text-2xl font-bold tabular-nums">{orders ? formatMoney(days.reduce((sum, day) => sum + day.value, 0), currency) : '—'}</p>
+          <p className="mt-1 font-display text-2xl font-bold tabular-nums">{summary ? formatMoney(summary.weekTotal, currency) : '—'}</p>
           {orders ? (
-            <div className="mt-4 grid grid-cols-7 gap-2" role="img" aria-label={days.map(day => `${day.key}: ${formatMoney(day.value, currency)}`).join('; ')}>
-              {days.map((day, index) => <div key={day.key} className="flex flex-col items-center gap-1">
-                <div className="flex h-28 w-full items-end rounded-lg bg-muted/50 p-1">
-                  <div title={formatMoney(day.value, currency)} className={`w-full rounded-md ${index === 6 ? 'bg-primary' : 'bg-primary/45'}`} style={{ height: `${day.value > 0 ? Math.max(5, day.value / max * 100) : 0}%` }} />
+            <ol className="mt-4 space-y-2">
+              {days.map((day, index) => <li key={day.key} className="grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-2">
+                <span className={`text-xs tabular-nums ${index === 6 ? 'font-semibold' : 'text-muted-foreground'}`}>{day.key.slice(8)}/{day.key.slice(5, 7)}</span>
+                <div aria-hidden className="h-3 overflow-hidden rounded-full bg-muted">
+                  <div className={`h-full rounded-full ${index === 6 ? 'bg-primary' : 'bg-primary/50'}`} style={{ width: `${day.value / max * 100}%` }} />
                 </div>
-                <span className="text-xs text-muted-foreground tabular-nums">{day.key.slice(5)}</span>
-              </div>)}
-            </div>
+                <span className="text-right text-xs font-medium tabular-nums">{formatMoney(day.value, currency)}</span>
+              </li>)}
+            </ol>
           ) : <div className="py-5 text-sm text-muted-foreground">{failed ? '—' : <PortalLoading />}</div>}
           <p className="mt-3 text-xs text-muted-foreground">{t('mp.sui.salesBasis')}</p>
         </section>
@@ -120,9 +122,9 @@ function Dashboard({ supplier }: { supplier: Supplier }) {
         <h2 className="font-display text-lg font-bold">{t('mp.sup.commercialTerms')}</h2>
         <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
           {[
-            ['mp.sup.grossSales', stats.data?.gross_sales],
-            ['mp.sup.commissionPaid', stats.data?.commission_paid],
-            ['mp.sup.netPayable', stats.data?.net_payable],
+            ['mp.sup.grossSales', summary?.gross],
+            ['mp.sup.commissionPaid', summary?.commission],
+            ['mp.sup.netPayable', summary?.net],
           ].map(([label, value]) => <div key={label}><dt className="text-xs text-muted-foreground">{t(String(label))}</dt><dd className="font-semibold tabular-nums">{typeof value === 'number' ? formatMoney(value, currency) : '—'}</dd></div>)}
         </dl>
         <div className="mt-3 border-t border-border pt-3">

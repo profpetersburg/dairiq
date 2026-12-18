@@ -59,19 +59,82 @@ export function mergeOrders(current: MarketplaceOrder[], updated: MarketplaceOrd
   return Array.from(records.values()).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
 }
 
+// Use explicit date parts, not locale-specific formatted strings, for calendar keys.
+const kenyaDate = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Africa/Nairobi', year: 'numeric', month: '2-digit', day: '2-digit',
+});
+
 export function kenyaDay(value: Date) {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Africa/Nairobi', year: 'numeric', month: '2-digit', day: '2-digit',
-  }).format(value);
+  const parts = kenyaDate.formatToParts(value);
+  const part = (type: string) => parts.find(item => item.type === type)?.value;
+  return `${part('year')}-${part('month')}-${part('day')}`;
 }
 
-export function salesWeek(orders: MarketplaceOrder[], now = new Date()) {
-  const valid = ['PAID', 'ACCEPTED', 'PREPARING', 'DISPATCHED', 'OUT_FOR_DELIVERY', 'DELIVERED'];
-  return Array.from({ length: 7 }, (_, index) => {
+export type DashboardOrder = Pick<MarketplaceOrder,
+  'id' | 'order_number' | 'status' | 'currency' | 'subtotal' | 'commission_amount' |
+  'supplier_payable' | 'created_at'>;
+type SalesOrder = Pick<DashboardOrder, 'status' | 'created_at' | 'supplier_payable'>;
+
+const salesStatuses: ReadonlySet<OrderStatus> = new Set([
+  'PAID', 'ACCEPTED', 'PREPARING', 'DISPATCHED', 'OUT_FOR_DELIVERY', 'DELIVERED',
+]);
+
+function amount(value: number | string) {
+  return Number.isFinite(Number(value)) ? Math.round(Number(value) * 100) : 0;
+}
+
+export function salesWeek(orders: SalesOrder[], now = new Date()) {
+  const days = Array.from({ length: 7 }, (_, index) => {
     const date = new Date(now.getTime() - (6 - index) * 86400000);
-    const key = kenyaDay(date);
-    const value = orders.filter(order => valid.includes(order.status) && kenyaDay(new Date(order.created_at)) === key)
-      .reduce((total, order) => total + (Number(order.supplier_payable) || 0), 0);
-    return { date, key, value };
+    return { date, key: kenyaDay(date), value: 0 };
   });
+  const byDay = new Map(days.map(day => [day.key, day]));
+  for (const order of orders) {
+    if (!salesStatuses.has(order.status)) continue;
+    const created = new Date(order.created_at);
+    if (!Number.isFinite(created.getTime()) || created > now) continue;
+    const day = byDay.get(kenyaDay(created));
+    if (day) day.value += amount(order.supplier_payable);
+  }
+  return days.map(day => ({ ...day, value: day.value / 100 }));
+}
+
+export function summarizeDashboard(orders: DashboardOrder[], now = new Date()) {
+  let gross = 0, commission = 0, net = 0, newOrders = 0, inProgress = 0, pending = 0, refunds = 0;
+  for (const order of orders) {
+    if (salesStatuses.has(order.status)) {
+      gross += amount(order.subtotal);
+      commission += amount(order.commission_amount);
+      net += amount(order.supplier_payable);
+      if (order.status !== 'DELIVERED') pending++;
+    }
+    if (order.status === 'PAID') newOrders++;
+    if (order.status === 'ACCEPTED' || order.status === 'PREPARING') inProgress++;
+    if (order.status === 'REFUND_PENDING' || order.status === 'DISPUTED') refunds++;
+  }
+  const days = salesWeek(orders, now);
+  return {
+    gross: gross / 100, commission: commission / 100, net: net / 100,
+    newOrders, inProgress, pending, refunds, days,
+    weekTotal: days.reduce((sum, day) => sum + amount(day.value), 0) / 100,
+  };
+}
+
+// Keep dashboard totals independent of the PostgREST default row cap.
+// A stable ID cursor also avoids offset-page shifts caused by newly inserted orders.
+export async function readDashboardPages<T extends { id: string }>(
+  fetchPage: (after: string | undefined, pageSize: number) => Promise<T[]>,
+  pageSize = 500,
+): Promise<T[]> {
+  const rows: T[] = [];
+  let cursor: string | undefined;
+  for (;;) {
+    const page = await fetchPage(cursor, pageSize);
+    rows.push(...page);
+    if (page.length === 0) return rows;
+    const next = page[page.length - 1].id;
+    if (cursor === next) throw new Error('Dashboard pagination did not advance');
+    cursor = next;
+    // Continue until an empty page: a server row cap can be smaller than pageSize.
+  }
 }
