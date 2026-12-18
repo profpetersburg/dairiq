@@ -186,7 +186,7 @@ export function useOrderData() {
   return context;
 }
 
-function useSection<T>(load: () => Promise<T>, reportError: (error: unknown) => boolean) {
+export function useSection<T>(load: () => Promise<T>, reportError: (error: unknown) => boolean) {
   const [data, setData] = useState<T | undefined>();
   const [failed, setFailed] = useState(false);
   const request = useRef(0);

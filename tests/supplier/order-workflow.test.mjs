@@ -79,3 +79,20 @@ test('paid decision queue has no artificial deadline and blocks offline or busy 
   assert.equal(decisionBlocked(true, true, false), true);
   assert.equal(decisionBlocked(true, false, true), true);
 });
+
+test('payout amount must be positive, within the available balance, and at most two decimals', async () => {
+  const { validPayoutAmount } = await import('../../components/supplier/portal-workflow.ts');
+  assert.equal(validPayoutAmount(100.25, 100.25), true);
+  for (const value of [0, -1, Infinity, NaN, 100.26, 0.005]) {
+    assert.equal(validPayoutAmount(value, 100.25), false);
+  }
+});
+
+test('delivery requires valid saved coordinates; zero-degree latitude or longitude is valid', async () => {
+  const { validPickupLocation } = await import('../../components/supplier/portal-workflow.ts');
+  assert.equal(validPickupLocation(0, 35.2), true);
+  assert.equal(validPickupLocation(1.5, 0), true);
+  for (const [lat, lng] of [[null, 35], [1, null], [NaN, 35], [91, 35], [1, 181]]) {
+    assert.equal(validPickupLocation(lat, lng), false);
+  }
+});
