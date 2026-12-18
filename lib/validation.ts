@@ -1,6 +1,7 @@
 'use client';
 
 import { supabase } from '@/lib/supabase';
+import { farmDateKey } from '@/lib/farm-date';
 
 export type ValidationLevel = 'BLOCK' | 'CONFIRM' | 'WARN';
 
@@ -170,6 +171,7 @@ export async function validateAnimal(input: AnimalInput): Promise<ValidationResu
 
 export type MilkInput = {
   farmId: string;
+  timezone?: string | null;
   animalId?: string;
   date: string;
   session: string;
@@ -194,9 +196,7 @@ export async function validateMilk(input: MilkInput): Promise<ValidationResult> 
     issues.push({ level: 'CONFIRM', rule: 'milk_above_max', message: `Recording ${litres}L in a single session is unusually high (max typical: ${t.milk_max_litres}L). Please confirm.`, field: 'litres' });
   }
 
-  const recDate = new Date(input.date);
-  const now = new Date();
-  if (recDate > now) {
+  if (input.date > farmDateKey(new Date(), input.timezone)) {
     issues.push({ level: 'BLOCK', rule: 'date_future', message: 'Milk date cannot be in the future.', field: 'date' });
   }
 

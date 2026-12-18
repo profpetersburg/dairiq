@@ -13,6 +13,7 @@ export type Farm = {
   county?: string | null;
   town?: string | null;
   currency: string;
+  timezone?: string | null;
   org_id?: string;
 };
 
@@ -222,7 +223,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
       const farmIds = memberships.map((m) => m.farm_id);
       const { data: farmData } = await supabase
         .from('farms')
-        .select('id, name, location, country, currency, county, town, org_id')
+        .select('id, name, location, country, currency, county, town, org_id, timezone')
         .in('id', farmIds)
         .order('created_at', { ascending: true });
       farmList = farmData || [];
@@ -230,7 +231,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
       // Fallback: try farms owned by user (backward compat)
       const { data: ownedFarms } = await supabase
         .from('farms')
-        .select('id, name, location, country, currency, county, town, org_id')
+        .select('id, name, location, country, currency, county, town, org_id, timezone')
         .eq('user_id', user.id)
         .order('created_at', { ascending: true });
       farmList = ownedFarms || [];
@@ -251,7 +252,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
         const supportOrgIds = activeSessions.map((s) => s.org_id);
         const { data: supportFarmsData } = await supabase
           .from('farms')
-          .select('id, name, location, country, currency, county, town, org_id')
+          .select('id, name, location, country, currency, county, town, org_id, timezone')
           .in('org_id', supportOrgIds)
           .order('created_at', { ascending: true });
 
