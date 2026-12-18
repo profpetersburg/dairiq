@@ -310,6 +310,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return <SubscriptionRestrictionScreen subscription={subscription} />;
   }
 
+  // The dedicated driver workspace owns its header and four tabs. Keep the
+  // authentication, role and subscription gates above it, and retain the
+  // app-wide job listener and notifications without a second navigation bar.
+  if (isDriverOnlyAccount && pathname === '/app/driver') {
+    return <div className="min-h-screen bg-background">
+      <Toaster richColors position="top-center" />
+      <DriverJobRequestListener enabled={isDriver} soundEnabled={notificationSoundEnabled} />
+      {children}
+    </div>;
+  }
+
   const roleBadge = role ? roleBadgeConfig[role] : null;
 
   const farmSwitcher = (onSelect?: () => void) => (
