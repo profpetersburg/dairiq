@@ -163,3 +163,26 @@ test('dashboard pagination reads beyond the server row cap with no skipped order
   assert.deepEqual(rows, source);
   await assert.rejects(() => readDashboardPages(async () => [{ id: '0001' }]), /did not advance/);
 });
+
+test('supplier buyer contact uses only an explicitly recorded order phone', async () => {
+  const { buyerCallHref } = await import('../../components/supplier/portal-workflow.ts');
+  assert.equal(buyerCallHref(null), null); // legacy order
+  assert.equal(buyerCallHref(undefined), null);
+  assert.equal(buyerCallHref(''), null);
+  assert.equal(buyerCallHref('-------'), null);
+  assert.equal(buyerCallHref('abc1234567'), null);
+  assert.equal(buyerCallHref('+254 700 000 001'), 'tel:+254700000001');
+  assert.equal(buyerCallHref('0700 000 001'), 'tel:0700000001');
+});
+
+test('buyer section never requests a private profile or blocks order items', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../../components/supplier/order-detail-content.tsx', import.meta.url), 'utf8');
+  const buyer = source.slice(source.indexOf('export function BuyerDetails'), source.indexOf('export function PaymentDetails'));
+  const items = source.slice(source.indexOf('export function OrderItems'), source.indexOf('export function BuyerDetails'));
+  assert.doesNotMatch(buyer, /supabase|useSection|PortalError/);
+  assert.match(buyer, /buyerCallHref\(order\.delivery_contact_phone\)/);
+  assert.match(buyer, /mp\.sui\.buyerPhoneUnavailable/);
+  assert.match(items, /fetchOrderItems\(\[order\.id\]\)/);
+  assert.match(items, /items\.data\?\.map/);
+});

@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Phone } from 'lucide-react';
 import { fetchOrderItems, fetchOrderPayments, formatMoney, formatDate, formatQuantity, type MarketplaceOrder } from '@/lib/marketplace';
-import { supabase } from '@/lib/supabase';
+import { buyerCallHref } from './portal-workflow';
 
 export const detailPanel = 'space-y-3 rounded-[20px] border border-border bg-card p-4 shadow-sm sm:p-5';
 
@@ -34,25 +34,20 @@ export function OrderItems({ order }: { order: MarketplaceOrder }) {
 
 export function BuyerDetails({ order }: { order: MarketplaceOrder }) {
   const { t } = usePreferences();
-  const { reportError } = useSupplier();
-  const buyer = useSection(useCallback(async () => {
-    const { data, error } = await supabase.from('profiles').select('email').eq('id', order.buyer_user_id).maybeSingle();
-    if (error) throw error;
-    return data?.email ?? null;
-  }, [order.buyer_user_id]), reportError);
   const collection = order.fulfilment_method === 'COLLECTION';
-  // Only the explicit buyer delivery contact field is used for a call.
-  const phone = order.delivery_contact_phone?.trim();
+  // Buyer contact details are captured on the order itself. Do not request
+  // another user's private profile: staging has no public profiles table.
+  const phoneHref = buyerCallHref(order.delivery_contact_phone);
   return (
     <section className={detailPanel}>
       <h2 className="font-display text-lg font-bold">{t('mp.sord.buyer')}</h2>
-      {buyer.failed && <PortalError retry={buyer.reload} stale={buyer.data !== undefined} />}
-      {buyer.data && <p className="break-all text-sm text-muted-foreground">{buyer.data}</p>}
       <p className="font-semibold text-sm">{t(collection ? 'mp.sui.collection' : 'mp.sui.delivery')}</p>
       <p className="text-sm">{collection ? t('mp.sui.collectAtSupplier') : order.delivery_address ?? '—'}</p>
       {!collection && order.delivery_instructions && <p className="text-sm text-muted-foreground">{order.delivery_instructions}</p>}
       {!collection && order.delivery_distance_km != null && <p className="text-sm text-muted-foreground">{t('mp.sui.roadDistance', { km: Number(order.delivery_distance_km).toFixed(2) })}</p>}
-      {phone && /^\+?[\d\s()-]{7,20}$/.test(phone) && <Button asChild variant="outline" className="min-h-11 rounded-full"><a href={`tel:${phone.replace(/[\s()-]/g, '')}`}><Phone className="mr-2 h-4 w-4" aria-hidden />{t('mp.sui.callBuyer')}</a></Button>}
+      {phoneHref
+        ? <Button asChild variant="outline" className="min-h-11 rounded-full"><a href={phoneHref}><Phone className="mr-2 h-4 w-4" aria-hidden />{t('mp.sui.callBuyer')}</a></Button>
+        : <p className="text-sm text-muted-foreground">{t('mp.sui.buyerPhoneUnavailable')}</p>}
     </section>
   );
 }
