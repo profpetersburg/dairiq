@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { mapDriverQueueContacts } from './marketplace-phone';
 
 export type SupplierStatus =
   | 'DRAFT'
@@ -115,6 +116,7 @@ export type SupplierProduct = {
 };
 
 export type MarketplaceOrder = {
+  delivery_contact_phone?: string | null;
   id: string;
   order_number: string;
   buyer_user_id: string;
@@ -807,6 +809,8 @@ export type DriverQueueItem = {
   delivery_lat: number | null;
   delivery_lng: number | null;
   delivery_instructions: string | null;
+  /** Contacts are independent; supplier phone is never used as a fallback for the buyer. */
+  supplier_phone: string | null;
   recipient_phone: string | null;
   total_amount: number;
   currency: string;
@@ -999,9 +1003,10 @@ export async function fetchBuyerOrderTracking(orderId: string): Promise<BuyerTra
 export async function fetchDriverQueue(): Promise<DriverQueueItem[]> {
   const { error: expiryError } = await supabase.rpc('reoffer_expired_marketplace_driver_offers');
   if (expiryError) throw expiryError;
-  const { data, error } = await supabase.rpc('driver_delivery_queue');
+  const { data, error } = await supabase.rpc('driver_delivery_queue_with_contacts');
   if (error) throw error;
-  return (data ?? []) as DriverQueueItem[];
+  // The contact-aware queue returns independent buyer and supplier numbers.
+  return ((data ?? []) as (Omit<DriverQueueItem, 'supplier_phone'> & { supplier_phone?: string | null })[]).map(mapDriverQueueContacts);
 }
 
 export async function fetchSupplierDrivers(): Promise<SupplierDriver[]> {

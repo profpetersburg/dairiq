@@ -25,6 +25,7 @@ import {
   quoteMarketplaceRoute, type MarketplaceOrder, type MarketplaceRouteQuote,
 } from '@/lib/marketplace';
 import { cn } from '@/lib/utils';
+import { normaliseContactPhone } from '@/lib/marketplace-phone';
 import { LocationPicker } from '@/components/marketplace/location-picker';
 
 type Stage = 'form' | 'paying' | 'placed';
@@ -56,6 +57,7 @@ export default function CheckoutPage() {
   const [routeError, setRouteError] = useState('');
   const [address, setAddress] = useState('');
   const [instructions, setInstructions] = useState('');
+  const [deliveryContactPhone, setDeliveryContactPhone] = useState('');
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [method, setMethod] = useState<PayMethod>('mpesa');
   const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null);
@@ -189,8 +191,10 @@ export default function CheckoutPage() {
   const handlePlaceOrder = async () => {
     if (!basket) return;
     setError('');
+    const deliveryPhone = fulfilmentMethod === 'DELIVERY' ? normaliseContactPhone(deliveryContactPhone) : null;
     if (fulfilmentMethod === 'DELIVERY') {
       if (!address.trim()) { setError(t('mp.checkout.missingAddress')); return; }
+      if (!deliveryPhone) { setError(t('mp.checkout.invalidDeliveryContact')); return; }
       if (!coords) { setError('Choose a delivery location from the search results or use current location to calculate the road distance and delivery charge.'); return; }
       if (!routeQuote || Date.parse(routeQuote.expiresAt) <= Date.now()) { setError('Your road-distance quote is missing or has expired. Please recalculate the route.'); return; }
       if (!selectedVehicleType || !selectedVehicle) { setError('Select an available vehicle for this delivery.'); return; }
@@ -210,7 +214,7 @@ export default function CheckoutPage() {
 
     setSubmitting(true);
     try {
-      const { data, error: rpcErr } = await supabase.rpc('create_marketplace_order', {
+      const { data, error: rpcErr } = await supabase.rpc('create_marketplace_order_with_contact', {
         p_supplier_id: basket.supplierId,
         p_items: basket.lines.map((l) => ({ product_id: l.productId, quantity: l.quantity })),
         p_delivery_address: fulfilmentMethod === 'DELIVERY' ? address.trim() : null,
@@ -218,6 +222,7 @@ export default function CheckoutPage() {
         p_delivery_lat: fulfilmentMethod === 'DELIVERY' ? coords?.lat ?? null : null,
         p_delivery_lng: fulfilmentMethod === 'DELIVERY' ? coords?.lng ?? null : null,
         p_delivery_instructions: fulfilmentMethod === 'DELIVERY' ? instructions.trim() || null : null,
+        p_delivery_contact_phone: deliveryPhone,
         p_farm_id: farm?.id ?? null,
         p_fulfilment_method: fulfilmentMethod,
         p_route_quote_id: fulfilmentMethod === 'DELIVERY' ? routeQuote?.routeQuoteId ?? null : null,
@@ -623,6 +628,23 @@ export default function CheckoutPage() {
                 onCapture={(location) => { setCoords(location); toast.success('Delivery location captured.'); }}
                 helperText="Search for an address, town, village, landmark or business and select a result. You can also use your device's current location."
               />
+
+              <div className="space-y-1.5">
+                <Label htmlFor="delivery-contact-phone">{t('mp.checkout.deliveryContactPhone')}</Label>
+                <Input
+                  id="delivery-contact-phone"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  required
+                  maxLength={32}
+                  value={deliveryContactPhone}
+                  onChange={(e) => setDeliveryContactPhone(e.target.value)}
+                  placeholder={t('mp.checkout.phonePlaceholder')}
+                  aria-describedby="delivery-contact-hint"
+                />
+                <p id="delivery-contact-hint" className="text-xs text-muted-foreground">{t('mp.checkout.deliveryContactHint')}</p>
+              </div>
 
               <div className="space-y-1.5">
                 <Label htmlFor="instructions">{t('mp.checkout.instructions')}</Label>
