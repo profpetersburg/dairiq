@@ -38,3 +38,12 @@ export function adjustedQuantity(mode: StockMode, current: number, input: string
   const next = mode === 'add' ? current + number : mode === 'remove' ? current - number : number;
   return next >= Math.max(0, reserved) ? Math.round(next * 1000000) / 1000000 : null;
 }
+
+// Only use the buyer's explicit order contact; never substitute a supplier
+// or driver number, including on legacy orders without a recorded phone.
+export function buyerCallHref(phone: string | null | undefined) {
+  const value = phone?.trim();
+  if (!value || !/^\+?[\d\s()-]{7,20}$/.test(value)) return null;
+  const normalized = value.replace(/[\s()-]/g, '');
+  return /^\+?\d{7,15}$/.test(normalized) ? `tel:${normalized}` : null;
+}
