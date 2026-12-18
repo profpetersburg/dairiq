@@ -6,6 +6,17 @@ import type { PageMessages } from '../dictionary';
  */
 export const marketplaceMessages: PageMessages = {
   en: {
+    "mp.sui.collectAtSupplier": "Buyer will collect from your supplier location. No driver is required.",
+    "mp.sui.roadDistance": "Road distance: {km} km",
+    "mp.sui.callBuyer": "Call buyer",
+    "mp.sui.callDriver": "Call driver",
+    "mp.sui.estimatedArrival": "Estimated arrival",
+    "mp.sui.driverPriceHint": "Driver earnings are calculated from the quoted road distance and vehicle pricing.",
+    "mp.sui.orderNotFound": "Order not found",
+    "mp.sui.payment.SUCCEEDED": "Paid",
+    "mp.sui.payment.PENDING": "Pending",
+    "mp.sui.payment.FAILED": "Failed",
+    "mp.sui.payment.REFUNDED": "Refunded",
     "mp.sui.searchProducts": "Search products",
     "mp.sui.noMatchingProducts": "No products match this view",
     "mp.sui.inStock": "In stock",
@@ -2036,6 +2047,17 @@ export const marketplaceMessages: PageMessages = {
   },
 
   sw: {
+    "mp.sui.collectAtSupplier": "Mnunuzi atachukua oda katika eneo lako. Dereva hahitajiki.",
+    "mp.sui.roadDistance": "Umbali wa barabara: km {km}",
+    "mp.sui.callBuyer": "Piga simu kwa mnunuzi",
+    "mp.sui.callDriver": "Piga simu kwa dereva",
+    "mp.sui.estimatedArrival": "Muda unaokadiriwa wa kuwasili",
+    "mp.sui.driverPriceHint": "Malipo ya dereva yanakokotolewa kwa umbali wa barabara na bei za gari.",
+    "mp.sui.orderNotFound": "Oda haikupatikana",
+    "mp.sui.payment.SUCCEEDED": "Imelipiwa",
+    "mp.sui.payment.PENDING": "Inasubiri",
+    "mp.sui.payment.FAILED": "Imeshindwa",
+    "mp.sui.payment.REFUNDED": "Imerejeshwa",
     "mp.sui.searchProducts": "Tafuta bidhaa",
     "mp.sui.noMatchingProducts": "Hakuna bidhaa zinazolingana na mwonekano huu",
     "mp.sui.inStock": "Zipo kwenye akiba",

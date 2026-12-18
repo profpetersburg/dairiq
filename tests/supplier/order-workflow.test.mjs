@@ -106,3 +106,11 @@ test('inventory adjustment protects reserved stock and prevents negative counts'
   assert.equal(adjustedQuantity('set', 10, '-1', 0), null);
   assert.equal(adjustedQuantity('set', 10, '', 0), null);
 });
+
+test('ready orders can still be cancelled from detail but delivery completion is not exposed', async () => {
+  const { canCancelOrder } = await import('../../components/supplier/order-workflow.ts');
+  assert.equal(canCancelOrder('DISPATCHED'), true);
+  assert.equal(canCancelOrder('OUT_FOR_DELIVERY'), false);
+  assert.equal(canCancelOrder('DELIVERED'), false);
+  assert.equal(canCancelOrder('REFUND_PENDING'), false);
+});

@@ -43,6 +43,11 @@ export function canReject(status: OrderStatus): boolean {
   return ['PAID', 'ACCEPTED', 'PREPARING'].includes(status);
 }
 
+// The existing supplier detail action also permits cancellation after readiness.
+export function canCancelOrder(status: OrderStatus): boolean {
+  return canReject(status) || status === 'DISPATCHED';
+}
+
 export function mergeOrders(current: MarketplaceOrder[], updated: MarketplaceOrder[]) {
   const records = new Map(current.map(order => [order.id, order]));
   for (const order of updated) {
