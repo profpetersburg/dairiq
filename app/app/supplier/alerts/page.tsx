@@ -9,6 +9,7 @@ import { Switch } from '@/components/ui/switch';
 import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
 import { usePreferences } from '@/lib/preferences-context';
+import { timeout } from '@/components/driver/journey';
 import { useSupplier } from '@/lib/use-supplier';
 import { formatDate } from '@/lib/marketplace';
 import { cn } from '@/lib/utils';
@@ -64,7 +65,7 @@ function statusTone(status: LogRow['status']): string {
  */
 export default function SupplierAlertsPage() {
   const { t } = usePreferences();
-  const { supplier, loading: supplierLoading } = useSupplier();
+  const { supplier, loading: supplierLoading, reportError } = useSupplier();
 
   const [prefs, setPrefs] = useState<Preference[]>([]);
   const [log, setLog] = useState<LogRow[]>([]);
@@ -76,20 +77,20 @@ export default function SupplierAlertsPage() {
     setLoading(true);
     setFailed(false);
     try {
-      const [prefRes, logRes] = await Promise.all([
+      const [prefRes, logRes] = await timeout(Promise.all([
         supabase.rpc('supplier_alert_preferences', { p_supplier_id: supplierId }),
         supabase.rpc('supplier_alert_log', { p_supplier_id: supplierId, p_limit: 20 }),
-      ]);
+      ]));
       if (prefRes.error) throw prefRes.error;
+      if (logRes.error) throw logRes.error;
       setPrefs((prefRes.data ?? []) as Preference[]);
       setLog((logRes.data ?? []) as LogRow[]);
-    } catch {
+    } catch (error) {
+      reportError(error);
       setFailed(true);
-      setPrefs([]);
-      setLog([]);
     }
     setLoading(false);
-  }, []);
+  }, [reportError]);
 
   useEffect(() => {
     if (supplier) load(supplier.id);
@@ -121,6 +122,7 @@ export default function SupplierAlertsPage() {
     });
 
     if (error) {
+      reportError(error);
       toast.error(t('mp.alerts.saveFailed'));
       await load(supplier.id);
     } else {
@@ -284,3 +286,4 @@ export default function SupplierAlertsPage() {
     </div>
   );
 }
+
