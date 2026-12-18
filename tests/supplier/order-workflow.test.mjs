@@ -96,3 +96,13 @@ test('delivery requires valid saved coordinates; zero-degree latitude or longitu
     assert.equal(validPickupLocation(lat, lng), false);
   }
 });
+
+test('inventory adjustment protects reserved stock and prevents negative counts', async () => {
+  const { adjustedQuantity } = await import('../../components/supplier/portal-workflow.ts');
+  assert.equal(adjustedQuantity('add', 10, '5', 3), 15);
+  assert.equal(adjustedQuantity('remove', 10, '5', 3), 5);
+  assert.equal(adjustedQuantity('set', 10, '3', 3), 3);
+  assert.equal(adjustedQuantity('remove', 10, '8', 3), null);
+  assert.equal(adjustedQuantity('set', 10, '-1', 0), null);
+  assert.equal(adjustedQuantity('set', 10, '', 0), null);
+});
