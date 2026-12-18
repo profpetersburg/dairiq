@@ -1,378 +1,169 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
-  Store, Loader2, AlertTriangle, ArrowRight, Package, ShoppingCart,
-  TrendingUp, Wallet, BadgeCheck, Clock, Ban, CalendarX, Plus, Truck, Tag, Star, Users,
+  ArrowRight, BadgeCheck, Bell, ChevronRight, Clock, Package, ShoppingCart,
+  Star, Tag, Truck, Users, Wallet,
 } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { PageHeader } from '@/components/ui/page-header';
-import { StatTile } from '@/components/ui/stat-tile';
-import { EmptyState } from '@/components/ui/empty-state';
-import { supabase } from '@/lib/supabase';
+import { Button } from '@/components/ui/button';
 import { usePreferences } from '@/lib/preferences-context';
 import { useSupplier } from '@/lib/use-supplier';
-import {
-  fetchSupplierOrders, fetchSupplierSettlements, fetchSupplierCatalogue,
-  fetchSupplierDashboardStats,
-  formatMoney, formatDate, orderStatusTone, supplierStatusTone,
-  type MarketplaceOrder, type Settlement, type SupplierProduct, type CommissionConfig,
-  type SupplierDashboardStats,
-  effectiveCommissionPct,
-} from '@/lib/marketplace';
+import { useSupplierData } from '@/components/supplier/use-supplier-data';
+import { PortalError, PortalLoading } from '@/components/supplier/portal-state';
+import { summarizeDashboard } from '@/components/supplier/order-workflow';
+import { formatMoney, formatDate, orderStatusTone, supplierStatusTone, effectiveCommissionPct, type Supplier } from '@/lib/marketplace';
+
+const base = '/app/supplier';
+const card = 'rounded-[20px] border border-border bg-card p-4 shadow-sm sm:p-5';
+
+function StatusPanel({ supplier }: { supplier: Supplier }) {
+  const { t } = usePreferences();
+  const status = supplier.status;
+  if (status === 'APPROVED') return null;
+  const key = status === 'DRAFT' ? 'getStarted' : status === 'PENDING_VERIFICATION' ? 'pending' : status.toLowerCase();
+  return (
+    <div role="status" className={`${card} space-y-3`}>
+      <div className="flex items-center gap-2 font-semibold"><Clock className="h-5 w-5 text-primary" aria-hidden />{t(`mp.sup.${key}Title`)}</div>
+      <p className="text-sm text-muted-foreground">{t(`mp.sup.${key}Body`)}</p>
+      {supplier.status_reason && <p className="text-sm">{supplier.status_reason}</p>}
+      {['DRAFT', 'REJECTED', 'EXPIRED'].includes(status) && <Button asChild className="min-h-11 rounded-full"><Link href={`${base}/onboarding`}>{t('mp.sup.resumeApplication')}<ArrowRight className="ml-2 h-4 w-4" aria-hidden /></Link></Button>}
+    </div>
+  );
+}
+
+function Dashboard({ supplier }: { supplier: Supplier }) {
+  const { t } = usePreferences();
+  const { orders: orderSection, catalogue, balance, commission } = useSupplierData(supplier.id);
+  const orders = orderSection.data;
+  const failed = orderSection.failed;
+  const currency = orders?.[0]?.currency ?? balance.data?.currency ?? 'KES';
+  const summary = orders && summarizeDashboard(orders);
+  const days = summary?.days ?? [];
+  const max = Math.max(1, ...days.map(day => day.value));
+  const today = days[6];
+  const newOrders = summary?.newOrders;
+  const inProgress = summary?.inProgress;
+  const lowStock = catalogue.data?.filter(product => Number(product.stock_available) <= Number(product.low_stock_threshold ?? 0)).length;
+  const refunds = summary?.refunds;
+  const rate = effectiveCommissionPct(supplier, commission.data ?? []);
+  const sectionErrors = [catalogue, orderSection, balance, commission].filter(section => section.failed);
+  return (
+    <>
+      {sectionErrors.length > 0 && <PortalError stale={Boolean(orders)} retry={() => { sectionErrors.forEach(section => void section.reload()); }} />}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="rounded-[20px] bg-primary p-5 text-primary-foreground shadow-sm sm:col-span-2 lg:col-span-1">
+          <p className="text-sm font-medium opacity-90">{t('mp.sui.salesToday')}</p>
+          <p className="mt-2 font-display text-3xl font-bold tabular-nums">{today ? formatMoney(today.value, currency) : '—'}</p>
+          <p className="mt-2 text-xs opacity-90">{t('mp.sui.salesBasis')}</p>
+        </div>
+        <Link href={`${base}/orders`} className={`${card} flex items-center justify-between gap-3 hover:border-primary/50`}>
+          <div><p className="text-sm text-muted-foreground">{t('mp.sup.pendingOrdersCount')}</p><p className="mt-1 font-display text-3xl font-bold tabular-nums">{summary?.pending ?? '—'}</p></div>
+          <span className="grid h-12 w-12 place-items-center rounded-full bg-primary/10 text-primary"><ShoppingCart className="h-6 w-6" aria-hidden /></span>
+        </Link>
+        <Link href={`${base}/payouts`} className={`${card} flex items-center justify-between gap-3 hover:border-primary/50`}>
+          <div><p className="text-sm text-muted-foreground">{t('mp.pay.availableBalance')}</p><p className="mt-1 font-display text-2xl font-bold tabular-nums">{balance.data != null ? formatMoney(balance.data.available, balance.data.currency) : '—'}</p></div>
+          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-primary/10 text-primary"><Wallet className="h-6 w-6" aria-hidden /></span>
+        </Link>
+      </div>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <section className={card}>
+          <h2 className="mb-3 font-display text-lg font-bold">{t('mp.sui.needsAction')}</h2>
+          <div className="divide-y divide-border">
+            {[
+              { label: 'mp.sui.newOrder', value: newOrders, href: 'orders', icon: Bell },
+              { label: 'mp.sui.tabs.progress', value: inProgress, href: 'orders', icon: ShoppingCart },
+              { label: 'mp.sup.lowStockItems', value: lowStock, href: 'products', icon: Package },
+              { label: 'mp.sui.refundReview', value: refunds, href: 'orders', icon: Wallet },
+            ].map(item => (
+              <Link key={item.label} href={`${base}/${item.href}`} className="flex min-h-14 items-center gap-3 py-2">
+                <item.icon className="h-5 w-5 shrink-0 text-primary" aria-hidden />
+                <span className="flex-1 text-sm font-medium">{t(item.label)}</span>
+                <span className="rounded-full bg-muted px-3 py-1 text-sm font-bold tabular-nums">{item.value ?? '—'}</span>
+                <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden />
+              </Link>
+            ))}
+          </div>
+        </section>
+        <section className={card}>
+          <h2 className="font-display text-lg font-bold">{t('mp.sui.weekSales')}</h2>
+          <p className="mt-1 font-display text-2xl font-bold tabular-nums">{summary ? formatMoney(summary.weekTotal, currency) : '—'}</p>
+          {orders ? (
+            <ol className="mt-4 space-y-2">
+              {days.map((day, index) => <li key={day.key} className="grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-2">
+                <span className={`text-xs tabular-nums ${index === 6 ? 'font-semibold' : 'text-muted-foreground'}`}>{day.key.slice(8)}/{day.key.slice(5, 7)}</span>
+                <div aria-hidden className="h-3 overflow-hidden rounded-full bg-muted">
+                  <div className={`h-full rounded-full ${index === 6 ? 'bg-primary' : 'bg-primary/50'}`} style={{ width: `${day.value / max * 100}%` }} />
+                </div>
+                <span className="text-right text-xs font-medium tabular-nums">{formatMoney(day.value, currency)}</span>
+              </li>)}
+            </ol>
+          ) : <div className="py-5 text-sm text-muted-foreground">{failed ? '—' : <PortalLoading />}</div>}
+          <p className="mt-3 text-xs text-muted-foreground">{t('mp.sui.salesBasis')}</p>
+        </section>
+      </div>
+      <section className={card}>
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <h2 className="font-display text-lg font-bold">{t('mp.sup.recentOrders')}</h2>
+          <Button asChild variant="ghost" className="min-h-11 rounded-full"><Link href={`${base}/orders`}>{t('common.all')}<ArrowRight className="ml-1 h-4 w-4" aria-hidden /></Link></Button>
+        </div>
+        {!orders && !failed && <PortalLoading />}
+        {orders?.length === 0 && !failed && <p className="py-5 text-center text-sm text-muted-foreground">{t('mp.sup.noOrders')}</p>}
+        <div className="divide-y divide-border">
+          {orders?.slice(0, 5).map(order => (
+            <Link key={order.id} href={`${base}/orders/${order.id}`} className="flex min-h-14 flex-wrap items-center justify-between gap-2 py-3 hover:text-primary">
+              <div><p className="font-semibold text-sm">{order.order_number}</p><p className="text-xs text-muted-foreground">{formatDate(order.created_at)}</p></div>
+              <div className="text-right"><p className="text-sm font-semibold tabular-nums">{formatMoney(order.supplier_payable, order.currency)}</p><Badge variant="outline" className={orderStatusTone(order.status)}>{t(`mp.status.${order.status}`)}</Badge></div>
+            </Link>
+          ))}
+        </div>
+      </section>
+      <section className={card}>
+        <h2 className="font-display text-lg font-bold">{t('mp.sup.commercialTerms')}</h2>
+        <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+          {[
+            ['mp.sup.grossSales', summary?.gross],
+            ['mp.sup.commissionPaid', summary?.commission],
+            ['mp.sup.netPayable', summary?.net],
+          ].map(([label, value]) => <div key={label}><dt className="text-xs text-muted-foreground">{t(String(label))}</dt><dd className="font-semibold tabular-nums">{typeof value === 'number' ? formatMoney(value, currency) : '—'}</dd></div>)}
+        </dl>
+        <div className="mt-3 border-t border-border pt-3">
+          <p className="text-xs text-muted-foreground">{t('mp.sup.commissionRate')}</p>
+          <p className="text-lg font-semibold tabular-nums">{rate == null ? '—' : `${rate.toFixed(2)}%`}</p>
+          <p className="text-xs text-muted-foreground">{t('mp.sup.commissionRateHint')}</p>
+        </div>
+        {supplier.terms_accepted_at && <p className="mt-3 text-xs text-muted-foreground">{t('mp.sup.termsAccepted', { date: formatDate(supplier.terms_accepted_at) })}</p>}
+      </section>
+    </>
+  );
+}
 
 export default function SupplierPortalPage() {
+  const { supplier } = useSupplier();
   const { t } = usePreferences();
-  const { supplier, loading, failed } = useSupplier();
-
-  const [orders, setOrders] = useState<MarketplaceOrder[]>([]);
-  const [settlements, setSettlements] = useState<Settlement[]>([]);
-  const [products, setProducts] = useState<SupplierProduct[]>([]);
-  const [configs, setConfigs] = useState<CommissionConfig[]>([]);
-  const [dashStats, setDashStats] = useState<SupplierDashboardStats | null>(null);
-  const [dataLoading, setDataLoading] = useState(false);
-
-  useEffect(() => {
-    if (!supplier) return;
-    let cancelled = false;
-    (async () => {
-      setDataLoading(true);
-      try {
-        const [o, s, p, c, ds] = await Promise.all([
-          fetchSupplierOrders(supplier.id),
-          fetchSupplierSettlements(supplier.id),
-          fetchSupplierCatalogue(),
-          supabase.from('marketplace_commission_configs').select('*').is('supplier_id', null),
-          fetchSupplierDashboardStats(),
-        ]);
-        if (cancelled) return;
-        setOrders(o);
-        setSettlements(s);
-        setProducts(p);
-        setConfigs((c.data ?? []) as CommissionConfig[]);
-        setDashStats(ds);
-      } catch {
-        if (!cancelled) {
-          setOrders([]);
-          setSettlements([]);
-          setProducts([]);
-          setDataLoading(false);
-        }
-      }
-      if (!cancelled) setDataLoading(false);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [supplier]);
-
-  const stats = useMemo(() => {
-    const lowStock = products.filter(
-      (p) =>
-        p.stock_available <= 0 ||
-        (p.low_stock_threshold != null && p.stock_available <= p.low_stock_threshold)
-    ).length;
-    const awaitingAction = orders.filter((o) =>
-      ['PAID', 'ACCEPTED', 'PREPARING', 'DISPATCHED', 'OUT_FOR_DELIVERY'].includes(o.status)
-    ).length;
-    if (dashStats) {
-      return {
-        grossSales: dashStats.gross_sales,
-        commission: dashStats.commission_paid,
-        payable: dashStats.net_payable,
-        orderCount: dashStats.total_orders,
-        pendingOrders: dashStats.pending_orders,
-        completedOrders: dashStats.completed_orders,
-        awaitingAction,
-        lowStock,
-        currency: dashStats.currency,
-      };
-    }
-    const paid = orders.filter((o) => o.status !== 'PENDING_PAYMENT' && o.status !== 'CANCELLED');
-    return {
-      grossSales: paid.reduce((sum, o) => sum + Number(o.subtotal), 0),
-      commission: paid.reduce((sum, o) => sum + Number(o.commission_amount), 0),
-      payable: paid.reduce((sum, o) => sum + Number(o.supplier_payable), 0),
-      orderCount: orders.length,
-      pendingOrders: orders.filter((o) => o.status === 'PENDING_PAYMENT').length,
-      completedOrders: orders.filter((o) => o.status === 'DELIVERED').length,
-      awaitingAction,
-      lowStock,
-      currency: orders[0]?.currency ?? 'KES',
-    };
-  }, [orders, products, dashStats]);
-
-  const commissionPct = effectiveCommissionPct(supplier, configs);
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center py-20" aria-busy="true">
-        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" aria-hidden />
-      </div>
-    );
-  }
-
-  if (failed) {
-    return (
-      <Card className="mx-auto max-w-2xl border-danger-500/25 bg-danger-50" role="alert">
-        <CardContent className="flex items-center gap-3 p-4">
-          <AlertTriangle className="h-5 w-5 shrink-0 text-danger-600" aria-hidden />
-          <p className="flex-1 text-sm text-danger-700">{t('mp.loadFailed')}</p>
-        </CardContent>
-      </Card>
-    );
-  }
-
-  if (!supplier) {
-    return (
-      <div className="mx-auto max-w-2xl space-y-5">
-        <PageHeader title={t('mp.sup.title')} />
-        <Card>
-          <CardContent className="space-y-4 py-10 text-center">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-brand-50">
-              <Store className="h-7 w-7 text-brand-700" aria-hidden />
-            </div>
-            <div>
-              <p className="font-display text-lg font-semibold">{t('mp.sup.getStartedTitle')}</p>
-              <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
-                {t('mp.sup.getStartedBody')}
-              </p>
-            </div>
-            <Link href="/app/supplier/onboarding">
-              <Button className="mt-1">
-                {t('mp.sup.startApplication')}
-                <ArrowRight className="ml-1.5 h-4 w-4" aria-hidden />
-              </Button>
-            </Link>
-          </CardContent>
-        </Card>
-      </div>
-    );
-  }
-
-  const statusBanner = () => {
-    if (supplier.status === 'DRAFT') {
-      return {
-        icon: Clock,
-        tone: 'border-gold-500/30 bg-gold-50',
-        iconTone: 'text-gold-700',
-        title: t('mp.sup.getStartedTitle'),
-        body: t('mp.sup.getStartedBody'),
-        action: { href: '/app/supplier/onboarding', label: t('mp.sup.resumeApplication') },
-      };
-    }
-    if (supplier.status === 'PENDING_VERIFICATION') {
-      return {
-        icon: Clock,
-        tone: 'border-gold-500/30 bg-gold-50',
-        iconTone: 'text-gold-700',
-        title: t('mp.sup.pendingTitle'),
-        body: t('mp.sup.pendingBody'),
-        action: null,
-      };
-    }
-    if (supplier.status === 'REJECTED') {
-      return {
-        icon: Ban,
-        tone: 'border-danger-500/25 bg-danger-50',
-        iconTone: 'text-danger-600',
-        title: t('mp.sup.rejectedTitle'),
-        body: t('mp.sup.rejectedBody'),
-        action: { href: '/app/supplier/onboarding', label: t('mp.sup.resumeApplication') },
-      };
-    }
-    if (supplier.status === 'SUSPENDED') {
-      return {
-        icon: Ban,
-        tone: 'border-danger-500/25 bg-danger-50',
-        iconTone: 'text-danger-600',
-        title: t('mp.sup.suspendedTitle'),
-        body: t('mp.sup.suspendedBody'),
-        action: null,
-      };
-    }
-    if (supplier.status === 'EXPIRED') {
-      return {
-        icon: CalendarX,
-        tone: 'border-gold-500/30 bg-gold-50',
-        iconTone: 'text-gold-700',
-        title: t('mp.sup.expiredTitle'),
-        body: t('mp.sup.expiredBody'),
-        action: { href: '/app/supplier/onboarding', label: t('mp.sup.resumeApplication') },
-      };
-    }
-    return null;
-  };
-
-  const banner = statusBanner();
-  const BannerIcon = banner?.icon;
-
+  if (!supplier) return null;
   return (
-    <div className="mx-auto max-w-[90rem] space-y-6">
-      <PageHeader
-        title={t('mp.sup.title')}
-        description={supplier.trading_name || supplier.legal_name}
-        actions={
-          <Badge variant="outline" className={supplierStatusTone(supplier.status)}>
-            {t(`mp.supStatus.${supplier.status}`)}
-          </Badge>
-        }
-      />
-
-      {banner && BannerIcon && (
-        <Card className={banner.tone} role="status">
-          <CardContent className="flex flex-wrap items-start gap-3 p-4">
-            <BannerIcon className={`mt-0.5 h-5 w-5 shrink-0 ${banner.iconTone}`} aria-hidden />
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold">{banner.title}</p>
-              <p className="mt-0.5 text-sm text-muted-foreground">{banner.body}</p>
-              {supplier.status === 'REJECTED' && supplier.status_reason && (
-                <p className="mt-2 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs">
-                  {t('mp.sup.reason')}: {supplier.status_reason}
-                </p>
-              )}
-            </div>
-            {banner.action && (
-              <Link href={banner.action.href}>
-                <Button size="sm" variant="outline">
-                  {banner.action.label}
-                  <ArrowRight className="ml-1.5 h-3.5 w-3.5" aria-hidden />
-                </Button>
-              </Link>
-            )}
-          </CardContent>
-        </Card>
-      )}
-
-      {supplier.status === 'APPROVED' && (
-        <>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <StatTile label={t('mp.sup.grossSales')} value={dataLoading ? '—' : formatMoney(stats.grossSales, stats.currency)} icon={TrendingUp} tone="primary" />
-            <StatTile label={t('mp.sup.commissionPaid')} value={dataLoading ? '—' : formatMoney(stats.commission, stats.currency)} icon={Wallet} tone="accent" />
-            <StatTile label={t('mp.sup.netPayable')} value={dataLoading ? '—' : formatMoney(stats.payable, stats.currency)} icon={Wallet} tone="success" />
-            <StatTile label={t('mp.sup.ordersCount')} value={dataLoading ? '—' : stats.orderCount} icon={ShoppingCart} tone="info" />
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <StatTile label={t('mp.sup.pendingOrdersCount')} value={dataLoading ? '—' : stats.pendingOrders} icon={Clock} tone="accent" />
-            <StatTile label={t('mp.sup.completedOrdersCount')} value={dataLoading ? '—' : stats.completedOrders} icon={BadgeCheck} tone="success" />
-            <StatTile label={t('mp.sup.lowStockItems')} value={dataLoading ? '—' : stats.lowStock} icon={Package} tone="warning" />
-          </div>
-
-          {stats.awaitingAction > 0 && (
-            <Card className="border-brand-200 bg-brand-50">
-              <CardContent className="flex items-center gap-3 p-4">
-                <ShoppingCart className="h-5 w-5 shrink-0 text-brand-700" aria-hidden />
-                <p className="flex-1 text-sm">
-                  <span className="font-semibold" data-numeric>{stats.awaitingAction}</span>{' '}
-                  {t('mp.sup.pendingOrders')}
-                </p>
-                <Link href="/app/supplier/orders">
-                  <Button size="sm" variant="outline">{t('common.edit')}</Button>
-                </Link>
-              </CardContent>
-            </Card>
-          )}
-        </>
-      )}
-
-      <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
-        <div className="space-y-4">
-          <Card>
-            <CardHeader className="flex-row items-center justify-between space-y-0 pb-3">
-              <CardTitle className="text-base">{t('mp.sup.recentOrders')}</CardTitle>
-              <Link href="/app/supplier/orders">
-                <Button variant="ghost" size="sm">{t('common.all')}</Button>
-              </Link>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              {orders.length === 0 ? (
-                <p className="py-6 text-center text-sm text-muted-foreground">
-                  {t('mp.sup.noOrders')}
-                </p>
-              ) : (
-                orders.slice(0, 5).map((order) => (
-                  <Link
-                    key={order.id}
-                    href={`/app/supplier/orders/${order.id}`}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-border/70 p-3.5 transition-colors hover:border-primary/20 hover:bg-muted/40"
-                  >
-                    <div className="min-w-0">
-                      <p className="font-mono text-xs font-medium" data-numeric>{order.order_number}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {formatDate(order.created_at)}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-medium tabular-nums">
-                        {formatMoney(order.supplier_payable, order.currency)}
-                      </span>
-                      <Badge variant="outline" className={`text-xs ${orderStatusTone(order.status)}`}>
-                        {t(`mp.status.${order.status}`)}
-                      </Badge>
-                    </div>
-                  </Link>
-                ))
-              )}
-            </CardContent>
-          </Card>
+    <div className="mx-auto max-w-5xl space-y-5">
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div><p className="text-sm font-medium text-primary">{t('mp.sup.title')}</p><h1 className="mt-1 font-display text-2xl font-bold sm:text-3xl">{supplier.trading_name || supplier.legal_name}</h1></div>
+        <Badge variant="outline" className={supplierStatusTone(supplier.status)}>{t(`mp.supStatus.${supplier.status}`)}</Badge>
+      </header>
+      <StatusPanel supplier={supplier} />
+      {supplier.status === 'APPROVED' && <Dashboard supplier={supplier} />}
+      <section className={card}>
+        <h2 className="mb-2 font-display text-lg font-bold">{t('mp.sup.quickLinks')}</h2>
+        <div className="grid gap-1 sm:grid-cols-2">
+          {([
+            ['orders', 'nav.supplierOrders', ShoppingCart], ['products', 'nav.supplierProducts', Package],
+            ['payouts', 'nav.supplierPayouts', Wallet], ['delivery', 'nav.supplierDelivery', Truck],
+            ['drivers', 'nav.supplierDrivers', Users], ['reviews', 'nav.supplierReviews', Star],
+            ['promotions', 'nav.supplierPromotions', Tag], ['alerts', 'mp.sui.alerts', Bell],
+            ['onboarding', 'nav.supplierKyc', BadgeCheck],
+          ] as const).map(([path, key, MenuIcon]) => {
+            return <Link key={String(path)} href={`${base}/${path}`} className="flex min-h-14 items-center gap-3 rounded-xl px-2 text-sm font-medium hover:bg-muted"><MenuIcon className="h-5 w-5 text-primary" aria-hidden /><span className="flex-1">{t(String(key))}</span><ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden /></Link>;
+          })}
         </div>
-
-        <div className="space-y-4">
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="flex items-center gap-2 text-base">
-                <BadgeCheck className="h-4 w-4 text-primary" aria-hidden />
-                {t('mp.sup.commercialTerms')}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3 text-sm">
-              <div>
-                <p className="text-xs text-muted-foreground">{t('mp.sup.commissionRate')}</p>
-                <p className="font-display text-2xl font-bold" data-numeric>
-                  {commissionPct == null ? '—' : `${commissionPct.toFixed(2)}%`}
-                </p>
-                <p className="mt-1 text-xs text-muted-foreground">{t('mp.sup.commissionRateHint')}</p>
-              </div>
-              {supplier.terms_accepted_at && (
-                <p className="border-t border-border pt-3 text-xs text-muted-foreground">
-                  {t('mp.sup.termsAccepted', { date: formatDate(supplier.terms_accepted_at) })}
-                </p>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base">{t('mp.sup.quickLinks')}</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-1.5">
-              {[
-                { href: '/app/supplier/products', label: t('nav.supplierProducts'), icon: Package },
-                { href: '/app/supplier/orders', label: t('nav.supplierOrders'), icon: ShoppingCart },
-                { href: '/app/supplier/promotions', label: t('nav.supplierPromotions'), icon: Tag },
-                { href: '/app/supplier/reviews', label: t('nav.supplierReviews'), icon: Star },
-                { href: '/app/supplier/payouts', label: t('nav.supplierPayouts'), icon: Wallet },
-                { href: '/app/supplier/delivery', label: t('nav.supplierDelivery'), icon: Truck },
-                { href: '/app/supplier/drivers', label: t('nav.supplierDrivers'), icon: Users },
-                { href: '/app/supplier/onboarding', label: t('nav.supplierKyc'), icon: BadgeCheck },
-              ].map((link) => (
-                <Link
-                  key={link.href}
-                  href={link.href}
-                  className="flex min-h-touch items-center gap-2.5 rounded-tile px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                >
-                  <link.icon className="h-4 w-4" aria-hidden />
-                  {link.label}
-                </Link>
-              ))}
-            </CardContent>
-          </Card>
-        </div>
-      </div>
+      </section>
     </div>
   );
 }

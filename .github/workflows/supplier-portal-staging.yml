@@ -1,0 +1,47 @@
+name: Supplier portal release checks
+on:
+  pull_request:
+    branches: [staging, main]
+    paths:
+      - 'app/app/supplier/**'
+      - 'components/supplier/**'
+      - 'components/app/supplier-order-notification-listener.tsx'
+      - 'lib/use-supplier.ts'
+      - 'lib/i18n/pages/marketplace.ts'
+      - 'tests/supplier/**'
+      - '.github/workflows/supplier-portal-staging.yml'
+  push:
+    branches: [staging, main]
+    paths:
+      - 'app/app/supplier/**'
+      - 'components/supplier/**'
+      - 'components/app/supplier-order-notification-listener.tsx'
+      - 'lib/use-supplier.ts'
+      - 'lib/i18n/pages/marketplace.ts'
+      - 'tests/supplier/**'
+      - '.github/workflows/supplier-portal-staging.yml'
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-not-a-real-key
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Supplier workflow tests
+        run: node --experimental-strip-types --test tests/supplier/*.test.mjs
+      - name: TypeScript
+        run: npm run typecheck
+      - name: Supplier lint
+        run: npx eslint app/app/supplier/layout.tsx app/app/supplier/page.tsx app/app/supplier/orders/page.tsx "app/app/supplier/orders/[id]/page.tsx" app/app/supplier/reviews/page.tsx app/app/supplier/alerts/page.tsx app/app/supplier/delivery/page.tsx app/app/supplier/payouts/page.tsx app/app/supplier/products/page.tsx components/supplier components/app/supplier-order-notification-listener.tsx lib/use-supplier.ts lib/i18n/pages/marketplace.ts
+      - name: Production build (no deployment)
+        run: npm run build

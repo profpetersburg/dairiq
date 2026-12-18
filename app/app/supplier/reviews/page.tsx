@@ -12,6 +12,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from 'sonner';
 import { usePreferences } from '@/lib/preferences-context';
+import { timeout } from '@/components/driver/journey';
 import { useSupplier } from '@/lib/use-supplier';
 import {
   fetchSupplierRatings, replyToRating, formatDate,
@@ -40,7 +41,7 @@ type Filter = 'all' | 'unanswered' | 'low';
 
 export default function SupplierReviewsPage() {
   const { t } = usePreferences();
-  const { supplier, loading: supplierLoading } = useSupplier();
+  const { supplier, loading: supplierLoading, reportError } = useSupplier();
 
   const [ratings, setRatings] = useState<SupplierRating[]>([]);
   const [loading, setLoading] = useState(true);
@@ -55,10 +56,10 @@ export default function SupplierReviewsPage() {
     setLoading(true);
     setFailed(false);
     try {
-      setRatings(await fetchSupplierRatings());
-    } catch {
+      setRatings(await timeout(fetchSupplierRatings()));
+    } catch (error) {
+      reportError(error);
       setFailed(true);
-      setRatings([]);
     }
     setLoading(false);
   };
@@ -110,7 +111,8 @@ export default function SupplierReviewsPage() {
       setReplyingTo(null);
       setReplyText('');
       await load();
-    } catch {
+    } catch (error) {
+      reportError(error);
       toast.error(t('mp.review.replyFailed'));
     }
     setBusy(null);
@@ -123,6 +125,8 @@ export default function SupplierReviewsPage() {
       </div>
     );
   }
+
+  if (failed && !ratings.length) return <div className="mx-auto max-w-lg"><div role="alert" className="rounded-[20px] border border-border bg-card p-4 space-y-3"><p>{t('mp.loadFailed')}</p><Button onClick={load}>{t('mp.retry')}</Button></div></div>;
 
   if (!supplier) {
     return (
@@ -216,7 +220,7 @@ export default function SupplierReviewsPage() {
         </TabsList>
       </Tabs>
 
-      {shown.length === 0 ? (
+      {shown.length === 0 && !failed ? (
         <EmptyState
           icon={MessageSquare}
           title={ratings.length === 0 ? t('mp.review.none') : t('mp.review.emptyFiltered')}
@@ -330,3 +334,4 @@ export default function SupplierReviewsPage() {
     </div>
   );
 }
+
