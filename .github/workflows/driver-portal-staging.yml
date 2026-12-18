@@ -4,6 +4,8 @@ on:
     branches: [staging]
     paths:
       - 'app/app/driver/**'
+      - 'app/app/marketplace/checkout/**'
+      - 'supabase/migrations/**'
       - 'app/app/app-shell.tsx'
       - 'app/app/settings/**'
       - 'app/app/platform/marketplace/drivers-tab.tsx'
@@ -18,6 +20,8 @@ on:
     branches: [staging]
     paths:
       - 'app/app/driver/**'
+      - 'app/app/marketplace/checkout/**'
+      - 'supabase/migrations/**'
       - 'app/app/app-shell.tsx'
       - 'app/app/settings/**'
       - 'app/app/platform/marketplace/drivers-tab.tsx'
@@ -50,7 +54,7 @@ jobs:
       - name: TypeScript
         run: npm run typecheck
       - name: Driver lint
-        run: npx eslint app/app/driver/page.tsx app/app/app-shell.tsx components/driver components/account/account-security-settings.tsx app/app/settings/page.tsx app/app/platform/marketplace/drivers-tab.tsx lib/i18n/pages/marketplace.ts
+        run: npx eslint app/app/marketplace/checkout/page.tsx lib/marketplace-phone.ts app/app/driver/page.tsx app/app/app-shell.tsx components/driver components/account/account-security-settings.tsx app/app/settings/page.tsx app/app/platform/marketplace/drivers-tab.tsx lib/i18n/pages/marketplace.ts
       - name: Production build (no deployment)
         run: npm run build
       - name: Mobile Chrome slider interaction

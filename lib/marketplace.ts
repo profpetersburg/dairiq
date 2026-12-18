@@ -116,6 +116,7 @@ export type SupplierProduct = {
 };
 
 export type MarketplaceOrder = {
+  delivery_contact_phone?: string | null;
   id: string;
   order_number: string;
   buyer_user_id: string;
@@ -1002,9 +1003,9 @@ export async function fetchBuyerOrderTracking(orderId: string): Promise<BuyerTra
 export async function fetchDriverQueue(): Promise<DriverQueueItem[]> {
   const { error: expiryError } = await supabase.rpc('reoffer_expired_marketplace_driver_offers');
   if (expiryError) throw expiryError;
-  const { data, error } = await supabase.rpc('driver_delivery_queue');
+  const { data, error } = await supabase.rpc('driver_delivery_queue_with_contacts');
   if (error) throw error;
-  // The legacy queue returns the supplier contact under recipient_phone.
+  // The contact-aware queue returns independent buyer and supplier numbers.
   return ((data ?? []) as (Omit<DriverQueueItem, 'supplier_phone'> & { supplier_phone?: string | null })[]).map(mapDriverQueueContacts);
 }
 
