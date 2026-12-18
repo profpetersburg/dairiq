@@ -38,7 +38,7 @@ export default function DriverPortalPage(){
  const [proofItem,setProofItem]=useState<DriverQueueItem|null>(null);const [proofOpen,setProofOpen]=useState(false);
  const [problem,setProblem]=useState<'delay'|'fail'|null>(null);const [receipt,setReceipt]=useState<DriverQueueItem|null>(null);
  const [skipped,setSkipped]=useState<Set<string>>(new Set());const [gpsRetry,setGpsRetry]=useState(0);const readyRef=useRef<string|null>(null);
- const data=useDriverData(user?.id??'',online);const {driver,queue,settings,proofs,load,refreshQueue,refreshEarnings}=data;
+ const data=useDriverData(user?.id??'',online,tab==='profile'&&profileView==='overview');const {driver,queue,settings,proofs,load,refreshQueue,refreshEarnings}=data;
  const active=queue?.find(isActive)??null;
  const offer=active?null:queue?.find(r=>isOffered(r)&&!skipped.has(r.assignment_id))??null;
  const gps=useDriverLocation(driver,active?.assignment_id??null,online,gpsRetry);
