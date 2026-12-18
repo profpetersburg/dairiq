@@ -6,6 +6,7 @@ import {
   Bike, Loader2, AlertTriangle, MapPin, Package, Phone, Truck,
   Navigation, ShieldCheck, Camera, CheckCircle2, Clock,
   Upload, LocateFixed, Star, Power, Wallet, History, Bell, RefreshCw,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -709,6 +710,19 @@ export default function DriverPortalPage() {
     if (offered) return { item: offered, action: 'ACCEPT' as const, label: 'Accept delivery request' };
     return null;
   }, [activeDelivery, activeDeliveryAction, queue]);
+  // Advance the active delivery. Completing needs proof first, so open the proof sheet
+  // instead of letting the server reject the action.
+  const confirmDriverAction = () => {
+    const next = floatingDriverAction;
+    if (!next || next.action === 'ACCEPT') return;
+    if (next.action === 'COMPLETE' && settings?.require_proof_on_delivery !== false && !proofs.get(next.item.assignment_id)) {
+      toast.error(t('mp.drv.proof.firstBeforeComplete', undefined, 'Record proof of delivery before completing.'));
+      setExpanded(next.item.assignment_id);
+      return;
+    }
+    void act(next.item, next.action);
+  };
+
   const mapJob = activeDelivery;
   const mapIsCollectionLeg = Boolean(mapJob && ['OFFERED', 'TO_SUPPLIER', 'AT_SUPPLIER'].includes(mapJob.journey_stage));
   const mapDestinationLat = mapIsCollectionLeg ? mapJob?.supplier_lat : mapJob?.delivery_lat;
@@ -981,7 +995,7 @@ export default function DriverPortalPage() {
                 <p className="mt-1 text-sm text-muted-foreground">Your driver profile is inactive. Contact DairiQ support to reactivate it.</p>
               )}
               <Link href="/app/driver/verification" className="mt-3 inline-flex">
-                <Button variant="outline" size="sm">View verification details</Button>
+                <Button variant="outline" size="sm" className="min-h-touch">View verification details</Button>
               </Link>
             </div>
           </CardContent>
@@ -992,9 +1006,9 @@ export default function DriverPortalPage() {
 
   return (
     <div className="mx-auto max-w-[90rem] space-y-6">
-      <section className="relative isolate overflow-hidden rounded-[1.75rem] bg-[#0f3d2e] px-5 py-5 text-white shadow-[0_18px_50px_rgba(15,61,46,0.16)] sm:px-7 sm:py-6">
+      <section className="relative isolate overflow-hidden rounded-[1.75rem] bg-brand-600 px-5 py-5 text-white shadow-[0_18px_50px_rgba(15,61,46,0.16)] sm:px-7 sm:py-6">
         <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-24 h-72 w-72 rounded-full border-[38px] border-white/[0.06]" />
-        <div aria-hidden="true" className="pointer-events-none absolute -bottom-28 right-1/4 h-56 w-56 rounded-full bg-[#2f7d57]/35 blur-3xl" />
+        <div aria-hidden="true" className="pointer-events-none absolute -bottom-28 right-1/4 h-56 w-56 rounded-full bg-brand-500/35 blur-3xl" />
         <div className="relative flex flex-col gap-5">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="min-w-0">
@@ -1026,7 +1040,7 @@ export default function DriverPortalPage() {
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
-              <Button className="min-h-11 rounded-xl bg-white text-[#0f3d2e] hover:bg-white/90" disabled={busy === 'availability' || !isOnline} onClick={toggleAvailability}>
+              <Button className="min-h-11 rounded-xl bg-white text-brand-600 hover:bg-white/90" disabled={busy === 'availability' || !isOnline} onClick={toggleAvailability}>
                 {busy === 'availability' && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 {driver.availability === 'AVAILABLE' ? 'Go off duty' : 'Go on duty'}
               </Button>
@@ -1040,23 +1054,11 @@ export default function DriverPortalPage() {
               </Button>
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            <div className="rounded-xl border border-white/10 bg-white/[0.07] p-3">
-              <p className="text-xs text-white/65">Today’s earnings</p>
-              <p className="mt-1 text-xl font-bold tabular-nums">{historyLoading ? '—' : formatMoney(todayPerformance.earnings, todayPerformance.currency)}</p>
-              <p className="text-[11px] text-white/55">Net from completed deliveries</p>
-            </div>
-            <div className="rounded-xl border border-white/10 bg-white/[0.07] p-3">
-              <p className="text-xs text-white/65">Deliveries today</p>
-              <p className="mt-1 text-xl font-bold tabular-nums">{historyLoading ? '—' : todayPerformance.deliveries}</p>
-              <p className="text-[11px] text-white/55">Completed today</p>
-            </div>
-            <div className="col-span-2 rounded-xl border border-white/10 bg-white/[0.07] p-3 sm:col-span-1">
-              <p className="text-xs text-white/65">Driver rating</p>
-              <p className="mt-1 flex items-center gap-1.5 text-xl font-bold tabular-nums"><Star className="h-4 w-4 fill-[#f2b632] text-[#f2b632]" />{driver.rating_count > 0 ? driver.rating_avg?.toFixed(1) : 'New'}</p>
-              <p className="text-[11px] text-white/55">{driver.rating_count} ratings</p>
-            </div>
-          </div>
+          <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-white/85">
+            <span className="font-semibold tabular-nums">{historyLoading ? '—' : formatMoney(todayPerformance.earnings, todayPerformance.currency)} today</span>
+            <span className="tabular-nums">{historyLoading ? '—' : todayPerformance.deliveries} {todayPerformance.deliveries === 1 ? 'delivery' : 'deliveries'}</span>
+            <span className="inline-flex items-center gap-1.5 tabular-nums"><Star className="h-4 w-4 fill-accent text-accent" aria-hidden />{driver.rating_count > 0 ? `${driver.rating_avg?.toFixed(1)} (${driver.rating_count})` : 'New driver'}</span>
+          </p>
         </div>
       </section>
 
@@ -1095,7 +1097,7 @@ export default function DriverPortalPage() {
               ].map((step) => (
                 <div key={step.label} className="min-w-0">
                   <div className={cn('h-1.5 rounded-full', step.done ? 'bg-primary' : 'bg-muted')} />
-                  <p className={cn('mt-1.5 truncate text-[10px] sm:text-xs', step.done ? 'font-semibold text-primary' : 'text-muted-foreground')}>{step.label}</p>
+                  <p className={cn('mt-1.5 truncate text-xs sm:text-xs', step.done ? 'font-semibold text-primary' : 'text-muted-foreground')}>{step.label}</p>
                 </div>
               ))}
             </div>
@@ -1104,11 +1106,11 @@ export default function DriverPortalPage() {
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="flex gap-3 rounded-xl border p-3">
                 <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-                <div className="min-w-0"><p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Collect from</p><p className="mt-1 text-sm font-semibold">{activeDelivery.supplier_name}</p><p className="text-xs text-muted-foreground">{activeDelivery.supplier_address || 'Collection address not supplied'}</p></div>
+                <div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Collect from</p><p className="mt-1 text-sm font-semibold">{activeDelivery.supplier_name}</p><p className="text-xs text-muted-foreground">{activeDelivery.supplier_address || 'Collection address not supplied'}</p></div>
               </div>
               <div className="flex gap-3 rounded-xl border p-3">
                 <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                <div className="min-w-0"><p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Deliver to</p><p className="mt-1 text-sm font-semibold">{activeDelivery.delivery_address || 'Buyer address'}</p>{activeDelivery.delivery_instructions && <p className="mt-1 text-xs text-muted-foreground">{activeDelivery.delivery_instructions}</p>}</div>
+                <div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Deliver to</p><p className="mt-1 text-sm font-semibold">{activeDelivery.delivery_address || 'Buyer address'}</p>{activeDelivery.delivery_instructions && <p className="mt-1 text-xs text-muted-foreground">{activeDelivery.delivery_instructions}</p>}</div>
               </div>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
@@ -1138,7 +1140,7 @@ export default function DriverPortalPage() {
           <CardContent className="flex items-center gap-3 p-4">
             <AlertTriangle className="h-5 w-5 shrink-0 text-destructive" aria-hidden />
             <p className="flex-1 text-sm text-destructive">{t('mp.loadFailed')}</p>
-            <Button size="sm" variant="outline" onClick={load}>{t('mp.retry')}</Button>
+            <Button size="sm" className="min-h-touch" variant="outline" onClick={load}>{t('mp.retry')}</Button>
           </CardContent>
         </Card>
       )}
@@ -1178,14 +1180,14 @@ export default function DriverPortalPage() {
                 </div>
                 <div className="flex items-center gap-2">
                   <Button
-                    size="sm"
+                    size="sm" className="min-h-touch"
                     variant="outline"
                     disabled={busy === invite.id}
                     onClick={() => answerInvite(invite, false)}
                   >
                     {t('mp.drv.declineInvite')}
                   </Button>
-                  <Button size="sm" disabled={busy === invite.id} onClick={() => answerInvite(invite, true)}>
+                  <Button size="sm" className="min-h-touch" disabled={busy === invite.id} onClick={() => answerInvite(invite, true)}>
                     {busy === invite.id && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
                     {t('mp.drv.acceptInvite')}
                   </Button>
@@ -1197,7 +1199,7 @@ export default function DriverPortalPage() {
       )}
 
       <Tabs defaultValue="jobs" className="space-y-5">
-        <TabsList className="grid h-auto w-full grid-cols-3 rounded-2xl border border-border/70 bg-card p-1.5 shadow-sm">
+        <TabsList className="grid h-auto w-full grid-cols-4 rounded-2xl border border-border/70 bg-card p-1.5 shadow-sm">
           <TabsTrigger value="jobs" className="min-h-11 rounded-xl text-xs font-semibold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm sm:text-sm">
             <Truck className="mr-1.5 h-4 w-4" aria-hidden />
             {t('mp.drv.tabJobs')}
@@ -1210,101 +1212,13 @@ export default function DriverPortalPage() {
             <History className="mr-1.5 h-4 w-4" aria-hidden />
             {t('mp.drv.tabHistory')}
           </TabsTrigger>
+          <TabsTrigger value="settings" className="min-h-11 rounded-xl text-xs font-semibold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm sm:text-sm">
+            <SlidersHorizontal className="mr-1.5 h-4 w-4" aria-hidden />
+            {t('mp.drv.tabSettings', undefined, 'Settings')}
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="jobs" className="mt-0 space-y-5">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Delivery request range</CardTitle>
-              <p className="text-sm text-muted-foreground">Choose how far from your current GPS location you are willing to travel to collect a delivery. Larger ranges can mean more requests and longer collection journeys.</p>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-4">
-                <div className="flex items-center justify-between gap-3">
-                  <Label htmlFor="driver-request-range">Maximum collection range</Label>
-                  <span className="rounded-lg bg-primary/10 px-3 py-1.5 text-lg font-bold tabular-nums text-primary">
-                    {Number(requestRadius)} km
-                  </span>
-                </div>
-                <input
-                  id="driver-request-range"
-                  type="range"
-                  min={requestPreferences?.min_radius_km ?? 1}
-                  max={requestPreferences?.max_radius_km ?? 50}
-                  step="1"
-                  value={requestRadius}
-                  disabled={!requestPreferences?.driver_override_allowed || requestPreferencesBusy}
-                  onChange={(event) => setRequestRadius(event.target.value)}
-                  aria-valuetext={`${requestRadius} kilometres`}
-                  className="h-2 w-full cursor-pointer appearance-none rounded-full bg-muted accent-primary disabled:cursor-not-allowed disabled:opacity-50"
-                />
-                <div className="flex items-center justify-between text-xs text-muted-foreground">
-                  <span>{requestPreferences?.min_radius_km ?? 1} km</span>
-                  <span>{requestPreferences?.max_radius_km ?? 50} km</span>
-                </div>
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                  <p className="text-xs text-muted-foreground">
-                    {requestPreferences?.driver_override_allowed
-                      ? `Choose your preferred pickup radius. Platform default: ${requestPreferences.default_radius_km} km.`
-                      : `DairiQ manages this setting centrally at ${requestPreferences?.default_radius_km ?? 10} km.`}
-                  </p>
-                  <Button className="min-h-11 shrink-0" onClick={() => void saveRequestRadius()} disabled={requestPreferencesBusy || !requestPreferences?.driver_override_allowed || Number(requestRadius) === requestPreferences?.request_radius_km}>
-                    {requestPreferencesBusy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Save range
-                  </Button>
-                </div>
-              </div>
-              <div className="space-y-3 rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/[0.07] via-background to-background p-4 shadow-sm">
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between gap-2"><p className="flex items-center gap-2 text-sm font-semibold"><Navigation className="h-4 w-4 text-primary" aria-hidden />Homeward destination</p><Badge variant={requestPreferences?.homeward_enabled ? "success" : "secondary"}>{requestPreferences?.homeward_enabled ? "Active" : "Optional"}</Badge></div>
-                  <p className="text-xs text-muted-foreground">Set a preferred destination and keep earning on suitable deliveries that move you closer. DairiQ matches by route direction and the configured detour limit — not an exact drop-off match.</p>
-                </div>
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <Input value={homeLabel} onChange={(event) => setHomeLabel(event.target.value)} maxLength={120}
-                    placeholder="Home label, e.g. Langas, Eldoret" aria-label="Home location label" />
-                  <Button variant="outline" className="shrink-0 rounded-xl" onClick={saveHomeFromCurrentLocation} disabled={requestPreferencesBusy}>
-                    <MapPin className="mr-2 h-4 w-4" />Save current location as Home
-                  </Button>
-                </div>
-                <div className="flex items-center justify-between gap-3 rounded-xl bg-background/80 p-3">
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium">{requestPreferences?.homeward_enabled ? 'Homeward mode is on' : 'Homeward mode is off'}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {requestPreferences?.has_home_location
-                        ? `Saved destination: ${requestPreferences.home_label || 'Home'}. Suitable requests are matched using an estimated detour of up to ${requestPreferences.homeward_max_detour_km} km.`
-                        : 'Save your home location before enabling this mode.'}
-                    </p>
-                  </div>
-                  <Switch checked={requestPreferences?.homeward_enabled ?? false}
-                    disabled={requestPreferencesBusy || !requestPreferences?.has_home_location}
-                    onCheckedChange={(enabled) => void toggleHomewardMode(enabled)}
-                    aria-label="Enable Homeward mode" />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
-              <div className="flex min-w-0 items-start gap-3">
-                <LocateFixed className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
-                <div className="min-w-0">
-                  <p className="text-sm font-medium">
-                    {driver.accepts_location_tracking ? t('mp.drv.trackingOn') : t('mp.drv.trackingOff')}
-                  </p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    {t('mp.drv.trackingRetention', { days: settings?.location_retention_days ?? 30 })}\n                    {driver.accepts_location_tracking && driver.availability === 'AVAILABLE' ? ' Your current location is also shared with nearby marketplace suppliers while you are available; it is removed when you go off duty or withdraw consent.' : ''}
-                  </p>
-                </div>
-              </div>
-              <Switch
-                checked={driver.accepts_location_tracking}
-                disabled={busy === 'tracking'}
-                onCheckedChange={toggleTracking}
-                aria-label={t('mp.drv.shareLocation')}
-              />
-            </CardContent>
-          </Card>
-
           <div>
             <h2 className="mb-3 font-display text-lg font-semibold">{t('mp.drv.queueTitle')}</h2>
 
@@ -1422,7 +1336,7 @@ export default function DriverPortalPage() {
                                 target="_blank"
                                 rel="noopener noreferrer"
                               >
-                                <Button size="sm" variant="outline">
+                                <Button size="sm" className="min-h-touch" variant="outline">
                                   <Navigation className="mr-1.5 h-3.5 w-3.5" />
                                   {t('mp.drv.openMaps')}
                                 </Button>
@@ -1430,7 +1344,7 @@ export default function DriverPortalPage() {
                             ) : null}
                             {['ASSIGNED', 'ACCEPTED', 'IN_TRANSIT', 'ARRIVED', 'COMPLETED'].includes(item.assignment_status) && (
                               <Button
-                                size="sm"
+                                size="sm" className="min-h-touch"
                                 variant="outline"
                                 onClick={() => setRouteItem(routeItem === item.assignment_id ? null : item.assignment_id)}
                               >
@@ -1439,13 +1353,13 @@ export default function DriverPortalPage() {
                               </Button>
                             )}
                             {canReport && (
-                              <Button size="sm" variant="outline" disabled={busy === item.assignment_id} onClick={() => openFailDialog(item)}>
+                              <Button size="sm" className="min-h-touch" variant="outline" disabled={busy === item.assignment_id} onClick={() => openFailDialog(item)}>
                                 {t('mp.drv.failJob')}
                               </Button>
                             )}
                             {item.assignment_status === 'ASSIGNED' && (
                               <Button
-                                size="sm"
+                                size="sm" className="min-h-touch"
                                 variant="outline"
                                 disabled={busy === item.assignment_id}
                                 onClick={() => act(item, 'DECLINE', 'Declined by driver')}
@@ -1671,7 +1585,114 @@ export default function DriverPortalPage() {
             </div>
           )}
         </TabsContent>
+
+        <TabsContent value="settings" className="mt-0 space-y-5">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Delivery request range</CardTitle>
+              <p className="text-sm text-muted-foreground">Choose how far from your current GPS location you are willing to travel to collect a delivery. Larger ranges can mean more requests and longer collection journeys.</p>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-4">
+                <div className="flex items-center justify-between gap-3">
+                  <Label htmlFor="driver-request-range">Maximum collection range</Label>
+                  <span className="rounded-lg bg-primary/10 px-3 py-1.5 text-lg font-bold tabular-nums text-primary">
+                    {Number(requestRadius)} km
+                  </span>
+                </div>
+                <input
+                  id="driver-request-range"
+                  type="range"
+                  min={requestPreferences?.min_radius_km ?? 1}
+                  max={requestPreferences?.max_radius_km ?? 50}
+                  step="1"
+                  value={requestRadius}
+                  disabled={!requestPreferences?.driver_override_allowed || requestPreferencesBusy}
+                  onChange={(event) => setRequestRadius(event.target.value)}
+                  aria-valuetext={`${requestRadius} kilometres`}
+                  className="h-2 w-full cursor-pointer appearance-none rounded-full bg-muted accent-primary disabled:cursor-not-allowed disabled:opacity-50"
+                />
+                <div className="flex items-center justify-between text-xs text-muted-foreground">
+                  <span>{requestPreferences?.min_radius_km ?? 1} km</span>
+                  <span>{requestPreferences?.max_radius_km ?? 50} km</span>
+                </div>
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-xs text-muted-foreground">
+                    {requestPreferences?.driver_override_allowed
+                      ? `Choose your preferred pickup radius. Platform default: ${requestPreferences.default_radius_km} km.`
+                      : `DairiQ manages this setting centrally at ${requestPreferences?.default_radius_km ?? 10} km.`}
+                  </p>
+                  <Button className="min-h-11 shrink-0" onClick={() => void saveRequestRadius()} disabled={requestPreferencesBusy || !requestPreferences?.driver_override_allowed || Number(requestRadius) === requestPreferences?.request_radius_km}>
+                    {requestPreferencesBusy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Save range
+                  </Button>
+                </div>
+              </div>
+              <div className="space-y-3 rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/[0.07] via-background to-background p-4 shadow-sm">
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-2"><p className="flex items-center gap-2 text-sm font-semibold"><Navigation className="h-4 w-4 text-primary" aria-hidden />Homeward destination</p><Badge variant={requestPreferences?.homeward_enabled ? "success" : "secondary"}>{requestPreferences?.homeward_enabled ? "Active" : "Optional"}</Badge></div>
+                  <p className="text-xs text-muted-foreground">Set a preferred destination and keep earning on suitable deliveries that move you closer. DairiQ matches by route direction and the configured detour limit — not an exact drop-off match.</p>
+                </div>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <Input value={homeLabel} onChange={(event) => setHomeLabel(event.target.value)} maxLength={120}
+                    placeholder="Home label, e.g. Langas, Eldoret" aria-label="Home location label" />
+                  <Button variant="outline" className="shrink-0 rounded-xl" onClick={saveHomeFromCurrentLocation} disabled={requestPreferencesBusy}>
+                    <MapPin className="mr-2 h-4 w-4" />Save current location as Home
+                  </Button>
+                </div>
+                <div className="flex items-center justify-between gap-3 rounded-xl bg-background/80 p-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium">{requestPreferences?.homeward_enabled ? 'Homeward mode is on' : 'Homeward mode is off'}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {requestPreferences?.has_home_location
+                        ? `Saved destination: ${requestPreferences.home_label || 'Home'}. Suitable requests are matched using an estimated detour of up to ${requestPreferences.homeward_max_detour_km} km.`
+                        : 'Save your home location before enabling this mode.'}
+                    </p>
+                  </div>
+                  <Switch checked={requestPreferences?.homeward_enabled ?? false}
+                    disabled={requestPreferencesBusy || !requestPreferences?.has_home_location}
+                    onCheckedChange={(enabled) => void toggleHomewardMode(enabled)}
+                    aria-label="Enable Homeward mode" />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
+              <div className="flex min-w-0 items-start gap-3">
+                <LocateFixed className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
+                <div className="min-w-0">
+                  <p className="text-sm font-medium">
+                    {driver.accepts_location_tracking ? t('mp.drv.trackingOn') : t('mp.drv.trackingOff')}
+                  </p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    {t('mp.drv.trackingRetention', { days: settings?.location_retention_days ?? 30 })}\n                    {driver.accepts_location_tracking && driver.availability === 'AVAILABLE' ? ' Your current location is also shared with nearby marketplace suppliers while you are available; it is removed when you go off duty or withdraw consent.' : ''}
+                  </p>
+                </div>
+              </div>
+              <Switch
+                checked={driver.accepts_location_tracking}
+                disabled={busy === 'tracking'}
+                onCheckedChange={toggleTracking}
+                aria-label={t('mp.drv.shareLocation')}
+              />
+            </CardContent>
+          </Card>
+        </TabsContent>
       </Tabs>
+
+      {floatingDriverAction && floatingDriverAction.action !== 'ACCEPT' && (
+        <>
+          <div aria-hidden="true" className="h-36" />
+          <DriverFloatingActionSlider
+            label={floatingDriverAction.label}
+            orderNumber={floatingDriverAction.item.order_number}
+            disabled={!isOnline}
+            loading={busy === floatingDriverAction.item.assignment_id}
+            onConfirm={confirmDriverAction}
+          />
+        </>
+      )}
 
       <DriverOfferDialog
         offer={incomingOffer}
