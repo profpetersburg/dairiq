@@ -6,7 +6,7 @@ import { isActive,sessionExpired,timeout } from './journey';
 import type { RequestPreferences,Invite } from './profile-panel';
 
 function readCache(userId:string):DriverQueueItem[]{try{const data=JSON.parse(sessionStorage.getItem('dairiq-driver-job:'+userId)??'[]');return Array.isArray(data)?data.filter(isActive):[]}catch{return[]}}
-function cache(userId:string,rows:DriverQueueItem[]){try{sessionStorage.setItem('dairiq-driver-job:'+userId,JSON.stringify(rows.filter(isActive).map(r=>({...r,recipient_phone:null,delivery_instructions:null}))))}catch{}}
+function cache(userId:string,rows:DriverQueueItem[]){try{sessionStorage.setItem('dairiq-driver-job:'+userId,JSON.stringify(rows.filter(isActive).map(r=>({...r,supplier_phone:null,recipient_phone:null,delivery_instructions:null}))))}catch{}}
 export function clearDriverCache(userId:string){try{sessionStorage.removeItem('dairiq-driver-job:'+userId)}catch{}}
 export function useDriverData(userId:string,online:boolean) {
  const [driver,setDriver]=useState<DeliveryDriver|null>(null);const [profileState,setProfileState]=useState<'loading'|'ready'|'failed'>('loading');
