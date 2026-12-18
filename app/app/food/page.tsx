@@ -831,7 +831,7 @@ function FeedAutomationPanel({ farmId, currency, previewOnly = false, revision =
       {groupCards}
       <Card className="rounded-2xl border-border/80">
         <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
-          <div><CardTitle className="text-base">Daily feed automation</CardTitle><p className="mt-1 text-xs text-muted-foreground">Automatically posts feed consumption from each group's assigned ration.</p></div>
+          <div><CardTitle className="text-base">Daily feed automation</CardTitle><p className="mt-1 text-xs text-muted-foreground">Automatically posts feed consumption from each group&apos;s assigned ration.</p></div>
           <Badge variant={setting.enabled ? 'default' : 'secondary'}>{setting.enabled ? 'Enabled' : 'Paused'}</Badge>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -844,7 +844,7 @@ function FeedAutomationPanel({ farmId, currency, previewOnly = false, revision =
             <div className="space-y-2"><Label>Farm timezone</Label><Input value={setting.time_zone} disabled readOnly /><p className="text-xs text-muted-foreground">Uses the timezone configured for this farm.</p></div>
           </div>
           <div className="rounded-xl border p-3">
-            <p className="mb-2 text-sm font-medium">Today's planned consumption preview (not deducted)</p>
+            <p className="mb-2 text-sm font-medium">Today&apos;s planned consumption preview (not deducted)</p>
             {feedPreview.length === 0 ? <p className="text-xs text-muted-foreground">Assign active rations and add ration components to see expected daily usage.</p> : <div className="space-y-2">{feedPreview.map((item) => <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 text-sm"><span>{item.name}</span><span className="text-right tabular-nums">{item.quantity.toFixed(1)} {item.unit} planned · {item.stock.toFixed(1)} available {item.stock < item.quantity ? <Badge variant="destructive" className="ml-1">Short</Badge> : <Badge variant="secondary" className="ml-1">Sufficient</Badge>}</span></div>)}</div>}
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted/40 p-3">
