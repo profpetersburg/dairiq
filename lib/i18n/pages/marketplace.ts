@@ -1441,6 +1441,8 @@ export const marketplaceMessages: PageMessages = {
     'mp.drv.reasonRequired': 'Enter a reason.',
     'mp.drv.actionDone': 'Delivery updated.',
     'mp.drv.actionFailed': 'We could not update this delivery. Please try again.',
+    'mp.drv.sessionExpired': 'Your working-day session has expired. Please sign in again.',
+    'mp.drv.signInAgain': 'Sign in again',
     'mp.drv.openMaps': 'Open in maps',
     'mp.drv.shareLocation': 'Share my location',
     'mp.drv.shareLocationHint':
@@ -3146,6 +3148,8 @@ export const marketplaceMessages: PageMessages = {
     'mp.drv.reasonRequired': 'Weka sababu.',
     'mp.drv.actionDone': 'Usafirishaji umesasishwa.',
     'mp.drv.actionFailed': 'Hatukuweza kusasisha usafirishaji huu. Tafadhali jaribu tena.',
+    'mp.drv.sessionExpired': 'Kipindi chako cha kazi cha siku kimeisha. Tafadhali ingia tena.',
+    'mp.drv.signInAgain': 'Ingia tena',
     'mp.drv.openMaps': 'Fungua kwenye ramani',
     'mp.drv.shareLocation': 'Shiriki mahali nilipo',
     'mp.drv.shareLocationHint':

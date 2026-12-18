@@ -101,6 +101,7 @@ export default function DriverPortalPage() {
 
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  const [sessionExpired, setSessionExpired] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [offerClock, setOfferClock] = useState(Date.now());
@@ -137,6 +138,7 @@ export default function DriverPortalPage() {
   const load = useCallback(async () => {
     setLoading(true);
     setFailed(false);
+    setSessionExpired(false);
     try {
       const profile = await fetchMyDriverProfile();
       setDriver(profile);
@@ -180,7 +182,11 @@ export default function DriverPortalPage() {
         setQueue([]);
         setInvites([]);
       }
-    } catch {
+    } catch (error) {
+      // A rejected request is not "no profile": keep driver untouched so the registration form is
+      // never shown to someone who already has one.
+      const message = error instanceof Error ? error.message : (error as { message?: string } | null)?.message ?? '';
+      setSessionExpired(/session has expired|jwt expired|session_not_found/i.test(message));
       setFailed(true);
     }
     setLoading(false);
@@ -766,6 +772,37 @@ export default function DriverPortalPage() {
     return (
       <div className="flex items-center justify-center py-20">
         <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  if (failed && !driver) {
+    return (
+      <div className="mx-auto max-w-2xl py-10">
+        <Card className="border-destructive/30 bg-destructive/5" role="alert">
+          <CardContent className="space-y-4 p-5">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-destructive" aria-hidden />
+              <p className="text-sm text-destructive">
+                {sessionExpired ? t('mp.drv.sessionExpired') : t('mp.loadFailed')}
+              </p>
+            </div>
+            <div className="flex gap-2">
+              {sessionExpired ? (
+                <Button
+                  className="min-h-touch"
+                  onClick={async () => {
+                    await supabase.auth.signOut().catch(() => undefined);
+                    window.location.assign('/signin');
+                  }}
+                >
+                  {t('mp.drv.signInAgain')}
+                </Button>
+              ) : null}
+              <Button className="min-h-touch" variant="outline" onClick={load}>{t('mp.retry')}</Button>
+            </div>
+          </CardContent>
+        </Card>
       </div>
     );
   }
