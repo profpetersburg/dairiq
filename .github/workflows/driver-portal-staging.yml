@@ -49,3 +49,5 @@ jobs:
         run: npx eslint app/app/driver/page.tsx app/app/app-shell.tsx components/driver components/account/account-security-settings.tsx app/app/settings/page.tsx app/app/platform/marketplace/drivers-tab.tsx lib/i18n/pages/marketplace.ts
       - name: Production build (no deployment)
         run: npm run build
+      - name: Mobile Chrome slider interaction
+        run: node --test tests/driver/action-slider-browser.mjs
