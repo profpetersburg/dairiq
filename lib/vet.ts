@@ -987,13 +987,20 @@ export async function fetchVetTreatments(farmIds: string[]): Promise<VetTreatmen
   if (farmIds.length === 0) return [];
   const { data, error } = await supabase
     .from('animal_treatments')
-    .select('*, animals(tag, name), farms(name)')
+    .select('*, animals(tag, name)')
     .in('farm_id', farmIds)
     .in('status', ['PRESCRIBED', 'ACTIVE'])
     .order('prescribed_at', { ascending: false })
     .limit(200);
   if (error) throw error;
-  return (data ?? []) as unknown as VetTreatmentRecord[];
+  const rows = data ?? [];
+  const labels = await fetchVetFarmLabels(Array.from(new Set(rows.map((row) => row.farm_id))))
+    .catch(() => new Map<string, VetFarmLabel>());
+  return rows.map((row) => {
+    const name = labels.get(row.farm_id)?.farm_name?.trim();
+    return { ...row, farms: name ? { name } : null };
+  }) as unknown as VetTreatmentRecord[];
 }
+
 
 
