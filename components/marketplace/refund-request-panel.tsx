@@ -145,7 +145,7 @@ export function RefundRequestPanel({ orderId, orderStatus, totalAmount, currency
   );
   if(mode!=='buyer') return null;
   return (
-    <Card id="refund-decision" className="scroll-mt-24">
+    <Card>
       <CardHeader className="pb-2"><CardTitle className="flex items-center gap-2 text-base"><RotateCcw className="h-4 w-4"/>Refund details</CardTitle></CardHeader>
       <CardContent className="space-y-4">
         {loadError && <p role="alert" className="text-sm text-muted-foreground">Some refund details could not refresh. <button className="underline" onClick={()=>void load()}>Retry</button></p>}

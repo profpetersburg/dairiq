@@ -16,9 +16,9 @@ DECLARE
  n integer; external numeric; wallet numeric; kind integer;
 BEGIN
  INSERT INTO auth.users(id,email) VALUES
- (buyer,buyer||'@example.invalid'),(other_buyer,other_buyer||'@example.invalid'),(admin_user,admin_user||'@example.invalid');
+ (buyer,buyer||'@example.invalid'),(other_buyer,other_buyer||'@example.invalid'),(admin_user,admin_user||'@example.invalid'),(supplier,supplier||'@example.invalid');
  INSERT INTO public.platform_users(user_id,platform_role) VALUES(admin_user,'SUPER_ADMIN');
- INSERT INTO public.suppliers(id,legal_name,contact_email) VALUES(supplier,'Synthetic refund QA',supplier||'@example.invalid');
+ INSERT INTO public.suppliers(id,user_id,legal_name,contact_email) VALUES(supplier,supplier,'Synthetic refund QA',supplier||'@example.invalid');
  INSERT INTO public.marketplace_wallet_accounts(buyer_user_id,currency) VALUES(buyer,'KES') RETURNING id INTO account;
  -- Synthetic opening wallet credit covers the wallet-only and split debits.
  INSERT INTO public.marketplace_wallet_transactions(account_id,buyer_user_id,transaction_type,amount,currency,idempotency_key,description)

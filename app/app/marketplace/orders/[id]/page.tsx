@@ -205,6 +205,12 @@ export default function OrderDetailPage() {
     };
   }, [orderId, load]);
 
+  useEffect(() => {
+    if (!loading && order?.id && window.location.hash === '#refund-decision') {
+      document.getElementById('refund-decision')?.scrollIntoView({ block: 'start' });
+    }
+  }, [loading, order?.id]);
+
   const transition = async (status: MarketplaceOrder['status'], reason?: string) => {
     if (!order) return;
     if (actingRef.current) return;
@@ -387,7 +393,7 @@ export default function OrderDetailPage() {
         </Card>
       )}
 
-      <RefundRequestPanel orderId={order.id} orderStatus={order.status} totalAmount={Number(order.total_amount)} currency={order.currency} mode="buyer" />
+      <section id="refund-decision" className="scroll-mt-24"><RefundRequestPanel orderId={order.id} orderStatus={order.status} totalAmount={Number(order.total_amount)} currency={order.currency} mode="buyer" /></section>
 
       {timelineIndex >= 0 && order.status !== 'CANCELLED' && (
         <Card>
