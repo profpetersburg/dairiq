@@ -49,7 +49,7 @@ Deno.serve(async (req: Request) => {
 
     const { data: payment } = await admin.from("marketplace_payments")
       .select("id,provider,method,provider_ref,provider_checkout_id,status,amount,currency")
-      .eq("order_id", refundCase.order_id).eq("status", "SUCCEEDED")
+      .eq("order_id", refundCase.order_id).eq("status", "SUCCEEDED").neq("method", "WALLET")
       .order("created_at", { ascending: false }).limit(1).maybeSingle();
     if (!payment) return json({ error: "No successful payment was found" }, 409);
     const expectedAmountMinor = Math.round(Number(refundCase.approved_amount) * 100);
