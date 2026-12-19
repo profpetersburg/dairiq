@@ -1,5 +1,6 @@
 'use client';
 
+import { vetLandingRedirect } from '@/lib/vet-workspace';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
@@ -66,7 +67,7 @@ const subscriptionColor = (status: string) =>
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, loading, signOut, twoFactorRequired, twoFactorVerified, twoFactorChecked } = useAuth();
   const {
-    farm, farms, setFarm, refreshFarms, loading: farmLoading, role, isAdmin, canAccessFinance,
+    farm, farms, setFarm, refreshFarms, loading: farmLoading, workspaceError, role, isAdmin, canAccessFinance,
     isPlatformAdmin, isSuperAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, isVeterinarian, vetVerificationStatus, activeSupportSession, endSupportSession, subscription, subscriptionAccessRestricted,
   } = useFarm();
   const { isOnline } = useOffline();
@@ -248,7 +249,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   // Driver-only accounts are restricted to their delivery portal and settings.
   useEffect(() => {
-    if (!isDriverOnlyAccount || (twoFactorRequired && !twoFactorVerified)) return;
+    if (farmLoading || workspaceError || !isDriverOnlyAccount || (twoFactorRequired && !twoFactorVerified)) return;
     if (pathname === '/app/driver' || pathname === '/app/verify-2fa') return;
     if (pathname === '/app/settings/driver-profile' || pathname === '/app/driver/verification' || (pathname === '/app/settings' && window.location.hash === '#driver-profile')) {
       router.replace('/app/driver?view=verification');
@@ -257,23 +258,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (pathname === '/app/settings') { router.replace('/app/driver?view=account'); return; }
     if (pathname.startsWith('/app/settings/')) return;
     router.replace('/app/driver');
-  }, [isDriverOnlyAccount, pathname, router, twoFactorRequired, twoFactorVerified]);
+  }, [isDriverOnlyAccount, pathname, router, twoFactorRequired, twoFactorVerified, farmLoading, workspaceError]);
 
-  // Veterinarian-only accounts are scoped to the vet portal, onboarding and
-  // settings: redirect every other app route to their vet home.
+  // Resolve the role before mounting the destination's children; an effect alone
+  // lets the farmer dashboard briefly render for a vet-only account.
+  const vetRedirect = user && !loading && !farmLoading && !workspaceError && twoFactorChecked
+    && (!twoFactorRequired || twoFactorVerified)
+    ? vetLandingRedirect(pathname, isVeterinarianOnlyAccount, vetOnboardingIncomplete)
+    : null;
   useEffect(() => {
-    if (!isVeterinarianOnlyAccount) return;
-    const allowed =
-      pathname === '/app/vet' ||
-      pathname.startsWith('/app/vet/') ||
-      pathname === '/app/settings' ||
-      pathname.startsWith('/app/help') ||
-      pathname.startsWith('/app/contact');
-    if (allowed) return;
-    router.replace(vetOnboardingIncomplete ? '/app/vet/onboarding' : '/app/vet');
-  }, [isVeterinarianOnlyAccount, vetOnboardingIncomplete, pathname, router]);
+    if (vetRedirect) router.replace(vetRedirect);
+  }, [vetRedirect, router]);
 
-  if (loading || (user && !twoFactorChecked) || (user && farmLoading)) {
+  if (loading || (user && !twoFactorChecked) || (user && farmLoading) || vetRedirect) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-3">
@@ -285,6 +282,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   if (!user) return null;
+
+  if (workspaceError && pathname !== '/app/verify-2fa') {
+    const expired = workspaceError === 'session';
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background p-5">
+        <section role="alert" className="w-full max-w-md space-y-4 rounded-2xl border bg-card p-6 shadow-sm">
+          <AlertTriangle className="h-7 w-7 text-warning" aria-hidden="true" />
+          <h1 className="font-display text-xl font-bold">{t(expired ? 'shell.workspaceSessionExpired' : 'shell.workspaceLookupFailed')}</h1>
+          <p className="text-sm text-muted-foreground">{t(expired ? 'shell.workspaceSessionExpiredBody' : 'shell.workspaceLookupFailedBody')}</p>
+          <div className="flex flex-wrap gap-3">
+            {!expired && <button className="min-h-touch rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground" onClick={() => void refreshFarms()}>{t('common.retry')}</button>}
+            <button className="min-h-touch rounded-xl border border-border px-4 py-3 text-sm font-semibold" onClick={() => void signOut().then(() => router.replace('/signin'))}>{t(expired ? 'shell.workspaceSignInAgain' : 'shell.signOut')}</button>
+          </div>
+        </section>
+      </div>
+    );
+  }
 
   if (twoFactorRequired && !twoFactorVerified && pathname !== '/app/verify-2fa') {
     return (
@@ -737,3 +751,4 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     </div>
   );
 }
+

@@ -1,9 +1,10 @@
 'use client';
 
-import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, useRef, ReactNode } from 'react';
 import { supabase } from '@/lib/supabase';
 import type { VetVerificationStatus } from '@/lib/vet';
 import { useAuth } from '@/lib/auth-context';
+import { classifyWorkspaceLookupFailure, requireWorkspaceLookup, type WorkspaceLookupFailure } from '@/lib/workspace-lookup';
 
 export type Farm = {
   id: string;
@@ -13,6 +14,7 @@ export type Farm = {
   county?: string | null;
   town?: string | null;
   currency: string;
+  timezone?: string | null;
   org_id?: string;
 };
 
@@ -49,6 +51,7 @@ type FarmContextType = {
   farms: Farm[];
   supportFarms: Farm[];
   loading: boolean;
+  workspaceError: WorkspaceLookupFailure | null;
   setFarm: (farm: Farm) => Promise<void>;
   refreshFarms: () => Promise<void>;
   role: FarmRole | null;
@@ -80,6 +83,7 @@ const FarmContext = createContext<FarmContextType>({
   farms: [],
   supportFarms: [],
   loading: true,
+  workspaceError: null,
   setFarm: async () => {},
   refreshFarms: async () => {},
   role: null,
@@ -111,6 +115,8 @@ export function FarmProvider({ children }: { children: ReactNode }) {
   const [farms, setFarms] = useState<Farm[]>([]);
   const [farm, setFarmState] = useState<Farm | null>(null);
   const [loading, setLoading] = useState(true);
+  const [workspaceError, setWorkspaceError] = useState<WorkspaceLookupFailure | null>(null);
+  const workspaceRequest = useRef(0);
   // Track which identity has completed its first farm/workspace bootstrap.
   // This closes the render gap between auth becoming available and the effect running.
   const [loadedUserId, setLoadedUserId] = useState<string | null>(null);
@@ -130,6 +136,11 @@ export function FarmProvider({ children }: { children: ReactNode }) {
   const [subscriptionAccessRestricted, setSubscriptionAccessRestricted] = useState(false);
 
   const loadFarms = async () => {
+    const request = ++workspaceRequest.current;
+    const checked = <T,>(result: { data: T; error: unknown }): T => {
+      if (request !== workspaceRequest.current) throw new Error('Stale workspace request');
+      return requireWorkspaceLookup(result);
+    };
     if (!user) {
       setFarms([]);
       setSupportFarms([]);
@@ -146,28 +157,29 @@ export function FarmProvider({ children }: { children: ReactNode }) {
       setHasInsuranceAdmin(false);
       setActiveSupportSession(null);
       setLoadedUserId(null);
+      setWorkspaceError(null);
       setLoading(false);
       return;
     }
 
     try {
     // Check platform role
-    const { data: platformUser } = await supabase
+    const platformUser = checked(await supabase
       .from('platform_users')
       .select('platform_role')
       .eq('user_id', user.id)
-      .maybeSingle();
+      .maybeSingle());
     setPlatformRole((platformUser?.platform_role as PlatformRole) || null);
 
     // Check admin grants (marketplace admin, insurance admin)
     let hasMarketplaceAdmin = false;
     let hasInsuranceAdmin = false;
     if (platformUser) {
-      const { data: grants } = await supabase
+      const grants = checked(await supabase
         .from('platform_admin_grants')
         .select('grant_type')
         .eq('user_id', user.id)
-        .is('revoked_at', null);
+        .is('revoked_at', null));
       if (grants) {
         hasMarketplaceAdmin = grants.some((g) => g.grant_type === 'MARKETPLACE_ADMIN');
         hasInsuranceAdmin = grants.some((g) => g.grant_type === 'INSURANCE_ADMIN');
@@ -176,20 +188,20 @@ export function FarmProvider({ children }: { children: ReactNode }) {
     setHasMarketplaceAdmin(hasMarketplaceAdmin);
     setHasInsuranceAdmin(hasInsuranceAdmin);
 
-    const { data: supplierRow } = await supabase
+    const supplierRow = checked(await supabase
       .from('suppliers')
       .select('id')
       .eq('user_id', user.id)
-      .maybeSingle();
+      .maybeSingle());
     setIsSupplier(Boolean(supplierRow));
 
     // A vet workspace is only for users with a veterinarian profile on file —
     // farm membership alone never grants it.
-    const { data: vetRow } = await supabase
+    const vetRow = checked(await supabase
       .from('veterinarian_profiles')
       .select('user_id, verification_status')
       .eq('user_id', user.id)
-      .maybeSingle();
+      .maybeSingle());
     // A vet is recognized by having a profile on file, regardless of status.
     // Rejected applicants must still reach the vet portal to see their
     // rejection reason and resubmit, so we must not exclude them here.
@@ -200,39 +212,39 @@ export function FarmProvider({ children }: { children: ReactNode }) {
 
     // A driver workspace is only for users with an explicitly granted driver
     // profile — being a farmer or supplier never implies it.
-    const { data: driverRow } = await supabase
+    const driverRow = checked(await supabase
       .from('delivery_drivers')
       .select('id, verification_status, is_active')
       .eq('user_id', user.id)
-      .maybeSingle();
+      .maybeSingle());
     setIsDriver(
       Boolean(driverRow) && driverRow!.verification_status !== 'REJECTED' && driverRow!.is_active !== false
     );
 
     // Get farms via memberships
-    const { data: memberships } = await supabase
+    const memberships = checked(await supabase
       .from('farm_memberships')
       .select('farm_id, role, status')
       .eq('user_id', user.id)
-      .eq('status', 'ACTIVE');
+      .eq('status', 'ACTIVE'));
 
     let farmList: Farm[] = [];
 
     if (memberships && memberships.length > 0) {
       const farmIds = memberships.map((m) => m.farm_id);
-      const { data: farmData } = await supabase
+      const farmData = checked(await supabase
         .from('farms')
-        .select('id, name, location, country, currency, county, town, org_id')
+        .select('id, name, location, country, currency, county, town, org_id, timezone')
         .in('id', farmIds)
-        .order('created_at', { ascending: true });
+        .order('created_at', { ascending: true }));
       farmList = farmData || [];
     } else {
       // Fallback: try farms owned by user (backward compat)
-      const { data: ownedFarms } = await supabase
+      const ownedFarms = checked(await supabase
         .from('farms')
-        .select('id, name, location, country, currency, county, town, org_id')
+        .select('id, name, location, country, currency, county, town, org_id, timezone')
         .eq('user_id', user.id)
-        .order('created_at', { ascending: true });
+        .order('created_at', { ascending: true }));
       farmList = ownedFarms || [];
     }
 
@@ -240,20 +252,20 @@ export function FarmProvider({ children }: { children: ReactNode }) {
     // They must NOT appear in the farm dropdown — only the admin's own farms appear there
     let supportFarmList: Farm[] = [];
     if (platformUser) {
-      const { data: activeSessions } = await supabase
+      const activeSessions = checked(await supabase
         .from('support_sessions')
         .select('org_id')
         .eq('platform_user_id', user.id)
         .eq('status', 'ACTIVE')
-        .gt('expires_at', new Date().toISOString());
+        .gt('expires_at', new Date().toISOString()));
 
       if (activeSessions && activeSessions.length > 0) {
         const supportOrgIds = activeSessions.map((s) => s.org_id);
-        const { data: supportFarmsData } = await supabase
+        const supportFarmsData = checked(await supabase
           .from('farms')
-          .select('id, name, location, country, currency, county, town, org_id')
+          .select('id, name, location, country, currency, county, town, org_id, timezone')
           .in('org_id', supportOrgIds)
-          .order('created_at', { ascending: true });
+          .order('created_at', { ascending: true }));
 
         if (supportFarmsData) {
           supportFarmList = supportFarmsData;
@@ -283,13 +295,13 @@ export function FarmProvider({ children }: { children: ReactNode }) {
       // Check for active support session — check ANY active session, not just for this farm's org
       let sessionForThisFarm: SupportSession = null;
       if (platformUser) {
-        const { data: supportSession } = await supabase
+        const supportSession = checked(await supabase
           .from('support_sessions')
           .select('id, org_id, reason, expires_at')
           .eq('platform_user_id', user.id)
           .eq('status', 'ACTIVE')
           .gt('expires_at', new Date().toISOString())
-          .maybeSingle();
+          .maybeSingle());
         sessionForThisFarm = supportSession as SupportSession;
         setActiveSupportSession(sessionForThisFarm);
       } else {
@@ -304,21 +316,21 @@ export function FarmProvider({ children }: { children: ReactNode }) {
 
       // Load organisation
       if (activeFarm.org_id) {
-        const { data: org } = await supabase
+        const org = checked(await supabase
           .from('organisations')
           .select('id, name, status')
           .eq('id', activeFarm.org_id)
-          .maybeSingle();
+          .maybeSingle());
         setOrganisation(org || null);
 
         // Check org membership
-        const { data: orgMembership } = await supabase
+        const orgMembership = checked(await supabase
           .from('org_memberships')
           .select('role')
           .eq('org_id', activeFarm.org_id)
           .eq('user_id', user.id)
           .eq('status', 'ACTIVE')
-          .maybeSingle();
+          .maybeSingle());
         setIsOrgOwner(orgMembership?.role === 'ORG_OWNER');
 
         // Fetch subscription details and entitlement independently. A missing
@@ -333,6 +345,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
             p_org_id: activeFarm.org_id,
           }),
         ]);
+        if (request !== workspaceRequest.current) return;
         const hasAccess = !entitlementError && entitlement?.has_access === true;
         if (sub) {
           setSubscription({
@@ -365,18 +378,18 @@ export function FarmProvider({ children }: { children: ReactNode }) {
       setSupportFarms([]);
     }
 
-    } catch {
-      // Preserve the last known identity and role state on transient failures.
-      // If a farm account was already identified, fail closed on entitlement;
-      // on first-load failures keep the provider loading until a retry succeeds.
-      if (farm) {
-        setSubscriptionAccessRestricted(true);
-      }
-      if (!farm && farms.length === 0) {
-        setLoading(true);
-      }
+    } catch (error) {
+      if (request !== workspaceRequest.current) return;
+      // Never route using a failed profile/membership lookup. Keep the UI
+      // gated until a successful retry or a fresh authenticated session.
+      setWorkspaceError(classifyWorkspaceLookupFailure(error));
+      setSubscriptionAccessRestricted(true);
+      setLoadedUserId(user.id);
+      setLoading(false);
       return;
     }
+    if (request !== workspaceRequest.current) return;
+    setWorkspaceError(null);
     setLoadedUserId(user.id);
     setLoading(false);
   };
@@ -425,7 +438,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
 
   return (
     <FarmContext.Provider value={{
-      farm, farms, supportFarms, loading: isLoading, setFarm, refreshFarms,
+      farm, farms, supportFarms, loading: isLoading, workspaceError, setFarm, refreshFarms,
       role, isAdmin, isOwner, canAccessFinance, canManageUsers,
       platformRole, isPlatformAdmin, isSuperAdmin, isSystemAdmin,
       isMarketplaceAdmin, isInsuranceAdmin, canManagePlatformUsers,

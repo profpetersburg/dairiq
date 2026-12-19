@@ -1,0 +1,59 @@
+name: Farmer portal staging checks
+on:
+  pull_request:
+    branches: [staging, main]
+    paths:
+      - 'app/app/dashboard/page.tsx'
+      - 'app/app/milk/page.tsx'
+      - 'app/app/food/page.tsx'
+      - 'components/app/add-milk-dialog.tsx'
+      - 'components/app/farm-telemetry-panel.tsx'
+      - 'lib/farm-context.tsx'
+      - 'lib/farm-date.ts'
+      - 'lib/use-farm-today.ts'
+      - 'lib/use-dashboard-data.ts'
+      - 'lib/validation.ts'
+      - 'tests/farmer/**'
+      - '.github/workflows/farmer-portal-staging.yml'
+  push:
+    branches: [staging]
+    paths:
+      - 'app/app/dashboard/page.tsx'
+      - 'app/app/milk/page.tsx'
+      - 'app/app/food/page.tsx'
+      - 'components/app/add-milk-dialog.tsx'
+      - 'components/app/farm-telemetry-panel.tsx'
+      - 'lib/farm-context.tsx'
+      - 'lib/farm-date.ts'
+      - 'lib/use-farm-today.ts'
+      - 'lib/use-dashboard-data.ts'
+      - 'lib/validation.ts'
+      - 'tests/farmer/**'
+      - '.github/workflows/farmer-portal-staging.yml'
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-not-a-real-key
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Farmer tests (browser timezone UTC)
+        run: TZ=UTC node --experimental-strip-types --test tests/farmer/*.test.mjs
+      - name: Farmer tests (browser timezone America/Los_Angeles)
+        run: TZ=America/Los_Angeles node --experimental-strip-types --test tests/farmer/*.test.mjs
+      - name: TypeScript
+        run: npm run typecheck
+      - name: Farmer lint
+        run: npx eslint app/app/dashboard/page.tsx app/app/milk/page.tsx app/app/food/page.tsx components/app/add-milk-dialog.tsx components/app/farm-telemetry-panel.tsx lib/farm-context.tsx lib/farm-date.ts lib/use-farm-today.ts lib/use-dashboard-data.ts lib/validation.ts
+      - name: Production build (no deployment)
+        run: npm run build

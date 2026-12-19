@@ -28,6 +28,8 @@ import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { Switch } from '@/components/ui/switch';
 import { usePreferences } from '@/lib/preferences-context';
+import { useFarmToday } from '@/lib/use-farm-today';
+import { calendarDays } from '@/lib/farm-date';
 
 type FeedItem = {
   id: string;
@@ -80,11 +82,13 @@ const targetGroups = ['Lactating', 'Dry', 'In-calf', 'Heifer', 'Calf', 'Bull', '
 export default function FoodPage() {
   const { t } = usePreferences();
   const { farm } = useFarm();
+  const today = useFarmToday(farm?.timezone);
   const [feedItems, setFeedItems] = useState<FeedItem[]>([]);
   const [transactions, setTransactions] = useState<FeedTransaction[]>([]);
   const [rationPlans, setRationPlans] = useState<RationPlan[]>([]);
   const [rationComponents, setRationComponents] = useState<RationComponent[]>([]);
   const [loading, setLoading] = useState(true);
+  const [rationRevision, setRationRevision] = useState(0);
   const [tab, setTab] = useState<'inventory' | 'transactions' | 'rations' | 'automation'>('inventory');
   const [addFeedOpen, setAddFeedOpen] = useState(false);
   const [editFeed, setEditFeed] = useState<FeedItem | null>(null);
@@ -115,6 +119,7 @@ export default function FoodPage() {
     setTransactions(txnRes.data || []);
     setRationPlans(planRes.data || []);
     setRationComponents(compRes.data || []);
+    setRationRevision((value) => value + 1);
     setLoading(false);
   }, [farm]);
 
@@ -134,15 +139,12 @@ export default function FoodPage() {
   const cur = farm.currency;
 
   // Seven-day activity is based only on recorded feed transactions.
-  const feedActivity = Array.from({ length: 7 }, (_, index) => {
-    const day = new Date();
-    day.setHours(0, 0, 0, 0);
-    day.setDate(day.getDate() - (6 - index));
-    const key = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
+  const feedActivity = calendarDays(today, 7).map((key) => {
+    const day = new Date(key + 'T00:00:00Z');
     const dayTransactions = transactions.filter((transaction) => transaction.date === key);
     return {
       key,
-      label: day.toLocaleDateString(undefined, { weekday: 'short' }),
+      label: day.toLocaleDateString(undefined, { weekday: 'short', timeZone: 'UTC' }),
       movements: dayTransactions.length,
       restocks: dayTransactions.filter((transaction) => transaction.type === 'RESTOCK').length,
       consumption: dayTransactions.filter((transaction) => transaction.type !== 'RESTOCK').length,
@@ -382,10 +384,21 @@ export default function FoodPage() {
         </Card>
       )}
 
-      {tab === 'automation' && <FeedAutomationPanel farmId={farm.id} currency={cur} />}
+      {tab === 'automation' && <FeedAutomationPanel key={farm.id} farmId={farm.id} currency={cur} />}
 
       {tab === 'rations' && (
         <div className="space-y-3">
+          <FeedAutomationPanel key={farm.id} farmId={farm.id} currency={cur} revision={rationRevision} previewOnly />
+          <Card className="rounded-2xl">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base">Actual stock deductions</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              <p className="text-sm text-muted-foreground">Only recorded consumption transactions reduce stock. Ration plans and the daily preview do not post any consumption.</p>
+              <Button variant="outline" size="sm" onClick={() => setTab('transactions')}>View recorded stock movements</Button>
+            </CardContent>
+          </Card>
+          <h2 className="text-sm font-semibold">Ration plan library</h2>
           {loading ? (
             <div className="space-y-2">
               {[...Array(2)].map((_, i) => <div key={i} className="h-28 rounded-lg bg-muted animate-pulse" />)}
@@ -615,7 +628,7 @@ type FeedAutomationSetting = { enabled: boolean; schedule_time: string; time_zon
 type FeedRationAssignment = { id: string; target_group: string; ration_plan_id: string };
 type FeedAutomationRun = { id: string; run_date: string; status: string; animals_processed: number; feed_lines: number; total_cost: number; triggered_by: string; created_at: string };
 
-function FeedAutomationPanel({ farmId, currency }: { farmId: string; currency: string }) {
+function FeedAutomationPanel({ farmId, currency, previewOnly = false, revision = 0 }: { farmId: string; currency: string; previewOnly?: boolean; revision?: number }) {
   const [setting, setSetting] = useState<FeedAutomationSetting>({ enabled: false, schedule_time: '18:00', time_zone: 'Africa/Nairobi' });
   const [plans, setPlans] = useState<RationPlan[]>([]);
   const [assignments, setAssignments] = useState<FeedRationAssignment[]>([]);
@@ -671,7 +684,7 @@ function FeedAutomationPanel({ farmId, currency }: { farmId: string; currency: s
     setLoading(false);
   }, [farmId]);
 
-  useEffect(() => { refresh(); }, [refresh]);
+  useEffect(() => { refresh(); }, [refresh, revision]);
 
   const counts = groups.map((group) => ({ group, count: animals.filter((animal) => classify(animal) === group).length }));
   const unmapped = animals.filter((animal) => classify(animal) === 'Unmapped').length;
@@ -743,6 +756,69 @@ function FeedAutomationPanel({ farmId, currency }: { farmId: string; currency: s
     setRunning(false);
   };
 
+  const groupCards = (
+      <Card className="rounded-2xl border-border/80">
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">Ration assignments by animal state</CardTitle>
+          <p className="text-xs text-muted-foreground">Planned daily usage only — stock is not deducted by this preview.</p>
+        </CardHeader>
+        <CardContent>
+          {loading ? (
+            <div className="space-y-2" aria-busy="true">{groups.slice(0, 3).map((group) => <div key={group} className="h-24 animate-pulse rounded-xl bg-muted" />)}</div>
+          ) : error && previewOnly ? (
+            <p role="alert" className="text-sm text-destructive">{error} <Button variant="outline" size="sm" onClick={refresh}>Retry</Button></p>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {groups.map((group) => {
+                const count = counts.find((item) => item.group === group)?.count || 0;
+                const selected = assignments.find((a) => a.target_group === group)?.ration_plan_id || '';
+                const plan = plans.find((p) => p.id === selected);
+                const lines = components.filter((component) => component.ration_plan_id === plan?.id);
+                const shortage = count > 0 && lines.some((line) => {
+                  const overall = feedPreview.find((item) => item.id === line.feed_inventory_id);
+                  return !overall || !inventory.some((item) => item.id === line.feed_inventory_id) || overall.stock < overall.quantity;
+                });
+                return (
+                  <div key={group} className="min-w-0 space-y-3 rounded-xl border border-border p-3.5">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div><p className="font-semibold">{group}</p><p className="text-xs text-muted-foreground">{count} animals</p></div>
+                      <Badge variant={!plan || !lines.length || shortage ? 'outline' : 'secondary'} className={shortage ? 'border-destructive text-destructive' : ''}>
+                        {!plan ? 'Unassigned' : !lines.length ? 'No components' : count === 0 ? 'No animals' : shortage ? 'Stock short' : 'Stock sufficient'}
+                      </Badge>
+                    </div>
+                    {plan ? (
+                      <>
+                        <p className="break-words text-sm font-medium">{plan.name}</p>
+                        {lines.length ? <div className="space-y-1.5">
+                          {lines.map((line) => {
+                            const feed = inventory.find((item) => item.id === line.feed_inventory_id);
+                            const daily = Number(line.quantity_per_day) * count;
+                            return <div key={line.id} className="rounded-lg bg-muted/40 p-2 text-xs">
+                              <p className="font-medium">{feed?.name || 'Unknown feed'}</p>
+                              <p className="mt-1 tabular-nums">{daily.toFixed(1)} {line.unit}/day planned for group</p>
+                              <p className="text-muted-foreground tabular-nums">{feed ? Number(feed.current_stock).toFixed(1) + ' ' + feed.unit + ' available across farm' : 'Stock unavailable'}</p>
+                            </div>;
+                          })}
+                        </div> : <p className="text-xs text-muted-foreground">Add feed components to complete this ration.</p>}
+                      </>
+                    ) : <p className="text-sm text-muted-foreground">No active ration assigned. {count > 0 ? 'Assign a ration before planning consumption.' : 'No animals currently need a ration in this group.'}</p>}
+                    {!previewOnly && (
+                      <Select value={selected || 'unassigned'} disabled={saving || loading} onValueChange={(value) => assignGroup(group, value === 'unassigned' ? '' : value)}>
+                        <SelectTrigger aria-label={`Assign ration for ${group}`} className="w-full"><SelectValue placeholder="Select ration plan" /></SelectTrigger>
+                        <SelectContent><SelectItem value="unassigned">No ration assigned</SelectItem>{plans.filter((plan) => plan.target_group === group || plan.target_group === 'All').map((plan) => <SelectItem key={plan.id} value={plan.id}>{plan.name} · {currency} {Number(plan.daily_feed_cost).toFixed(2)}/animal/day</SelectItem>)}</SelectContent>
+                      </Select>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          {unmapped > 0 && <p className="mt-3 text-xs text-warning-700">{unmapped} animals have an unrecognised status. Update their animal status before automating feed deductions.</p>}
+        </CardContent>
+      </Card>
+  );
+  if (previewOnly) return groupCards;
+
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -752,9 +828,10 @@ function FeedAutomationPanel({ farmId, currency }: { farmId: string; currency: s
         <StatTile label="Estimated daily cost" value={`${currency} ${estimatedDailyCost.toLocaleString(undefined, { maximumFractionDigits: 0 })}`} icon={Calculator} tone="accent" />
       </div>
 
+      {groupCards}
       <Card className="rounded-2xl border-border/80">
         <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
-          <div><CardTitle className="text-base">Daily feed automation</CardTitle><p className="mt-1 text-xs text-muted-foreground">Automatically posts feed consumption from each group's assigned ration.</p></div>
+          <div><CardTitle className="text-base">Daily feed automation</CardTitle><p className="mt-1 text-xs text-muted-foreground">Automatically posts feed consumption from each group&apos;s assigned ration.</p></div>
           <Badge variant={setting.enabled ? 'default' : 'secondary'}>{setting.enabled ? 'Enabled' : 'Paused'}</Badge>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -767,7 +844,7 @@ function FeedAutomationPanel({ farmId, currency }: { farmId: string; currency: s
             <div className="space-y-2"><Label>Farm timezone</Label><Input value={setting.time_zone} disabled readOnly /><p className="text-xs text-muted-foreground">Uses the timezone configured for this farm.</p></div>
           </div>
           <div className="rounded-xl border p-3">
-            <p className="mb-2 text-sm font-medium">Today's planned consumption preview</p>
+            <p className="mb-2 text-sm font-medium">Today&apos;s planned consumption preview (not deducted)</p>
             {feedPreview.length === 0 ? <p className="text-xs text-muted-foreground">Assign active rations and add ration components to see expected daily usage.</p> : <div className="space-y-2">{feedPreview.map((item) => <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 text-sm"><span>{item.name}</span><span className="text-right tabular-nums">{item.quantity.toFixed(1)} {item.unit} planned · {item.stock.toFixed(1)} available {item.stock < item.quantity ? <Badge variant="destructive" className="ml-1">Short</Badge> : <Badge variant="secondary" className="ml-1">Sufficient</Badge>}</span></div>)}</div>}
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted/40 p-3">
@@ -780,26 +857,10 @@ function FeedAutomationPanel({ farmId, currency }: { farmId: string; currency: s
         </CardContent>
       </Card>
 
-      <Card className="rounded-2xl border-border/80">
-        <CardHeader><CardTitle className="text-base">Ration assignments by animal state</CardTitle><p className="text-xs text-muted-foreground">Pregnant cows that are still lactating remain in Lactating. Dry cows use Dry; pregnant non-lactating cows use In-calf.</p></CardHeader>
-        <CardContent className="space-y-3">
-          {groups.map((group) => {
-            const count = counts.find((item) => item.group === group)?.count || 0;
-            const selected = assignments.find((a) => a.target_group === group)?.ration_plan_id || '';
-            return <div key={group} className="grid items-center gap-2 sm:grid-cols-[1fr_2fr]">
-              <div><p className="text-sm font-medium">{group}</p><p className="text-xs text-muted-foreground">{count} animals</p></div>
-              <Select value={selected || 'unassigned'} disabled={saving || loading} onValueChange={(value) => assignGroup(group, value === 'unassigned' ? '' : value)}>
-                <SelectTrigger><SelectValue placeholder="Select ration plan" /></SelectTrigger>
-                <SelectContent><SelectItem value="unassigned">No ration assigned</SelectItem>{plans.filter((plan) => plan.target_group === group || plan.target_group === 'All').map((plan) => <SelectItem key={plan.id} value={plan.id}>{plan.name} · {currency} {Number(plan.daily_feed_cost).toFixed(2)}/animal/day</SelectItem>)}</SelectContent>
-              </Select>
-            </div>;
-          })}
-          {unmapped > 0 && <p className="text-xs text-warning-700">{unmapped} animals have an unrecognised status. Update their animal status before automating feed deductions.</p>}
-        </CardContent>
-      </Card>
+
 
       <Card className="rounded-2xl border-border/80">
-        <CardHeader><CardTitle className="text-base">Recent automation runs</CardTitle></CardHeader>
+        <CardHeader><CardTitle className="text-base">Actual deductions · recent automation runs</CardTitle></CardHeader>
         <CardContent>
           {runs.length === 0 ? <p className="text-sm text-muted-foreground">No automated feed runs recorded yet.</p> : <div className="space-y-2">{runs.map((run) => <div key={run.id} className="flex flex-wrap items-center justify-between gap-2 border-b pb-2 last:border-0"><div><p className="text-sm font-medium">{run.run_date}</p><p className="text-xs text-muted-foreground">{run.animals_processed} animals · {run.feed_lines} feed lines · {run.triggered_by}</p></div><div className="text-right"><Badge variant={run.status === 'completed' ? 'default' : 'destructive'}>{run.status}</Badge><p className="text-xs text-muted-foreground">{currency} {Number(run.total_cost).toFixed(2)}</p></div></div>)}</div>}
         </CardContent>

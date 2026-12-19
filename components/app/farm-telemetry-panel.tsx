@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Activity, Beef, Droplets, HeartPulse, Wallet, Baby, Receipt } from 'lucide-react';
 import type { DashboardData } from '@/lib/use-dashboard-data';
 type FarmTelemetryPanelProps = {
@@ -54,6 +54,7 @@ const copy = {
 export function FarmTelemetryPanel({ data, currency, canAccessFinance, language }: FarmTelemetryPanelProps) {
   const [activeDay, setActiveDay] = useState<number | null>(null);
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
+  useEffect(() => { setActiveDay(null); setSelectedDay(null); }, [data.today]);
   const chart = useMemo(() => {
     const max = Math.max(...data.recentMilk.map((day) => day.litres), 1);
     const ceiling = Math.ceil(max / 5) * 5 || 5;
@@ -72,9 +73,8 @@ export function FarmTelemetryPanel({ data, currency, canAccessFinance, language 
   }, [data.recentMilk]);
   const selectedPoint = selectedDay !== null ? chart.points[selectedDay] : activeDay === null ? null : chart.points[activeDay];
   const words = language === 'sw' ? copy.sw : copy.en;
-  const maxMilk = Math.max(...data.recentMilk.map((day) => day.litres), 1);
   const lactatingShare = data.animalCount > 0 ? Math.round((data.lactatingCount / data.animalCount) * 100) : 0;
-  const dayFormatter = new Intl.DateTimeFormat(language === 'sw' ? 'sw-KE' : 'en-GB', { weekday: 'short' });
+  const dayFormatter = new Intl.DateTimeFormat(language === 'sw' ? 'sw-KE' : 'en-GB', { weekday: 'short', timeZone: 'UTC' });
 
   const metrics = [
     {
@@ -148,7 +148,7 @@ export function FarmTelemetryPanel({ data, currency, canAccessFinance, language 
                 {selectedPoint && (
                   <div className="pointer-events-none absolute right-2 top-1 z-10 rounded-lg border border-border bg-card/95 px-3 py-2 text-right shadow-md">
                     <p className="text-[10px] font-medium text-muted-foreground">
-                      {dayFormatter.format(new Date(`${selectedPoint.date}T12:00:00`))} · {selectedPoint.date}
+                      {dayFormatter.format(new Date(`${selectedPoint.date}T12:00:00Z`))} · {selectedPoint.date}
                     </p>
                     <p className="text-sm font-bold tabular-nums text-foreground">{selectedPoint.litres.toFixed(1)} L</p>
                   </div>
@@ -156,7 +156,7 @@ export function FarmTelemetryPanel({ data, currency, canAccessFinance, language 
                 <div className="overflow-x-auto overscroll-x-contain">
                 <svg
                   viewBox="0 0 700 250"
-                  className="h-[250px] w-full min-w-[700px] overflow-visible"
+                  className="h-auto w-full min-w-[480px] overflow-visible"
                   role="group"
                   aria-label={`${words.perDay}, ${data.recentMilk.map((day) => `${day.date}: ${day.litres.toFixed(1)} ${words.litres}`).join('; ')}`}
                 >
@@ -172,16 +172,16 @@ export function FarmTelemetryPanel({ data, currency, canAccessFinance, language 
                   })}
                   <path d={chart.path} fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" className="text-primary" vectorEffect="non-scaling-stroke" />
                   {chart.points.map((point, index) => {
-                    const isToday = point.date === new Date().toLocaleDateString('en-CA');
+                    const isToday = point.date === data.today;
                     const selected = selectedDay === index || activeDay === index;
                     return (
                       <g key={point.date}>
-                        <text x={point.x} y={Math.max(15, point.y - 17)} textAnchor="middle" fontSize="12" fontWeight="700" fill="currentColor" className="text-foreground">
+                        <text x={point.x} y={Math.max(15, point.y - 17)} textAnchor="middle" fontSize="15" fontWeight="700" fill="currentColor" className="text-foreground">
                           {point.litres.toFixed(1)}
                         </text>
                         <circle cx={point.x} cy={point.y} r={selected ? 10 : isToday ? 7 : 6} fill="currentColor" stroke="hsl(var(--card))" strokeWidth="3" className="text-primary" />
                         <circle
-                          cx={point.x} cy={point.y} r="22"
+                          cx={point.x} cy={point.y} r="28"
                           fill="transparent"
                           tabIndex={0}
                           role="button"
@@ -199,8 +199,8 @@ export function FarmTelemetryPanel({ data, currency, canAccessFinance, language 
                           }}
                           className="cursor-pointer outline-none focus-visible:stroke-primary focus-visible:stroke-2"
                         />
-                        <text x={point.x} y="220" textAnchor="middle" fontSize="12" fontWeight={isToday ? "700" : "500"} fill="currentColor" opacity={isToday ? 1 : 0.6}>
-                          {dayFormatter.format(new Date(`${point.date}T12:00:00`))}
+                        <text x={point.x} y="220" textAnchor="middle" fontSize="15" fontWeight={isToday ? "700" : "500"} fill="currentColor" opacity={isToday ? 1 : 0.6}>
+                          {dayFormatter.format(new Date(`${point.date}T12:00:00Z`))}
                         </text>
                       </g>
                     );

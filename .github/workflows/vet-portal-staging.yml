@@ -1,0 +1,38 @@
+name: Vet portal staging checks
+on:
+  pull_request:
+    branches: [staging, main]
+    paths:
+      - 'app/app/vet/**'
+      - 'app/app/app-shell.tsx'
+      - 'app/app/health/page.tsx'
+      - 'components/vet/**'
+      - 'lib/vet*.ts'
+      - 'lib/i18n/pages/vet.ts'
+      - 'tests/veterinary/**'
+      - 'supabase/migrations/*vet_appointment_actions.sql'
+      - '.github/workflows/vet-portal-staging.yml'
+permissions:
+  contents: read
+jobs:
+  veterinary-app-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Veterinary regression suite
+        run: node --experimental-strip-types --test tests/veterinary/*.test.mjs
+      - name: Type check
+        run: npm run typecheck
+      - name: Vet portal ESLint
+        run: npx eslint app/app/app-shell.tsx app/app/health/page.tsx app/app/vet/page.tsx app/app/vet/clinic/page.tsx app/app/vet/billing/page.tsx app/app/vet/earnings/page.tsx app/app/vet/invoices/page.tsx app/app/vet/treatments/page.tsx 'app/app/vet/animals/[animalId]/page.tsx' app/app/vet/onboarding/page.tsx components/vet/vet-chat.tsx lib/vet.ts lib/vet-chat.ts lib/vet-workspace.ts lib/i18n/pages/vet.ts
+      - name: Build (no deployment)
+        run: npm run build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-not-a-real-key
