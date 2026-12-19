@@ -258,7 +258,13 @@ export default function VetOnboardingPage() {
               {t(`vet.status.${profile.verification_status}`)}
             </Badge>
             <p className="flex-1 text-sm text-muted-foreground">
-              {profile.rejection_reason || t('vet.onb.submittedBody')}
+              {profile.verification_status === 'APPROVED'
+                ? t('vet.onb.approvedBody')
+                : profile.verification_status === 'SUSPENDED'
+                  ? profile.rejection_reason || t('vet.onb.suspendedBody')
+                  : profile.verification_status === 'DEACTIVATED'
+                    ? profile.rejection_reason || t('vet.onb.deactivatedBody')
+                    : t('vet.onb.submittedBody')}
             </p>
           </CardContent>
         </Card>
@@ -691,10 +697,12 @@ export default function VetOnboardingPage() {
               </div>
             )}
 
-            <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2.5">
-              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-              <p className="text-xs text-muted-foreground">{t('vet.onb.reviewHint')}</p>
-            </div>
+            {isEditable && (
+              <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2.5">
+                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+                <p className="text-xs text-muted-foreground">{t('vet.onb.reviewHint')}</p>
+              </div>
+            )}
 
             <div className="flex justify-between border-t border-border pt-4">
               <Button variant="ghost" onClick={() => setStep(1)}>
@@ -766,3 +774,4 @@ function ChipPicker({
     </div>
   );
 }
+

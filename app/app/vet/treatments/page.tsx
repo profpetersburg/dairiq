@@ -116,7 +116,7 @@ export default function VetTreatmentAdministrationPage() {
                     <Badge variant="outline">{treatment.status}</Badge>
                   </div>
                   <p className="text-sm text-muted-foreground">
-                    {treatment.farms?.name ?? '—'} · {treatment.animals ? `${treatment.animals.tag} — ${treatment.animals.name}` : '—'}
+                    {treatment.farms?.name?.trim() || t('vet.treatments.farmNameUnavailable')} · {treatment.animals ? `${treatment.animals.tag} — ${treatment.animals.name}` : '—'}
                   </p>
                   <p className="text-xs text-muted-foreground">
                     {treatment.dosage ?? ''}{treatment.frequency ? ` · ${treatment.frequency}` : ''}
@@ -172,3 +172,4 @@ export default function VetTreatmentAdministrationPage() {
     </div>
   );
 }
+

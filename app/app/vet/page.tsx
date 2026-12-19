@@ -558,7 +558,7 @@ function VetAppointmentActions({ appointment, onChanged }: {
           )}
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <div className="flex flex-wrap justify-end gap-2">
-            <Button variant="outline" disabled={busy} onClick={() => setAction(null)}>{t('common.back')}</Button>
+            <Button variant="outline" disabled={busy} onClick={() => setAction(null)}>{t('vet.workspace.back')}</Button>
             <Button variant={action === 'cancel' ? 'destructive' : 'default'} disabled={busy} onClick={() => void save()}>
               {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {action ? labels[action] : ''}
@@ -1029,4 +1029,5 @@ function AnimalSelect({
     </select>
   );
 }
+
 

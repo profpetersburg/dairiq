@@ -76,3 +76,38 @@ test('appointment changes preserve authorisation, require the snapshot and isola
   assert.match(page, /onChanged\(\{ id: changed.id, status: changed.status, scheduled_at: changed.scheduled_at \}\)/);
   assert.match(page, /if \(!changed.notification_queued\) toast.warning/);
 });
+
+test('vet appointment Back label is translated independently of other portal links', async () => {
+  const page = await source('app/app/vet/page.tsx');
+  const translations = await source('lib/i18n/pages/vet.ts');
+  assert.match(page, /onClick=\{\(\) => setAction\(null\)\}\>\{t\('vet\.workspace\.back'\)\}/);
+  assert.match(translations, /'vet\.workspace\.back': 'Back'/);
+  assert.match(translations, /'vet\.workspace\.back': 'Rudi'/);
+});
+
+test('treatments enrich only permitted farm rows via the scoped label RPC and show a meaningful fallback', async () => {
+  const vet = await source('lib/vet.ts');
+  const treatments = vet.slice(vet.indexOf('export async function fetchVetTreatments('));
+  assert.match(vet, /rpc\('get_my_vet_farm_labels', \{ p_farm_ids: farmIds \}\)/);
+  assert.match(treatments, /\.in\('farm_id', farmIds\)[\s\S]*?\.in\('status', \['PRESCRIBED', 'ACTIVE'\]\)/);
+  assert.match(treatments, /fetchVetFarmLabels\(Array\.from\(new Set\(rows\.map\(\(row\) => row\.farm_id\)\)\)\)/);
+  assert.match(treatments, /farms: name \? \{ name \} : null/);
+  assert.doesNotMatch(treatments, /farms\(name\)/);
+  const page = await source('app/app/vet/treatments/page.tsx');
+  assert.match(page, /farms\.filter\(\(farm\) => farm\.status === 'ACCEPTED'\)/);
+  assert.match(page, /treatment\.farms\?\.name\?\.trim\(\) \|\| t\('vet\.treatments\.farmNameUnavailable'\)/);
+  const translations = await source('lib/i18n/pages/vet.ts');
+  assert.equal((translations.match(/'vet\.treatments\.farmNameUnavailable':/g) || []).length, 2);
+});
+
+test('verified, suspended and deactivated vets receive distinct status messages, not pending review copy', async () => {
+  const page = await source('app/app/vet/onboarding/page.tsx');
+  assert.match(page, /verification_status === 'APPROVED'\s*\? t\('vet\.onb\.approvedBody'\)/);
+  assert.match(page, /verification_status === 'SUSPENDED'[\s\S]*?t\('vet\.onb\.suspendedBody'\)/);
+  assert.match(page, /verification_status === 'DEACTIVATED'[\s\S]*?t\('vet\.onb\.deactivatedBody'\)[\s\S]*?: t\('vet\.onb\.submittedBody'\)/);
+  assert.match(page, /\{isEditable && \([\s\S]*?t\('vet\.onb\.reviewHint'\)/);
+  const translations = await source('lib/i18n/pages/vet.ts');
+  for (const key of ['approvedBody', 'suspendedBody', 'deactivatedBody']) {
+    assert.equal(translations.split("'vet.onb." + key + "':").length - 1, 2);
+  }
+});

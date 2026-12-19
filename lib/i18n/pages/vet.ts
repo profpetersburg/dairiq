@@ -2,6 +2,11 @@ import type { PageMessages } from '../dictionary';
 
 export const vetMessages: PageMessages = {
   en: {
+    'vet.workspace.back': 'Back',
+    'vet.treatments.farmNameUnavailable': 'Farm name unavailable',
+    'vet.onb.approvedBody': 'Your veterinary profile is verified. Farms can appoint you through DairiQ.',
+    'vet.onb.suspendedBody': 'Your veterinary profile is suspended. Contact support for assistance.',
+    'vet.onb.deactivatedBody': 'Your veterinary profile is deactivated. Contact support for assistance.',
     'vet.workspace.pendingCount': 'pending',
     'vet.workspace.activeCount': 'active',
     'vet.workspace.rescheduleAppt': 'Reschedule',
@@ -299,6 +304,11 @@ export const vetMessages: PageMessages = {
     'vet.chat.noContactableVets': 'No authorised veterinarians to contact yet. Invite a veterinarian or get a service request accepted first.',
   },
   sw: {
+    'vet.workspace.back': 'Rudi',
+    'vet.treatments.farmNameUnavailable': 'Jina la shamba halipatikani',
+    'vet.onb.approvedBody': 'Wasifu wako wa udaktari wa mifugo umethibitishwa. Wakulima wanaweza kukuteua kupitia DairiQ.',
+    'vet.onb.suspendedBody': 'Wasifu wako wa udaktari wa mifugo umesimamishwa. Wasiliana na huduma kwa wateja kwa msaada.',
+    'vet.onb.deactivatedBody': 'Wasifu wako wa udaktari wa mifugo umelemazwa. Wasiliana na huduma kwa wateja kwa msaada.',
     'vet.workspace.pendingCount': 'inasubiri',
     'vet.workspace.activeCount': 'zinazoendelea',
     'vet.workspace.rescheduleAppt': 'Panga upya',
@@ -590,4 +600,5 @@ export const vetMessages: PageMessages = {
     'vet.chat.noContactableVets': 'Hakuna daktari aliyeidhinishwa kuwasiliana naye bado. Mwaliko daktari au pata ombi likubaliwe kwanza.',
   },
 };
+
 
