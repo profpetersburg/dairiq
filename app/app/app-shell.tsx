@@ -1,5 +1,6 @@
 'use client';
 
+import { vetLandingRedirect } from '@/lib/vet-workspace';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
@@ -259,21 +260,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     router.replace('/app/driver');
   }, [isDriverOnlyAccount, pathname, router, twoFactorRequired, twoFactorVerified, farmLoading, workspaceError]);
 
-  // Veterinarian-only accounts are scoped to the vet portal, onboarding and
-  // settings: redirect every other app route to their vet home.
+  // Resolve the role before mounting the destination's children; an effect alone
+  // lets the farmer dashboard briefly render for a vet-only account.
+  const vetRedirect = user && !loading && !farmLoading && !workspaceError && twoFactorChecked
+    && (!twoFactorRequired || twoFactorVerified)
+    ? vetLandingRedirect(pathname, isVeterinarianOnlyAccount, vetOnboardingIncomplete)
+    : null;
   useEffect(() => {
-    if (farmLoading || workspaceError || !isVeterinarianOnlyAccount) return;
-    const allowed =
-      pathname === '/app/vet' ||
-      pathname.startsWith('/app/vet/') ||
-      pathname === '/app/settings' ||
-      pathname.startsWith('/app/help') ||
-      pathname.startsWith('/app/contact');
-    if (allowed) return;
-    router.replace(vetOnboardingIncomplete ? '/app/vet/onboarding' : '/app/vet');
-  }, [isVeterinarianOnlyAccount, vetOnboardingIncomplete, pathname, router, farmLoading, workspaceError]);
+    if (vetRedirect) router.replace(vetRedirect);
+  }, [vetRedirect, router]);
 
-  if (loading || (user && !twoFactorChecked) || (user && farmLoading)) {
+  if (loading || (user && !twoFactorChecked) || (user && farmLoading) || vetRedirect) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-3">
@@ -754,3 +751,4 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     </div>
   );
 }
+

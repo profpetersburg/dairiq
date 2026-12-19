@@ -10,7 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth-context';
-import { useFarm } from '@/lib/farm-context';
+import { conversationLabel, conversationMatches } from '@/lib/vet-workspace';
 import { usePreferences } from '@/lib/preferences-context';
 import {
   fetchVetConversations, fetchVetChatMessages, sendVetChatMessage,
@@ -22,10 +22,9 @@ import { cn } from '@/lib/utils';
 
 const POLL_MS = 8000;
 
-export function VetMessagesSection() {
+export function VetMessagesSection({ role }: { role: 'FARM' | 'VET' }) {
   const { t } = usePreferences();
-  const { isVeterinarian } = useFarm();
-  const role: 'FARM' | 'VET' = isVeterinarian ? 'VET' : 'FARM';
+  const fallback = t(role === 'VET' ? 'vet.chat.farmFallback' : 'vet.chat.vetFallback');
 
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -34,6 +33,7 @@ export function VetMessagesSection() {
   const [search, setSearch] = useState('');
   const [activeId, setActiveId] = useState<string | null>(null);
   const [mobileView, setMobileView] = useState<'list' | 'thread'>('list');
+  const hasLoaded = useRef(false);
 
   const load = useCallback(async () => {
     try {
@@ -43,14 +43,15 @@ export function VetMessagesSection() {
       ]);
       setConversations(convs);
       setUnread(unreadCounts);
+      hasLoaded.current = true;
       setFailed(false);
     } catch {
-      setFailed(true);
+      if (!hasLoaded.current) setFailed(true);
     }
     setLoading(false);
   }, [role]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); const timer = setInterval(load, POLL_MS); return () => clearInterval(timer); }, [load]);
 
   // A chat started elsewhere (health tab, herd detail) lands on this section.
   useEffect(() => {
@@ -66,19 +67,7 @@ export function VetMessagesSection() {
 
   const active = conversations.find((c) => c.id === activeId) ?? null;
 
-  const filtered = conversations.filter((c) => {
-    if (!search.trim()) return true;
-    const q = search.toLowerCase();
-    const vet = c.veterinarian_profiles?.full_name ?? '';
-    const farm = c.farms?.name ?? '';
-    const animal = c.animals ? `${c.animals.tag} ${c.animals.name}` : '';
-    return (
-      vet.toLowerCase().includes(q)
-      || farm.toLowerCase().includes(q)
-      || animal.toLowerCase().includes(q)
-      || (c.subject ?? '').toLowerCase().includes(q)
-    );
-  });
+  const filtered = conversations.filter((c) => conversationMatches(c, role, fallback, search));
 
   const openConversation = (id: string) => {
     setActiveId(id);
@@ -144,20 +133,18 @@ export function VetMessagesSection() {
                   c.id === activeId && 'border-primary bg-muted/50',
                 )}
               >
-                <Avatar path={c.veterinarian_profiles?.photo_path} />
+                <Avatar path={role === 'FARM' ? c.veterinarian_profiles?.photo_path : null} />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
                     <p className="truncate text-sm font-medium">
-                      {role === 'FARM'
-                        ? c.veterinarian_profiles?.full_name ?? '—'
-                        : c.farms?.name ?? '—'}
+                      {conversationLabel(c, role, fallback)}
                     </p>
                     {(unread[c.id] ?? 0) > 0 && (
                       <Badge className="h-5 min-w-5 justify-center rounded-full px-1.5 text-[10px]">{unread[c.id]}</Badge>
                     )}
                   </div>
                   <p className="truncate text-xs text-muted-foreground">
-                    {c.animals ? `${c.animals.tag} ${c.animals.name}` : (c.farms?.name ?? '')}
+                    {c.animals ? `${c.animals.tag} ${c.animals.name}` : (role === 'FARM' ? c.farms?.name ?? '' : c.subject ?? '')}
                   </p>
                   {c.last_message_at && (
                     <p className="truncate text-[11px] text-muted-foreground">
@@ -175,6 +162,7 @@ export function VetMessagesSection() {
           <div className={cn('min-w-0', mobileView === 'list' && 'hidden lg:block')}>
             {active ? (
               <ChatThread
+                key={active.id}
                 conversation={active}
                 role={role}
                 onBack={() => { setMobileView('list'); setActiveId(null); }}
@@ -231,6 +219,7 @@ function ChatThread({
   const [failed, setFailed] = useState(false);
   const [body, setBody] = useState('');
   const [sending, setSending] = useState(false);
+  const sendLock = useRef(false);
   const [attachment, setAttachment] = useState<File | null>(null);
   const [attachmentError, setAttachmentError] = useState('');
   const [activeUrl, setActiveUrl] = useState<{ path: string; url: string } | null>(null);
@@ -271,7 +260,8 @@ function ChatThread({
 
   const send = async () => {
     const trimmed = body.trim();
-    if (!trimmed && !attachment) return;
+    if (sendLock.current || (!trimmed && !attachment)) return;
+    sendLock.current = true;
     setSending(true);
     setAttachmentError('');
     try {
@@ -294,6 +284,7 @@ function ChatThread({
     } catch (e) {
       setAttachmentError(e instanceof Error ? e.message : t('vet.chat.sendFailed'));
     } finally {
+      sendLock.current = false;
       setSending(false);
     }
   };
@@ -310,9 +301,7 @@ function ChatThread({
     }
   };
 
-  const title = role === 'FARM'
-    ? conversation.veterinarian_profiles?.full_name ?? '—'
-    : conversation.farms?.name ?? '—';
+  const title = conversationLabel(conversation, role, t(role === 'VET' ? 'vet.chat.farmFallback' : 'vet.chat.vetFallback'));
   const phone = conversation.veterinarian_profiles?.phone ?? null;
   const farmName = conversation.farms?.name ?? 'the farm';
 
@@ -327,7 +316,7 @@ function ChatThread({
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold">{title}</p>
             <p className="truncate text-xs text-muted-foreground">
-              {farmName}
+              {role === 'FARM' ? farmName : ''}
               {conversation.animals ? ` · ${conversation.animals.tag} ${conversation.animals.name}` : ''}
               {conversation.subject ? ` · ${conversation.subject}` : ''}
             </p>
@@ -516,3 +505,4 @@ function AttachmentThumb({ url }: { url?: string }) {
     <img src={url} alt="" className="h-6 w-6 rounded object-cover" />
   );
 }
+

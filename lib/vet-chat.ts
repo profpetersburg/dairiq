@@ -1,3 +1,4 @@
+import { fetchVetFarmLabels } from '@/lib/vet';
 import { supabase } from '@/lib/supabase';
 
 export type VetConversation = {
@@ -77,7 +78,19 @@ export async function fetchVetConversations(role: 'FARM' | 'VET'): Promise<VetCo
 
   const { data, error } = await query;
   if (error) throw error;
-  return withVetProfiles((data ?? []) as unknown as VetConversation[]);
+  const conversations = (data ?? []) as unknown as VetConversation[];
+  if (role === 'FARM') return withVetProfiles(conversations);
+  // Only resolve labels for conversations already visible under RLS. The RPC
+  // independently restricts labels to the vet's farm relationships.
+  try {
+    const labels = await fetchVetFarmLabels(Array.from(new Set(conversations.map((c) => c.farm_id))));
+    return conversations.map((c) => ({
+      ...c,
+      farms: labels.has(c.farm_id) ? { name: labels.get(c.farm_id)!.farm_name } : c.farms,
+    }));
+  } catch {
+    return conversations; // Keep authorised messages accessible if labels fail.
+  }
 }
 
 /** PostgREST cannot reliably embed profiles through the indirect auth.users FK,
@@ -174,15 +187,17 @@ export async function findOrCreateConversation(params: {
     .from('vet_conversations')
     .select(select)
     .eq('farm_id', params.farmId)
-    .eq('veterinarian_user_id', params.vetUserId)
-    .is('service_request_id', params.serviceRequestId ?? null)
-    .is('consultation_id', params.consultationId ?? null);
+    .eq('veterinarian_user_id', params.vetUserId);
+
+  query = params.serviceRequestId ? query.eq('service_request_id', params.serviceRequestId) : query.is('service_request_id', null);
+  query = params.consultationId ? query.eq('consultation_id', params.consultationId) : query.is('consultation_id', null);
 
   query = params.animalId
     ? query.eq('animal_id', params.animalId)
     : query.is('animal_id', null);
 
-  const { data: existing } = await query.maybeSingle();
+  const { data: existing, error: lookupError } = await query.maybeSingle();
+  if (lookupError) throw lookupError;
   if (existing) return (await withVetProfiles([existing as unknown as VetConversation]))[0];
 
   const { data: created, error } = await supabase
@@ -206,10 +221,10 @@ export async function fetchVetChatMessages(conversationId: string, limit = 200):
     .from('vet_chat_messages')
     .select('id, conversation_id, sender_user_id, body, attachment_path, attachment_name, attachment_mime, attachment_size, created_at')
     .eq('conversation_id', conversationId)
-    .order('created_at', { ascending: true })
+    .order('created_at', { ascending: false })
     .limit(limit);
   if (error) throw error;
-  return (data ?? []) as VetChatMessage[];
+  return ((data ?? []) as VetChatMessage[]).reverse();
 }
 
 export async function sendVetChatMessage(params: {
@@ -333,3 +348,4 @@ export function subscribeVetChatMessages(
     .subscribe();
   return () => { supabase.removeChannel(channel); };
 }
+

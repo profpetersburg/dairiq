@@ -397,7 +397,7 @@ export default function HealthPage() {
       </TabsContent>
 
       <TabsContent value="messages" className="mt-4 space-y-4">
-        <VetMessagesSection />
+        <VetMessagesSection role="FARM" />
         <Card>
           <CardContent className="space-y-3 p-4">
             <p className="text-sm font-medium">{t('vet.chat.contactVet')}</p>
@@ -692,3 +692,4 @@ function EditHealthDialog({ farmId, animals, event, onDone }: { farmId: string; 
     </DialogContent>
   );
 }
+
