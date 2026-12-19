@@ -2,6 +2,24 @@ import type { PageMessages } from '../dictionary';
 
 export const vetMessages: PageMessages = {
   en: {
+    'vet.workspace.back': 'Back',
+    'vet.treatments.farmNameUnavailable': 'Farm name unavailable',
+    'vet.onb.approvedBody': 'Your veterinary profile is verified. Farms can appoint you through DairiQ.',
+    'vet.onb.suspendedBody': 'Your veterinary profile is suspended. Contact support for assistance.',
+    'vet.onb.deactivatedBody': 'Your veterinary profile is deactivated. Contact support for assistance.',
+    'vet.workspace.pendingCount': 'pending',
+    'vet.workspace.activeCount': 'active',
+    'vet.workspace.rescheduleAppt': 'Reschedule',
+    'vet.workspace.rescheduleApptBody': 'Choose a new time. The farmer will be notified; confirmed appointments stay confirmed.',
+    'vet.workspace.cancelApptBody': 'Cancel this appointment? The farmer will be notified.',
+    'vet.workspace.confirmApptBody': 'Confirm this appointment and notify the farmer?',
+    'vet.workspace.newAppointmentDate': 'New date and time',
+    'vet.workspace.invalidAppointmentDate': 'Choose a different future date and time.',
+    'vet.workspace.appointmentSaved': 'Appointment updated.',
+    'vet.workspace.appointmentNotificationFailed': 'Appointment saved, but the farmer notification could not be queued. Please contact the farmer.',
+    'vet.workspace.appointmentChangeFailed': 'Could not update the appointment. Refresh the workspace and try again.',
+    'vet.chat.farmFallback': 'Farm conversation',
+    'vet.chat.vetFallback': 'Veterinary conversation',
     // Onboarding wizard
     'vet.onb.title': 'Veterinary onboarding',
     'vet.onb.subtitle': 'Complete your professional profile, upload your credentials and submit for verification.',
@@ -286,6 +304,24 @@ export const vetMessages: PageMessages = {
     'vet.chat.noContactableVets': 'No authorised veterinarians to contact yet. Invite a veterinarian or get a service request accepted first.',
   },
   sw: {
+    'vet.workspace.back': 'Rudi',
+    'vet.treatments.farmNameUnavailable': 'Jina la shamba halipatikani',
+    'vet.onb.approvedBody': 'Wasifu wako wa udaktari wa mifugo umethibitishwa. Wakulima wanaweza kukuteua kupitia DairiQ.',
+    'vet.onb.suspendedBody': 'Wasifu wako wa udaktari wa mifugo umesimamishwa. Wasiliana na huduma kwa wateja kwa msaada.',
+    'vet.onb.deactivatedBody': 'Wasifu wako wa udaktari wa mifugo umelemazwa. Wasiliana na huduma kwa wateja kwa msaada.',
+    'vet.workspace.pendingCount': 'inasubiri',
+    'vet.workspace.activeCount': 'zinazoendelea',
+    'vet.workspace.rescheduleAppt': 'Panga upya',
+    'vet.workspace.rescheduleApptBody': 'Chagua muda mpya. Mkulima ataarifiwa; miadi iliyothibitishwa itabaki imethibitishwa.',
+    'vet.workspace.cancelApptBody': 'Ghairi miadi hii? Mkulima ataarifiwa.',
+    'vet.workspace.confirmApptBody': 'Thibitisha miadi hii na umjulishe mkulima?',
+    'vet.workspace.newAppointmentDate': 'Tarehe na muda mpya',
+    'vet.workspace.invalidAppointmentDate': 'Chagua tarehe na muda mwingine wa baadaye.',
+    'vet.workspace.appointmentSaved': 'Miadi imesasishwa.',
+    'vet.workspace.appointmentNotificationFailed': 'Miadi imehifadhiwa lakini arifa haikutumwa. Wasiliana na mkulima.',
+    'vet.workspace.appointmentChangeFailed': 'Imeshindwa kusasisha miadi. Pakia upya na ujaribu tena.',
+    'vet.chat.farmFallback': 'Mazungumzo ya shamba',
+    'vet.chat.vetFallback': 'Mazungumzo ya daktari',
     'vet.onb.title': 'Usajili wa daktari',
     'vet.onb.subtitle': 'Kamilisha wasifu wako wa kitaalamu, pakia hati zako na uwasilishe kwa uthibitisho.',
     'vet.onb.stepProfile': 'Wasifu wa kitaalamu',
@@ -564,3 +600,5 @@ export const vetMessages: PageMessages = {
     'vet.chat.noContactableVets': 'Hakuna daktari aliyeidhinishwa kuwasiliana naye bado. Mwaliko daktari au pata ombi likubaliwe kwanza.',
   },
 };
+
+
