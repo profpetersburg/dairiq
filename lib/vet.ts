@@ -1,3 +1,4 @@
+import type { VetAppointmentAction } from '@/lib/vet-workspace';
 import { supabase } from '@/lib/supabase';
 
 export type VetVerificationStatus =
@@ -174,7 +175,7 @@ export type VetFarm = {
 
 type VetFarmLabel = { farm_id: string; farm_name: string; farm_location: string | null };
 
-async function fetchVetFarmLabels(farmIds: string[]): Promise<Map<string, VetFarmLabel>> {
+export async function fetchVetFarmLabels(farmIds: string[]): Promise<Map<string, VetFarmLabel>> {
   if (farmIds.length === 0) return new Map();
   const { data, error } = await supabase.rpc('get_my_vet_farm_labels', { p_farm_ids: farmIds });
   if (error) throw error;
@@ -573,6 +574,23 @@ export async function updateAppointmentStatus(
     .update({ status })
     .eq('id', appointmentId);
   if (error) throw error;
+}
+
+export async function changeVetAppointment(
+  appointment: VetAppointment,
+  action: VetAppointmentAction,
+  scheduledAt?: string,
+): Promise<Pick<VetAppointment, 'id' | 'status' | 'scheduled_at'> & { notification_queued: boolean }> {
+  const { data, error } = await supabase.rpc('change_my_vet_appointment', {
+    p_appointment_id: appointment.id,
+    p_expected_status: appointment.status,
+    p_expected_scheduled_at: appointment.scheduled_at,
+    p_action: action,
+    p_scheduled_at: scheduledAt ?? null,
+  });
+  if (error) throw error;
+  if (!data) throw new Error('Appointment change was not returned.');
+  return data as Pick<VetAppointment, 'id' | 'status' | 'scheduled_at'> & { notification_queued: boolean };
 }
 
 // ── Vet directory (farmers discover approved vets) ───────────────────────────
@@ -977,4 +995,5 @@ export async function fetchVetTreatments(farmIds: string[]): Promise<VetTreatmen
   if (error) throw error;
   return (data ?? []) as unknown as VetTreatmentRecord[];
 }
+
 
