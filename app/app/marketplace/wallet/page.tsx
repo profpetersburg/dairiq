@@ -60,7 +60,7 @@ export default function MarketplaceWalletPage() {
           <div>
             <p className="text-sm text-muted-foreground">Available balance</p>
             <p className="mt-1 font-display text-3xl font-bold tabular-nums" data-numeric>{formatMoney(balance, 'KES')}</p>
-            <p className="mt-1 text-xs text-muted-foreground">KES wallet balance available at marketplace checkout</p>
+            <p className="mt-1 text-xs text-muted-foreground">KES wallet balance for marketplace checkout only. Wallet credit cannot be withdrawn.</p>
           </div>
           <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 text-primary"><Wallet className="h-6 w-6" /></div>
         </CardContent>
