@@ -33,7 +33,7 @@ function normalizePhone(raw: string): string {
   return phone;
 }
 
-function emailHtml(subject: string, body: string): string {
+function emailHtml(subject: string, body: string, link?: string): string {
   return `
     <div style="font-family: -apple-system, Segoe UI, Roboto, sans-serif; max-width: 560px; margin: 0 auto;">
       <div style="background: #0d4a36; color: #ffffff; padding: 20px; border-radius: 8px 8px 0 0;">
@@ -42,6 +42,7 @@ function emailHtml(subject: string, body: string): string {
       <div style="padding: 24px; border: 1px solid #e5e7eb; border-top: none; border-radius: 0 0 8px 8px;">
         <h2 style="margin: 0 0 12px; font-size: 17px; color: #111827;">${escapeHtml(subject)}</h2>
         <p style="margin: 0; color: #374151; line-height: 1.6; font-size: 14px;">${escapeHtml(body)}</p>
+        ${link ? `<p style="margin: 20px 0;"><a href="${escapeHtml(link)}" style="color: #0d4a36; font-weight: 600;">View order and refund details</a></p>` : ""}
         <p style="margin: 24px 0 0; color: #9ca3af; font-size: 12px;">
           Sent by DairiQ. Open the app to see the full details.
         </p>
@@ -56,6 +57,8 @@ type OutboxRow = {
   recipient_address: string | null;
   subject: string | null;
   body: string;
+  event_type: string;
+  order_id: string | null;
 };
 
 async function sendSms(row: OutboxRow): Promise<{ ok: boolean; ref?: string; error?: string }> {
@@ -94,29 +97,43 @@ async function sendSms(row: OutboxRow): Promise<{ ok: boolean; ref?: string; err
   return { ok: true, ref: data.sid };
 }
 
+function refundOrderLink(row: OutboxRow): string | undefined {
+  if (!row.order_id || !/^MARKETPLACE_(REFUND_|WALLET_CREDITED)/.test(row.event_type)) return undefined;
+  const staging = Deno.env.get("SUPABASE_URL")?.includes("qggzkwovufvxcqyuxzla");
+  const fallback = staging ? "https://profpetersburg-dairi-f71x.bolt.host" : "https://dairiq.com";
+  const base = new URL(Deno.env.get("MARKETPLACE_APP_URL") || fallback);
+  if (base.protocol !== "https:") throw new Error("Invalid marketplace app URL");
+  const path = row.event_type === "MARKETPLACE_REFUND_REQUESTED"
+    ? `/app/supplier/orders/${encodeURIComponent(row.order_id)}`
+    : `/app/marketplace/orders/${encodeURIComponent(row.order_id)}#refund-decision`;
+  return new URL(path, base.origin).toString();
+}
+
 async function sendEmail(row: OutboxRow): Promise<{ ok: boolean; ref?: string; error?: string }> {
   const apiKey = Deno.env.get("RESEND_API_KEY");
   if (!apiKey) return { ok: false, error: "Email provider not configured" };
 
   const subject = row.subject || "DairiQ notification";
+  const link = refundOrderLink(row);
 
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,
+      "Idempotency-Key": `marketplace-notification/${row.id}`,
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
       from: "DairiQ <noreply@dairiq.com>",
       to: [row.recipient_address],
       subject,
-      html: emailHtml(subject, row.body),
+      html: emailHtml(subject, row.body, link),
+      text: link ? `${row.body}\n\nView order: ${link}` : row.body,
     }),
   });
 
   if (!response.ok) {
-    const text = await response.text();
-    console.error("[marketplace-notifications] Resend error", response.status, text);
+    console.error("[marketplace-notifications] Resend error", response.status);
     return { ok: false, error: "Email provider rejected the message" };
   }
 
@@ -193,7 +210,12 @@ Deno.serve(async (req: Request) => {
         continue;
       }
 
-      const result = row.channel === "SMS" ? await sendSms(row) : await sendEmail(row);
+      let result: { ok: boolean; ref?: string; error?: string };
+      try {
+        result = row.channel === "SMS" ? await sendSms(row) : await sendEmail(row);
+      } catch {
+        result = { ok: false, error: "Notification provider unavailable" };
+      }
 
       if (result.ok) {
         await supabase.rpc("complete_marketplace_notification", {
