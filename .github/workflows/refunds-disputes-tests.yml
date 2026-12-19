@@ -11,6 +11,7 @@ on:
   pull_request:
     branches:
       - main
+      - staging
 
 jobs:
   refunds-static-and-app-checks:
@@ -19,13 +20,15 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
       - run: npm ci
+      - name: Refund choice unit tests
+        run: node --experimental-strip-types --test tests/refunds/*.test.mjs
       - name: TypeScript typecheck
         run: npm run typecheck
       - name: ESLint on refund feature
-        run: npx eslint app/app/platform/marketplace/refunds/page.tsx components/marketplace/refund-request-panel.tsx app/app/marketplace/orders/\[id\]/page.tsx app/app/supplier/orders/\[id\]/page.tsx app/app/platform/marketplace/page.tsx
+        run: npx eslint app/app/platform/marketplace/refunds/page.tsx components/marketplace/refund-request-panel.tsx app/app/marketplace/orders/\[id\]/page.tsx app/app/supplier/orders/\[id\]/page.tsx app/app/platform/marketplace/page.tsx app/app/marketplace/orders/page.tsx app/app/marketplace/wallet/page.tsx app/app/app-shell.tsx components/app/buyer-refund-action-listener.tsx lib/marketplace-refunds.ts lib/use-buyer-refund-actions.ts
       - name: Production build
         run: npm run build
         env:

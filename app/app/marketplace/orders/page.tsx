@@ -13,6 +13,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
 import { usePreferences } from '@/lib/preferences-context';
+import { useBuyerRefundActions } from '@/lib/use-buyer-refund-actions';
 import { useAuth } from '@/lib/auth-context';
 import { useBasket, type BasketLine } from '@/lib/marketplace-basket';
 import {
@@ -23,6 +24,7 @@ import {
 export default function MyOrdersPage() {
   const { t } = usePreferences();
   const { user } = useAuth();
+  const { choices } = useBuyerRefundActions(user?.id);
   const { addItem, replaceBasket } = useBasket();
 
   const [orders, setOrders] = useState<MarketplaceOrder[]>([]);
@@ -185,6 +187,7 @@ export default function MyOrdersPage() {
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="font-mono text-sm font-semibold">{order.order_number}</p>
+                  {choices.some(c => c.order_id === order.id) && <Link href={`/app/marketplace/orders/${order.id}#refund-decision`}><Badge className="mt-1 bg-amber-100 text-amber-900 hover:bg-amber-200">Action required</Badge></Link>}
                   <p className="text-xs text-muted-foreground">
                     {t('mp.orders.placedOn', { date: formatDate(order.created_at) })}
                   </p>
