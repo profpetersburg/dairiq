@@ -1,5 +1,7 @@
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.58.0";
 
+import { eligibleForSplit, initializeSplit, lookupSplit, splitEnabled, verifySplitPayment } from "../_shared/marketplace-paystack-split.ts";
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
@@ -47,7 +49,6 @@ Deno.serve(async (req: Request) => {
     if (userErr || !user) return json({ error: "Invalid or expired session" }, 401);
 
     const paystackSecret = Deno.env.get("PAYSTACK_SECRET_KEY");
-    if (!paystackSecret) return json({ error: "Card payments are not configured yet." }, 503);
 
     const admin = createClient(
       Deno.env.get("SUPABASE_URL")!,
@@ -56,12 +57,24 @@ Deno.serve(async (req: Request) => {
 
     const { data: order } = await admin
       .from("marketplace_orders")
-      .select("id, order_number, buyer_user_id, total_amount, balance_due_amount, wallet_applied_amount, currency, status, supplier_id")
+      .select("id, order_number, buyer_user_id, total_amount, balance_due_amount, wallet_applied_amount, currency, status, supplier_id, fulfilment_method, delivery_fee, selected_driver_id")
       .eq("id", orderId)
       .maybeSingle();
     if (!order) return json({ error: "Order not found" }, 404);
     if (order.buyer_user_id !== user.id) return json({ error: "This order does not belong to you" }, 403);
 
+    const split = await lookupSplit(admin, "order_id", orderId);
+    if (action === "verify" && split) {
+      const result = await verifySplitPayment(admin, split);
+      const { data: latest } = await admin.from("marketplace_orders").select("status").eq("id", orderId).single();
+      return json(latest?.status === "CANCELLED" ? { ...result, status: "CANCELLED" } : result);
+    }
+    if (action === "initialize" && (split || (eligibleForSplit(order) && await splitEnabled(admin)))) {
+      if (order.status !== "PENDING_PAYMENT") return json({ error: "Order is not awaiting payment." }, 409);
+      const result = await initializeSplit(admin, order, user, channel);
+      return json(result, result.statusCode ?? 200);
+    }
+    if (!paystackSecret) return json({ error: "Card payments are not configured yet." }, 503);
     if (action === "verify") {
       return json(await verifyOrderPayment(admin, paystackSecret, order));
     }

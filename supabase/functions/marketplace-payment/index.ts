@@ -86,6 +86,11 @@ Deno.serve(async (req: Request) => {
       );
     }
 
+    const { data: split, error: splitError } = await admin.from("marketplace_paystack_split_ledger")
+      .select("order_id").eq("order_id", orderId).maybeSingle();
+    if (splitError) return json({ error: "Could not establish the order's settlement route." }, 503);
+    if (split) return json({ error: "This order is locked to the Paystack supplier split. Direct M-PESA is not available." }, 409);
+
     // Re-read the amount from the frozen order total — never from the request body.
     const amount = Number(order.balance_due_amount ?? Math.max(Number(order.total_amount) - Number(order.wallet_applied_amount ?? 0), 0));
     if (!Number.isFinite(amount) || amount <= 0) {

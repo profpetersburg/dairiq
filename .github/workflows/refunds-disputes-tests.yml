@@ -25,6 +25,8 @@ jobs:
       - run: npm ci
       - name: Refund choice unit tests
         run: node --experimental-strip-types --test tests/refunds/*.test.mjs
+      - name: Supplier Paystack split contract tests
+        run: node --experimental-strip-types --test tests/paystack-split/*.test.mjs
       - name: TypeScript typecheck
         run: npm run typecheck
       - name: ESLint on refund feature

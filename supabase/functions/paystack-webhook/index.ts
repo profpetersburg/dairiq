@@ -1,5 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.58.0";
 
+import { lookupSplit, SPLIT_REFERENCE_PREFIX, splitTestSecret, verifySplitPayment } from "../_shared/marketplace-paystack-split.ts";
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
@@ -11,7 +13,16 @@ Deno.serve(async (req: Request) => {
     return new Response(null, { status: 200, headers: corsHeaders });
   }
 
-  const paystackSecret = Deno.env.get("PAYSTACK_SECRET_KEY");
+  // Select the dedicated test secret only for pilot charge references.
+  // Untrusted JSON is used solely to choose the signature key; no state is
+  // touched until the signature is validated.
+  const body = await req.text();
+  let event;
+  try { event = JSON.parse(body); } catch {
+    return new Response(JSON.stringify({ error: "Invalid webhook JSON" }), { status: 400 });
+  }
+  const isSplit = String(event.data?.reference ?? "").startsWith(SPLIT_REFERENCE_PREFIX);
+  const paystackSecret = isSplit ? splitTestSecret() : Deno.env.get("PAYSTACK_SECRET_KEY");
   if (!paystackSecret) {
     return new Response(
       JSON.stringify({ error: "Paystack not configured" }),
@@ -27,8 +38,6 @@ Deno.serve(async (req: Request) => {
       { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
   }
-
-  const body = await req.text();
 
   // Verify signature using HMAC-SHA512
   const key = await crypto.subtle.importKey(
@@ -57,13 +66,24 @@ Deno.serve(async (req: Request) => {
     );
   }
 
-  const event = JSON.parse(body);
   const supabase = createClient(
     Deno.env.get("SUPABASE_URL")!,
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
   );
 
   try {
+    if (isSplit) {
+      const ledger = await lookupSplit(supabase, "reference", String(event.data.reference));
+      if (!ledger) throw new Error("Unknown split transaction reference");
+      if (["charge.success", "charge.failed"].includes(String(event.event))) {
+        // A signed webhook is a signal, not financial proof: use server verification.
+        const verified = await verifySplitPayment(supabase, ledger);
+        if (event.event === "charge.success" && verified.status !== "PAID") throw new Error("Split charge not yet verified");
+      }
+      return new Response(JSON.stringify({ received: true }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
     if (["transfer.success", "transfer.failed", "transfer.reversed"].includes(String(event.event))) {
       const transfer = event.data || {};
       const reference = String(transfer.reference || "");
