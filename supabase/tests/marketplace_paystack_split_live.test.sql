@@ -1,7 +1,8 @@
 -- Rolled-back synthetic tests only. No provider calls or outbound notifications.
 BEGIN;
 SET LOCAL search_path=public,extensions;
-SELECT plan(5);
+SELECT plan(6);
+SELECT ok(NOT has_function_privilege('authenticated','public.set_marketplace_paystack_split_activation(uuid,boolean,text,uuid,uuid,text)','EXECUTE'),'browser cannot directly toggle activation RPC');
 SELECT ok(NOT has_function_privilege('authenticated','public.reserve_marketplace_paystack_split(uuid,uuid,text,text)','EXECUTE'),'buyer cannot reserve arbitrary split');
 SELECT ok(NOT has_function_privilege('authenticated','public.confirm_marketplace_paystack_split(text,text,bigint,text,text,text,bigint,text)','EXECUTE'),'buyer cannot confirm payment');
 SELECT ok(NOT has_table_privilege('authenticated','public.marketplace_paystack_split_ledger','SELECT'),'private financial ledger not directly exposed');
@@ -31,7 +32,12 @@ BEGIN
        PERFORM public.reserve_marketplace_paystack_split(o,buyer,'ACCT_testSynthetic','990001');
        RAISE EXCEPTION 'Default off did not block reservation';
      EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
-     UPDATE public.marketplace_paystack_split_settings SET enabled=true;
+     BEGIN
+       PERFORM public.set_marketplace_paystack_split_activation(buyer,true,'live',NULL,NULL,'Unauthorized synthetic activation');
+       RAISE EXCEPTION 'Buyer enabled global split';
+     EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+     PERFORM public.set_marketplace_paystack_split_activation(admin_user,true,'live',NULL,NULL,'Synthetic global activation');
+     IF NOT (SELECT enabled FROM public.marketplace_paystack_split_settings WHERE id) THEN RAISE EXCEPTION 'Global activation failed'; END IF;
      BEGIN
        PERFORM public.reserve_marketplace_paystack_split(o,buyer,'ACCT_testSynthetic','990001');
        RAISE EXCEPTION 'Missing supplier setup did not block reservation';
@@ -42,6 +48,23 @@ BEGIN
      PERFORM public.review_marketplace_paystack_setup(setup.id,admin_user,true,'Synthetic independent bank approval');
      PERFORM public.claim_marketplace_paystack_setup(setup.id);
      PERFORM public.record_marketplace_paystack_setup(setup.id,'ACCT_testSynthetic','990001','READY',NULL);
+     IF (SELECT checkout_enabled FROM public.marketplace_paystack_split_accounts WHERE supplier_id=supplier) THEN RAISE EXCEPTION 'Provider approval silently activated checkout'; END IF;
+     BEGIN
+       PERFORM public.reserve_marketplace_paystack_split(o,buyer,'ACCT_testSynthetic','990001');
+       RAISE EXCEPTION 'Unenrolled supplier entered bank split';
+     EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+     IF EXISTS(SELECT 1 FROM public.marketplace_payments WHERE order_id=o) THEN RAISE EXCEPTION 'Unenrolled supplier created split payment'; END IF;
+     BEGIN
+       PERFORM public.set_marketplace_paystack_split_activation(supplier,true,'live',supplier,setup.id,'Unauthorized self activation');
+       RAISE EXCEPTION 'Supplier self activated';
+     EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+     BEGIN
+       PERFORM public.set_marketplace_paystack_split_activation(admin_user,true,'live',supplier,gen_random_uuid(),'Synthetic stale approval');
+       RAISE EXCEPTION 'Stale request entered split';
+     EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+     PERFORM public.set_marketplace_paystack_split_activation(admin_user,true,'live',supplier,setup.id,'Synthetic supplier activation');
+     IF NOT (SELECT checkout_enabled FROM public.marketplace_paystack_split_accounts WHERE supplier_id=supplier) THEN RAISE EXCEPTION 'Supplier activation failed'; END IF;
+     IF NOT EXISTS(SELECT 1 FROM public.marketplace_audit_events WHERE actor_user_id=admin_user AND supplier_id=supplier AND action='PAYSTACK_BANK_SPLIT_ACTIVATION' AND new_value->>'enabled'='true') THEN RAISE EXCEPTION 'Activation audit missing'; END IF;
    END IF;
    IF kind IN (5,6) THEN
      BEGIN
@@ -97,7 +120,15 @@ BEGIN
      RAISE EXCEPTION 'Test domain accepted';
    EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
    -- This is a simulated payment verification, not evidence from Paystack.
+   IF kind=1 THEN
+     PERFORM public.set_marketplace_paystack_split_activation(admin_user,false,'live',supplier,setup.id,'Synthetic supplier pause');
+     PERFORM public.set_marketplace_paystack_split_activation(admin_user,false,'live',NULL,NULL,'Synthetic global pause');
+   END IF;
    l:=public.confirm_marketplace_paystack_split(ref,t_id,200000,'KES','live','990001',3000,'card');
+   IF kind=1 THEN
+     PERFORM public.set_marketplace_paystack_split_activation(admin_user,true,'live',NULL,NULL,'Synthetic global resume');
+     PERFORM public.set_marketplace_paystack_split_activation(admin_user,true,'live',supplier,setup.id,'Synthetic supplier resume');
+   END IF;
    PERFORM public.confirm_marketplace_paystack_split(ref,t_id,200000,'KES','live','990001',3000,'card');
    IF l.dairiq_net_minor<>7000 OR l.processing_fee_minor<>3000 OR l.settlement_state<>'UNVERIFIED'
       OR l.payment_state<>'VERIFIED' OR (SELECT count(*) FROM public.marketplace_paystack_split_ledger WHERE order_id=o)<>1

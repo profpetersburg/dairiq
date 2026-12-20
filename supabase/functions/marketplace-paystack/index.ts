@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.58.0";
 
-import { eligibleForSplit, initializeSplit, initializeMpesaCheckout, mpesaRouteSelected, lookupSplit, splitEnabled, verifySplitPayment } from "../_shared/marketplace-paystack-split.ts";
+import { eligibleForSplit, initializeSplit, initializeMpesaCheckout, mpesaRouteSelected, lookupSplit, splitEnabled, supplierSplitSelected, verifySplitPayment } from "../_shared/marketplace-paystack-split.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -74,7 +74,7 @@ Deno.serve(async (req: Request) => {
       const result=await initializeMpesaCheckout(admin,order,user,channel);
       return json(result,result.statusCode??200);
     }
-    if (action === "initialize" && (split || (eligibleForSplit(order) && await splitEnabled(admin)))) {
+    if (action === "initialize" && (split || (eligibleForSplit(order) && await splitEnabled(admin) && await supplierSplitSelected(admin,order.supplier_id)))) {
       if (order.status !== "PENDING_PAYMENT") return json({ error: "Order is not awaiting payment." }, 409);
       const result = await initializeSplit(admin, order, user, channel);
       return json(result, result.statusCode ?? 200);
