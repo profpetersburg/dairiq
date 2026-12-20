@@ -42,6 +42,11 @@ Deno.serve(async (req: Request) => {
       .eq("id", caseId).maybeSingle();
     if (caseError || !refundCase) return json({ error: "Refund case not found" }, 404);
     if (!["APPROVED", "PROCESSING"].includes(refundCase.status)) return json({ error: "Only an approved refund can be processed" }, 409);
+    const { data: split, error: splitError } = await admin.from("marketplace_paystack_split_ledger")
+      .select("order_id,route").eq("order_id", refundCase.order_id).maybeSingle();
+    if (splitError) return json({ error: "Could not establish the order's settlement route; no refund was started." }, 503);
+    if (split) return json({ error: split.route==="MPESA_TRANSFER"?"This Paystack M-PESA withdrawal order is held for refund funding and supplier recovery reconciliation. No refund was started.":"This Paystack split refund is held for provider-funded reversal and partner-share recovery confirmation. No DairiQ-funded refund was started." }, 409);
+
 
     const { data: order } = await admin.from("marketplace_orders")
       .select("id,order_number,status").eq("id", refundCase.order_id).maybeSingle();
