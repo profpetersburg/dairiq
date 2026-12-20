@@ -309,7 +309,7 @@ export default function CheckoutPage() {
       setCheckoutUrl(result.url);
       if (payWindow && !payWindow.closed) {
         payWindow.location.href = result.url;
-        setPayMessage(result.mpesaPilot ? 'Paystack test checkout: supplier earnings are held for eligible M-PESA withdrawal after confirmed collection.' : result.splitPilot ? 'Paystack test checkout: the supplier share is allocated directly by Paystack. No DairiQ wallet or Till funding.' : t('mp.checkout.cardHint'));
+        setPayMessage(result.mpesaPilot ? 'Paystack test checkout: supplier earnings are held for eligible M-PESA withdrawal after confirmed collection.' : result.splitPilot ? 'Hosted Paystack checkout: the supplier share is allocated directly by Paystack. No DairiQ wallet or Till funding.' : t('mp.checkout.cardHint'));
       } else {
         setPayMessage(t('mp.checkout.cardBlocked'));
       }
