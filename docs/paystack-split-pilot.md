@@ -49,8 +49,11 @@ implementation can prove settlement by reference, net share, fee and destination
 Legacy platform reporting that only reads marketplace_ledger_entries will not
 include split sales/commission; integrate the separate ledger before production.
 
-Webhooks select the guarded staging test key only for the pilot reference prefix, verify
-the signature, then call the Paystack transaction verification endpoint. The
+Webhooks preserve the deployed legacy HMAC and timestamped HMAC signature formats.
+For a pilot reference, select the guarded staging test API key; a distinct test
+merchant using timestamped signatures requires the corresponding optional
+`PAYSTACK_SPLIT_TEST_WEBHOOK_SECRET`. Do not reuse a different ordinary merchant's
+signing secret. Never share or log these credentials. Verify the signature, then call the Paystack transaction verification endpoint. The
 provider-returned status, test domain, reference, integer amount, KES, subaccount
 identity, channel and integer fee must match. SQL finalization is atomic and
 idempotent. A charge mismatch, unavailable verified subaccount fields, missing fee
