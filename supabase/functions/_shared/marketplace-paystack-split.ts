@@ -115,7 +115,7 @@ export async function initializeSplit(admin: SupabaseClient, order: SplitOrder, 
   if (existing) {
     // Do not create another provider charge—even if the flag was switched off.
     if (existing.route !== "MPESA_TRANSFER" && existing.provider_domain === domain && existing.payment_state === "PENDING" && existing.authorization_url) {
-      return { url: existing.authorization_url, reference: existing.reference, splitPilot: existing.route!=="MPESA_TRANSFER", mpesaPilot: existing.route==="MPESA_TRANSFER" };
+      return { url: existing.authorization_url, reference: existing.reference, splitPilot: true };
     }
     return { error: "A split payment attempt already exists. Check the order status or contact support before creating another order.", statusCode: 409 };
   }
