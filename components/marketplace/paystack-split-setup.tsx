@@ -176,7 +176,7 @@ export function AdminPaystackSetupQueue() {
         <p className="text-sm">Confirmed bank account number: <strong>{accountNumber||'Unavailable'}</strong></p>
         <Label htmlFor="split-review-reason">Review reason</Label>
         <Input id="split-review-reason" value={reason} onChange={e=>setReason(e.target.value)} maxLength={500} disabled={busy}/>
-        <label className="flex gap-2 text-sm items-start"><input type="checkbox" checked={checked} onChange={e=>setChecked(e.target.checked)} disabled={busy||!accountNumber} className="mt-1"/>I have checked the synthetic destination against the supplier's confirmed details and approve this version.</label>
+        <label className="flex gap-2 text-sm items-start"><input type="checkbox" checked={checked} onChange={e=>setChecked(e.target.checked)} disabled={busy||!accountNumber} className="mt-1"/>I have checked the synthetic destination against the supplier&apos;s confirmed details and approve this version.</label>
         <div className="flex flex-wrap gap-2">
           <Button disabled={busy||!checked||reason.trim().length<5||!accountNumber} onClick={()=>void act(row,'admin-review',true)}>Approve and provision</Button>
           <Button variant="outline" disabled={busy||reason.trim().length<5} onClick={()=>void act(row,'admin-review',false)}>Reject</Button>
