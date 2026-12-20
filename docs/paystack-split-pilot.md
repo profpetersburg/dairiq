@@ -3,6 +3,8 @@
 ## Scope and safety
 
 The bank split route supports production using **only the existing `PAYSTACK_SECRET_KEY`** (a live key). It verifies the live domain on the destination, ledger and transaction, and returns checkout to dairiq.com. Database mode must be explicitly set to `live` while disabled and before bank destinations exist. No new production secret or secret rotation is required. Leave the bank split feature disabled until live settlement/refund operations are approved; M-PESA transfers remain staging-only. The remainder of this runbook describes the synthetic staging pilot, not evidence of a live settlement agreement or refund-recovery integration.
+Super Admin → Marketplace → Supplier Payouts now provides a global bank split switch and an explicit activation per verified supplier. Enabling globally opens bank setup; ordinary hosted payments continue for suppliers not opted in. Existing split attempts retain their frozen route even when disabled. Activate only after the supplier's bank destination is independently approved and ready. Each toggle requires a reason and is audited. The M-PESA transfer pilot remains separate.
+
 The default-off database setting is `marketplace_paystack_split_settings.enabled`. The
 pilot reads the existing `PAYSTACK_SECRET_KEY` from the Edge Function environment
 unless the optional `PAYSTACK_SPLIT_TEST_SECRET_KEY` override is already configured.

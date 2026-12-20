@@ -107,6 +107,14 @@ export async function splitEnabled(admin: SupabaseClient): Promise<boolean> {
   return data.enabled === true;
 }
 
+// Enrollment is independent of provider health: an enrolled supplier with an
+// invalid bank destination is held for review, never silently rerouted.
+export async function supplierSplitSelected(admin: SupabaseClient, supplierId: string): Promise<boolean> {
+  const {data,error}=await admin.from("marketplace_paystack_split_accounts").select("checkout_enabled").eq("supplier_id",supplierId).maybeSingle();
+  if(error)throw new Error("Could not inspect supplier split activation");
+  return data?.checkout_enabled===true;
+}
+
 export async function initializeSplit(admin: SupabaseClient, order: SplitOrder, buyer: { id: string; email?: string }, channel?: string) {
   const context = bankSplitContext();
   if (!context || !buyer.email) return { error: "Supplier split requires the configured Paystack connection for this environment.", statusCode: 503 };
@@ -121,7 +129,7 @@ export async function initializeSplit(admin: SupabaseClient, order: SplitOrder, 
   }
   if (!(await splitEnabled(admin))) return { error: "Supplier split payments are disabled.", statusCode: 409 };
   const { data: account, error: accountError } = await admin.from("marketplace_paystack_split_accounts")
-    .select("subaccount_code,provider_account_id,setup_request_id,destination_id").eq("supplier_id", order.supplier_id).eq("enabled", true).maybeSingle();
+    .select("subaccount_code,provider_account_id,setup_request_id,destination_id").eq("supplier_id", order.supplier_id).eq("enabled", true).eq("checkout_enabled", true).maybeSingle();
   if (accountError) throw new Error("Could not inspect supplier settlement setup");
   if (!account?.setup_request_id || !account?.destination_id) return { error: "This supplier has not completed approved Paystack settlement setup. No payment was started.", statusCode: 409 };
   const {data: setup, error: setupError}=await admin.from("marketplace_paystack_split_setup_requests")
