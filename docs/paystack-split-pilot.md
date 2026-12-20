@@ -4,10 +4,11 @@
 
 This is **not a production release, settlement agreement or refund-recovery integration**.
 The default-off database setting is `marketplace_paystack_split_settings.enabled`. The
-pilot uses a **dedicated** `PAYSTACK_SPLIT_TEST_SECRET_KEY`, requires its `sk_test_` prefix,
-and checks the staging Supabase URL before any provider request. The existing
-Paystack secret and existing direct M-PESA, subscription, veterinary, delivery,
-wallet/mixed payment and other flows are not replaced. Only orders voluntarily
+pilot reads the existing `PAYSTACK_SECRET_KEY` from the Edge Function environment
+unless the optional `PAYSTACK_SPLIT_TEST_SECRET_KEY` override is already configured.
+It requires a nonempty `sk_test_` key and checks the staging Supabase URL before
+any provider request; an invalid override fails closed. The existing direct M-PESA,
+subscription, veterinary, delivery, wallet/mixed payment and other flows are not replaced. Only orders voluntarily
 using hosted Paystack, with one supplier, collection, KES and no wallet or driver
 participate. A missing or unverified settlement mapping blocks pilot initialization.
 An order with any existing payment attempt requires reconciliation/a fresh order.
@@ -48,7 +49,7 @@ implementation can prove settlement by reference, net share, fee and destination
 Legacy platform reporting that only reads marketplace_ledger_entries will not
 include split sales/commission; integrate the separate ledger before production.
 
-Webhooks select the dedicated test key only for the pilot reference prefix, verify
+Webhooks select the guarded staging test key only for the pilot reference prefix, verify
 the signature, then call the Paystack transaction verification endpoint. The
 provider-returned status, test domain, reference, integer amount, KES, subaccount
 identity, channel and integer fee must match. SQL finalization is atomic and
@@ -68,7 +69,7 @@ number or a masked account as a bank destination.
 
 The backend validates the Kenyan KES KE PSS bank list, accepts no supplier-entered
 provider code, encrypts the synthetic number with AES-GCM using a key derived from
-the dedicated test secret, and stores an immutable destination fingerprint and
+the selected staging test secret, and stores an immutable destination fingerprint and
 versioned approval. Only Super Admin/System Admin can inspect the protected number
 and approve/reject, with an independent reviewer ID, timestamp and reason retained.
 The existing legacy payout account and ordinary payout review are unchanged.
@@ -105,11 +106,15 @@ settlement of a sale. No settlement is labelled Settled by Paystack in test mode
 
 ## Controlled staging setup (after PR review, CI and staging designation)
 
-1. In staging project `qggzkwovufvxcqyuxzla` only, configure
-   `PAYSTACK_SPLIT_TEST_SECRET_KEY` securely under Edge Function secrets. Use
-   Paystack's test secret key; never paste a secret in PRs, logs, chats or SQL.
-   Do not change the existing key. Obtain Paystack-confirmed synthetic Kenyan
-   bank test details; don't use real bank or phone numbers.
+1. In staging project `qggzkwovufvxcqyuxzla` only, reuse the existing
+   `PAYSTACK_SECRET_KEY` under Edge Function secrets if it is a test-mode key.
+   No copying, disclosure or duplicate configuration is required. If the existing
+   key is live or absent, configure the optional `PAYSTACK_SPLIT_TEST_SECRET_KEY`
+   with a valid test key without changing the existing integration. Never paste a
+   secret in PRs, logs, chats or SQL. Confirm the selected test credentials before
+   enabling the feature; do not switch key sources after setup without re-confirming
+   synthetic bank details (the key protects their encrypted records). Obtain
+   Paystack-confirmed synthetic Kenyan bank test details; don't use real bank or phone numbers.
 2. Deploy both migrations before the five edge functions
    (`marketplace-paystack`, `marketplace-paystack-setup`, `paystack-webhook`,
    `marketplace-payment`, `marketplace-refund`) with their shared modules;

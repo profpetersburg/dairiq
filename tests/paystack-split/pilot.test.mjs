@@ -32,16 +32,31 @@ test('verification requires exact amount, reference, test domain, currency, fee,
   for (const bad of [{ status: 'failed' }, { domain: 'live' }, { reference: 'other' }, { currency: 'USD' }, { amount: 199999 }, { fees: null }, { fees: -1 }, { subaccount: {} }, { subaccount: { id: 456 } }, { channel: 'bank' }, { transaction_charge: 9999 }, { bearer: 'subaccount' }]) assert.throws(() => verifySplitTransaction({ ...tx, ...bad }, ledger));
   assert.equal(verifySplitTransaction({ ...tx, channel: 'mobile_money' }, ledger).p_channel, 'mobile_money');
 });
-test('strict staging-only test secret guard', () => {
+test('strict staging-only test secret guard reuses the existing Edge Function secret', () => {
   const old = globalThis.Deno;
   try {
-    const env = { SUPABASE_URL: 'https://qggzkwovufvxcqyuxzla.supabase.co', PAYSTACK_SPLIT_TEST_SECRET_KEY: 'sk_test_synthetic' };
+    const env = { SUPABASE_URL: 'https://qggzkwovufvxcqyuxzla.supabase.co', PAYSTACK_SECRET_KEY: 'sk_test_existing' };
     globalThis.Deno = { env: { get: k => env[k] } };
-    assert.equal(splitTestSecret(), 'sk_test_synthetic');
+    assert.equal(splitTestSecret(), 'sk_test_existing');
+    env.PAYSTACK_SECRET_KEY = 'sk_live_fake';
+    assert.equal(splitTestSecret(), null);
+    env.PAYSTACK_SECRET_KEY = 'sk_test_';
+    assert.equal(splitTestSecret(), null);
+    delete env.PAYSTACK_SECRET_KEY;
+    assert.equal(splitTestSecret(), null);
+    env.PAYSTACK_SECRET_KEY = 'sk_test_existing';
+    env.PAYSTACK_SPLIT_TEST_SECRET_KEY = 'sk_test_explicit';
+    assert.equal(splitTestSecret(), 'sk_test_explicit');
     env.PAYSTACK_SPLIT_TEST_SECRET_KEY = 'sk_live_fake';
     assert.equal(splitTestSecret(), null);
-    env.PAYSTACK_SPLIT_TEST_SECRET_KEY = 'sk_test_synthetic';
+    env.PAYSTACK_SPLIT_TEST_SECRET_KEY = '';
+    assert.equal(splitTestSecret(), null);
+    env.PAYSTACK_SPLIT_TEST_SECRET_KEY = 'sk_test_explicit';
     env.SUPABASE_URL = 'https://not-staging.supabase.co';
+    assert.equal(splitTestSecret(), null);
+    delete env.PAYSTACK_SPLIT_TEST_SECRET_KEY;
+    assert.equal(splitTestSecret(), null);
+    delete env.SUPABASE_URL;
     assert.equal(splitTestSecret(), null);
   } finally { globalThis.Deno = old; }
 });

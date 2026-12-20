@@ -8,9 +8,14 @@ export function isSplitStaging(): boolean {
   return Deno.env.get("SUPABASE_URL")?.replace(/\/$/, "") === STAGING_URL;
 }
 export function splitTestSecret(): string | null {
-  const secret = Deno.env.get("PAYSTACK_SPLIT_TEST_SECRET_KEY");
-  return isSplitStaging() &&
-    secret?.startsWith("sk_test_") ? secret : null;
+  if (!isSplitStaging()) return null;
+  // Prefer an explicitly configured pilot key to preserve existing mappings and
+  // encryption; otherwise reuse the ordinary Paystack test secret in staging.
+  // A configured but invalid override must fail closed, not fall back.
+  const secret = Deno.env.get("PAYSTACK_SPLIT_TEST_SECRET_KEY") ??
+    Deno.env.get("PAYSTACK_SECRET_KEY");
+  return secret?.startsWith("sk_test_") && secret.length > "sk_test_".length
+    ? secret : null;
 }
 
 export type SplitOrder = {

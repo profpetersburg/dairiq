@@ -13,7 +13,7 @@ Deno.serve(async (req: Request) => {
     return new Response(null, { status: 200, headers: corsHeaders });
   }
 
-  // Select the dedicated test secret only for pilot charge references.
+  // Select the guarded staging test secret only for pilot charge references.
   // Untrusted JSON is used solely to choose the signature key; no state is
   // touched until the signature is validated.
   const body = await req.text();
