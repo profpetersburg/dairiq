@@ -1,11 +1,15 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.58.0";
 
 // Deliberately scoped to the verified staging project, never a live Paystack key.
+import { providerReadiness } from "./marketplace-paystack-supplier-setup.ts";
 const STAGING_URL = "https://qggzkwovufvxcqyuxzla.supabase.co";
 export const SPLIT_REFERENCE_PREFIX = "mkt-split-";
+export function isSplitStaging(): boolean {
+  return Deno.env.get("SUPABASE_URL")?.replace(/\/$/, "") === STAGING_URL;
+}
 export function splitTestSecret(): string | null {
   const secret = Deno.env.get("PAYSTACK_SPLIT_TEST_SECRET_KEY");
-  return Deno.env.get("SUPABASE_URL")?.replace(/\/$/, "") === STAGING_URL &&
+  return isSplitStaging() &&
     secret?.startsWith("sk_test_") ? secret : null;
 }
 
@@ -87,15 +91,25 @@ export async function initializeSplit(admin: SupabaseClient, order: SplitOrder, 
     return { error: "A split payment attempt already exists. Check the order status or contact support before creating another order.", statusCode: 409 };
   }
   const { data: account, error: accountError } = await admin.from("marketplace_paystack_split_accounts")
-    .select("subaccount_code,provider_account_id").eq("supplier_id", order.supplier_id).eq("enabled", true).maybeSingle();
+    .select("subaccount_code,provider_account_id,setup_request_id,destination_id").eq("supplier_id", order.supplier_id).eq("enabled", true).maybeSingle();
   if (accountError) throw new Error("Could not inspect supplier settlement setup");
-  if (!account) return { error: "This supplier has no verified Paystack test settlement account. No payment was started.", statusCode: 409 };
+  if (!account?.setup_request_id || !account?.destination_id) return { error: "This supplier has not completed approved Paystack settlement setup. No payment was started.", statusCode: 409 };
+  const {data: setup, error: setupError}=await admin.from("marketplace_paystack_split_setup_requests")
+    .select("id,business_name").eq("id",account.setup_request_id).eq("supplier_id",order.supplier_id)
+    .eq("is_current",true).eq("review_state","APPROVED").maybeSingle();
+  const {data: destination, error: destinationError}=await admin.from("marketplace_paystack_split_destinations")
+    .select("*").eq("id",account.destination_id).eq("supplier_id",order.supplier_id).eq("provider_state","READY").maybeSingle();
+  if(setupError||destinationError||!setup||!destination) return {error:"Supplier Paystack destination needs verification. No payment was started.",statusCode:409};
 
   const headers = { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" };
   const accountResponse = await fetch(`https://api.paystack.co/subaccount/${encodeURIComponent(account.subaccount_code)}`, { headers });
   const accountResult = await accountResponse.json();
   if (!accountResponse.ok || accountResult?.status !== true ||
-      !verifiedTestAccount(accountResult.data, account.subaccount_code, account.provider_account_id)) {
+      !verifiedTestAccount(accountResult.data, account.subaccount_code, account.provider_account_id) ||
+      await providerReadiness(accountResult.data,destination,setup,account.subaccount_code,account.provider_account_id)!=="READY") {
+    // A changed/unverified provider destination must not silently keep accepting new orders.
+    await admin.rpc("record_marketplace_paystack_setup",{p_request_id:setup.id,p_code:account.subaccount_code,
+      p_provider_id:account.provider_account_id,p_state:"NEEDS_ATTENTION",p_note:"Checkout verification could not establish the approved Paystack destination."});
     return { error: "Paystack could not confirm an active, verified KES test settlement account for this supplier. No payment was started.", statusCode: 409 };
   }
   const { data, error } = await admin.rpc("reserve_marketplace_paystack_split", {

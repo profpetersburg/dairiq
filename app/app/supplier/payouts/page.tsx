@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
+import { SupplierPaystackSetup } from '@/components/marketplace/paystack-split-setup';
 import { usePreferences } from '@/lib/preferences-context';
 import { useSupplier } from '@/lib/use-supplier';
 import { useOrderData, useSection } from '@/components/supplier/use-supplier-data';
@@ -115,6 +116,7 @@ export default function SupplierPayoutsPage() {
         </dl>
         {(balance.data?.disputed ?? 0) > 0 && <p role="status" className="rounded-xl border border-warning/30 p-3 text-sm">{t('mp.pay.disputedNote')}</p>}
       </section>
+      <SupplierPaystackSetup businessName={supplier.legal_name} payoutAccount={accounts.data?.find(value => value.method === 'BANK' && value.status === 'VERIFIED') ?? accounts.data?.find(value => value.method === 'BANK') ?? account} online={online} />
       {providerSales.data && providerSales.data.length > 0 && <section className={panel}>
         <h2 className="font-display text-lg font-bold">Paystack direct settlement — test pilot</h2>
         <p className="text-sm text-muted-foreground">These allocations are excluded from your DairiQ withdrawable balance. A verified payment does not mean that Paystack has settled it into your bank account.</p>

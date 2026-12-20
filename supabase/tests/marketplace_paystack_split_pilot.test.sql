@@ -11,7 +11,7 @@ DO $fixture$
 DECLARE
  buyer uuid:=gen_random_uuid(); supplier uuid:=gen_random_uuid(); admin_user uuid:=gen_random_uuid();
  o uuid; l public.marketplace_paystack_split_ledger; ref text; case_id uuid; kind integer;
- b record; expected_refund numeric; t_id text;
+ b record; expected_refund numeric; t_id text; setup public.marketplace_paystack_split_setup_requests;
 BEGIN
  INSERT INTO auth.users(id,email) VALUES(buyer,buyer||'@example.invalid'),(supplier,supplier||'@example.invalid'),(admin_user,admin_user||'@example.invalid');
  INSERT INTO public.suppliers(id,user_id,legal_name,physical_address,status) VALUES(supplier,supplier,'Synthetic split supplier','Synthetic pickup, Eldoret','APPROVED');
@@ -36,8 +36,11 @@ BEGIN
        RAISE EXCEPTION 'Missing supplier setup did not block reservation';
      EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
      IF EXISTS(SELECT 1 FROM public.marketplace_payments WHERE order_id=o) THEN RAISE EXCEPTION 'Missing setup created a payment'; END IF;
-     INSERT INTO public.marketplace_paystack_split_accounts(supplier_id,subaccount_code,provider_account_id,verified_at,enabled)
-     VALUES(supplier,'ACCT_testSynthetic','990001',now(),true);
+     setup:=public.submit_marketplace_paystack_setup(supplier,supplier,'Synthetic split supplier','68','Synthetic bank','6047',
+       repeat('a',64),'synthetic-encrypted-bank-fixture',repeat('b',64));
+     PERFORM public.review_marketplace_paystack_setup(setup.id,admin_user,true,'Synthetic independent bank approval');
+     PERFORM public.claim_marketplace_paystack_setup(setup.id);
+     PERFORM public.record_marketplace_paystack_setup(setup.id,'ACCT_testSynthetic','990001','READY',NULL);
    END IF;
    IF kind IN (5,6) THEN
      BEGIN

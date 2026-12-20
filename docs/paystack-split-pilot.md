@@ -55,54 +55,101 @@ identity, channel and integer fee must match. SQL finalization is atomic and
 idempotent. A charge mismatch, unavailable verified subaccount fields, missing fee
 or ambiguous initiation is a reconciliation hold, not a payment success.
 
+## 1a. Automated supplier settlement setup
+
+Supplier → Payouts has a dedicated Paystack direct settlement form, visible only in
+the enabled staging pilot. It pre-fills the confirmed supplier business name and
+eligible existing bank name (where matched to the Paystack Kenyan bank directory)
+and displays the masked number. Existing payout bank numbers are stored only as a
+hash and mask, so the supplier must re-enter the complete **synthetic** number once.
+A verified existing bank is matched server-side by bank, currency and account hash;
+its evidence is linked to the review request rather than treating a wallet/mobile
+number or a masked account as a bank destination.
+
+The backend validates the Kenyan KES KE PSS bank list, accepts no supplier-entered
+provider code, encrypts the synthetic number with AES-GCM using a key derived from
+the dedicated test secret, and stores an immutable destination fingerprint and
+versioned approval. Only Super Admin/System Admin can inspect the protected number
+and approve/reject, with an independent reviewer ID, timestamp and reason retained.
+The existing legacy payout account and ordinary payout review are unchanged.
+
+Approval triggers backend subaccount creation using the Kenyan bank code and unique
+destination marker. A persistent creation claim is recorded before calling Paystack;
+a successful response saves the returned ACCT code and numeric provider ID but
+is not sufficient for Ready. Fetch Subaccount must independently return the exact
+bank, number (fingerprint), business name, code/ID, active verified test KES account
+with automatic settlement. The API's default percentage is zero; each eligible split
+checkout overrides it using the original immutable server-calculated fixed commission.
+
+Provider create has no documented idempotency-key guarantee. A repeat action reuses
+the saved mapping, or searches the provider's subaccounts for the unique creation
+marker if the first outcome was ambiguous. No second POST is sent for the same
+destination, even when reconciliation returns no match. The supplier can refresh
+verification after approval without manually creating a subaccount or pasting a code.
+Ambiguous, mismatched or inactive destinations remain Needs attention; reconcile with
+Paystack support if needed. If the test integration uses a different field contract
+or does not support verified test subaccounts, do not override the checks.
+
+A bank change creates a new destination revision and immediately disables new split
+checkout against the old mapping until independent reapproval and provider
+verification. It does not update or deactivate the old Paystack subaccount, since
+that might affect already initialized/prior payments. Returning to a previously
+approved bank requires another approval and re-verifies the previous mapping rather
+than creating another subaccount. A changed business name for the same bank that
+does not match the provider's record is held for provider reconciliation rather than
+creating a duplicate. Rotating the test secret requires re-confirming the same
+synthetic bank number to refresh the encrypted record; the fingerprint and prior
+mapping remain stable. The Payouts UI shows Not set up, Pending verification, Ready
+or Needs attention. Ready means approved provider destination, **not** bank
+settlement of a sale. No settlement is labelled Settled by Paystack in test mode.
+
 ## Controlled staging setup (after PR review, CI and staging designation)
 
-1. Create a synthetic test-mode KES supplier subaccount in Paystack, using only
-   Paystack-provided test bank details. Record the code and numeric provider
-   account ID, and check the destination belongs to the intended synthetic
-   supplier. Do not mark an unverified account verified locally to bypass the
-   provider. Fetch Subaccount must return active, verified, KES, test,
-   automatic settlement and the same code/id. If test mode cannot expose these,
-   the pilot remains blocked until the provider confirms a test procedure.
-2. In staging project `qggzkwovufvxcqyuxzla` only, configure
-   `PAYSTACK_SPLIT_TEST_SECRET_KEY` securely under Edge Function secrets.
-   Never paste a secret in PRs, logs, chats or SQL. Do not change the existing key.
-3. Deploy the one migration before the four changed edge functions
-   (`marketplace-paystack`, `paystack-webhook`, `marketplace-payment`, `marketplace-refund`)
-   together with the shared module; deploy the frontend staging build. Confirm
-   the database flag is false first. Set the Paystack test-mode webhook endpoint
-   to the staging `paystack-webhook` URL after checking impact on any other
-   test integration. Do not change the live webhook endpoint.
-4. Provision the synthetic supplier mapping as a trusted staging operator.
-   Replace placeholders with a real **synthetic staging supplier UUID**, the
-   verified test subaccount code, and its numeric ID; never provision a real
-   settlement account in this pilot:
+1. In staging project `qggzkwovufvxcqyuxzla` only, configure
+   `PAYSTACK_SPLIT_TEST_SECRET_KEY` securely under Edge Function secrets. Use
+   Paystack's test secret key; never paste a secret in PRs, logs, chats or SQL.
+   Do not change the existing key. Obtain Paystack-confirmed synthetic Kenyan
+   bank test details; don't use real bank or phone numbers.
+2. Deploy both migrations before the five edge functions
+   (`marketplace-paystack`, `marketplace-paystack-setup`, `paystack-webhook`,
+   `marketplace-payment`, `marketplace-refund`) with their shared modules;
+   deploy the frontend staging build. Confirm the flag is false first.
+   Set the Paystack test-mode webhook endpoint to the staging `paystack-webhook`
+   URL after checking impact on other test integrations. Do not change the live webhook.
+3. Only after verifying test credentials and synthetic accounts, enable the
+   controlled staging feature flag:
 
    ```sql
-   insert into public.marketplace_paystack_split_accounts
-     (supplier_id, subaccount_code, provider_account_id, verified_at, enabled)
-   values ('<synthetic-supplier-uuid>', '<ACCT_test_code>', '<test-account-id>', now(), true);
-   -- Only after verifying the test secret, supplier mapping and synthetic users:
    update public.marketplace_paystack_split_settings set enabled=true where id;
    ```
 
-5. Sign in to staging farmer and supplier accounts (test-only). Create an
-   approved supplier with collection pickup/location and a synthetic product,
-   use a KSh 2,000 basket, select collection, leave wallet unchecked, use Paystack,
-   and select a test card or Paystack-hosted test M-PESA. No real phone/bank
-   details or live key. Use the official Paystack test values.
-6. Compare Paystack test Dashboard/Verify Transaction with
-   `marketplace_paystack_split_ledger` (gross, supplier, commission, fee bearer,
-   actual fee, net, status, reference), marketplace order, supplier display and
-   the existing available balance. Test payment decline and repeated signed
-   charge-success delivery, a missing settlement mapping, wallet/delivery exclusions,
+4. Sign in as an approved synthetic Kenyan supplier. Open Supplier → Payouts →
+   Paystack direct settlement, confirm the business name and select the Kenyan bank
+   from the directory, enter the synthetic bank number and confirm. Verify the
+   Pending verification status. Re-submit the same details; confirm one request and
+   one destination record. Sign in as the independent Super Admin/System Admin and
+   open Platform → Marketplace → Supplier Payouts → Paystack supplier settlement
+   reviews. Inspect the synthetic bank details, record the reason, approve and
+   provision; confirm the returned code is saved server-side. Refresh verification;
+   verify no duplicate subaccount is created. A successful create with is_verified
+   false is **not** Ready. Test failure, bank change/reapproval and reuse; account
+   changes must block new split checkout until independently verified.
+5. Once the synthetic subaccount is Ready, sign in as a staging farmer. Create a
+   KSh 2,000 synthetic collection order for that supplier, use no wallet, select
+   Paystack, and use the official test card or supported Paystack-hosted test
+   M-PESA. Verify the transaction, split allocation, supplier Payouts display and
+   unchanged manual withdrawal balance. Test failed payment and repeated signed
+   charge-success delivery, missing/paused setup, wallet/delivery exclusions,
    cancelled before/after charge confirmation, and full/partial approved refund
    requests. Confirm no write to legacy payout/wallet/collection ledgers.
-7. Turn flag back off after the session. Do not remove existing reservations:
-   their historical routing stays locked even when new reservations are disabled.
+6. Compare Paystack test Dashboard/Verify Transaction with the split ledger and
+   preserve the test reference (not secrets/account numbers). Actual bank settlement
+   and partner recovery remain UNVERIFIED even after a test charge succeeds.
+7. Turn flag back off after the session. Retain existing reservations and versions.
    Do not manually change confirmed split amounts, mark settlement true, issue
-   refunds or replay historical notifications. Reconcile ambiguous attempts
-   with Paystack test transaction records.
+   refunds or replay historical notifications. Resolve ambiguous attempts through
+   Paystack test reconciliation without retrying creation.
+
 
 ## Refunds and reversals
 
@@ -183,17 +230,17 @@ DairiQ / Ecodrops Group Technologies Limited
 
 ## Test evidence and launch gate
 
-- Passed locally: five Node unit tests for eligibility, fixed split request,
+- Passed locally: eleven Node contract and mock-lifecycle tests covering supplier setup, protected bank number, readiness, duplicate-create recovery, eligibility, fixed split request,
   verified account, exact provider response/fee checks and staging-only test secret.
 - Passed using the staging database inside a rolled-back transaction with synthetic
   records: default-off, missing mapping, KES arithmetic, failed charge, repeat
   reservation and confirmation, amount/domain mismatch, alternate rail block,
   late cancellation, supplier visibility, settlement batch exclusion, payout denial,
   full and partial refund approval held, wallet credit/legacy refund blocked.
-  Both pilot tables were checked absent afterwards; there was no persistent
+  A second rolled-back synthetic setup lifecycle verified ownership, default-off, existing bank match, independent review, duplicate creation claims, verification failure, bank change disabling the old mapping, stale response protection, reapproval and prior mapping reuse. Pilot tables were checked absent afterwards; there was no persistent
   migration, data, flag or money movement.
-- CI and deployment are distinct from these simulations. Signed-in farmer/supplier,
-  live **test-mode** hosted Paystack card/M-PESA, provider account verification,
+- CI and deployment are distinct from these simulations. Signed-in farmer/supplier setup and approval, actual provider subaccount creation/verification,
+  **test-mode** hosted Paystack card/M-PESA,
   actual signed webhook replay, provider refund recovery, chargeback funding,
   individual settlement evidence, exact fee treatment, driver delayed assignment
   and conditional settlement are not established by synthetic assertions.
