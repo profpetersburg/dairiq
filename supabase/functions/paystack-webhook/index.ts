@@ -1,4 +1,4 @@
-import { createClient } from "npm:@supabase/supabase-js@2.58.0";
+import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.58.0";
 
 import { MPESA_CHARGE_PREFIX, MPESA_WITHDRAWAL_PREFIX, reconcileMpesaWithdrawal } from "../_shared/marketplace-paystack-mpesa.ts";
 import { lookupSplit, SPLIT_REFERENCE_PREFIX, splitTestSecret, verifySplitPayment } from "../_shared/marketplace-paystack-split.ts";
@@ -177,7 +177,7 @@ Deno.serve(async (req: Request) => {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (err) {
-    console.error("[paystack-webhook] Error processing event:", err.message);
+    console.error("[paystack-webhook] Error processing event:", err instanceof Error ? err.message : "Unknown webhook error");
     return new Response(
       JSON.stringify({ error: "Failed to process webhook" }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
@@ -185,7 +185,7 @@ Deno.serve(async (req: Request) => {
   }
 
   async function processMarketplaceEvent(
-    supabase: ReturnType<typeof createClient>,
+    supabase: SupabaseClient,
     event: { event: string; data: Record<string, any> },
   ) {
     const tx = event.data;
@@ -226,7 +226,7 @@ Deno.serve(async (req: Request) => {
   // Subscription confirmation activates the account only after a signed,
   // amount- and currency-matched Paystack success event.
   async function processVetSubscriptionEvent(
-    supabase: ReturnType<typeof createClient>,
+    supabase: SupabaseClient,
     event: { event: string; data: Record<string, any> },
   ) {
     const tx = event.data;
@@ -279,7 +279,7 @@ Deno.serve(async (req: Request) => {
   // Veterinary consultation payments use their own immutable invoice/ledger.
   // The SQL RPC validates reference, amount and currency and is idempotent.
   async function processVetConsultationEvent(
-    supabase: ReturnType<typeof createClient>,
+    supabase: SupabaseClient,
     event: { event: string; data: Record<string, any> },
   ) {
     const tx = event.data;
@@ -333,7 +333,7 @@ Deno.serve(async (req: Request) => {
 
   // Helper: activate subscription after successful Paystack charge
   async function processPayment(
-    supabase: ReturnType<typeof createClient>,
+    supabase: SupabaseClient,
     paymentId: string,
     orgId: string,
     planId: string,
@@ -376,7 +376,7 @@ Deno.serve(async (req: Request) => {
         body: JSON.stringify({ paymentId }),
       });
     } catch (e) {
-      console.error("[paystack-webhook] Receipt email failed:", e.message);
+      console.error("[paystack-webhook] Receipt email failed:", e instanceof Error ? e.message : "Unknown receipt error");
     }
   }
 });

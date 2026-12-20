@@ -228,6 +228,9 @@ END $$;
 
 CREATE FUNCTION public.guard_mpesa_pilot_snapshot() RETURNS trigger LANGUAGE plpgsql SET search_path=public,pg_temp AS $$
 BEGIN
+ IF NEW.mpesa_recovery_hold AND NOT OLD.mpesa_recovery_hold THEN
+  PERFORM 1 FROM public.suppliers WHERE id=OLD.supplier_id FOR UPDATE;
+ END IF;
  IF (NEW.route,NEW.mpesa_destination_id) IS DISTINCT FROM (OLD.route,OLD.mpesa_destination_id) OR (OLD.mpesa_recovery_hold AND NOT NEW.mpesa_recovery_hold)
  THEN RAISE EXCEPTION 'Immutable Paystack payout route or recovery hold' USING ERRCODE='22023'; END IF;
  RETURN NEW;
@@ -333,7 +336,8 @@ RETURNS TABLE(order_id uuid, available_minor bigint) LANGUAGE sql STABLE SET sea
 $$;
 CREATE FUNCTION public.mpesa_pilot_recovery_block(p_supplier uuid) RETURNS boolean
 LANGUAGE sql STABLE SET search_path=public,pg_temp AS $$
- SELECT EXISTS(SELECT 1 FROM public.marketplace_paystack_split_ledger l JOIN public.marketplace_orders o ON o.id=l.order_id
+ SELECT EXISTS(SELECT 1 FROM public.marketplace_paystack_mpesa_withdrawals w WHERE w.supplier_id=p_supplier AND (w.status='REVIEW' OR w.terminal_conflict))
+ OR EXISTS(SELECT 1 FROM public.marketplace_paystack_split_ledger l JOIN public.marketplace_orders o ON o.id=l.order_id
   JOIN public.marketplace_paystack_mpesa_allocations a ON a.order_id=l.order_id
   WHERE l.supplier_id=p_supplier AND l.route='MPESA_TRANSFER' AND a.gross_minor>a.returned_minor
   AND (l.mpesa_recovery_hold OR o.status<>'DELIVERED' OR coalesce(o.refund_amount,0)>0 OR
@@ -416,7 +420,7 @@ LANGUAGE plpgsql SET search_path=public,pg_temp AS $$
 DECLARE w public.marketplace_paystack_mpesa_withdrawals; target text;
 BEGIN
  SELECT * INTO w FROM public.marketplace_paystack_mpesa_withdrawals WHERE reference=p_reference FOR UPDATE;
- IF NOT FOUND OR w.status='QUOTED' OR p_status NOT IN ('pending','otp','success','failed','reversed') OR (w.transfer_code IS NOT NULL AND w.transfer_code IS DISTINCT FROM p_code)
+ IF NOT FOUND OR w.status='QUOTED' OR p_status IS NULL OR p_code IS NULL OR p_status NOT IN ('pending','otp','success','failed','reversed') OR (w.transfer_code IS NOT NULL AND w.transfer_code IS DISTINCT FROM p_code)
  OR p_code !~ '^TRF_[A-Za-z0-9]+$' THEN RAISE EXCEPTION 'Unknown or inconsistent transfer' USING ERRCODE='22023'; END IF;
  -- A success after a recorded return/failure is a reconciliation incident.
  target:=CASE WHEN p_status='success' AND (w.terminal_conflict OR w.status IN ('FAILED','REVERSED') OR w.returned_minor>0 OR p_fee IS DISTINCT FROM w.fee_minor) THEN 'REVIEW'

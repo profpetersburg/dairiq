@@ -148,6 +148,11 @@ Deno.serve(async(req:Request)=>{
         await admin.from("marketplace_paystack_mpesa_withdrawals").update({note:"Eligibility, fee or destination changed before submission. No POST sent; reconcile the reservation and quote again."}).eq("id",reserved.id).eq("status","RESERVED");
         return json(publicWithdrawal(await row(admin,"marketplace_paystack_mpesa_withdrawals",w.id)));
       }
+      const lastBalance=availableKesBalance((await paystackTestRequest(secret,"/balance")).data);
+      if(lastBalance===null||lastBalance<reserved.gross_minor){
+        await admin.from("marketplace_paystack_mpesa_withdrawals").update({note:"Paystack balance insufficient or unavailable before submission. No POST sent; reconcile the reservation."}).eq("id",reserved.id).eq("status","RESERVED");
+        return json(publicWithdrawal(await row(admin,"marketplace_paystack_mpesa_withdrawals",w.id)));
+      }
       await paystackTestRequest(secret,"/transfer",transferBody(reserved,d,details));
       await reconcileMpesaWithdrawal(admin,secret,reserved.reference);
     }catch{/* Hold reserved gross; verification only, no repeat POST, no assumed failure. */}

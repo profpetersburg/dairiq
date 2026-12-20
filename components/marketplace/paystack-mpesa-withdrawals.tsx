@@ -75,7 +75,7 @@ export function SupplierMpesaWithdrawals({businessName,online}:{businessName:str
    {quote&&<div className="space-y-2 rounded-lg border p-3">
     <p className="text-sm font-medium">Confirm {label(quote.kind)} withdrawal to destination ending {d?.last4}</p>
     <dl className="grid grid-cols-2 gap-2 text-sm"><dt>Withdrawal amount</dt><dd className="text-right font-medium">{money(quote.gross_minor)}</dd><dt>Paystack transfer fee</dt><dd className="text-right">{money(quote.fee_minor)}</dd><dt>Amount you&apos;ll receive</dt><dd className="text-right font-bold">{money(quote.net_minor)}</dd></dl>
-    <p className="text-xs text-muted-foreground">The gross amount is reserved once. Quote expires after two minutes; a changed fee requires fresh confirmation.</p>
+    <p className="text-xs text-muted-foreground">The gross amount is reserved once. Quote expires within two minutes; a changed fee requires fresh confirmation.</p>
     <Button disabled={!canAct||Date.parse(quote.quote_expires_at)<=Date.now()} onClick={()=>void run(async()=>{await call<Withdrawal>({action:'confirm',withdrawalId:quote.id,grossMinor:quote.gross_minor,feeMinor:quote.fee_minor,netMinor:quote.net_minor,confirm:true});setQuote(null);setAmount('');await load();})}>Confirm test withdrawal</Button>
    </div>}
   </div>}

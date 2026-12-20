@@ -100,7 +100,7 @@ BEGIN
  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
  w:=public.quote_mpesa_pilot_withdrawal(s,s,100000);
  w:=public.reserve_mpesa_pilot_withdrawal(w.id,s,1000000);
- IF w.status<>'RESERVED' OR (SELECT available_minor FROM public.mpesa_pilot_earnings(s) WHERE order_id=first_o)<>90000 THEN RAISE EXCEPTION 'Gross not reserved exactly once'; END IF;
+ IF NOT public.can_submit_mpesa_pilot_transfer(w.id) OR w.status<>'RESERVED' OR (SELECT available_minor FROM public.mpesa_pilot_earnings(s) WHERE order_id=first_o)<>90000 THEN RAISE EXCEPTION 'Gross not reserved exactly once'; END IF;
  BEGIN
   PERFORM public.reserve_mpesa_pilot_withdrawal(w.id,s,1000000);
   RAISE EXCEPTION 'Duplicate transfer claim';
@@ -110,7 +110,7 @@ BEGIN
   RAISE EXCEPTION 'Overspent earnings';
  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
  PERFORM public.record_mpesa_pilot_transfer(w.reference,'TRF_synthetic1','success',4000);
- IF (SELECT status FROM public.marketplace_paystack_mpesa_withdrawals WHERE id=w.id)<>'REVIEW' THEN RAISE EXCEPTION 'Fee mismatch marked paid'; END IF;
+ IF NOT public.mpesa_pilot_recovery_block(s) OR (SELECT status FROM public.marketplace_paystack_mpesa_withdrawals WHERE id=w.id)<>'REVIEW' THEN RAISE EXCEPTION 'Fee mismatch marked paid'; END IF;
  PERFORM public.record_mpesa_pilot_transfer(w.reference,'TRF_synthetic1','success',2000);
  PERFORM public.record_mpesa_pilot_transfer(w.reference,'TRF_synthetic1','success',2000);
  IF (SELECT status FROM public.marketplace_paystack_mpesa_withdrawals WHERE id=w.id)<>'PAID' THEN RAISE EXCEPTION 'Verified success missing'; END IF;
