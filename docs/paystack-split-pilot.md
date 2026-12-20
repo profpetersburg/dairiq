@@ -2,7 +2,9 @@
 
 ## Scope and safety
 
-This is **not a production release, settlement agreement or refund-recovery integration**.
+This staging runbook is **not evidence of a live settlement agreement or refund-recovery integration**. Staging uses the guarded test credential and callback only; a live secret cannot be used here. The production bank split route is separately configured with the ordinary live Paystack secret.
+
+Super Admin → Marketplace → Supplier Payouts provides a global bank split switch and explicit activation per verified supplier. Enabling globally opens bank setup; ordinary hosted payments continue for suppliers not opted in. Existing split attempts retain their frozen route even when disabled. Activate only after independent approval and provider readiness, with an audited reason. The M-PESA transfer pilot remains separate and disabled unless independently authorised.
 The default-off database setting is `marketplace_paystack_split_settings.enabled`. The
 pilot reads the existing `PAYSTACK_SECRET_KEY` from the Edge Function environment
 unless the optional `PAYSTACK_SPLIT_TEST_SECRET_KEY` override is already configured.

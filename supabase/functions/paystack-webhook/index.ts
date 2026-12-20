@@ -102,8 +102,10 @@ Deno.serve(async (req: Request) => {
 
     if (metadata.kind === "marketplace") {
       await processMarketplaceEvent(supabase, event.event || "", tx);
-    } else if (metadata.kind === "vet_consultation" || metadata.kind === "vet_subscription") {
-      await processVetEvent(supabase, event.event || "", tx, metadata.kind);
+    } else if (tx.metadata?.kind === "vet_consultation") {
+      await processVetConsultationEvent(supabase, event.event || "", tx, "vet_consultation");
+    } else if (tx.metadata?.kind === "vet_subscription") {
+      await processVetConsultationEvent(supabase, event.event || "", tx, "vet_subscription");
     } else if (event.event === "charge.success") {
       await processSubscriptionPayment(supabase, tx);
     } else if (event.event === "charge.failed") {
@@ -150,7 +152,7 @@ async function processMarketplaceEvent(supabase: SupabaseClient, eventName: stri
   }
 }
 
-async function processVetEvent(supabase: SupabaseClient, eventName: string, tx: Record<string, any>, kind: string) {
+async function processVetConsultationEvent(supabase: SupabaseClient, eventName: string, tx: Record<string, any>, kind: string) {
   if (!["charge.success", "charge.failed"].includes(eventName)) return;
   const { data: payment, error: lookupError } = await supabase.from("vet_payment_transactions")
     .select("id, provider, provider_reference, amount, currency, status, invoice_id, subscription_id")
@@ -181,7 +183,7 @@ async function processVetEvent(supabase: SupabaseClient, eventName: string, tx: 
   const amountMatches = Number(tx.amount) === Math.round(Number(payment.amount) * 100);
   const currencyMatches = String(tx.currency || "").toUpperCase() === String(payment.currency || "").toUpperCase();
   if (!amountMatches || !currencyMatches) {
-    console.error("[paystack-webhook] Veterinary amount/currency mismatch; held for reconciliation", payment.id);
+    console.error("[paystack-webhook] Veterinary amount/currency mismatch; invoice held for reconciliation", payment.id);
     const { error } = await supabase.from("vet_payment_transactions").update({
       provider_payload: { ...tx, reconciliation_required: true, reconciliation_reason: "Amount or currency mismatch" },
     }).eq("id", payment.id).eq("status", "PENDING");
