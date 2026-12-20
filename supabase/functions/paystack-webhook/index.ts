@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.58.0";
 
 import { MPESA_CHARGE_PREFIX, MPESA_WITHDRAWAL_PREFIX, reconcileMpesaWithdrawal } from "../_shared/marketplace-paystack-mpesa.ts";
-import { lookupSplit, SPLIT_REFERENCE_PREFIX, splitTestSecret, verifySplitPayment } from "../_shared/marketplace-paystack-split.ts";
+import { lookupSplit, SPLIT_REFERENCE_PREFIX, splitTestSecret, bankSplitContext, verifySplitPayment } from "../_shared/marketplace-paystack-split.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -56,9 +56,11 @@ Deno.serve(async (req: Request) => {
   const isMpesaWithdrawal = eventReference.startsWith(MPESA_WITHDRAWAL_PREFIX);
   const isMpesaCharge = eventReference.startsWith(MPESA_CHARGE_PREFIX);
   const isSplit = eventReference.startsWith(SPLIT_REFERENCE_PREFIX) || isMpesaCharge;
-  const pilot = isSplit || isMpesaWithdrawal;
-  const paystackSecret = pilot ? splitTestSecret() : Deno.env.get("PAYSTACK_SECRET_KEY");
-  const webhookSecret = pilot ? undefined : Deno.env.get("PAYSTACK_WEBHOOK_SECRET");
+  const mpesaPilot = isMpesaCharge || isMpesaWithdrawal;
+  const bankContext = isSplit && !mpesaPilot ? bankSplitContext() : null;
+  const paystackSecret = mpesaPilot ? splitTestSecret() : isSplit ? bankContext?.secret : Deno.env.get("PAYSTACK_SECRET_KEY");
+  // Production bank splits use the same existing webhook verification as other production charges.
+  const webhookSecret = mpesaPilot || (isSplit && bankContext?.domain !== "live") ? undefined : Deno.env.get("PAYSTACK_WEBHOOK_SECRET");
   if (!paystackSecret && !webhookSecret) return new Response(JSON.stringify({ error: "Paystack webhook verification is not configured" }), { status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
   const newSignature = req.headers.get("Paystack-Signature");

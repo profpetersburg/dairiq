@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { eligibleForSplit, splitInitializeBody, verifiedTestAccount, verifySplitTransaction, splitTestSecret } from '../../supabase/functions/_shared/marketplace-paystack-split.ts';
+import { eligibleForSplit, splitInitializeBody, verifiedTestAccount, verifySplitTransaction, splitTestSecret, bankSplitContext } from '../../supabase/functions/_shared/marketplace-paystack-split.ts';
 
 const order = { id: 'order', supplier_id: 'supplier', currency: 'KES', fulfilment_method: 'COLLECTION', delivery_fee: 0, wallet_applied_amount: 0, total_amount: 2000, balance_due_amount: 2000, selected_driver_id: null };
 const ledger = { order_id: 'order', payment_id: 'pay', reference: 'mkt-split-test', subaccount_code: 'ACCT_test', provider_account_id: '123', gross_minor: 200000, supplier_minor: 190000, commission_minor: 10000, payment_state: 'PENDING', authorization_url: null };
@@ -61,7 +61,7 @@ test('strict staging-only test secret guard reuses the existing Edge Function se
   } finally { globalThis.Deno = old; }
 });
 
-test('production webhook accepts both existing signature formats and rejects pilot references before database access', async () => {
+test('production webhook accepts existing signatures for bank splits and rejects M-PESA pilot references', async () => {
   const { readFile } = await import('node:fs/promises');
   const { stripTypeScriptTypes } = await import('node:module');
   const { runInNewContext } = await import('node:vm');
@@ -72,12 +72,16 @@ test('production webhook accepts both existing signature formats and rejects pil
   const webhookSecret = 'synthetic-existing-webhook-key';
   let handler;
   let clientCalls = 0;
+  let liveBank = false;
+  let verifications = 0;
   const context = {
     Deno: { serve: fn => { handler = fn; }, env: { get: key => ({ PAYSTACK_SECRET_KEY: secret, PAYSTACK_WEBHOOK_SECRET: webhookSecret, SUPABASE_URL: 'https://production.example.invalid', SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service-key' })[key] } },
     crypto: globalThis.crypto, Request, Response, TextEncoder, TextDecoder, Uint8Array, console,
     createClient: () => { clientCalls++; return {}; },
     MPESA_CHARGE_PREFIX: 'mkt-mpesa-', MPESA_WITHDRAWAL_PREFIX: 'mkt-mw-', SPLIT_REFERENCE_PREFIX: 'mkt-split-',
-    splitTestSecret: () => null,
+    splitTestSecret: () => null, bankSplitContext: () => liveBank ? {domain:'live',secret} : null,
+    lookupSplit: async()=>({...ledger,provider_domain:'live'}),
+    verifySplitPayment: async()=>{verifications++;return {status:'PAID'};},
   };
   runInNewContext(stripTypeScriptTypes(handlerSource), context);
   const sign = (key, text) => createHmac('sha512', key).update(text).digest('hex');
@@ -92,4 +96,37 @@ test('production webhook accepts both existing signature formats and rejects pil
   const pilot = JSON.stringify({event:'charge.success',data:{reference:'mkt-split-synthetic'}});
   assert.equal((await handler(request(pilot, {'Paystack-Signature':signed(timestamp, pilot)}))).status, 503);
   assert.equal(clientCalls, 2);
+  liveBank=true;
+  assert.equal((await handler(request(pilot, {'Paystack-Signature':signed(timestamp, pilot)}))).status, 200);
+  assert.equal((await handler(request(pilot, {'x-paystack-signature':sign(secret,pilot)}))).status, 200);
+  assert.equal(verifications,2);
+  const mpesa=JSON.stringify({event:'charge.success',data:{reference:'mkt-mpesa-synthetic'}});
+  assert.equal((await handler(request(mpesa, {'x-paystack-signature':sign(secret,mpesa)}))).status,503);
+});
+
+test('production bank split uses only the existing live Paystack secret and canonical callback', () => {
+  const old = globalThis.Deno;
+  try {
+    const env = { SUPABASE_URL:'https://jnfnoaiacssshqjvzuag.supabase.co', PAYSTACK_SECRET_KEY:'sk_live_synthetic', PAYSTACK_SPLIT_TEST_SECRET_KEY:'sk_test_synthetic' };
+    globalThis.Deno = { env:{get:k=>env[k]} };
+    assert.deepEqual(bankSplitContext(), {domain:'live',callbackOrigin:'https://dairiq.com',secret:'sk_live_synthetic'});
+    assert.equal(splitTestSecret(),null);
+    env.PAYSTACK_SECRET_KEY='sk_test_synthetic';
+    assert.equal(bankSplitContext(),null);
+    env.PAYSTACK_SECRET_KEY='sk_live_';
+    assert.equal(bankSplitContext(),null);
+    env.SUPABASE_URL='https://unknown.supabase.co';
+    assert.equal(bankSplitContext(),null);
+    env.SUPABASE_URL='https://qggzkwovufvxcqyuxzla.supabase.co';
+    assert.equal(bankSplitContext().domain,'test');
+  } finally { globalThis.Deno=old; }
+});
+test('live bank verification accepts only live provider results and never test charges', () => {
+  const live={...ledger,provider_domain:'live'};
+  assert.equal(verifySplitTransaction({...tx,domain:'live'},live).p_domain,'live');
+  assert.throws(()=>verifySplitTransaction(tx,live));
+  assert.throws(()=>verifySplitTransaction({...tx,domain:'live'},ledger));
+  const a={id:123,subaccount_code:'ACCT_test',active:true,is_verified:true,currency:'KES',domain:'live',settlement_schedule:'AUTO'};
+  assert.equal(verifiedTestAccount(a,'ACCT_test','123','live'),true);
+  assert.equal(verifiedTestAccount({...a,domain:'test'},'ACCT_test','123','live'),false);
 });

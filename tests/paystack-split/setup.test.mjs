@@ -73,3 +73,15 @@ test('mocked provider create, retry and timeout reconciliation never POST twice'
   assert.equal(calls,2);
   assert.equal(states.at(-1)[2],'NEEDS_ATTENTION');
 });
+
+test('production bank encryption, provider identity and markers are domain-separated',async()=>{
+  const liveSecret='sk_live_synthetic_not_real';
+  const liveFingerprint=await settlementFingerprint(supplier,'68',number,'live');
+  assert.notEqual(liveFingerprint,fingerprint);
+  const cipher=await encryptAccount(liveSecret,liveFingerprint,number,'live');
+  assert.equal(await decryptAccount(liveSecret,liveFingerprint,cipher,'live'),number);
+  await assert.rejects(()=>decryptAccount('sk_test_synthetic',liveFingerprint,cipher,'test'));
+  assert.notEqual(providerMarker(d.id,'live'),providerMarker(d.id,'test'));
+  assert.equal(await providerReadiness({...p,domain:'live'},{...d,fingerprint:liveFingerprint},r,p.subaccount_code,String(p.id),'live'),'READY');
+  assert.notEqual(await providerReadiness(p,{...d,fingerprint:liveFingerprint},r,p.subaccount_code,String(p.id),'live'),'READY');
+});
