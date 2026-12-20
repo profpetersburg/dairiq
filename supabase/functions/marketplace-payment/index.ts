@@ -69,7 +69,7 @@ Deno.serve(async (req: Request) => {
     // The buyer must own the order. Checked server-side; the order id alone is not proof.
     const { data: order, error: orderErr } = await admin
       .from("marketplace_orders")
-      .select("id, order_number, buyer_user_id, total_amount, balance_due_amount, wallet_applied_amount, currency, status, supplier_id")
+      .select("id, order_number, buyer_user_id, total_amount, balance_due_amount, wallet_applied_amount, currency, status, supplier_id, fulfilment_method")
       .eq("id", orderId)
       .maybeSingle();
 
@@ -89,7 +89,12 @@ Deno.serve(async (req: Request) => {
     const { data: split, error: splitError } = await admin.from("marketplace_paystack_split_ledger")
       .select("order_id").eq("order_id", orderId).maybeSingle();
     if (splitError) return json({ error: "Could not establish the order's settlement route." }, 503);
-    if (split) return json({ error: "This order is locked to the Paystack supplier split. Direct M-PESA is not available." }, 409);
+    if (split) return json({ error: "This order is locked to hosted Paystack. Direct M-PESA is not available." }, 409);
+    if(order.fulfilment_method==="COLLECTION"&&order.currency==="KES"&&Number(order.wallet_applied_amount)===0){
+      const {data:route,error:re}=await admin.from("marketplace_paystack_mpesa_preferences").select("route").eq("supplier_id",order.supplier_id).maybeSingle();
+      if(re)return json({error:"Could not establish the supplier payout route."},503);
+      if(route?.route==="MPESA_TRANSFER")return json({error:"This supplier uses Paystack-only checkout. No direct Till payment was started."},409);
+    }
 
     // Re-read the amount from the frozen order total — never from the request body.
     const amount = Number(order.balance_due_amount ?? Math.max(Number(order.total_amount) - Number(order.wallet_applied_amount ?? 0), 0));

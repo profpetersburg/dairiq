@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
+import { SupplierMpesaWithdrawals } from '@/components/marketplace/paystack-mpesa-withdrawals';
 import { SupplierPaystackSetup } from '@/components/marketplace/paystack-split-setup';
 import { usePreferences } from '@/lib/preferences-context';
 import { useSupplier } from '@/lib/use-supplier';
@@ -116,6 +117,7 @@ export default function SupplierPayoutsPage() {
         </dl>
         {(balance.data?.disputed ?? 0) > 0 && <p role="status" className="rounded-xl border border-warning/30 p-3 text-sm">{t('mp.pay.disputedNote')}</p>}
       </section>
+      <SupplierMpesaWithdrawals businessName={supplier.legal_name} online={online} />
       <SupplierPaystackSetup businessName={supplier.legal_name} payoutAccount={accounts.data?.find(value => value.method === 'BANK' && value.status === 'VERIFIED') ?? accounts.data?.find(value => value.method === 'BANK') ?? account} online={online} />
       {providerSales.data && providerSales.data.length > 0 && <section className={panel}>
         <h2 className="font-display text-lg font-bold">Paystack direct settlement — test pilot</h2>

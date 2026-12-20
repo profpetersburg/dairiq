@@ -31,11 +31,11 @@ jobs:
         with:
           deno-version: v2.2.12
       - name: Supplier Paystack setup Edge Function typecheck
-        run: deno check supabase/functions/marketplace-paystack-setup/index.ts
+        run: deno check supabase/functions/marketplace-paystack-setup/index.ts supabase/functions/marketplace-paystack-mpesa/index.ts supabase/functions/marketplace-paystack/index.ts supabase/functions/paystack-webhook/index.ts supabase/functions/marketplace-payment/index.ts supabase/functions/marketplace-refund/index.ts
       - name: TypeScript typecheck
         run: npm run typecheck
       - name: ESLint on refund feature
-        run: npx eslint app/app/platform/marketplace/refunds/page.tsx components/marketplace/refund-request-panel.tsx app/app/marketplace/orders/\[id\]/page.tsx app/app/supplier/orders/\[id\]/page.tsx app/app/platform/marketplace/page.tsx app/app/marketplace/orders/page.tsx app/app/marketplace/wallet/page.tsx app/app/app-shell.tsx components/app/buyer-refund-action-listener.tsx lib/marketplace-refunds.ts lib/use-buyer-refund-actions.ts components/marketplace/paystack-split-setup.tsx app/app/supplier/payouts/page.tsx app/app/platform/marketplace/supplier-payouts-tab.tsx
+        run: npx eslint app/app/platform/marketplace/refunds/page.tsx components/marketplace/refund-request-panel.tsx app/app/marketplace/orders/\[id\]/page.tsx app/app/supplier/orders/\[id\]/page.tsx app/app/platform/marketplace/page.tsx app/app/marketplace/orders/page.tsx app/app/marketplace/wallet/page.tsx app/app/app-shell.tsx components/app/buyer-refund-action-listener.tsx lib/marketplace-refunds.ts lib/use-buyer-refund-actions.ts components/marketplace/paystack-split-setup.tsx components/marketplace/paystack-mpesa-withdrawals.tsx app/app/marketplace/checkout/page.tsx app/app/supplier/payouts/page.tsx app/app/platform/marketplace/supplier-payouts-tab.tsx
       - name: Production build
         run: npm run build
         env:

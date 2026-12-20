@@ -104,6 +104,142 @@ mapping remain stable. The Payouts UI shows Not set up, Pending verification, Re
 or Needs attention. Ready means approved provider destination, **not** bank
 settlement of a sale. No settlement is labelled Settled by Paystack in test mode.
 
+## 1b. Separately flagged supplier M-PESA withdrawals via Paystack Transfers
+
+**This is a different financial model from 1a.** Bank splits remain provider-managed
+direct bank settlement. For an opted-in M-PESA supplier, eligible KES single-supplier
+collection orders use an unsplit Paystack-hosted checkout and a frozen
+`MPESA_TRANSFER` routing snapshot. Ecodrops receives the merchant collection
+(net of processing fee) and owes the supplier share. This may constitute handling
+supplier funds; Kenyan counsel and Paystack must approve the actual arrangement
+before launch. No driver, delivery, wallet/mixed-pay pilot, direct DairiQ Till, live
+transaction, historical backfill or change to Paystack merchant-level settlement
+settings is authorized.
+
+### Supplier setup and buyer collection
+
+Supplier → Payouts → Paystack M-PESA withdrawals supports personal wallet,
+business Till and Paybill. Supplier confirms the synthetic number, holder and
+business account reference (required for Till/Paybill by the transfer API).
+An independent Super/System Admin reviews synthetic ownership evidence. Details
+are encrypted server-side; the UI displays a masked number. On approval the
+backend claims recipient creation once, searches for an exact existing test
+recipient, creates if absent, then fetches and matches account, recipient type,
+currency, test domain, active flag, holder and code/id. A successful create alone
+does **not** establish actual ownership, especially when provider account_name
+is null. Unknown or ambiguous provider results require reconciliation; no repeated
+POST. A changed destination needs reapproval; previous order route is immutable.
+A supplier may return to bank split for new sales without converting old M-PESA
+earnings. Only an approved destination may receive the old M-PESA earnings, and
+bank split earnings are never eligible for a transfer.
+
+The farmer uses hosted Paystack card/mobile money; direct Till and wallet funding
+are blocked for the opted-in collection route. Record payment only after matching
+the exact provider charge, test domain, KES, amount, unsplit identity and fee.
+The same protected checkout ledger distinguishes the immutable route; separate
+funding, collection confirmation, tariff, withdrawal and allocation tables protect
+the M-PESA proceeds from both legacy settlement batches and separate bank splits.
+
+A supplier must mark collection completed; the buyer then confirms actual receipt
+from My Orders. The original supplier/global settlement hold days still apply.
+A verified charge is **not** transferable balance. Paystack documents a Manual
+Payouts option (merchant collections credited to Paystack Balance instead of
+automatic merchant bank settlement) and /balance. Ecodrops must obtain written
+confirmation that this can operate alongside automatic subaccount bank splits,
+whether account-level Manual Payouts affects other DairiQ products, when exactly
+each collection credits the balance, and what evidence links a transaction to
+that credit. Do not change settlement settings, top up or draw unrelated funds
+to make a synthetic order appear funded. The default-off staging gate requires
+current written funding evidence; each charge separately needs a reviewer to
+record its exact credited net (gross less processing fee) and unique balance
+credit evidence. If checkout processing fee consumes more than commission, hold.
+The /balance KES amount must cover gross withdrawal inclusive of fee; it is
+not by itself evidence of supplier-specific funding.
+
+### Fee and withdrawals
+
+Only confirmed account-specific tariffs are accepted. The public pricing page is
+reference material, not a live quote API. Paystack's published fee brackets and
+help tables have inconsistencies at limits. Confirm the precise minimum,
+maximum, minor-unit boundary, fee/tax and test-mode fee fields in writing. Obtain
+a binding/current fee schedule or pre-submission quote guarantee. There is no
+documented Kenya transfer prequote endpoint in the reviewed documentation.
+The separate settings and tariff table start disabled/empty; do not invent a
+confirmed tariff based on these public examples. A versioned, expiry-bound
+approved fee schedule is required; immediately before submission the backend
+rechecks current revision, fee, destination, eligibility and expiry. If exact
+provider tariff cannot be guaranteed, do not enable real API submission.
+
+For gross G and quoted fee F, solve G-F within the fee band's **net sent amount**
+range; reject if no unique band satisfies the equation. Never subtract twice.
+If a tier jump means a requested gross amount has no fixed point, ask the
+supplier to adjust the amount. Example synthetic wallet G=100000 minor units,
+F=2000, net=98000; withdraw KSh 1,000, recipient receives KSh 980, Paystack fee
+KSh 20, one total ledger debit of KSh 1,000. For a synthetic Till/Paybill
+first-band fee of KSh 40, the same gross would send KSh 960. No fees of this
+kind are applied to automatic bank splits.
+
+The quote expires after two minutes or when its tariff expires. The supplier
+explicitly confirms gross, fee and net. Server-side reservation allocates gross
+once against eligible order earnings; it serializes withdrawals and checks
+provider balance plus outstanding reserved funds. Before POST /transfer the
+same approved recipient is fetched again; the single durable withdrawal reference
+is used, and retry is GET /transfer/verify/:reference only, never a second POST.
+OTP approval is not bypassed or automated. A webhook is a signal; validate
+signature and then verify transfer domain, reference, KES, source, net amount,
+recipient identity, business reference and actual fee before Paid. Missing
+or mismatched fee/reference/recipient stays in review. Provider-confirmed success
+does not prove actual M-PESA receipt in test mode. Failure or reversal retains
+the reservation until unique evidence of an actual balance credit is reviewed;
+restore only the confirmed returned amount, not automatically gross or an
+estimated fee. A provider-confirmed no-debit/no-transfer outcome can be reviewed
+by an independent operator using the service-only reconciliation procedure;
+a 404/time-out alone is insufficient. A new withdrawal requires a fresh quote
+and new reference after the original is reconciled.
+
+Refund/cancellation/dispute before withdrawal excludes the whole affected order
+from available earnings pending review. After reservation or withdrawal, the
+order's allocation identifies funds already committed; freeze further supplier
+withdrawals for recovery review. Full and partial refunds remain review-only
+in this staging pilot; neither wallet credit nor legacy provider refund is
+executed. Actual recovery, customer refunds, retained fees, liability allocation,
+chargebacks and debt resolution after real payout require an agreed provider
+funding/recovery policy; this is deliberately not an automatic debt collection
+or merchant-funded refund integration.
+
+### Controlled staging checks (no live operation)
+
+* Separate `marketplace_paystack_mpesa_settings.enabled` defaults to false.
+  Deploy only after PR review, all migrations, and staging approval. The same
+  staging-only `PAYSTACK_SECRET_KEY` test prefix guard is used; optional dedicated
+  test override remains supported. New Edge function marketplace-paystack-mpesa
+  verifies JWT. Existing webhook routes dedicated charge/withdrawal references.
+* Do not enable the funding gate (`funding_confirmed_until` / `funding_evidence`)
+  or transfer gate (`transfer_confirmed_until` / `transfer_evidence`) without
+  documented Paystack agreement and explicit staging operator review. Tariffs
+  are service-only rows by destination kind with revision UUID, provider evidence,
+  approver, expiry and JSON bands [{min_minor,max_minor,fee_minor}]. No default
+  bands are inserted. Synthetic fixtures expressly simulate those gates in CI only.
+* Sign in as synthetic Kenyan supplier; set up wallet, Till, Paybill, reapproval,
+  provider verification and retry; admin verifies ownership. Sign in as farmer;
+  complete an eligible hosted test collection sale; confirm actual collection,
+  observe withdrawal eligibility only after applicable hold and reviewed
+  order-specific test credit. Do not bypass funding evidence if unavailable.
+* Verify gross/fee/net on supplier screen; exercise fee gaps, changed version,
+  insufficient supplier and provider balance, reserved gross, duplicate confirm,
+  transfer verify/webhook success, failure, reversal, actual fee comparison and
+  partial credit. Test full/partial refund review both before and after allocation.
+* Actual M-PESA receipt, provider test-mode destination verification (wallet,
+  Till, Paybill), fee and credit semantics, funding configuration/settlement
+  coexistence, refund/chargeback recovery and counsel sign-off remain launch
+  blockers until verified. Test mode cannot certify real settlement.
+* Sources: https://paystack.com/docs/v2/ke/disbursements/transfers/recipients ,
+  https://paystack.com/docs/api/transfer/ ,
+  https://paystack.com/docs/v2/ke/disbursements/transfers/balance-management ,
+  https://paystack.com/ke/pricing ,
+  https://support.paystack.com/en/articles/2131074 ,
+  https://support.paystack.com/en/articles/2132866 .
+
 ## Controlled staging setup (after PR review, CI and staging designation)
 
 1. In staging project `qggzkwovufvxcqyuxzla` only, reuse the existing
@@ -115,8 +251,8 @@ settlement of a sale. No settlement is labelled Settled by Paystack in test mode
    enabling the feature; do not switch key sources after setup without re-confirming
    synthetic bank details (the key protects their encrypted records). Obtain
    Paystack-confirmed synthetic Kenyan bank test details; don't use real bank or phone numbers.
-2. Deploy both migrations before the five edge functions
-   (`marketplace-paystack`, `marketplace-paystack-setup`, `paystack-webhook`,
+2. Deploy all three pilot migrations before the six edge functions
+   (`marketplace-paystack`, `marketplace-paystack-setup`, `marketplace-paystack-mpesa`, `paystack-webhook`,
    `marketplace-payment`, `marketplace-refund`) with their shared modules;
    deploy the frontend staging build. Confirm the flag is false first.
    Set the Paystack test-mode webhook endpoint to the staging `paystack-webhook`

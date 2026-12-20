@@ -102,3 +102,6 @@ verify_jwt = true
 
 [functions.marketplace-paystack-setup]
 verify_jwt = true
+
+[functions.marketplace-paystack-mpesa]
+verify_jwt = true

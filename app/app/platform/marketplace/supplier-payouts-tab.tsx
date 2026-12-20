@@ -20,6 +20,7 @@ import {
   type AdminSupplierPayoutQueueRow, type AdminSupplierPayoutStatus,
 } from '@/lib/marketplace';
 import { cn } from '@/lib/utils';
+import { AdminMpesaWithdrawalQueue } from '@/components/marketplace/paystack-mpesa-withdrawals';
 import { AdminPaystackSetupQueue } from '@/components/marketplace/paystack-split-setup';
 
 /** Statuses that still need a decision from a reviewer. */
@@ -156,6 +157,7 @@ export function MarketplaceSupplierPayoutsTab() {
   return (
     <div className="space-y-4">
       <AdminPaystackSetupQueue />
+      <AdminMpesaWithdrawalQueue />
       {openRows.length > 0 && (
         <Card className="border-gold-500/30 bg-gold-50">
           <CardContent className="flex flex-wrap items-center gap-3 p-4">

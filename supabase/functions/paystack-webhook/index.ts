@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2.58.0";
 
+import { MPESA_CHARGE_PREFIX, MPESA_WITHDRAWAL_PREFIX, reconcileMpesaWithdrawal } from "../_shared/marketplace-paystack-mpesa.ts";
 import { lookupSplit, SPLIT_REFERENCE_PREFIX, splitTestSecret, verifySplitPayment } from "../_shared/marketplace-paystack-split.ts";
 
 const corsHeaders = {
@@ -21,8 +22,11 @@ Deno.serve(async (req: Request) => {
   try { event = JSON.parse(body); } catch {
     return new Response(JSON.stringify({ error: "Invalid webhook JSON" }), { status: 400 });
   }
-  const isSplit = String(event.data?.reference ?? "").startsWith(SPLIT_REFERENCE_PREFIX);
-  const paystackSecret = isSplit ? splitTestSecret() : Deno.env.get("PAYSTACK_SECRET_KEY");
+  const eventReference=String(event.data?.transaction?.reference??event.data?.reference??"");
+  const isMpesaWithdrawal=eventReference.startsWith(MPESA_WITHDRAWAL_PREFIX);
+  const isMpesaCharge=eventReference.startsWith(MPESA_CHARGE_PREFIX);
+  const isSplit = eventReference.startsWith(SPLIT_REFERENCE_PREFIX)||isMpesaCharge;
+  const paystackSecret = isSplit||isMpesaWithdrawal ? splitTestSecret() : Deno.env.get("PAYSTACK_SECRET_KEY");
   if (!paystackSecret) {
     return new Response(
       JSON.stringify({ error: "Paystack not configured" }),
@@ -72,10 +76,20 @@ Deno.serve(async (req: Request) => {
   );
 
   try {
+    if(isMpesaWithdrawal){
+      if(["transfer.success","transfer.failed","transfer.reversed"].includes(String(event.event))){
+        await reconcileMpesaWithdrawal(supabase,paystackSecret,eventReference);
+      }
+      return new Response(JSON.stringify({received:true}),{headers:{...corsHeaders,"Content-Type":"application/json"}});
+    }
     if (isSplit) {
-      const ledger = await lookupSplit(supabase, "reference", String(event.data.reference));
+      const ledger = await lookupSplit(supabase, "reference", eventReference);
       if (!ledger) throw new Error("Unknown split transaction reference");
-      if (["charge.success", "charge.failed"].includes(String(event.event))) {
+      if(isMpesaCharge&&(/^(charge.dispute|refund)\./.test(String(event.event))||event.event==="charge.reversed")){
+        const {error}=await supabase.from("marketplace_paystack_split_ledger").update({mpesa_recovery_hold:true,reconciliation_note:"Paystack refund/dispute/reversal requires review."}).eq("order_id",ledger.order_id);
+        if(error)throw new Error("Could not hold earnings for reversal review");
+      }
+      if (["charge.success", "charge.failed","charge.reversed"].includes(String(event.event))) {
         // A signed webhook is a signal, not financial proof: use server verification.
         const verified = await verifySplitPayment(supabase, ledger);
         if (event.event === "charge.success" && verified.status !== "PAID") throw new Error("Split charge not yet verified");
