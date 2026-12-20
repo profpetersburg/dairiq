@@ -15,14 +15,14 @@ type SetupRequest = {
   review_state: string; review_reason: string | null; reviewed_at: string | null;
   provider_state: string; note: string | null; matches_verified_account: boolean;
 };
-type Status = { enabled: boolean; configured?: boolean; status?: SetupState; request?: SetupRequest | null };
+type Status = { enabled: boolean; configured?: boolean; mode?: 'test'|'live'; status?: SetupState; request?: SetupRequest | null };
 type AdminRow = {
   id: string; supplier_id: string; business_name: string; review_state: string;
   existing_verified_account_id: string | null; reviewed_at: string | null; reviewed_by: string | null;
   review_reason: string | null;
   destination: { bank_name: string; account_last4: string; provider_state: string; note: string | null };
 };
-type AdminStatus = {enabled: boolean; configured?: boolean; rows?: AdminRow[]};
+type AdminStatus = {enabled: boolean; configured?: boolean; mode?: 'test'|'live'; rows?: AdminRow[]};
 const section = 'space-y-4 rounded-[20px] border border-border bg-card p-4 shadow-sm sm:p-5';
 const normalize=(value:string|null|undefined)=>value?.trim().replace(/\s+/g,' ').toLowerCase()??'';
 async function setupCall<T>(body: Record<string, unknown>): Promise<T> {
@@ -89,7 +89,7 @@ export function SupplierPaystackSetup({businessName,payoutAccount,online}:{
       <h2 className="font-display text-lg font-bold">Paystack direct settlement</h2>
       <Badge variant={status.status==='Ready'?'success':status.status==='Needs attention'?'danger':'warning'}>{status.status??'Not set up'}</Badge>
     </div>
-    <p className="text-sm text-muted-foreground">Staging test pilot only. Eligible collection sales are allocated to your verified Kenyan bank account by Paystack, not to your DairiQ withdrawal balance.</p>
+    <p className="text-sm text-muted-foreground">{status.mode!=='live'&&'Staging test pilot only. '}Eligible collection sales are allocated to your verified Kenyan bank account by Paystack, not to your DairiQ withdrawal balance.</p>
     {current&&<div className="rounded-xl bg-muted/50 p-3 text-sm space-y-1">
       <p className="font-semibold">{current.business_name}</p>
       <p>{current.bank_name} · ending {current.account_last4}</p>
@@ -98,10 +98,10 @@ export function SupplierPaystackSetup({businessName,payoutAccount,online}:{
       {current.review_reason&&<p className="text-muted-foreground">{current.review_reason}</p>}
       {current.note&&<p className="text-muted-foreground">{current.note}</p>}
     </div>}
-    {!status.configured&&<p role="status" className="text-sm text-muted-foreground">The dedicated Paystack test connection has not been configured yet.</p>}
+    {!status.configured&&<p role="status" className="text-sm text-muted-foreground">The Paystack connection has not been configured yet.</p>}
     {editing?<div className="space-y-3">
-      <p className="text-sm font-medium">Use synthetic test details only — never enter a real bank account here.</p>
-      {payoutAccount?.method==='BANK'&&<p className="text-xs text-muted-foreground">Bank details on file: {payoutAccount.bank_name} · {payoutAccount.account_number_masked}. Re-enter the complete synthetic account number because the existing number is stored only as a mask and hash.</p>}
+      <p className="text-sm font-medium">{status.mode==='live'?'Enter your confirmed Kenyan business bank details.':'Use synthetic test details only — never enter a real bank account here.'}</p>
+      {payoutAccount?.method==='BANK'&&<p className="text-xs text-muted-foreground">Bank details on file: {payoutAccount.bank_name} · {payoutAccount.account_number_masked}. Re-enter the complete account number because the existing number is stored only as a mask and hash.</p>}
       <Label htmlFor="split-business">Business name</Label>
       <Input id="split-business" value={name} maxLength={150} onChange={e=>setName(e.target.value)} disabled={busy}/>
       <Label htmlFor="split-bank">Kenyan settlement bank</Label>
@@ -112,7 +112,7 @@ export function SupplierPaystackSetup({businessName,payoutAccount,online}:{
       <Label htmlFor="split-account">Bank account number</Label>
       <Input id="split-account" value={number} inputMode="numeric" autoComplete="off" maxLength={20} onChange={e=>setNumber(e.target.value.replace(/\D/g,''))} disabled={busy}/>
       <p className="text-xs text-muted-foreground">Personal M-PESA numbers are not supported. Changing bank details pauses split checkout until the new destination is independently approved and verified.</p>
-      <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={confirm} onChange={e=>setConfirm(e.target.checked)} disabled={busy} className="mt-1"/>I confirm these are synthetic business and bank details for the staging test.</label>
+      <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={confirm} onChange={e=>setConfirm(e.target.checked)} disabled={busy} className="mt-1"/>{status.mode==='live'?'I confirm these are my correct business and bank details for Paystack settlement.':'I confirm these are synthetic business and bank details for the staging test.'}</label>
       <div className="flex flex-wrap gap-2">
         <Button className="min-h-11" disabled={busy||!online||!confirm||name.trim().length<2||!bank||!/^[0-9]{6,20}$/.test(number)} onClick={()=>void save()}>Submit for approval</Button>
         <Button variant="outline" className="min-h-11" disabled={busy} onClick={()=>{setEditing(false);setNumber('');setConfirm(false);}}>Cancel</Button>
@@ -159,8 +159,8 @@ export function AdminPaystackSetupQueue() {
       <h2 className="font-display text-lg font-bold">Paystack supplier settlement reviews</h2>
       <Button variant="outline" size="sm" disabled={busy} onClick={()=>void load().catch(e=>setError(errorText(e)))}>Refresh list</Button>
     </div>
-    <p className="text-sm text-muted-foreground">Approve the confirmed synthetic business and bank destination before provisioning. Approval alone is not provider verification. Previous allocations keep their original subaccount.</p>
-    {!state.configured&&<p className="text-sm text-muted-foreground">Dedicated staging Paystack test credentials are required for provisioning.</p>}
+    <p className="text-sm text-muted-foreground">Approve the confirmed {state.mode==='live'?'':'synthetic '}business and bank destination before provisioning. Approval alone is not provider verification. Previous allocations keep their original subaccount.</p>
+    {!state.configured&&<p className="text-sm text-muted-foreground">The Paystack connection must be configured for provisioning.</p>}
     {!state.rows?.length&&<p className="text-sm text-muted-foreground">No supplier setup requests.</p>}
     {state.rows?.map(row=><article key={row.id} className="space-y-2 rounded-xl border border-border p-3">
       <div className="flex flex-wrap justify-between gap-2"><p className="font-semibold">{row.business_name}</p><Badge variant={row.review_state==='REJECTED'?'danger':row.review_state==='APPROVED'&&row.destination.provider_state==='READY'?'success':'warning'}>{row.review_state==='APPROVED'?row.destination.provider_state:row.review_state}</Badge></div>
@@ -176,7 +176,7 @@ export function AdminPaystackSetupQueue() {
         <p className="text-sm">Confirmed bank account number: <strong>{accountNumber||'Unavailable'}</strong></p>
         <Label htmlFor="split-review-reason">Review reason</Label>
         <Input id="split-review-reason" value={reason} onChange={e=>setReason(e.target.value)} maxLength={500} disabled={busy}/>
-        <label className="flex gap-2 text-sm items-start"><input type="checkbox" checked={checked} onChange={e=>setChecked(e.target.checked)} disabled={busy||!accountNumber} className="mt-1"/>I have checked the synthetic destination against the supplier&apos;s confirmed details and approve this version.</label>
+        <label className="flex gap-2 text-sm items-start"><input type="checkbox" checked={checked} onChange={e=>setChecked(e.target.checked)} disabled={busy||!accountNumber} className="mt-1"/>I have checked the {state.mode==='live'?'':'synthetic '}destination against the supplier&apos;s confirmed details and approve this version.</label>
         <div className="flex flex-wrap gap-2">
           <Button disabled={busy||!checked||reason.trim().length<5||!accountNumber} onClick={()=>void act(row,'admin-review',true)}>Approve and provision</Button>
           <Button variant="outline" disabled={busy||reason.trim().length<5} onClick={()=>void act(row,'admin-review',false)}>Reject</Button>

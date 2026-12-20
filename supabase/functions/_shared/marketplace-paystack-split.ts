@@ -1,9 +1,24 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.58.0";
 
-// Deliberately scoped to the verified staging project, never a live Paystack key.
+// Project-bound bank settlement credentials; the separate M-PESA pilot remains test-only.
 import { MPESA_CHARGE_PREFIX, matchingRecipient, paystackTestRequest, readDetails, type Destination } from "./marketplace-paystack-mpesa.ts";
 import { providerReadiness } from "./marketplace-paystack-supplier-setup.ts";
 const STAGING_URL = "https://qggzkwovufvxcqyuxzla.supabase.co";
+const PRODUCTION_URL = "https://jnfnoaiacssshqjvzuag.supabase.co";
+export type PaystackDomain = "test" | "live";
+export function bankSplitEnvironment(): {domain: PaystackDomain; callbackOrigin: string} | null {
+  const url = Deno.env.get("SUPABASE_URL")?.replace(/\/$/, "");
+  if (url === STAGING_URL) return { domain: "test", callbackOrigin: "https://profpetersburg-dairi-f71x.bolt.host" };
+  if (url === PRODUCTION_URL) return { domain: "live", callbackOrigin: "https://dairiq.com" };
+  return null;
+}
+export function bankSplitContext(): {domain: PaystackDomain; callbackOrigin: string; secret: string} | null {
+  const environment = bankSplitEnvironment();
+  if (!environment) return null;
+  const secret = environment.domain === "test" ? splitTestSecret() : Deno.env.get("PAYSTACK_SECRET_KEY");
+  const prefix = `sk_${environment.domain}_`;
+  return secret?.startsWith(prefix) && secret.length > prefix.length ? { ...environment, secret } : null;
+}
 export const SPLIT_REFERENCE_PREFIX = "mkt-split-";
 export function isSplitStaging(): boolean {
   return Deno.env.get("SUPABASE_URL")?.replace(/\/$/, "") === STAGING_URL;
@@ -26,7 +41,7 @@ export type SplitOrder = {
 };
 export type SplitLedger = {
   order_id: string; payment_id: string; reference: string; subaccount_code: string;
-  provider_account_id: string | null; route?: "BANK_SPLIT" | "MPESA_TRANSFER"; mpesa_destination_id?: string | null; gross_minor: number; supplier_minor: number;
+  provider_account_id: string | null; provider_domain?: PaystackDomain; route?: "BANK_SPLIT" | "MPESA_TRANSFER"; mpesa_destination_id?: string | null; gross_minor: number; supplier_minor: number;
   commission_minor: number; payment_state: string; authorization_url: string | null;
 };
 export function eligibleForSplit(order: SplitOrder): boolean {
@@ -45,8 +60,8 @@ export function splitInitializeBody(ledger: SplitLedger, email: string, callback
     metadata: { kind: "marketplace", order_id: ledger.order_id, payment_id: ledger.payment_id, split_pilot: true },
   };
 }
-export function verifiedTestAccount(data: any, code: string, providerAccountId: string): boolean {
-  return data?.domain === "test" && data?.active === true && data?.is_verified === true &&
+export function verifiedTestAccount(data: any, code: string, providerAccountId: string, domain: PaystackDomain = "test"): boolean {
+  return data?.domain === domain && data?.active === true && data?.is_verified === true &&
     data?.currency === "KES" && data?.settlement_schedule === "AUTO" &&
     data?.subaccount_code === code && String(data?.id) === providerAccountId;
 }
@@ -57,10 +72,11 @@ export function verifySplitTransaction(tx: any, ledger: SplitLedger) {
     ? tx.subaccount.subaccount_code : undefined;
   const fees = tx?.fees;
   const merchant = ledger.route === "MPESA_TRANSFER";
+  const domain = merchant ? "test" : (ledger.provider_domain ?? "test");
   const merchantIdentity = tx?.subaccount == null || tx.subaccount === 0 ||
     (typeof tx.subaccount === "object" && Object.keys(tx.subaccount).length === 0);
   const unsplit = tx?.split == null || (typeof tx.split === "object" && Object.keys(tx.split).length===0);
-  if (tx?.status !== "success" || tx?.domain !== "test" || tx?.reference !== ledger.reference ||
+  if (tx?.status !== "success" || tx?.domain !== domain || tx?.reference !== ledger.reference ||
       tx?.currency !== "KES" || !Number.isSafeInteger(tx?.amount) || tx.amount !== Number(ledger.gross_minor) ||
       !Number.isSafeInteger(tx?.id) || tx.id <= 0 || !Number.isSafeInteger(fees) || fees < 0 ||
       (merchant ? (!merchantIdentity || !unsplit || !!tx.split_code) : providerAccountId !== ledger.provider_account_id) ||
@@ -68,7 +84,7 @@ export function verifySplitTransaction(tx: any, ledger: SplitLedger) {
       !["card", "mobile_money"].includes(tx?.channel) ||
       (!merchant && tx.transaction_charge != null && Number(tx.transaction_charge) !== Number(ledger.commission_minor)) ||
       (!merchant && tx.bearer != null && tx.bearer !== "account")) {
-    throw new Error("Provider verification did not match the frozen test split");
+    throw new Error("Provider verification did not match the frozen split");
   }
   return {
     p_reference: ledger.reference, p_transaction_id: String(tx.id), p_amount_minor: tx.amount,
@@ -78,28 +94,32 @@ export function verifySplitTransaction(tx: any, ledger: SplitLedger) {
 }
 export async function lookupSplit(admin: SupabaseClient, column: "order_id" | "reference", value: string): Promise<SplitLedger | null> {
   const { data, error } = await admin.from("marketplace_paystack_split_ledger")
-    .select("order_id,payment_id,reference,subaccount_code,provider_account_id,route,mpesa_destination_id,gross_minor,supplier_minor,commission_minor,payment_state,authorization_url")
+    .select("order_id,payment_id,reference,subaccount_code,provider_account_id,provider_domain,route,mpesa_destination_id,gross_minor,supplier_minor,commission_minor,payment_state,authorization_url")
     .eq(column, value).maybeSingle();
   if (error) throw new Error("Could not inspect split routing");
   return data;
 }
 export async function splitEnabled(admin: SupabaseClient): Promise<boolean> {
-  const { data, error } = await admin.from("marketplace_paystack_split_settings").select("enabled").eq("id", true).single();
+  const { data, error } = await admin.from("marketplace_paystack_split_settings").select("enabled,provider_domain").eq("id", true).single();
   if (error) throw new Error("Could not inspect split pilot settings");
+  // Fail closed instead of falling back to a different payment route on a mode mismatch.
+  if (data.enabled === true && data.provider_domain !== bankSplitEnvironment()?.domain) throw new Error("Split payment environment mismatch");
   return data.enabled === true;
 }
 
 export async function initializeSplit(admin: SupabaseClient, order: SplitOrder, buyer: { id: string; email?: string }, channel?: string) {
-  const secret = splitTestSecret();
-  if (!secret || !buyer.email) return { error: "Supplier split requires configured staging-only Paystack test credentials.", statusCode: 503 };
+  const context = bankSplitContext();
+  if (!context || !buyer.email) return { error: "Supplier split requires the configured Paystack connection for this environment.", statusCode: 503 };
+  const { secret, domain, callbackOrigin } = context;
   const existing = await lookupSplit(admin, "order_id", order.id);
   if (existing) {
     // Do not create another provider charge—even if the flag was switched off.
-    if (existing.payment_state === "PENDING" && existing.authorization_url) {
+    if (existing.route !== "MPESA_TRANSFER" && existing.provider_domain === domain && existing.payment_state === "PENDING" && existing.authorization_url) {
       return { url: existing.authorization_url, reference: existing.reference, splitPilot: existing.route!=="MPESA_TRANSFER", mpesaPilot: existing.route==="MPESA_TRANSFER" };
     }
     return { error: "A split payment attempt already exists. Check the order status or contact support before creating another order.", statusCode: 409 };
   }
+  if (!(await splitEnabled(admin))) return { error: "Supplier split payments are disabled.", statusCode: 409 };
   const { data: account, error: accountError } = await admin.from("marketplace_paystack_split_accounts")
     .select("subaccount_code,provider_account_id,setup_request_id,destination_id").eq("supplier_id", order.supplier_id).eq("enabled", true).maybeSingle();
   if (accountError) throw new Error("Could not inspect supplier settlement setup");
@@ -115,12 +135,12 @@ export async function initializeSplit(admin: SupabaseClient, order: SplitOrder, 
   const accountResponse = await fetch(`https://api.paystack.co/subaccount/${encodeURIComponent(account.subaccount_code)}`, { headers });
   const accountResult = await accountResponse.json();
   if (!accountResponse.ok || accountResult?.status !== true ||
-      !verifiedTestAccount(accountResult.data, account.subaccount_code, account.provider_account_id) ||
-      await providerReadiness(accountResult.data,destination,setup,account.subaccount_code,account.provider_account_id)!=="READY") {
+      !verifiedTestAccount(accountResult.data, account.subaccount_code, account.provider_account_id, domain) ||
+      await providerReadiness(accountResult.data,destination,setup,account.subaccount_code,account.provider_account_id,domain)!=="READY") {
     // A changed/unverified provider destination must not silently keep accepting new orders.
     await admin.rpc("record_marketplace_paystack_setup",{p_request_id:setup.id,p_code:account.subaccount_code,
       p_provider_id:account.provider_account_id,p_state:"NEEDS_ATTENTION",p_note:"Checkout verification could not establish the approved Paystack destination."});
-    return { error: "Paystack could not confirm an active, verified KES test settlement account for this supplier. No payment was started.", statusCode: 409 };
+    return { error: "Paystack could not confirm an active, verified KES settlement account for this supplier. No payment was started.", statusCode: 409 };
   }
   const { data, error } = await admin.rpc("reserve_marketplace_paystack_split", {
     p_order_id: order.id, p_buyer_id: buyer.id, p_subaccount: account.subaccount_code,
@@ -128,7 +148,8 @@ export async function initializeSplit(admin: SupabaseClient, order: SplitOrder, 
   });
   if (error || !data) return { error: "The order could not be reserved for the supplier split. No fallback payment was started.", statusCode: 409 };
   const ledger = data as SplitLedger;
-  const callback = `https://profpetersburg-dairi-f71x.bolt.host/app/marketplace/orders/${order.id}`;
+  if (ledger.route === "MPESA_TRANSFER" || ledger.provider_domain !== domain) throw new Error("Reservation environment mismatch; no provider charge was started");
+  const callback = `${callbackOrigin}/app/marketplace/orders/${order.id}`;
   // If this request times out, keep the reservation locked for reconciliation.
   const response = await fetch("https://api.paystack.co/transaction/initialize", {
     method: "POST", headers, body: JSON.stringify(splitInitializeBody(ledger, buyer.email, callback, channel)),
@@ -194,15 +215,18 @@ export async function initializeMpesaCheckout(admin:SupabaseClient,order:SplitOr
 }
 
 export async function verifySplitPayment(admin: SupabaseClient, ledger: SplitLedger): Promise<{ status: string; settlementStatus?: string }> {
-  const secret = splitTestSecret();
-  if (!secret) throw new Error("Split verification requires staging test credentials");
+  const merchant = ledger.route === "MPESA_TRANSFER";
+  const context = merchant ? null : bankSplitContext();
+  const secret = merchant ? splitTestSecret() : context?.secret;
+  const domain = merchant ? "test" : context?.domain;
+  if (!secret || !domain || (ledger.provider_domain ?? "test") !== domain) throw new Error("Split verification requires matching environment credentials");
   const res = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(ledger.reference)}`, {
     headers: { Authorization: `Bearer ${secret}` },
   });
   const result = await res.json();
   const tx = result?.data;
   if (!res.ok || result?.status !== true || !tx) return { status: "PENDING" };
-  if (tx.reference !== ledger.reference || tx.domain !== "test") throw new Error("Unexpected provider transaction identity");
+  if (tx.reference !== ledger.reference || tx.domain !== domain) throw new Error("Unexpected provider transaction identity");
   if (tx.status === "success") {
     if (ledger.payment_state === "FAILED") {
       await admin.from("marketplace_paystack_split_ledger")
@@ -222,7 +246,7 @@ export async function verifySplitPayment(admin: SupabaseClient, ledger: SplitLed
     return { status: "PAID", settlementStatus: "UNVERIFIED" };
   }
   if (tx.status === "failed" && ledger.payment_state !== "VERIFIED") {
-    const { error } = await admin.rpc("fail_marketplace_paystack_split", { p_reference: ledger.reference, p_reason: "Paystack verified test payment failure" });
+    const { error } = await admin.rpc("fail_marketplace_paystack_split", { p_reference: ledger.reference, p_reason: "Paystack verified payment failure" });
     if (error) throw new Error("Could not record verified failure");
     return { status: "FAILED" };
   }

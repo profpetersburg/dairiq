@@ -120,7 +120,7 @@ export default function SupplierPayoutsPage() {
       <SupplierMpesaWithdrawals businessName={supplier.legal_name} online={online} />
       <SupplierPaystackSetup businessName={supplier.legal_name} payoutAccount={accounts.data?.find(value => value.method === 'BANK' && value.status === 'VERIFIED') ?? accounts.data?.find(value => value.method === 'BANK') ?? account} online={online} />
       {providerSales.data && providerSales.data.length > 0 && <section className={panel}>
-        <h2 className="font-display text-lg font-bold">Paystack direct settlement — test pilot</h2>
+        <h2 className="font-display text-lg font-bold">Paystack direct settlement</h2>
         <p className="text-sm text-muted-foreground">These allocations are excluded from your DairiQ withdrawable balance. A verified payment does not mean that Paystack has settled it into your bank account.</p>
         {providerSales.data.map(sale => <article key={sale.order_number} className="space-y-2 rounded-2xl border border-border p-3">
           <div className="flex flex-wrap items-center justify-between gap-2"><p className="font-semibold">{sale.order_number}</p><Badge variant={sale.payment_state === 'VERIFIED' ? 'info' : 'warning'}>{sale.payment_state === 'VERIFIED' ? 'Payment verified' : sale.payment_state}</Badge></div>
