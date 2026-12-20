@@ -60,3 +60,36 @@ test('strict staging-only test secret guard reuses the existing Edge Function se
     assert.equal(splitTestSecret(), null);
   } finally { globalThis.Deno = old; }
 });
+
+test('production webhook accepts both existing signature formats and rejects pilot references before database access', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { stripTypeScriptTypes } = await import('node:module');
+  const { runInNewContext } = await import('node:vm');
+  const { createHmac } = await import('node:crypto');
+  const source = await readFile(new URL('../../supabase/functions/paystack-webhook/index.ts', import.meta.url), 'utf8');
+  const handlerSource = source.replace(/^import .*;\n/gm, '');
+  const secret = 'synthetic-existing-legacy-key';
+  const webhookSecret = 'synthetic-existing-webhook-key';
+  let handler;
+  let clientCalls = 0;
+  const context = {
+    Deno: { serve: fn => { handler = fn; }, env: { get: key => ({ PAYSTACK_SECRET_KEY: secret, PAYSTACK_WEBHOOK_SECRET: webhookSecret, SUPABASE_URL: 'https://production.example.invalid', SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service-key' })[key] } },
+    crypto: globalThis.crypto, Request, Response, TextEncoder, TextDecoder, Uint8Array, console,
+    createClient: () => { clientCalls++; return {}; },
+    MPESA_CHARGE_PREFIX: 'mkt-mpesa-', MPESA_WITHDRAWAL_PREFIX: 'mkt-mw-', SPLIT_REFERENCE_PREFIX: 'mkt-split-',
+    splitTestSecret: () => null,
+  };
+  runInNewContext(stripTypeScriptTypes(handlerSource), context);
+  const sign = (key, text) => createHmac('sha512', key).update(text).digest('hex');
+  const body = JSON.stringify({ event: 'charge.success', data: {} });
+  const request = (payload, headers) => new Request('https://production.example.invalid/webhook', {method:'POST', body:payload, headers});
+  assert.equal((await handler(request(body, {'x-paystack-signature':sign(secret, body)}))).status, 200);
+  const timestamp = Math.floor(Date.now()/1000);
+  const signed = (time, payload) => `t=${time},v1=key:${sign(webhookSecret, `${time}.${payload}`)}`;
+  assert.equal((await handler(request(body, {'Paystack-Signature':signed(timestamp, body)}))).status, 200);
+  assert.equal((await handler(request(body, {'Paystack-Signature':signed(timestamp-600, body)}))).status, 401);
+  assert.equal((await handler(request(body+' ', {'x-paystack-signature':sign(secret, body)}))).status, 401);
+  const pilot = JSON.stringify({event:'charge.success',data:{reference:'mkt-split-synthetic'}});
+  assert.equal((await handler(request(pilot, {'Paystack-Signature':signed(timestamp, pilot)}))).status, 503);
+  assert.equal(clientCalls, 2);
+});
