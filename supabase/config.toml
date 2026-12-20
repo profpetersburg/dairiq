@@ -99,3 +99,9 @@ verify_jwt = false
 verify_jwt = true
 
 # CI retrigger after excluding the optional Inbucket container on hosted runners.
+
+[functions.marketplace-paystack-setup]
+verify_jwt = true
+
+[functions.marketplace-paystack-mpesa]
+verify_jwt = true

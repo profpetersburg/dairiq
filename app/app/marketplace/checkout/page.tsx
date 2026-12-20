@@ -78,6 +78,18 @@ export default function CheckoutPage() {
   const existingOrderId = searchParams.get('order');
 
   const supplierId = basket?.supplierId ?? null;
+  const [mpesaRoute, setMpesaRoute] = useState(false);
+  useEffect(() => {
+    let active=true;
+    if(!supplierId){setMpesaRoute(false);return;}
+    setMpesaRoute(false);
+    void supabase.rpc('marketplace_mpesa_checkout_required',{p_supplier_id:supplierId}).then(({data,error})=>{
+      if(active&&!error)setMpesaRoute(data===true);
+    });
+    return ()=>{active=false;};
+  },[supplierId]);
+  const paystackOnly=mpesaRoute&&fulfilmentMethod==='COLLECTION'&&basket?.currency==='KES';
+  useEffect(()=>{if(paystackOnly){setMethod('paystack');setUseWallet(false);}},[paystackOnly]);
 
   useEffect(() => {
     let cancelled = false;
@@ -183,7 +195,7 @@ export default function CheckoutPage() {
   const selectedVehicle = vehicleOptions.find((v) => v.vehicleType === selectedVehicleType) ?? null;
   const deliveryFee = fulfilmentMethod === 'COLLECTION' ? 0 : selectedVehicle?.deliveryFee ?? null;
   const total = subtotal + (deliveryFee ?? 0);
-  const walletPreview = useWallet ? Math.min(walletBalance, total) : 0;
+  const walletPreview = useWallet && !paystackOnly ? Math.min(walletBalance, total) : 0;
   const amountDuePreview = Math.max(total - walletPreview, 0);
 
 
@@ -191,6 +203,7 @@ export default function CheckoutPage() {
   const handlePlaceOrder = async () => {
     if (!basket) return;
     setError('');
+    if(paystackOnly&&method!=='paystack'){setMethod('paystack');setError('Select hosted Paystack to continue.');return;}
     const deliveryPhone = fulfilmentMethod === 'DELIVERY' ? normaliseContactPhone(deliveryContactPhone) : null;
     if (fulfilmentMethod === 'DELIVERY') {
       if (!address.trim()) { setError(t('mp.checkout.missingAddress')); return; }
@@ -239,7 +252,7 @@ export default function CheckoutPage() {
 
       const placed = data as MarketplaceOrder;
       let walletDue = Number(placed.total_amount);
-      if (useWallet) {
+      if (useWallet && !paystackOnly) {
         const { data: walletData, error: walletError } = await supabase.rpc('apply_marketplace_wallet_to_order', { p_order_id: placed.id });
         if (walletError) throw new Error(walletError.message || 'Could not apply your wallet balance.');
         const walletResult = (Array.isArray(walletData) ? walletData[0] : walletData) as { wallet_applied?: number | string; balance_due?: number | string; wallet_balance?: number | string } | null;
@@ -296,7 +309,7 @@ export default function CheckoutPage() {
       setCheckoutUrl(result.url);
       if (payWindow && !payWindow.closed) {
         payWindow.location.href = result.url;
-        setPayMessage(t('mp.checkout.cardHint'));
+        setPayMessage(result.mpesaPilot ? 'Paystack test checkout: supplier earnings are held for eligible M-PESA withdrawal after confirmed collection.' : result.splitPilot ? 'Paystack test checkout: the supplier share is allocated directly by Paystack. No DairiQ wallet or Till funding.' : t('mp.checkout.cardHint'));
       } else {
         setPayMessage(t('mp.checkout.cardBlocked'));
       }
@@ -374,6 +387,12 @@ export default function CheckoutPage() {
           if (pollRef.current) clearInterval(pollRef.current);
           pollRef.current = null;
           toast.success(t('mp.status.PAID'));
+          router.push(`/app/marketplace/orders/${orderId}`);
+          return;
+        }
+        if (status === 'CANCELLED') {
+          if (pollRef.current) clearInterval(pollRef.current);
+          pollRef.current = null;
           router.push(`/app/marketplace/orders/${orderId}`);
           return;
         }
@@ -747,7 +766,7 @@ export default function CheckoutPage() {
                 aria-label={t('mp.checkout.paymentTitle')}
                 className="grid grid-cols-1 gap-2 sm:grid-cols-2"
               >
-                {methodOptions.map(({ id, label, icon: Icon }) => (
+                {methodOptions.filter(option=>!paystackOnly||option.id==='paystack').map(({ id, label, icon: Icon }) => (
                   <button
                     key={id}
                     type="button"
@@ -769,7 +788,7 @@ export default function CheckoutPage() {
 
               {method === 'paystack' && (
                 <p className="text-xs text-muted-foreground">
-                  {t('mp.checkout.paystackNote')}
+                  {paystackOnly?'This collection order uses Paystack only. Pay by supported hosted M-PESA or card.':t('mp.checkout.paystackNote')}
                 </p>
               )}
 
@@ -851,8 +870,8 @@ export default function CheckoutPage() {
                     <Link href="/app/marketplace/wallet" className="font-medium underline underline-offset-2">View wallet</Link>
                   </div>
                   <label className="mt-3 flex cursor-pointer items-center gap-2 border-t border-brand-200 pt-3">
-                    <input type="checkbox" checked={useWallet} onChange={(event) => setUseWallet(event.target.checked)} disabled={walletLoading || walletBalance <= 0} className="h-4 w-4 accent-current" />
-                    <span className="font-semibold">Apply wallet balance to this order</span>
+                    <input type="checkbox" checked={useWallet&&!paystackOnly} onChange={(event) => setUseWallet(event.target.checked)} disabled={paystackOnly || walletLoading || walletBalance <= 0} className="h-4 w-4 accent-current" />
+                    <span className="font-semibold">{paystackOnly?'Full Paystack payment required':'Apply wallet balance to this order'}</span>
                   </label>
                   {walletPreview > 0 && <div className="mt-2 flex justify-between gap-2"><span>Wallet applied</span><strong>−{formatMoney(walletPreview, basket.currency)}</strong></div>}
                   <div className="mt-1 flex justify-between gap-2 border-t border-brand-200 pt-2 font-semibold"><span>Remaining to pay</span><strong>{formatMoney(amountDuePreview, basket.currency)}</strong></div>

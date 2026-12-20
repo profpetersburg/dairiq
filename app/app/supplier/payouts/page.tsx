@@ -9,6 +9,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { toast } from 'sonner';
+import { supabase } from '@/lib/supabase';
+import { SupplierMpesaWithdrawals } from '@/components/marketplace/paystack-mpesa-withdrawals';
+import { SupplierPaystackSetup } from '@/components/marketplace/paystack-split-setup';
 import { usePreferences } from '@/lib/preferences-context';
 import { useSupplier } from '@/lib/use-supplier';
 import { useOrderData, useSection } from '@/components/supplier/use-supplier-data';
@@ -19,6 +22,17 @@ import {
   fetchSupplierAvailableBalance, requestSupplierPayout,
   formatMoney, formatDate,
 } from '@/lib/marketplace';
+
+type ProviderSplitSale = {
+  order_number: string; gross_minor: number; supplier_minor: number; commission_minor: number;
+  processing_fee_minor: number | null; fee_bearer: string; payment_state: string; settlement_state: string;
+  created_at: string;
+};
+async function fetchProviderSplitSales(): Promise<ProviderSplitSale[]> {
+  const { data, error } = await supabase.rpc('my_marketplace_paystack_split_sales');
+  if (error) throw error;
+  return (data ?? []) as ProviderSplitSale[];
+}
 
 const panel = 'space-y-4 rounded-[20px] border border-border bg-card p-4 shadow-sm sm:p-5';
 const tones: Record<string, 'success' | 'info' | 'warning' | 'danger' | 'neutral'> = {
@@ -35,6 +49,7 @@ export default function SupplierPayoutsPage() {
   const payouts = useSection(useCallback(() => fetchSupplierPayouts(supplierId), [supplierId]), reportError);
   const accounts = useSection(useCallback(() => fetchPayoutAccounts(supplierId), [supplierId]), reportError);
   const balance = useSection(fetchSupplierAvailableBalance, reportError);
+  const providerSales = useSection(fetchProviderSplitSales, reportError);
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState('');
   const [busy, setBusy] = useState(false);
@@ -102,6 +117,22 @@ export default function SupplierPayoutsPage() {
         </dl>
         {(balance.data?.disputed ?? 0) > 0 && <p role="status" className="rounded-xl border border-warning/30 p-3 text-sm">{t('mp.pay.disputedNote')}</p>}
       </section>
+      <SupplierMpesaWithdrawals businessName={supplier.legal_name} online={online} />
+      <SupplierPaystackSetup businessName={supplier.legal_name} payoutAccount={accounts.data?.find(value => value.method === 'BANK' && value.status === 'VERIFIED') ?? accounts.data?.find(value => value.method === 'BANK') ?? account} online={online} />
+      {providerSales.data && providerSales.data.length > 0 && <section className={panel}>
+        <h2 className="font-display text-lg font-bold">Paystack direct settlement — test pilot</h2>
+        <p className="text-sm text-muted-foreground">These allocations are excluded from your DairiQ withdrawable balance. A verified payment does not mean that Paystack has settled it into your bank account.</p>
+        {providerSales.data.map(sale => <article key={sale.order_number} className="space-y-2 rounded-2xl border border-border p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2"><p className="font-semibold">{sale.order_number}</p><Badge variant={sale.payment_state === 'VERIFIED' ? 'info' : 'warning'}>{sale.payment_state === 'VERIFIED' ? 'Payment verified' : sale.payment_state}</Badge></div>
+          <dl className="grid grid-cols-2 gap-3">
+            <div><dt className="text-xs text-muted-foreground">Checkout total</dt><dd className="font-semibold">{formatMoney(Number(sale.gross_minor) / 100, 'KES')}</dd></div>
+            <div><dt className="text-xs text-muted-foreground">Supplier allocation</dt><dd className="font-semibold">{formatMoney(Number(sale.supplier_minor) / 100, 'KES')}</dd></div>
+            <div><dt className="text-xs text-muted-foreground">DairiQ commission</dt><dd>{formatMoney(Number(sale.commission_minor) / 100, 'KES')}</dd></div>
+            <div><dt className="text-xs text-muted-foreground">Processing fee (DairiQ bears)</dt><dd>{sale.processing_fee_minor == null ? 'Not verified' : formatMoney(Number(sale.processing_fee_minor) / 100, 'KES')}</dd></div>
+          </dl>
+          <p className="text-sm text-muted-foreground">Settlement: {sale.settlement_state === 'UNVERIFIED' ? 'Not verified by Paystack' : sale.settlement_state}</p>
+        </article>)}
+      </section>}
       <section className={panel}>
         <h2 className="font-display text-lg font-bold">{t('mp.pay.accountTitle')}</h2>
         {accounts.failed && <PortalError retry={accounts.reload} stale={accounts.data !== undefined} />}

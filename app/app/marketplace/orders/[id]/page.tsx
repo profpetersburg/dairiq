@@ -29,6 +29,7 @@ import {
 } from '@/lib/marketplace';
 import { cn } from '@/lib/utils';
 import { OrderChat } from '@/components/order/order-chat';
+import { BuyerMpesaCollection } from '@/components/marketplace/paystack-mpesa-withdrawals';
 import { RefundRequestPanel } from '@/components/marketplace/refund-request-panel';
 
 const TIMELINE: MarketplaceOrder['status'][] = [
@@ -393,6 +394,7 @@ export default function OrderDetailPage() {
         </Card>
       )}
 
+      <BuyerMpesaCollection orderId={order.id} />
       <section id="refund-decision" className="scroll-mt-24"><RefundRequestPanel orderId={order.id} orderStatus={order.status} totalAmount={Number(order.total_amount)} currency={order.currency} mode="buyer" /></section>
 
       {timelineIndex >= 0 && order.status !== 'CANCELLED' && (
