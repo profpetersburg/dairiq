@@ -260,8 +260,9 @@ Deno.serve(async (req: Request) => {
       JSON.stringify({ claimed: rows.length, sent, skipped, failed }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
-  } catch (err) {
-    console.error("[marketplace-notifications] unexpected error", err.message);
+  } catch {
+    // Avoid exposing provider exception contents or buyer codes in worker logs.
+    console.error("[marketplace-notifications] unexpected error");
     return new Response(JSON.stringify({ error: "Internal error" }), {
       status: 500,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
