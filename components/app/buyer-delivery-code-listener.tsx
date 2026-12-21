@@ -6,6 +6,9 @@ import { ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useBuyerDeliveryCodes, type BuyerDeliveryCode } from '@/lib/use-buyer-delivery-codes';
+import { useBuyerDeliverySound } from '@/lib/use-buyer-delivery-sound';
+import { usePreferences } from '@/lib/preferences-context';
+import type { BuyerDeliveryNotification } from '@/lib/use-buyer-delivery-notifications';
 
 export function DeliveryCodeDisplay({ delivery }: { delivery: BuyerDeliveryCode }) {
   return <div className="space-y-3">
@@ -17,11 +20,18 @@ export function DeliveryCodeDisplay({ delivery }: { delivery: BuyerDeliveryCode 
   </div>;
 }
 
-export function BuyerDeliveryCodeListener({ userId }: { userId: string }) {
+export function BuyerDeliveryCodeListener({ userId, notifications, markRead }: { userId: string; notifications: BuyerDeliveryNotification[]; markRead: (id: string) => Promise<void> }) {
+  const { notificationSoundEnabled, preferencesLoaded } = usePreferences();
   const codes = useBuyerDeliveryCodes(userId);
   // Dismissal is session-local and contains only an assignment identifier, not the code.
   const [dismissed, setDismissed] = useState<Set<string>>(new Set());
   const delivery = codes.find(c => !dismissed.has(c.assignment_id));
+  useBuyerDeliverySound(delivery?.assignment_id, notificationSoundEnabled, preferencesLoaded);
+  const viewOrder = () => {
+    const notification = notifications.find(n => n.assignment_id === delivery?.assignment_id && n.status === 'ACTIVE');
+    if (notification) void markRead(notification.id);
+    dismiss();
+  };
   const dismiss = () => {
     if (delivery) setDismissed(previous => new Set([...Array.from(previous), delivery.assignment_id]));
   };
@@ -34,7 +44,7 @@ export function BuyerDeliveryCodeListener({ userId }: { userId: string }) {
       </DialogHeader>
       <DeliveryCodeDisplay delivery={delivery}/>
       <div className="flex flex-col gap-2">
-        <Button asChild><Link href={`/app/marketplace/orders/${delivery.order_id}#delivery-confirmation-code`} onClick={dismiss}>View order</Link></Button>
+        <Button asChild><Link href={`/app/marketplace/orders/${delivery.order_id}#delivery-confirmation-code`} onClick={viewOrder}>View order</Link></Button>
         <Button variant="outline" onClick={dismiss}>Close</Button>
       </div>
     </DialogContent>

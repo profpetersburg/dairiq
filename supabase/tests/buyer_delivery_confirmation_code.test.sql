@@ -1,7 +1,7 @@
 -- All fixtures are synthetic, inside a rolled-back transaction. No provider calls.
 BEGIN;
 SET LOCAL search_path = public, extensions;
-SELECT plan(8);
+SELECT plan(12);
 SELECT has_function('public','verify_buyer_delivery_code',ARRAY['uuid','text']);
 SELECT has_function('public','get_my_active_delivery_codes',ARRAY[]::text[]);
 SELECT ok(NOT has_table_privilege('authenticated','public.delivery_confirmation_codes','SELECT'),'drivers and other clients cannot read challenge storage');
@@ -9,6 +9,10 @@ SELECT ok(NOT has_function_privilege('authenticated','public.submit_delivery_pro
 SELECT ok(NOT has_function_privilege('authenticated','public.resolve_delivery_code_notification(uuid)','EXECUTE'),'only worker can resolve queued code');
 SELECT ok(NOT has_function_privilege('anon','public.get_my_active_delivery_codes()','EXECUTE'),'signed out users cannot fetch codes');
 SELECT ok(NOT has_function_privilege('anon','public.verify_buyer_delivery_code(uuid,text)','EXECUTE'),'signed out users cannot verify codes');
+SELECT has_function('public','get_my_delivery_code_notifications',ARRAY[]::text[]);
+SELECT has_function('public','mark_my_delivery_code_notification_read',ARRAY['uuid']);
+SELECT ok(NOT has_table_privilege('authenticated','public.buyer_delivery_code_notifications','SELECT'),'notification storage is not directly readable by clients');
+SELECT ok(NOT has_function_privilege('anon','public.get_my_delivery_code_notifications()','EXECUTE') AND NOT has_function_privilege('anon','public.mark_my_delivery_code_notification_read(uuid)','EXECUTE'),'signed out users cannot read or mark delivery alerts');
 SELECT lives_ok($test$
 DO $fixture$
 DECLARE
@@ -33,13 +37,15 @@ BEGIN
 
   PERFORM set_config('request.jwt.claim.sub',driver_user::text,true);
   PERFORM public.driver_respond_to_assignment(aid,'ARRIVE',NULL);
-  IF EXISTS(SELECT 1 FROM public.delivery_confirmation_codes WHERE assignment_id=aid) THEN RAISE EXCEPTION 'Code generated at supplier arrival'; END IF;
+  IF EXISTS(SELECT 1 FROM public.delivery_confirmation_codes WHERE assignment_id=aid) OR EXISTS(SELECT 1 FROM public.buyer_delivery_code_notifications WHERE assignment_id=aid) THEN RAISE EXCEPTION 'Code or notification generated at supplier arrival'; END IF;
   PERFORM public.driver_respond_to_assignment(aid,'PICKUP',NULL);
   IF EXISTS(SELECT 1 FROM public.delivery_confirmation_codes WHERE assignment_id=aid) THEN RAISE EXCEPTION 'Code generated at pickup'; END IF;
   PERFORM public.driver_respond_to_assignment(aid,'ARRIVE',NULL);
   SELECT id,code INTO challenge_id,code_value FROM public.delivery_confirmation_codes WHERE assignment_id=aid;
   IF code_value IS NULL OR code_value !~ '^[0-9]{6}$' THEN RAISE EXCEPTION 'No valid code generated at buyer arrival'; END IF;
   IF EXISTS(SELECT 1 FROM public.get_my_active_delivery_codes()) THEN RAISE EXCEPTION 'Driver can see buyer code'; END IF;
+  IF EXISTS(SELECT 1 FROM public.get_my_delivery_code_notifications()) OR public.mark_my_delivery_code_notification_read(challenge_id) THEN RAISE EXCEPTION 'Driver can see or read buyer notification'; END IF;
+  IF (SELECT count(*) FROM public.buyer_delivery_code_notifications WHERE assignment_id=aid AND id=challenge_id)<>1 THEN RAISE EXCEPTION 'Arrival notification missing or duplicated'; END IF;
   BEGIN
     PERFORM public.driver_respond_to_assignment(aid,'COMPLETE',NULL);
     RAISE EXCEPTION 'Unverified completion accepted';
@@ -56,12 +62,17 @@ BEGIN
 
   PERFORM set_config('request.jwt.claim.sub',other_buyer::text,true);
   IF EXISTS(SELECT 1 FROM public.get_my_active_delivery_codes()) THEN RAISE EXCEPTION 'Other buyer can see code'; END IF;
+  IF EXISTS(SELECT 1 FROM public.get_my_delivery_code_notifications()) OR public.mark_my_delivery_code_notification_read(challenge_id) THEN RAISE EXCEPTION 'Other buyer can see or mark delivery notification'; END IF;
   BEGIN
     PERFORM public.verify_buyer_delivery_code(aid,code_value);
     RAISE EXCEPTION 'Unassigned user could complete';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   PERFORM set_config('request.jwt.claim.sub',buyer::text,true);
   IF (SELECT code FROM public.get_my_active_delivery_codes() WHERE assignment_id=aid) IS DISTINCT FROM code_value THEN RAISE EXCEPTION 'Buyer cannot see correct code'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM public.get_my_delivery_code_notifications() WHERE id=challenge_id AND order_id=oid AND status='ACTIVE' AND read_at IS NULL) THEN RAISE EXCEPTION 'Buyer unread delivery alert missing'; END IF;
+  IF EXISTS(SELECT 1 FROM public.get_my_delivery_code_notifications() a WHERE to_jsonb(a) ? 'code') THEN RAISE EXCEPTION 'Code leaked into notification list'; END IF;
+  IF NOT public.mark_my_delivery_code_notification_read(challenge_id) THEN RAISE EXCEPTION 'Buyer cannot mark delivery alert read'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM public.get_my_delivery_code_notifications() WHERE id=challenge_id AND read_at IS NOT NULL) THEN RAISE EXCEPTION 'Buyer read state not saved'; END IF;
   PERFORM set_config('request.jwt.claim.sub',supplier::text,true);
   BEGIN
     PERFORM public.transition_order_status(oid,'DELIVERED','Synthetic bypass');
@@ -83,6 +94,9 @@ BEGIN
   IF NOT EXISTS(SELECT 1 FROM public.delivery_proof WHERE assignment_id=aid AND proof_type='OTP') THEN RAISE EXCEPTION 'Missing code-verified proof'; END IF;
   IF EXISTS(SELECT 1 FROM public.delivery_confirmation_codes WHERE assignment_id=aid AND (code IS NOT NULL OR verified_at IS NULL)) THEN RAISE EXCEPTION 'Code not consumed'; END IF;
   IF public.resolve_delivery_code_notification(email_id) IS NOT NULL THEN RAISE EXCEPTION 'Expired code still sendable'; END IF;
+  PERFORM set_config('request.jwt.claim.sub',buyer::text,true);
+  IF NOT EXISTS(SELECT 1 FROM public.get_my_delivery_code_notifications() WHERE id=challenge_id AND status='CONFIRMED' AND read_at IS NOT NULL) THEN RAISE EXCEPTION 'Completed notification not retained'; END IF;
+  PERFORM set_config('request.jwt.claim.sub',driver_user::text,true);
   PERFORM public.verify_buyer_delivery_code(aid,code_value);
   IF (SELECT completed_deliveries FROM public.delivery_drivers WHERE id=driver)<>1 THEN RAISE EXCEPTION 'Repeated verification counted delivery twice'; END IF;
 
@@ -95,8 +109,13 @@ BEGIN
   PERFORM public.driver_respond_to_assignment(aid2,'ARRIVE',NULL);
   IF NOT EXISTS(SELECT 1 FROM public.delivery_confirmation_codes WHERE assignment_id=aid2) THEN RAISE EXCEPTION 'Disabled external channels blocked app code'; END IF;
   IF EXISTS(SELECT 1 FROM public.marketplace_notifications WHERE order_id=oid2 AND event_type='DELIVERY_BUYER_CODE') THEN RAISE EXCEPTION 'Disabled channels queued messages'; END IF;
+  PERFORM set_config('request.jwt.claim.sub',buyer::text,true);
+  IF NOT EXISTS(SELECT 1 FROM public.get_my_delivery_code_notifications() WHERE order_id=oid2 AND status='ACTIVE' AND read_at IS NULL) THEN RAISE EXCEPTION 'Disabled external channels blocked in-app bell'; END IF;
+  PERFORM set_config('request.jwt.claim.sub',driver_user::text,true);
   PERFORM public.driver_respond_to_assignment(aid2,'FAIL','Synthetic failure');
   IF EXISTS(SELECT 1 FROM public.delivery_confirmation_codes WHERE assignment_id=aid2) THEN RAISE EXCEPTION 'Failed assignment code not revoked'; END IF;
+  PERFORM set_config('request.jwt.claim.sub',buyer::text,true);
+  IF NOT EXISTS(SELECT 1 FROM public.get_my_delivery_code_notifications() WHERE order_id=oid2 AND status='UNAVAILABLE') THEN RAISE EXCEPTION 'Failed delivery notification history missing'; END IF;
 
   -- Collection delivery status transition is unchanged.
   INSERT INTO public.marketplace_orders(id,order_number,buyer_user_id,supplier_id,status,currency,subtotal,total_amount,commission_amount,supplier_payable,fulfilment_method)
