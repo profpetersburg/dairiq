@@ -15,9 +15,6 @@ export function nextAction(item: DriverQueueItem): { action: DriverAction | null
     default: return { action: null, label: 'waiting', step: 0 };
   }
 }
-export function completionNeedsProof(item: DriverQueueItem, required: boolean | undefined, proofRecorded: boolean) {
-  return nextAction(item).action === 'COMPLETE' && required !== false && !(item.has_proof || proofRecorded);
-}
 export function slideConfirmed(distance: number, usable: number) { return usable > 0 && distance / usable >= 0.85; }
 export function sessionExpired(error: unknown) {
   const e = error as { message?: string; code?: string; status?: number } | null;

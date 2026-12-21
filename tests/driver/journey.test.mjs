@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {nextAction, completionNeedsProof, isActive, isOffered, sessionExpired, weekStats} from '../../components/driver/journey.ts';
+import {nextAction, isActive, isOffered, sessionExpired, weekStats} from '../../components/driver/journey.ts';
 test('job transitions match the server stages, and collection requires dispatched goods', () => {
   const item = {journey_stage: 'TO_SUPPLIER', assignment_status: 'ACCEPTED'};
   assert.equal(nextAction(item).action,'START');
@@ -12,12 +12,10 @@ test('job transitions match the server stages, and collection requires dispatche
   assert.equal(isActive(item),true);
   assert.equal(isOffered({...item,journey_stage:'OFFERED',assignment_status:'ASSIGNED'}),true);
 });
-test('completion fails closed until proof is known or disabled',()=>{
- const item={journey_stage:'AT_BUYER',has_proof:false};
- assert.equal(completionNeedsProof(item,undefined,false),true);
- assert.equal(completionNeedsProof(item,true,true),false);
- assert.equal(completionNeedsProof({...item,has_proof:true},true,false),false);
- assert.equal(completionNeedsProof(item,false,false),false);
+test('buyer arrival always presents the completion action irrespective of legacy proof',()=>{
+ for(const has_proof of [true,false]){
+   assert.equal(nextAction({journey_stage:'AT_BUYER',has_proof}).action,'COMPLETE');
+ }
 });
 test('recognises expired sessions, not transient timeout',()=>{
  assert.equal(sessionExpired({message:'JWT expired'}),true);

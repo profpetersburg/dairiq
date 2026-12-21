@@ -35,6 +35,7 @@ import { navGroups, isNavItemVisible } from '@/lib/app-nav';
 import { canEditVetProfile } from '@/lib/vet';
 import { cn } from '@/lib/utils';
 import { DriverJobRequestListener } from '@/components/driver/driver-job-request-listener';
+import { BuyerDeliveryCodeListener } from '@/components/app/buyer-delivery-code-listener';
 import { BuyerRefundActionListener } from '@/components/app/buyer-refund-action-listener';
 import { SupplierOrderNotificationListener } from '@/components/app/supplier-order-notification-listener';
 import { NotificationSoundControl } from '@/components/app/notification-sound-control';
@@ -522,6 +523,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {!isDriverOnlyAccount && <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />}
       <Toaster richColors position="top-center" />
       <DriverJobRequestListener enabled={isDriver} soundEnabled={notificationSoundEnabled} />
+      {isFarmMember && <BuyerDeliveryCodeListener key={user.id} userId={user.id} />}
       <BuyerRefundActionListener enabled={isFarmMember && !isSupplier && !isDriver && !isPlatformAdmin} userId={user.id} />
       <SupplierOrderNotificationListener enabled={isSupplier} userId={user.id} soundEnabled={notificationSoundEnabled} />
       <GuidedTour />
