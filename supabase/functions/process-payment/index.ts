@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.58.0";
+import { recoverSubscriptionSwitch, checking } from "../_shared/paystack-switch-recovery.ts";
 import { collectionProviderBlock } from "../_shared/payment-provider-controls.ts";
 
 const corsHeaders = {
@@ -34,7 +35,7 @@ async function sendSms(phone: string, message: string, reference: string) {
       body: JSON.stringify({ phone_number: phone, message, reference }),
     });
   } catch (e) {
-    console.error("[process-payment] SMS send failed:", e.message);
+    console.error("[process-payment] SMS send failed:", (e as Error).message);
   }
 }
 
@@ -44,9 +45,10 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    const { orgId, planId, billingCycle, phone } = await req.json();
+    const { orgId, planId, billingCycle, phone, action } = await req.json();
+    const checkOnly = action === "check_previous";
 
-    if (!orgId || !planId || !phone) {
+    if (!orgId || (!checkOnly && (!planId || !phone))) {
       return new Response(
         JSON.stringify({ error: "Missing required fields: orgId, planId, phone" }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
@@ -93,8 +95,8 @@ Deno.serve(async (req: Request) => {
     }
 
     // Validate phone number
-    const formattedPhone = normalisePhone(phone);
-    if (!formattedPhone) {
+    const formattedPhone = checkOnly ? "" : (normalisePhone(phone) || "");
+    if (!checkOnly && !formattedPhone) {
       return new Response(
         JSON.stringify({ error: "Invalid phone number. Please enter a valid Safaricom number (e.g. 0712345678)." }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
@@ -107,6 +109,10 @@ Deno.serve(async (req: Request) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
 
+    const recovery = await recoverSubscriptionSwitch(supabase, orgId, Deno.env.get("PAYSTACK_SECRET_KEY"));
+    if (checkOnly || recovery.status !== "READY") return new Response(JSON.stringify(recovery), {
+      status: recovery.status === "PREVIOUS_PAYMENT_CHECKING" ? 409 : 200, headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
     const providerBlock = await collectionProviderBlock(supabase, "mpesa");
     if (providerBlock) return new Response(JSON.stringify(providerBlock.body), {
       status: providerBlock.status, headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -152,7 +158,7 @@ Deno.serve(async (req: Request) => {
 
     if (existingPending) {
       const ageMin = (Date.now() - new Date(existingPending.created_at).getTime()) / 60000;
-      if (ageMin < 3) {
+      if (ageMin < 3 || (await supabase.from("platform_payment_provider_settings").select("paystack_enabled").eq("id",true).single()).data?.paystack_enabled !== true) {
         return new Response(
           JSON.stringify({
             error: "You have a pending M-Pesa payment. Please complete or cancel it before starting a new one.",
@@ -188,6 +194,10 @@ Deno.serve(async (req: Request) => {
 
     if (paymentErr) {
       console.error("[process-payment] Failed to create payment:", paymentErr.message);
+      if (["P0001","22023","23505"].includes(paymentErr.code)) {
+        const latest=await recoverSubscriptionSwitch(supabase,orgId,Deno.env.get("PAYSTACK_SECRET_KEY"));
+        return new Response(JSON.stringify(latest.status==="READY"?checking():latest),{status:latest.status==="COMPLETED"?200:409,headers:{...corsHeaders,"Content-Type":"application/json"}});
+      }
       return new Response(
         JSON.stringify({ error: "Failed to initiate payment" }),
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
@@ -276,7 +286,14 @@ Deno.serve(async (req: Request) => {
     if (callbackSecret) callback.searchParams.set("token", callbackSecret);
     const callbackUrl = callback.toString();
 
-    console.log("[process-payment] Sending STK Push for payment", payment.id, "to", formattedPhone);
+    // Re-read after OAuth and immediately before sending the new STK. A
+    // concurrent Paystack callback may have settled the previous attempt.
+    const beforeStk = await recoverSubscriptionSwitch(supabase, orgId, Deno.env.get("PAYSTACK_SECRET_KEY"));
+    if (beforeStk.status !== "READY") {
+      await supabase.from("payments").update({status:"FAILED",failure_reason:"New collection not sent: previous payment awaiting confirmation",updated_at:new Date().toISOString()}).eq("id",payment.id).eq("status","PENDING");
+      return new Response(JSON.stringify(beforeStk), {status:beforeStk.status==="COMPLETED"?200:409,headers:{...corsHeaders,"Content-Type":"application/json"}});
+    }
+    console.log("[process-payment] Sending STK Push for payment", payment.id);
 
     const stkRes = await fetch(stkUrl, {
       method: "POST",
@@ -351,7 +368,7 @@ Deno.serve(async (req: Request) => {
       );
     }
   } catch (err) {
-    console.error("[process-payment] Error:", err.message);
+    console.error("[process-payment] Error:", (err as Error).message);
     return new Response(
       JSON.stringify({ error: "An unexpected error occurred. Please try again." }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },

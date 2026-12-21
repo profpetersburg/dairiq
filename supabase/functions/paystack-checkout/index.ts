@@ -94,10 +94,17 @@ Deno.serve(async (req: Request) => {
       );
     }
 
+    const paymentId = crypto.randomUUID();
+    const reference = `dairiq_${paymentId}_${Date.now()}`;
+    // Persist the reference before contacting Paystack so a lost response or
+    // an early webhook is still recoverable from a fresh session.
     // Create pending payment record
     const { data: payment, error: paymentErr } = await supabase
       .from("payments")
       .insert({
+        id: paymentId,
+        paystack_reference: reference,
+        provider_ref: reference,
         org_id: orgId,
         user_id: user.id,
         amount: verifiedAmount,
@@ -138,9 +145,6 @@ Deno.serve(async (req: Request) => {
     // Paystack requires amounts in the smallest currency unit (kobo for NGN, cents for others).
     // Most currencies have 2 decimal places (multiply by 100).
     const paystackAmount = Math.round(verifiedAmount * 100);
-
-    // Generate a unique reference
-    const reference = `dairiq_${payment.id}_${Date.now()}`;
 
     const { data: org } = await supabase
       .from("organisations")
@@ -186,13 +190,12 @@ Deno.serve(async (req: Request) => {
     if (!checkoutResponse.ok || !checkoutData.status) {
       console.error("[paystack-checkout] Paystack error:", JSON.stringify(checkoutData));
       await supabase.from("payments").update({
-        status: "FAILED",
-        failure_reason: checkoutData.message || "Paystack initialization failed",
+        failure_reason: "Paystack initialization response not confirmed; check previous payment before retrying",
         updated_at: new Date().toISOString(),
-      }).eq("id", payment.id);
+      }).eq("id", payment.id).eq("status","PENDING");
 
       return new Response(
-        JSON.stringify({ error: checkoutData.message || "Failed to initialize payment" }),
+        JSON.stringify({ status:"PREVIOUS_PAYMENT_CHECKING", message:"We’re checking your previous payment" }),
         { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
     }
@@ -218,7 +221,7 @@ Deno.serve(async (req: Request) => {
       { headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
   } catch (err) {
-    console.error("[paystack-checkout] Error:", err.message);
+    console.error("[paystack-checkout] Error:", (err as Error).message);
     return new Response(
       JSON.stringify({ error: "An unexpected error occurred. Please try again." }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
