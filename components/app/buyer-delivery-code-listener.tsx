@@ -23,7 +23,7 @@ export function BuyerDeliveryCodeListener({ userId }: { userId: string }) {
   const [dismissed, setDismissed] = useState<Set<string>>(new Set());
   const delivery = codes.find(c => !dismissed.has(c.assignment_id));
   const dismiss = () => {
-    if (delivery) setDismissed(previous => new Set([...previous, delivery.assignment_id]));
+    if (delivery) setDismissed(previous => new Set([...Array.from(previous), delivery.assignment_id]));
   };
   if (!delivery) return null;
   return <Dialog open onOpenChange={open => { if (!open) dismiss(); }}>
