@@ -112,7 +112,7 @@ Deno.serve(async (req: Request) => {
     }
 
     // Reuse any pending attempt so a retry does not create a second payable record.
-    const { data: existing } = await admin
+    const { data: existing, error: existingError } = await admin
       .from("marketplace_payments")
       .select("id, status, provider_checkout_id, created_at")
       .eq("order_id", orderId)
@@ -121,6 +121,8 @@ Deno.serve(async (req: Request) => {
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle();
+
+    if (existingError) return json(checking(), 503);
 
     let paymentId: string;
     if (existing) {
@@ -160,8 +162,21 @@ Deno.serve(async (req: Request) => {
         return json(latest.status==="READY"?checking():latest,latest.status==="COMPLETED"?200:409);
       }
     } else {
-      // Deterministic key: one live attempt per order, enforced by the unique index.
-      const idempotencyKey = `mkt-order-${orderId}`;
+      // Every retry after a terminal M-Pesa attempt gets a new key. Requests
+      // racing from the same terminal attempt still share a deterministic key.
+      // During a provider switch the database also locks and rechecks the order.
+      const { data: previous, error: previousError } = await admin
+        .from("marketplace_payments")
+        .select("id")
+        .eq("order_id", orderId)
+        .eq("method", "MPESA")
+        .in("status", ["FAILED", "CANCELLED"])
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (previousError) return json(checking(), 503);
+      const idempotencyKey = previous ? `mkt-order-${orderId}-retry-${previous.id}` : `mkt-order-${orderId}`;
       const { data: created, error: createErr } = await admin
         .from("marketplace_payments")
         .insert({
