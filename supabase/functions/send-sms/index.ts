@@ -15,7 +15,7 @@ Deno.serve(async (req: Request) => {
     return json({ error: "Missing required fields: phone_number, message" }, 400);
   }
 
-  const result = await sendProviderSms(body.phone_number, body.message, (key) => Deno.env.get(key),
+  const result = await sendProviderSms(body.phone_number, body.message, (key) => Deno.env.get(key), undefined,
     body.reference === "2fa" ? "otp" : "transactional");
   return result.ok
     ? json({ success: true, sent: true, to: result.to, provider_ref: result.ref })
