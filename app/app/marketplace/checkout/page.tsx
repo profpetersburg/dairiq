@@ -16,6 +16,7 @@ import { Badge } from '@/components/ui/badge';
 import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState } from '@/components/ui/empty-state';
 import { toast } from 'sonner';
+import { usePaymentProviders, providerEnabled, PAYMENT_METHODS_UNAVAILABLE, PAYMENT_PROVIDER_DISABLED } from '@/lib/use-payment-providers';
 import { supabase } from '@/lib/supabase';
 import { useFarm } from '@/lib/farm-context';
 import { usePreferences } from '@/lib/preferences-context';
@@ -78,18 +79,45 @@ export default function CheckoutPage() {
   const existingOrderId = searchParams.get('order');
 
   const supplierId = basket?.supplierId ?? null;
-  const [mpesaRoute, setMpesaRoute] = useState(false);
+  const { settings: paymentProviders, loading: providersLoading } = usePaymentProviders();
+  const [mpesaRoute, setMpesaRoute] = useState<boolean | null>(null);
+  const [orderRequiresPaystack, setOrderRequiresPaystack] = useState<boolean | null>(null);
+  const retryOrderId = order?.id ?? existingOrderId;
   useEffect(() => {
-    let active=true;
-    if(!supplierId){setMpesaRoute(false);return;}
-    setMpesaRoute(false);
-    void supabase.rpc('marketplace_mpesa_checkout_required',{p_supplier_id:supplierId}).then(({data,error})=>{
-      if(active&&!error)setMpesaRoute(data===true);
+    let active = true;
+    setMpesaRoute(null);
+    if (!supplierId) return;
+    void supabase.rpc('marketplace_mpesa_checkout_required', { p_supplier_id: supplierId }).then(({ data, error }) => {
+      if (active && !error) setMpesaRoute(data === true);
     });
-    return ()=>{active=false;};
-  },[supplierId]);
-  const paystackOnly=mpesaRoute&&fulfilmentMethod==='COLLECTION'&&basket?.currency==='KES';
-  useEffect(()=>{if(paystackOnly){setMethod('paystack');setUseWallet(false);}},[paystackOnly]);
+    return () => { active = false; };
+  }, [supplierId]);
+  useEffect(() => {
+    let active = true;
+    setOrderRequiresPaystack(null);
+    if (!retryOrderId) return;
+    void supabase.rpc('marketplace_order_requires_paystack', { p_order_id: retryOrderId }).then(({ data, error }) => {
+      if (active && !error) setOrderRequiresPaystack(data === true);
+    });
+    return () => { active = false; };
+  }, [retryOrderId]);
+  const basketPaystackOnly = mpesaRoute === true && fulfilmentMethod === 'COLLECTION' && basket?.currency === 'KES';
+  const paystackOnly = stage === 'form' ? basketPaystackOnly : orderRequiresPaystack === true;
+  const checkoutRouteKnown = stage === 'form' ? mpesaRoute !== null : orderRequiresPaystack !== null;
+  const directAllowed = providerEnabled(paymentProviders, 'mpesa') && checkoutRouteKnown && !paystackOnly;
+  const hostedAllowed = providerEnabled(paymentProviders, 'paystack');
+  const methodAllowed = method === 'mpesa' ? directAllowed : hostedAllowed;
+  const unavailableMessage = providersLoading ? 'Loading payment methods…'
+    : !paymentProviders ? PAYMENT_METHODS_UNAVAILABLE
+    : paystackOnly && !hostedAllowed ? 'This order requires Paystack, which is currently disabled.'
+    : !checkoutRouteKnown ? 'Checking the supplier payment route. Refresh if this does not complete.'
+    : PAYMENT_PROVIDER_DISABLED;
+  useEffect(() => {
+    if (stage === 'paying' || paying || submitting || methodAllowed) return;
+    if (directAllowed) setMethod('mpesa');
+    else if (hostedAllowed) setMethod('paystack');
+  }, [stage, paying, submitting, methodAllowed, directAllowed, hostedAllowed]);
+  useEffect(() => { if (basketPaystackOnly) setUseWallet(false); }, [basketPaystackOnly]);
 
   useEffect(() => {
     let cancelled = false;
@@ -203,7 +231,7 @@ export default function CheckoutPage() {
   const handlePlaceOrder = async () => {
     if (!basket) return;
     setError('');
-    if(paystackOnly&&method!=='paystack'){setMethod('paystack');setError('Select hosted Paystack to continue.');return;}
+    if (!checkoutRouteKnown || (amountDuePreview > 0 && !methodAllowed)) { setError(unavailableMessage); return; }
     const deliveryPhone = fulfilmentMethod === 'DELIVERY' ? normaliseContactPhone(deliveryContactPhone) : null;
     if (fulfilmentMethod === 'DELIVERY') {
       if (!address.trim()) { setError(t('mp.checkout.missingAddress')); return; }
@@ -282,6 +310,7 @@ export default function CheckoutPage() {
   };
 
   const startPaystackPayment = async (orderId: string, payWindow: Window | null) => {
+    if (!hostedAllowed) { payWindow?.close(); setPayMessage(unavailableMessage); return; }
     setPaying(true);
     setPayMessage('');
     setCheckoutUrl(null);
@@ -336,6 +365,7 @@ export default function CheckoutPage() {
   };
 
   const initiatePayment = async (orderId: string) => {
+    if (!directAllowed) { setPayMessage(unavailableMessage); return; }
     setPaying(true);
     setPayMessage('');
     try {
@@ -490,7 +520,14 @@ export default function CheckoutPage() {
               <p className="font-mono text-sm font-semibold" data-numeric>{order.order_number}</p>
             )}
 
-            {method === 'paystack' && (
+            {stage === 'placed' && !paying && (
+              <div className="flex flex-wrap justify-center gap-2">
+                {directAllowed && <Button variant={method === 'mpesa' ? 'default' : 'outline'} onClick={() => { setMethod('mpesa'); setError(''); setPayMessage(''); }}>M-Pesa</Button>}
+                {hostedAllowed && <Button variant={method === 'paystack' ? 'default' : 'outline'} onClick={() => { setMethod('paystack'); setError(''); setPayMessage(''); }}>Paystack</Button>}
+                {!directAllowed && !hostedAllowed && <p role="status" className="text-sm text-muted-foreground">{unavailableMessage}</p>}
+              </div>
+            )}
+            {method === 'paystack' && (stage === 'paying' || hostedAllowed) && (
               <div className="space-y-3 pt-2">
                 {stage === 'paying' && (
                   <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground" aria-busy="true">
@@ -523,7 +560,7 @@ export default function CheckoutPage() {
               </div>
             )}
 
-            {method === 'mpesa' && (
+            {method === 'mpesa' && (stage === 'paying' || paying || directAllowed) && (
               <div className="space-y-3 pt-2">
                 {stage === 'placed' && !paying && (
                   <div className="space-y-1.5 text-left">
@@ -766,7 +803,7 @@ export default function CheckoutPage() {
                 aria-label={t('mp.checkout.paymentTitle')}
                 className="grid grid-cols-1 gap-2 sm:grid-cols-2"
               >
-                {methodOptions.filter(option=>!paystackOnly||option.id==='paystack').map(({ id, label, icon: Icon }) => (
+                {methodOptions.filter(option => option.id === 'mpesa' ? directAllowed : hostedAllowed).map(({ id, label, icon: Icon }) => (
                   <button
                     key={id}
                     type="button"
@@ -786,13 +823,14 @@ export default function CheckoutPage() {
                 ))}
               </div>
 
-              {method === 'paystack' && (
+              {!directAllowed && !hostedAllowed && amountDuePreview > 0 && <p role="status" className="text-sm text-muted-foreground">{unavailableMessage}</p>}
+              {hostedAllowed && method === 'paystack' && (
                 <p className="text-xs text-muted-foreground">
                   {paystackOnly?'This collection order uses Paystack only. Pay by supported hosted M-PESA or card.':t('mp.checkout.paystackNote')}
                 </p>
               )}
 
-              {method === 'mpesa' && (
+              {directAllowed && method === 'mpesa' && (
                 <div className="space-y-1.5">
                   <Label htmlFor="phone">{t('mp.checkout.phone')}</Label>
                   <Input
@@ -889,7 +927,7 @@ export default function CheckoutPage() {
               <Button
                 className="w-full"
                 onClick={handlePlaceOrder}
-                disabled={submitting || (fulfilmentMethod === 'DELIVERY' && (!selectedVehicle || vehicleOptionsLoading || !routeQuote))}
+                disabled={submitting || !checkoutRouteKnown || (amountDuePreview > 0 && !methodAllowed) || (fulfilmentMethod === 'DELIVERY' && (!selectedVehicle || vehicleOptionsLoading || !routeQuote))}
               >
                 {submitting ? (
                   <>

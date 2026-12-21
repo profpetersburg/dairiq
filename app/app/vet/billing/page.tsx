@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
+import { usePaymentProviders, providerEnabled, PAYMENT_METHODS_UNAVAILABLE } from '@/lib/use-payment-providers';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth-context';
 import { usePreferences } from '@/lib/preferences-context';
@@ -71,6 +72,9 @@ function dateLabel(value: string | null) {
 }
 
 export default function VetBillingPage() {
+  const { settings: paymentProviders, loading: providersLoading } = usePaymentProviders();
+  const paystackEnabled = providerEnabled(paymentProviders, 'paystack');
+  const unavailableMessage = providersLoading ? 'Loading payment methods…' : paymentProviders ? 'Veterinary subscriptions require Paystack, which is currently disabled.' : PAYMENT_METHODS_UNAVAILABLE;
   const { user } = useAuth();
   const { t } = usePreferences();
   const [loading, setLoading] = useState(true);
@@ -220,6 +224,7 @@ export default function VetBillingPage() {
 
   const startCheckout = async () => {
     if (!canCheckout) return;
+    if (!paystackEnabled) { toast.error(unavailableMessage); return; }
     setSaving(true);
     try {
       const { data, error } = await supabase.functions.invoke('vet-subscription-checkout', {
@@ -354,10 +359,10 @@ export default function VetBillingPage() {
             <p className="text-xs text-muted-foreground">{billingCycle === 'annual' ? 'Billed annually' : 'Billed monthly'}. Prices are set by DairiQ platform administration.</p>
           </div>
 
-          <Button className="min-h-11 w-full sm:w-auto" onClick={startCheckout} disabled={saving || !canCheckout || amount <= 0}>
+          {paystackEnabled ? <Button className="min-h-11 w-full sm:w-auto" onClick={startCheckout} disabled={saving || !canCheckout || amount <= 0}>
             {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CreditCard className="mr-2 h-4 w-4" />}
             Continue to secure Paystack checkout
-          </Button>
+          </Button> : <p role="status" className="text-sm text-muted-foreground">{unavailableMessage}</p>}
           {amount <= 0 && <p className="text-xs text-muted-foreground">This subscription price has not been configured. Contact DairiQ support.</p>}
           <p className="text-xs text-muted-foreground">Your subscription activates only after the payment provider confirms the payment. Returning from checkout alone does not activate access.</p>
         </CardContent>

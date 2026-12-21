@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.58.0";
+import { collectionProviderBlock } from "../_shared/payment-provider-controls.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -95,6 +96,9 @@ Deno.serve(async (req: Request) => {
     if (String(invoice.currency).toUpperCase() !== "KES") {
       return json({ error: "M-Pesa veterinary invoices must be denominated in KES" }, 409);
     }
+
+    const providerBlock = await collectionProviderBlock(admin, "mpesa");
+    if (providerBlock) return json(providerBlock.body, providerBlock.status);
 
     const { data: existing } = await admin
       .from("vet_payment_transactions")

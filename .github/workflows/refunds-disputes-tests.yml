@@ -27,11 +27,15 @@ jobs:
         run: node --experimental-strip-types --test tests/refunds/*.test.mjs
       - name: Supplier Paystack split contract tests
         run: node --experimental-strip-types --test tests/paystack-split/*.test.mjs
+      - name: Global payment provider checks
+        run: node --experimental-strip-types --test tests/payment-providers/*.test.mjs
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.2.12
       - name: Supplier Paystack setup Edge Function typecheck
         run: deno check supabase/functions/marketplace-paystack-setup/index.ts supabase/functions/marketplace-paystack-mpesa/index.ts supabase/functions/marketplace-paystack/index.ts supabase/functions/paystack-webhook/index.ts supabase/functions/marketplace-payment/index.ts supabase/functions/marketplace-refund/index.ts
+      - name: Global payment provider Edge Function typecheck
+        run: deno check supabase/functions/_shared/payment-provider-controls.ts
       - name: TypeScript typecheck
         run: npm run typecheck
       - name: ESLint on refund feature
