@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
+import { usePaymentProviders, providerEnabled, PAYMENT_METHODS_UNAVAILABLE } from '@/lib/use-payment-providers';
 import { supabase } from '@/lib/supabase';
 import { useFarm } from '@/lib/farm-context';
 import { usePreferences } from '@/lib/preferences-context';
@@ -254,6 +255,9 @@ function StatusBadge({ status, t }: { status: string; t: (k: string) => string }
 // ---------------------------------------------------------------------------
 function DetailView({ application, farmName, onBack }: { application: InsuranceApplication; farmName: string; onBack: () => void }) {
   const { t } = usePreferences();
+  const { settings: paymentProviders, loading: providersLoading } = usePaymentProviders();
+  const mpesaEnabled = providerEnabled(paymentProviders, 'mpesa');
+  const unavailableMessage = providersLoading ? 'Loading payment methods…' : paymentProviders ? 'Insurance premium payment requires M-Pesa, which is currently disabled.' : PAYMENT_METHODS_UNAVAILABLE;
   const [app, setApp] = useState(application);
   const [quote, setQuote] = useState<InsuranceQuote | null>(null);
   const [events, setEvents] = useState<InsuranceEvent[]>([]);
@@ -359,6 +363,7 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
 
   const handlePay = async () => {
     if (!quote || !feesAccepted || !termsAccepted) return;
+    if (!mpesaEnabled) { toast.error(unavailableMessage); return; }
     setActionLoading('pay');
     try {
       await acceptAndPay(app.id, quote.total_payable || 0, feesAccepted, termsAccepted, quote.quote_reference || '');
@@ -579,7 +584,7 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
                   <Checkbox checked={termsAccepted} onCheckedChange={(v) => setTermsAccepted(!!v)} />
                   <span className="text-sm">{t('insurance.termsAccepted')}</span>
                 </label>
-                <p className="text-xs text-muted-foreground flex items-center gap-1">
+                {mpesaEnabled ? <><p className="text-xs text-muted-foreground flex items-center gap-1">
                   <Phone className="h-3 w-3" />
                   {t('insurance.mpesaPrompt')}
                 </p>
@@ -590,7 +595,7 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
                 >
                   {actionLoading === 'pay' ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : <CheckCircle2 className="h-4 w-4 mr-1.5" />}
                   {actionLoading === 'pay' ? t('insurance.accepting') : t('insurance.acceptAndPay')}
-                </Button>
+                </Button></> : <p role="status" className="text-sm text-muted-foreground">{unavailableMessage}</p>}
               </>
             )}
           </CardContent>

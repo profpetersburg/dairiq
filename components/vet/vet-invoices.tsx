@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { usePaymentProviders, providerEnabled, PAYMENT_METHODS_UNAVAILABLE, PAYMENT_PROVIDER_DISABLED } from '@/lib/use-payment-providers';
 import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
 
@@ -23,6 +24,10 @@ function money(amount: number, currency: string) {
 }
 
 export function VetInvoicesSection({ farmId }: { farmId: string }) {
+  const { settings: paymentProviders } = usePaymentProviders();
+  const mpesaEnabled = providerEnabled(paymentProviders, 'mpesa');
+  const paystackEnabled = providerEnabled(paymentProviders, 'paystack');
+  const unavailableMessage = paymentProviders ? PAYMENT_PROVIDER_DISABLED : PAYMENT_METHODS_UNAVAILABLE;
   const [invoices, setInvoices] = useState<VetInvoice[]>([]);
   const [phone, setPhone] = useState('');
   const [loading, setLoading] = useState(true);
@@ -128,6 +133,7 @@ export function VetInvoicesSection({ farmId }: { farmId: string }) {
   }, [pendingInvoiceIds, load]);
 
   const startPaystack = async (invoiceId: string) => {
+    if (!paystackEnabled) { toast.error(unavailableMessage); return; }
     setBusyInvoice(invoiceId);
     try {
       const { data, error } = await supabase.functions.invoke('vet-paystack-checkout', { body: { invoiceId } });
@@ -146,6 +152,7 @@ export function VetInvoicesSection({ farmId }: { farmId: string }) {
   };
 
   const startMpesa = async (invoiceId: string) => {
+    if (!mpesaEnabled) { toast.error(unavailableMessage); return; }
     if (!phone.trim()) { toast.error('Enter the Safaricom number to receive the M-Pesa prompt'); return; }
     setBusyInvoice(invoiceId);
     try {
@@ -169,15 +176,15 @@ export function VetInvoicesSection({ farmId }: { farmId: string }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div><h2 className="text-lg font-semibold">Veterinary invoices</h2><p className="text-sm text-muted-foreground">Pay securely through Paystack using M-Pesa or a bank card, or use the separate direct M-Pesa option.</p></div>
+        <div><h2 className="text-lg font-semibold">Veterinary invoices</h2><p className="text-sm text-muted-foreground">{paystackEnabled && mpesaEnabled ? 'Pay with Paystack (M-Pesa or card) or direct M-Pesa.' : paystackEnabled ? 'Pay securely with Paystack (M-Pesa or card).' : mpesaEnabled ? 'Pay using direct M-Pesa.' : unavailableMessage}</p></div>
         <Button variant="outline" size="sm" onClick={() => void load()} disabled={loading}>{loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}Refresh</Button>
       </div>
 
-      <Card><CardContent className="space-y-2 p-4">
+      {mpesaEnabled && <Card><CardContent className="space-y-2 p-4">
         <Label htmlFor="vet-invoice-mpesa-phone">Safaricom number for M-Pesa</Label>
         <Input id="vet-invoice-mpesa-phone" inputMode="tel" autoComplete="tel" placeholder="0712345678" value={phone} onChange={(event) => setPhone(event.target.value)} />
-        <p className="text-xs text-muted-foreground">Only used when you choose Pay by M-Pesa. Paystack will request your M-Pesa number inside its secure checkout when you select M-Pesa. This field is only for the separate direct M-Pesa option.</p>
-      </CardContent></Card>
+        <p className="text-xs text-muted-foreground">Only used for direct M-Pesa payments.</p>
+      </CardContent></Card>}
 
       {loading ? <div className="flex justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
       : invoices.length === 0 ? <Card><CardContent className="py-10 text-center text-sm text-muted-foreground">There are no veterinary invoices for this farm yet.</CardContent></Card>
@@ -195,10 +202,11 @@ export function VetInvoicesSection({ farmId }: { farmId: string }) {
             <tbody>{(invoice.vet_consultation_invoice_items ?? []).map((item) => <tr key={item.line_number} className="border-b last:border-0"><td className="py-2">{item.description}</td><td className="py-2 text-right">{item.quantity}</td><td className="py-2 text-right">{money(Number(item.unit_price), invoice.currency)}</td><td className="py-2 text-right">{money(Number(item.line_total), invoice.currency)}</td></tr>)}</tbody>
             <tfoot><tr><td colSpan={3} className="py-2 text-right font-semibold">Total due</td><td className="py-2 text-right font-bold">{money(Number(invoice.gross_amount), invoice.currency)}</td></tr></tfoot>
           </table></div>
-          {pending && <p className="text-xs text-muted-foreground">A previous payment attempt has not yet been confirmed. You can retry Paystack: DairiQ will first verify the previous attempt and only start a new checkout if Paystack confirms it failed or was abandoned.</p>}
+          {pending && <p className="text-xs text-muted-foreground">{paystackEnabled ? 'A previous payment attempt has not yet been confirmed. DairiQ will verify the previous attempt before starting another Paystack checkout.' : 'A previous payment is still being confirmed. Refresh the invoice before attempting another payment.'}</p>}
+          {payable && !pending && !paystackEnabled && !(mpesaEnabled && invoice.currency.toUpperCase() === 'KES') && <p role="status" className="text-sm text-muted-foreground">{unavailableMessage}</p>}
           <div className="flex flex-wrap gap-2">
-            {payable && <><Button onClick={() => void startPaystack(invoice.id)} disabled={busyInvoice === invoice.id}>{busyInvoice === invoice.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CreditCard className="mr-2 h-4 w-4" />}{pending ? 'Retry Paystack · M-Pesa or Card' : 'Pay with Paystack · M-Pesa or Card'}</Button>
-              {!pending && invoice.currency.toUpperCase() === 'KES' && <Button variant="outline" onClick={() => void startMpesa(invoice.id)} disabled={busyInvoice === invoice.id}>{busyInvoice === invoice.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Smartphone className="mr-2 h-4 w-4" />}Pay by M-Pesa</Button>}</>}
+            {payable && <>{paystackEnabled && <Button onClick={() => void startPaystack(invoice.id)} disabled={busyInvoice === invoice.id}>{busyInvoice === invoice.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CreditCard className="mr-2 h-4 w-4" />}{pending ? 'Retry Paystack · M-Pesa or Card' : 'Pay with Paystack · M-Pesa or Card'}</Button>}
+              {mpesaEnabled && !pending && invoice.currency.toUpperCase() === 'KES' && <Button variant="outline" onClick={() => void startMpesa(invoice.id)} disabled={busyInvoice === invoice.id}>{busyInvoice === invoice.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Smartphone className="mr-2 h-4 w-4" />}Pay by M-Pesa</Button>}</>}
             <Button variant="outline" size="sm" onClick={() => window.print()}><Printer className="mr-2 h-4 w-4" />Print / Save PDF</Button>
             <Button variant="outline" size="sm" onClick={() => window.open(`https://wa.me/?text=${encodeURIComponent(shareText(invoice))}`, '_blank', 'noopener,noreferrer')}><MessageCircle className="mr-2 h-4 w-4" />Share invoice</Button>
           </div>

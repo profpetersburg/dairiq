@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.58.0";
+import { collectionProviderBlock } from "../_shared/payment-provider-controls.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -47,6 +48,8 @@ Deno.serve(async (req: Request) => {
     if (authError || !user) return json({ error: "Invalid or expired session" }, 401);
 
     const admin = createClient(supabaseUrl, serviceKey);
+    const providerBlock = await collectionProviderBlock(admin, "paystack");
+    if (providerBlock) return json(providerBlock.body, providerBlock.status);
     let accountQuery = admin.from("vet_billing_accounts").select("id, account_type, owner_user_id, clinic_id, status");
     let account;
     if (accountType === "INDIVIDUAL") {
