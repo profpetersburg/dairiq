@@ -61,6 +61,7 @@ export default function SettingsPage() {
   const [payLoading, setPayLoading] = useState(false);
   const [payMessage, setPayMessage] = useState('');
   const [payError, setPayError] = useState('');
+  const [recoveryChecking, setRecoveryChecking] = useState(false);
   const [payStatus, setPayStatus] = useState<'idle' | 'pending' | 'success' | 'failed'>('idle');
   const { settings: paymentProviders, loading: providersLoading } = usePaymentProviders();
   const mpesaEnabled = providerEnabled(paymentProviders, 'mpesa');
@@ -167,6 +168,7 @@ export default function SettingsPage() {
       const result = await response.json();
 
       if (result.status === 'COMPLETED') {
+        setRecoveryChecking(false);
         setPayStatus('success');
         setPayMessage(t('settings.err.paymentSuccess'));
         setPayLoading(false);
@@ -178,6 +180,7 @@ export default function SettingsPage() {
         await refreshFarms();
         await fetchPaymentHistory();
       } else if (result.status === 'FAILED') {
+        setRecoveryChecking(false);
         setPayStatus('failed');
         setPayError(t('settings.err.paymentNotCompleted'));
         setPayLoading(false);
@@ -187,8 +190,8 @@ export default function SettingsPage() {
         paystackVerifyTimer.current = setTimeout(() => verifyPaystackPayment(reference, paymentId), 3000);
       }
     } catch {
-      setPayStatus('failed');
-      setPayError(t('settings.err.paymentNotCompleted'));
+      setRecoveryChecking(true);
+      setPayMessage('We’re checking your previous payment');
       setPayLoading(false);
     }
   }, [organisation, farm, fetchPaymentHistory, refreshFarms, t]);
@@ -351,8 +354,59 @@ export default function SettingsPage() {
     router.push('/');
   };
 
+  const applyPreviousPaymentResult = async (result: { status?: string; message?: string }, orgId: string) => {
+    if (result.status === 'PREVIOUS_PAYMENT_CHECKING') {
+      setRecoveryChecking(true); setPayStatus('idle'); setPayError(''); setPayMessage('We’re checking your previous payment');
+      return true;
+    }
+    if (result.status === 'COMPLETED') {
+      setRecoveryChecking(false); setPayStatus('success'); setPayError(''); setPayMessage(result.message || 'Your previous payment was confirmed. No new payment was started.');
+      setActivePaymentId(null); setPaystackCheckoutUrl(null);
+      if (paystackVerifyTimer.current) clearTimeout(paystackVerifyTimer.current);
+      const { data } = await supabase.from('org_subscriptions').select('*, subscription_plans!org_subscriptions_plan_id_fkey(*)').eq('org_id', orgId).maybeSingle();
+      if (data) setSubscription(data);
+      await refreshFarms(); await fetchPaymentHistory();
+      return true;
+    }
+    return false;
+  };
+
+  // This action is verification-only: it cannot initiate an STK request,
+  // even when the previous Paystack attempt is confirmed abandoned.
+  const checkPreviousPayment = async () => {
+    const orgId = organisation?.id || farm?.org_id || farms.find(f => f.org_id)?.org_id;
+    if (!orgId || payLoading) return;
+    setPayLoading(true);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const response = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL || ''}/functions/v1/process-payment`, {
+        method: 'POST', headers: {'Content-Type':'application/json', Authorization:`Bearer ${session?.access_token || ''}`, apikey:process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ''},
+        body: JSON.stringify({ action:'check_previous', orgId }),
+      });
+      const result = await response.json();
+      if (await applyPreviousPaymentResult(result,orgId)) return;
+      if (response.ok && result.status === 'READY') {
+        setRecoveryChecking(false); setPayStatus('idle'); setPayError(''); setActivePaymentId(null); setPaystackCheckoutUrl(null);
+        if (paystackVerifyTimer.current) clearTimeout(paystackVerifyTimer.current);
+        setPayMessage('Your previous payment did not complete. You can now retry with M-Pesa.');
+        await fetchPaymentHistory();
+      } else {
+        setRecoveryChecking(true); setPayMessage('We’re checking your previous payment');
+      }
+    } catch {
+      setRecoveryChecking(true); setPayMessage('We’re checking your previous payment');
+    } finally { setPayLoading(false); }
+  };
+  const previousPaymentNotice = (recoveryChecking || (!paystackEnabled && payStatus==='pending' && paymentMethod!=='mpesa')) && (
+    <div role="status" className="rounded-lg border border-border bg-muted/50 p-3 space-y-2">
+      <p className="text-sm font-medium">We’re checking your previous payment</p>
+      <p className="text-xs text-muted-foreground">Please wait for confirmation before starting another payment.</p>
+      <Button variant="outline" size="sm" disabled={payLoading} onClick={() => void checkPreviousPayment()}>{payLoading && <Loader2 className="mr-1 h-4 w-4 animate-spin"/>}Check status</Button>
+    </div>
+  );
+
   const handlePayment = async () => {
-    if (!selectedPlan || payLoading || payStatus === 'pending') return;
+    if (!selectedPlan || payLoading || payStatus === 'pending' || recoveryChecking) return;
     const orgId = organisation?.id || farm?.org_id || farms.find((f) => f.org_id)?.org_id;
     if (!orgId) return;
     const plan = plans.find((p) => p.id === selectedPlan);
@@ -423,6 +477,7 @@ export default function SettingsPage() {
           body: JSON.stringify({ orgId, planId: selectedPlan, billingCycle, callbackUrl }),
         });
         const result = await response.json();
+        if (await applyPreviousPaymentResult(result, orgId)) { setPayLoading(false); return; }
         if (result.error) {
           setPayError(result.error);
           setPayStatus('failed');
@@ -480,6 +535,7 @@ export default function SettingsPage() {
         }),
       });
       const result = await response.json();
+      if (await applyPreviousPaymentResult(result, orgId)) { setPayLoading(false); return; }
       if (result.error) {
         setPayError(result.error);
         setPayStatus('failed');
@@ -968,7 +1024,7 @@ export default function SettingsPage() {
                         {mpesaEnabled && paymentMethod === 'mpesa' && <><Label htmlFor="upgrade-payment-phone">M-Pesa phone</Label><Input id="upgrade-payment-phone" value={phone} onChange={e => setPhone(e.target.value)} placeholder="0712345678"/></>}
                         {!paymentProviders && <p role="status" className="text-sm text-muted-foreground">{providersLoading ? 'Loading payment methods…' : PAYMENT_METHODS_UNAVAILABLE}</p>}
                       </div>}
-                      <Button className="w-full" disabled={planChangeLoading || payLoading || payStatus === 'pending'} onClick={async () => {
+                      <Button className="w-full" disabled={planChangeLoading || payLoading || payStatus === 'pending' || recoveryChecking} onClick={async () => {
                         const orgId = organisation?.id || farm?.org_id || farms.find((f) => f.org_id)?.org_id;
                         const target = plans.find((p) => p.id === selectedPlan);
                         const current = subscription.subscription_plans;
@@ -1022,6 +1078,7 @@ export default function SettingsPage() {
                       </Button>
                     </>
                   )}
+                  {previousPaymentNotice}
                   {payStatus === 'pending' && <div className="space-y-2 text-sm text-muted-foreground"><p>Payment is awaiting confirmation.</p>{paystackCheckoutUrl && <a className="underline" href={paystackCheckoutUrl} target="_blank" rel="noreferrer">Open existing checkout</a>}</div>}
                   {payError && <p role="alert" className="text-sm text-destructive">{payError}</p>}
                   {payMessage && <p role="status" className="text-sm text-muted-foreground">{payMessage}</p>}
@@ -1209,6 +1266,7 @@ export default function SettingsPage() {
                         );
                       })()}
 
+                      {previousPaymentNotice}
                       {/* Payment status indicator */}
                       {payStatus === 'pending' && (
                         <div className="rounded-lg border border-warning/20 bg-warning/5 p-3">
@@ -1265,7 +1323,7 @@ export default function SettingsPage() {
                       {payStatus === 'idle' && payError && <p className="text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2">{payError}</p>}
                       {payStatus === 'idle' && payMessage && <p className="text-sm text-success bg-success/10 rounded-lg px-3 py-2">{payMessage}</p>}
 
-                      <Button onClick={handlePayment} disabled={payLoading || payStatus === 'pending' || (!selectedPlan) || (paidPlanSelected && !selectedProviderEnabled)} className="w-full">
+                      <Button onClick={handlePayment} disabled={payLoading || payStatus === 'pending' || recoveryChecking || (!selectedPlan) || (paidPlanSelected && !selectedProviderEnabled)} className="w-full">
                         {payLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : (
                           (() => {
                             const plan = plans.find((p) => p.id === selectedPlan);

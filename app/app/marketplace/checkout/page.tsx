@@ -68,6 +68,7 @@ export default function CheckoutPage() {
   const [submitting, setSubmitting] = useState(false);
   const [paying, setPaying] = useState(false);
   const [order, setOrder] = useState<MarketplaceOrder | null>(null);
+  const [recoveryChecking,setRecoveryChecking]=useState(false);
   const [payMessage, setPayMessage] = useState('');
   const [walletBalance, setWalletBalance] = useState(0);
   const [walletLoading, setWalletLoading] = useState(true);
@@ -329,6 +330,13 @@ export default function CheckoutPage() {
         }),
       });
       const result = await res.json();
+      if (result.status === 'PREVIOUS_PAYMENT_CHECKING' || result.status === 'COMPLETED') {
+        payWindow?.close();
+        setPaying(false);
+        if (result.status === 'COMPLETED') {setRecoveryChecking(false);router.push(`/app/marketplace/orders/${orderId}`);}
+        else {setRecoveryChecking(true);setPayMessage('We’re checking your previous payment');setStage('placed');}
+        return;
+      }
       if (typeof result?.url !== 'string' || !result.url.startsWith('https://')) {
         payWindow?.close();
         setPayMessage(result?.error || t('mp.checkout.payFailed'));
@@ -365,16 +373,10 @@ export default function CheckoutPage() {
   };
 
   const initiatePayment = async (orderId: string) => {
-    if (!directAllowed) { setPayMessage(unavailableMessage); return; }
+    if (!directAllowed || recoveryChecking) { setPayMessage(recoveryChecking?'We’re checking your previous payment':unavailableMessage); return; }
     setPaying(true);
     setPayMessage('');
     try {
-      // Reconcile any stale pending payments for this order before retrying
-      await supabase.rpc('reconcile_stale_marketplace_payments', {
-        p_stale_minutes: 5,
-        p_order_id: orderId,
-      });
-
       const { data: session } = await supabase.auth.getSession();
       const token = session?.session?.access_token;
       if (!token) {
@@ -392,7 +394,13 @@ export default function CheckoutPage() {
         body: JSON.stringify({ orderId, phone }),
       });
       const result = await res.json();
-      if (result?.status === 'STK_SENT') {
+      if (result?.status === 'COMPLETED') {
+        setRecoveryChecking(false);
+        toast.success('Your previous payment was confirmed. No new payment was started.');
+        router.push(`/app/marketplace/orders/${orderId}`);
+      } else if (result?.status === 'PREVIOUS_PAYMENT_CHECKING') {
+        setRecoveryChecking(true); setPayMessage('We’re checking your previous payment'); setStage('placed');
+      } else if (result?.status === 'STK_SENT') {
         setStage('paying');
         setPayMessage(result.message ?? t('mp.checkout.paySent'));
         pollPayment(orderId);
@@ -400,9 +408,33 @@ export default function CheckoutPage() {
         setPayMessage(result?.message || result?.error || t('mp.checkout.payFailed'));
       }
     } catch {
-      setPayMessage(t('mp.checkout.payFailed'));
+      setRecoveryChecking(true); setPayMessage('We’re checking your previous payment');
     }
     setPaying(false);
+  };
+
+  const checkPreviousPayment = async () => {
+    if (!order || paying) return;
+    setPaying(true);
+    try {
+      const {data:session}=await supabase.auth.getSession();
+      const token=session?.session?.access_token;
+      if(!token)throw new Error('No session');
+      // Split-settlement orders must continue through their original verification route.
+      const result=paystackOnly ? {status:await verifyPaystack(order.id)} : await (await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/marketplace-payment`, {
+        method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},
+        body:JSON.stringify({action:'check_previous',orderId:order.id}),
+      })).json();
+      if(result.status==='COMPLETED'||result.status==='PAID'||result.status==='CANCELLED'){
+        setRecoveryChecking(false);router.push(`/app/marketplace/orders/${order.id}`);
+      } else if(result.status==='READY'||result.status==='FAILED'){
+        setRecoveryChecking(false);setStage('placed');setPayMessage(paystackOnly?'The order requires Paystack.':'Your previous payment did not complete. You can now retry with M-Pesa.');
+        if(pollRef.current)clearInterval(pollRef.current);pollRef.current=null;
+      } else {
+        setRecoveryChecking(true);setPayMessage('We’re checking your previous payment');
+      }
+    } catch { setRecoveryChecking(true);setPayMessage('We’re checking your previous payment'); }
+    finally {setPaying(false);}
   };
 
   const pollPayment = useCallback((orderId: string, provider: 'mpesa' | 'paystack' = 'mpesa') => {
@@ -430,6 +462,7 @@ export default function CheckoutPage() {
           if (pollRef.current) clearInterval(pollRef.current);
           pollRef.current = null;
           setStage('placed');
+          setRecoveryChecking(status!=='FAILED');
           setPayMessage(status === 'FAILED' ? t('mp.checkout.payFailed') : t('mp.checkout.cardTimeout'));
         }
         return;
@@ -520,9 +553,15 @@ export default function CheckoutPage() {
               <p className="font-mono text-sm font-semibold" data-numeric>{order.order_number}</p>
             )}
 
+            {(recoveryChecking || (stage==='paying' && method==='paystack' && !hostedAllowed)) && (
+              <div role="status" className="space-y-2 rounded-tile border border-border bg-muted/50 p-3">
+                <p className="text-sm font-medium">We’re checking your previous payment</p>
+                <Button variant="outline" disabled={paying} onClick={()=>void checkPreviousPayment()}>Check status</Button>
+              </div>
+            )}
             {stage === 'placed' && !paying && (
               <div className="flex flex-wrap justify-center gap-2">
-                {directAllowed && <Button variant={method === 'mpesa' ? 'default' : 'outline'} onClick={() => { setMethod('mpesa'); setError(''); setPayMessage(''); }}>M-Pesa</Button>}
+                {directAllowed && <Button variant={method === 'mpesa' ? 'default' : 'outline'} onClick={() => { setMethod('mpesa'); setError(''); if(!recoveryChecking)setPayMessage(''); }}>M-Pesa</Button>}
                 {hostedAllowed && <Button variant={method === 'paystack' ? 'default' : 'outline'} onClick={() => { setMethod('paystack'); setError(''); setPayMessage(''); }}>Paystack</Button>}
                 {!directAllowed && !hostedAllowed && <p role="status" className="text-sm text-muted-foreground">{unavailableMessage}</p>}
               </div>
@@ -546,7 +585,7 @@ export default function CheckoutPage() {
                 )}
                 {stage === 'placed' && (
                   <Button
-                    disabled={paying}
+                    disabled={paying || recoveryChecking}
                     onClick={() => order && startPaystackPayment(order.id, window.open('', '_blank'))}
                   >
                     {paying ? (
@@ -591,6 +630,7 @@ export default function CheckoutPage() {
                 )}
                 {stage === 'placed' && !paying && (
                   <Button
+                    disabled={recoveryChecking}
                     onClick={() => {
                       if (!phone.trim()) {
                         setError(t('mp.checkout.missingPhone'));
