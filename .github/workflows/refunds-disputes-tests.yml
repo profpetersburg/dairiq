@@ -29,6 +29,8 @@ jobs:
         run: node --experimental-strip-types --test tests/paystack-split/*.test.mjs
       - name: Buyer delivery code and sound regression tests
         run: node --experimental-strip-types --test tests/driver/journey.test.mjs tests/workspace/buyer-delivery-sound.test.mjs
+      - name: Global payment provider checks
+        run: node --experimental-strip-types --test tests/payment-providers/*.test.mjs
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.2.12
@@ -36,6 +38,8 @@ jobs:
         run: deno check supabase/functions/marketplace-paystack-setup/index.ts supabase/functions/marketplace-paystack-mpesa/index.ts supabase/functions/marketplace-paystack/index.ts supabase/functions/paystack-webhook/index.ts supabase/functions/marketplace-payment/index.ts supabase/functions/marketplace-refund/index.ts
       - name: Marketplace notification worker typecheck
         run: deno check supabase/functions/marketplace-notifications/index.ts
+      - name: Global payment provider Edge Function typecheck
+        run: deno check supabase/functions/_shared/payment-provider-controls.ts
       - name: TypeScript typecheck
         run: npm run typecheck
       - name: ESLint on refund feature

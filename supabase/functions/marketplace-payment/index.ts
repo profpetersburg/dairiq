@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.58.0";
+import { collectionProviderBlock } from "../_shared/payment-provider-controls.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -85,6 +86,9 @@ Deno.serve(async (req: Request) => {
         409,
       );
     }
+
+    const providerBlock = await collectionProviderBlock(admin, "mpesa");
+    if (providerBlock) return json(providerBlock.body, providerBlock.status);
 
     const { data: split, error: splitError } = await admin.from("marketplace_paystack_split_ledger")
       .select("order_id").eq("order_id", orderId).maybeSingle();

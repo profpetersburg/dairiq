@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.58.0";
+import { collectionProviderBlock } from "../_shared/payment-provider-controls.ts";
 
 import { eligibleForSplit, initializeSplit, initializeMpesaCheckout, mpesaRouteSelected, lookupSplit, splitEnabled, supplierSplitSelected, verifySplitPayment } from "../_shared/marketplace-paystack-split.ts";
 
@@ -62,6 +63,13 @@ Deno.serve(async (req: Request) => {
       .maybeSingle();
     if (!order) return json({ error: "Order not found" }, 404);
     if (order.buyer_user_id !== user.id) return json({ error: "This order does not belong to you" }, 403);
+
+    // Verification must continue after a provider is disabled. Only new starts
+    // are gated, including bank splits and the hosted M-Pesa withdrawal pilot.
+    if (action === "initialize") {
+      const providerBlock = await collectionProviderBlock(admin, "paystack");
+      if (providerBlock) return json(providerBlock.body, providerBlock.status);
+    }
 
     const split = await lookupSplit(admin, "order_id", orderId);
     if (action === "verify" && split) {
