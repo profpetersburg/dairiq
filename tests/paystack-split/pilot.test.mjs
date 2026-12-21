@@ -36,7 +36,10 @@ test('strict staging-only test secret guard reuses the existing Edge Function se
   const old = globalThis.Deno;
   try {
     const env = { SUPABASE_URL: 'https://qggzkwovufvxcqyuxzla.supabase.co', PAYSTACK_SECRET_KEY: 'sk_test_existing' };
-    globalThis.Deno = { env: { get: k => env[k] } };
+    globalThis.Deno = { env: { get: k => {
+      assert.ok(["SUPABASE_URL", "PAYSTACK_SECRET_KEY"].includes(k), "no separate credential lookup");
+      return env[k];
+    } } };
     assert.equal(splitTestSecret(), 'sk_test_existing');
     env.PAYSTACK_SECRET_KEY = 'sk_live_fake';
     assert.equal(splitTestSecret(), null);
@@ -45,16 +48,7 @@ test('strict staging-only test secret guard reuses the existing Edge Function se
     delete env.PAYSTACK_SECRET_KEY;
     assert.equal(splitTestSecret(), null);
     env.PAYSTACK_SECRET_KEY = 'sk_test_existing';
-    env.PAYSTACK_SPLIT_TEST_SECRET_KEY = 'sk_test_explicit';
-    assert.equal(splitTestSecret(), 'sk_test_explicit');
-    env.PAYSTACK_SPLIT_TEST_SECRET_KEY = 'sk_live_fake';
-    assert.equal(splitTestSecret(), null);
-    env.PAYSTACK_SPLIT_TEST_SECRET_KEY = '';
-    assert.equal(splitTestSecret(), null);
-    env.PAYSTACK_SPLIT_TEST_SECRET_KEY = 'sk_test_explicit';
     env.SUPABASE_URL = 'https://not-staging.supabase.co';
-    assert.equal(splitTestSecret(), null);
-    delete env.PAYSTACK_SPLIT_TEST_SECRET_KEY;
     assert.equal(splitTestSecret(), null);
     delete env.SUPABASE_URL;
     assert.equal(splitTestSecret(), null);
@@ -107,8 +101,11 @@ test('production webhook accepts existing signatures for bank splits and rejects
 test('production bank split uses only the existing live Paystack secret and canonical callback', () => {
   const old = globalThis.Deno;
   try {
-    const env = { SUPABASE_URL:'https://jnfnoaiacssshqjvzuag.supabase.co', PAYSTACK_SECRET_KEY:'sk_live_synthetic', PAYSTACK_SPLIT_TEST_SECRET_KEY:'sk_test_synthetic' };
-    globalThis.Deno = { env:{get:k=>env[k]} };
+    const env = { SUPABASE_URL:'https://jnfnoaiacssshqjvzuag.supabase.co', PAYSTACK_SECRET_KEY:'sk_live_synthetic' };
+    globalThis.Deno = { env:{get:k=>{
+      assert.ok(["SUPABASE_URL", "PAYSTACK_SECRET_KEY"].includes(k), "production must use only the existing Paystack key");
+      return env[k];
+    }} };
     assert.deepEqual(bankSplitContext(), {domain:'live',callbackOrigin:'https://dairiq.com',secret:'sk_live_synthetic'});
     assert.equal(splitTestSecret(),null);
     env.PAYSTACK_SECRET_KEY='sk_test_synthetic';
@@ -118,6 +115,10 @@ test('production bank split uses only the existing live Paystack secret and cano
     env.SUPABASE_URL='https://unknown.supabase.co';
     assert.equal(bankSplitContext(),null);
     env.SUPABASE_URL='https://qggzkwovufvxcqyuxzla.supabase.co';
+    assert.equal(bankSplitContext(),null);
+    env.PAYSTACK_SECRET_KEY='sk_live_synthetic';
+    assert.equal(bankSplitContext(),null);
+    env.PAYSTACK_SECRET_KEY='sk_test_synthetic';
     assert.equal(bankSplitContext().domain,'test');
   } finally { globalThis.Deno=old; }
 });

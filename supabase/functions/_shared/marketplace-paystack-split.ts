@@ -15,7 +15,8 @@ export function bankSplitEnvironment(): {domain: PaystackDomain; callbackOrigin:
 export function bankSplitContext(): {domain: PaystackDomain; callbackOrigin: string; secret: string} | null {
   const environment = bankSplitEnvironment();
   if (!environment) return null;
-  const secret = environment.domain === "test" ? splitTestSecret() : Deno.env.get("PAYSTACK_SECRET_KEY");
+  // Use the single existing Paystack credential in the current project.
+  const secret = Deno.env.get("PAYSTACK_SECRET_KEY");
   const prefix = `sk_${environment.domain}_`;
   return secret?.startsWith(prefix) && secret.length > prefix.length ? { ...environment, secret } : null;
 }
@@ -25,11 +26,9 @@ export function isSplitStaging(): boolean {
 }
 export function splitTestSecret(): string | null {
   if (!isSplitStaging()) return null;
-  // Prefer an explicitly configured pilot key to preserve existing mappings and
-  // encryption; otherwise reuse the ordinary Paystack test secret in staging.
-  // A configured but invalid override must fail closed, not fall back.
-  const secret = Deno.env.get("PAYSTACK_SPLIT_TEST_SECRET_KEY") ??
-    Deno.env.get("PAYSTACK_SECRET_KEY");
+  // The test-only path is never enabled in production. Reuse the current
+  // project's ordinary test key and fail closed on a missing or live key.
+  const secret = Deno.env.get("PAYSTACK_SECRET_KEY");
   return secret?.startsWith("sk_test_") && secret.length > "sk_test_".length
     ? secret : null;
 }
