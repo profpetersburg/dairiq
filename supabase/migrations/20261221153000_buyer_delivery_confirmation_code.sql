@@ -46,6 +46,7 @@ DECLARE
   bytes bytea;
   n integer;
   v_phone text;
+  v_email text;
 BEGIN
   SELECT * INTO a FROM public.delivery_assignments WHERE id=p_assignment_id;
   IF NOT FOUND OR a.status<>'ARRIVED' OR a.journey_stage<>'AT_BUYER' THEN RETURN; END IF;
@@ -63,7 +64,8 @@ BEGIN
   IF challenge_id IS NULL OR NOT p_notify THEN RETURN; END IF;
   SELECT * INTO settings FROM public.delivery_code_notification_settings WHERE id;
   IF settings.email_enabled THEN
-    PERFORM public.enqueue_marketplace_notification('DELIVERY_BUYER_CODE','EMAIL',o.buyer_user_id,NULL,
+    SELECT u.email INTO v_email FROM auth.users u WHERE u.id=o.buyer_user_id;
+    PERFORM public.enqueue_marketplace_notification('DELIVERY_BUYER_CODE','EMAIL',o.buyer_user_id,v_email,
       'Your DairiQ delivery code','Delivery code will be resolved securely at send time.',
       'delivery-code-email-'||challenge_id,'delivery_confirmation_code',challenge_id,o.id,o.supplier_id);
   END IF;
