@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { usePreferences } from '@/lib/preferences-context';
 import { useAuth } from '@/lib/auth-context';
 import { supabase } from '@/lib/supabase';
-import { driverRespondToAssignment,updateDriverProfile,deliveryProofUrl,formatMoney,type DriverQueueItem,type DeliveryProof } from '@/lib/marketplace';
+import { driverRespondToAssignment,updateDriverProfile,formatMoney,type DriverQueueItem } from '@/lib/marketplace';
 import { useDriverData,clearDriverCache } from '@/components/driver/use-driver-data';
 import { useDriverLocation } from '@/components/driver/use-driver-location';
 import { DriverRegistration } from '@/components/driver/registration';
@@ -16,13 +16,13 @@ import { DriverHomeMap } from '@/components/driver/driver-home-map';
 import { OfferDialog } from '@/components/driver/offer-dialog';
 import { JobCard } from '@/components/driver/job-card';
 import { ActionSlider } from '@/components/driver/action-slider';
-import { DriverProofSheet } from '@/components/driver/proof-sheet';
+import { DriverDeliveryCodeSheet } from '@/components/driver/delivery-code-sheet';
 import { ProblemSheet } from '@/components/driver/problem-sheet';
 import { EarningsChart,DriverHistory } from '@/components/driver/earnings-chart';
 import { AccountSecuritySettings } from '@/components/account/account-security-settings';
 import { VerificationPanel } from '@/components/driver/verification-panel';
 import { ProfilePanel,type RequestPreferences } from '@/components/driver/profile-panel';
-import { isActive,isOffered,offerSeconds,nextAction,completionNeedsProof,weekStats,sessionExpired,type DriverAction,timeout } from '@/components/driver/journey';
+import { isActive,isOffered,offerSeconds,nextAction,weekStats,sessionExpired,type DriverAction,timeout } from '@/components/driver/journey';
 import { userFacingError } from '@/components/driver/proof-utils';
 import { DriverPayoutRequest } from '@/components/driver/payout-request';
 import { SupportChatWidget } from '@/components/support/support-chat-widget';
@@ -35,10 +35,10 @@ export default function DriverPortalPage(){
  const {t,notificationSoundEnabled}=usePreferences();const {user,signOut}=useAuth();
  const [profileView,setProfileView]=useState<'overview'|'account'|'verification'>('overview');
  const [online,setOnline]=useState(true);const [tab,setTab]=useState<Tab>('jobs');const [busy,setBusy]=useState(false);const lock=useRef(false);
- const [proofItem,setProofItem]=useState<DriverQueueItem|null>(null);const [proofOpen,setProofOpen]=useState(false);
+ const [codeOpen,setCodeOpen]=useState(false);
  const [problem,setProblem]=useState<'delay'|'fail'|null>(null);const [receipt,setReceipt]=useState<DriverQueueItem|null>(null);
  const [skipped,setSkipped]=useState<Set<string>>(new Set());const [gpsRetry,setGpsRetry]=useState(0);const readyRef=useRef<string|null>(null);
- const data=useDriverData(user?.id??'',online,tab==='profile'&&profileView==='overview');const {driver,queue,settings,proofs,load,refreshQueue,refreshEarnings}=data;
+ const data=useDriverData(user?.id??'',online,tab==='profile'&&profileView==='overview');const {driver,queue,load,refreshQueue,refreshEarnings}=data;
  const active=queue?.find(isActive)??null;
  const offer=active?null:queue?.find(r=>isOffered(r)&&!skipped.has(r.assignment_id))??null;
  const gps=useDriverLocation(driver,active?.assignment_id??null,online,gpsRetry);
@@ -55,14 +55,14 @@ export default function DriverPortalPage(){
  };
  const act=async(item:DriverQueueItem,action:DriverAction,reason?:string)=>{
   if(action==='ACCEPT'&&offerSeconds(item,Date.now())===0)return false;
-  if(action==='COMPLETE'&&completionNeedsProof(item,settings?.require_proof_on_delivery,proofs.has(item.assignment_id))){toast.info(t('mp.drv.requiredProof'));setProofItem(item);setProofOpen(true);return false}
+  if(action==='COMPLETE'){setCodeOpen(true);return false}
   return exclusive(async()=>{
     const result=await driverRespondToAssignment(item.assignment_id,action,reason);
     data.patchAssignment(item.assignment_id,result.status,result.journey_stage);
     if(action==='ACCEPT'||action==='DECLINE')setSkipped(p=>new Set(p).add(item.assignment_id));
-    if(action==='COMPLETE'){setReceipt(item);setProofOpen(false)}
+    if(action==='ARRIVE'&&result.journey_stage==='AT_BUYER')setCodeOpen(true);
     if(action==='ACCEPT'&&driver)data.setDriver({...driver,availability:'BUSY'});
-    if((action==='COMPLETE'||action==='FAIL')&&driver)data.setDriver({...driver,availability:'AVAILABLE'});
+    if(action==='FAIL'&&driver)data.setDriver({...driver,availability:'AVAILABLE'});
     toast.success(t('mp.drv.actionDone'));
     void refreshQueue();void refreshEarnings();
   })
@@ -75,7 +75,21 @@ export default function DriverPortalPage(){
  const setHomeward=(v:boolean)=>void exclusive(async()=>{const {data:updated,error}=await supabase.rpc('update_my_driver_request_preferences',{p_homeward_enabled:v});if(error)throw error;data.setPreferences(updated as RequestPreferences);toast.success(t('mp.drv.ui.homeUpdated'))});
  const invite=(id:string,accept:boolean)=>void exclusive(async()=>{const {error}=await supabase.rpc('respond_to_driver_invite',{p_relationship_id:id,p_accept:accept,p_reason:null});if(error)throw error;toast.success(t(accept?'mp.drv.inviteAccepted':'mp.drv.inviteDeclined'));void load()});
  const submitProblem=async(reason:string,details:string,minutes:number)=>{if(!active)return false;if(problem==='fail')return act(active,'FAIL',t('mp.drv.ui.reason.'+reason)+(details?' — '+details:''));return exclusive(async()=>{const {error}=await supabase.rpc('submit_delivery_delay_claim',{p_assignment_id:active.assignment_id,p_claim_type:reason,p_delay_minutes:minutes,p_notes:details,p_latitude:null,p_longitude:null});if(error)throw error;toast.success(t('mp.drv.ui.reportSent'))})};
- const viewProof=async(p:DeliveryProof)=>{try{const url=await deliveryProofUrl(p.photo_path??p.signature_path);if(!url)throw new Error();window.open(url,'_blank','noopener,noreferrer')}catch(e){reportError(e)}};
+ const verifyCode=async(code:string):Promise<string|null>=>{
+  if(!active||active.journey_stage!=='AT_BUYER'||lock.current||!online)return 'Reconnect and try again.';
+  lock.current=true;setBusy(true);
+  try{
+    const {data:result,error}=await supabase.rpc('verify_buyer_delivery_code',{p_assignment_id:active.assignment_id,p_code:code});
+    if(error)throw error;
+    if(!result?.ok)return result?.error==='TOO_MANY_ATTEMPTS'?'Too many incorrect codes. Wait 10 minutes before trying again.':`Incorrect code. Ask the buyer to check it. ${result?.remaining_attempts??0} attempts remaining.`;
+    data.patchAssignment(active.assignment_id,result.status,result.journey_stage);
+    setReceipt(active);setCodeOpen(false);
+    if(driver)data.setDriver({...driver,availability:'AVAILABLE'});
+    toast.success(t('mp.drv.actionDone'));
+    void refreshQueue();void refreshEarnings();return null;
+  }catch(error){reportError(error);return 'Could not verify the code. Please try again.'}
+  finally{lock.current=false;setBusy(false)}
+ };
  const setSection=(next:Tab)=>{setTab(next);setProfileView('overview');window.scrollTo({top:0,behavior:'auto'})};
  const openProfileView=(view:'overview'|'account'|'verification')=>{setTab('profile');setProfileView(view);window.scrollTo({top:0,behavior:'auto'})};
  const openDocuments=()=>{openProfileView('overview');window.setTimeout(()=>document.getElementById('driver-documents')?.scrollIntoView({behavior:'smooth',block:'start'}),100)};
@@ -102,14 +116,14 @@ export default function DriverPortalPage(){
    <div className="grid gap-4 min-[960px]:grid-cols-[1.05fr_1fr]">
     <div className="space-y-4"><DutyCard driver={driver} range={data.preferences?.request_radius_km??null} count={stats?.today.count??null} net={stats?.today.net??null} currency={currency} busy={busy} online={online} onToggle={toggleDuty}/><DriverHomeMap location={gps.location} range={data.preferences?.request_radius_km??null} onDuty={onDuty} job={active} gps={gps.status} online={online} onRetry={()=>setGpsRetry(n=>n+1)}/></div>
     <div>{receipt?<section className="space-y-4 rounded-[1.25rem] border bg-card p-5 text-center shadow-sm"><CheckCircle2 className="mx-auto h-12 w-12 text-success"/><h2 className="font-display text-2xl font-bold">{t('mp.drv.status.COMPLETED')}</h2><p>{receipt.order_number}</p>{receiptRow?<dl className="space-y-2 text-sm">{[['gross',receiptRow.fee_to_driver],['commission',receiptRow.driver_commission_amount],['net',receiptRow.net_earnings]].map(([k,v])=><div key={String(k)} className="flex justify-between gap-2"><dt>{t('mp.drv.ui.'+k)}</dt><dd>{formatMoney(Number(v),receiptRow.currency)}</dd></div>)}</dl>:<p className="text-sm text-muted-foreground">{t('mp.drv.ui.receiptLoading')}</p>}<Button className="h-14 w-full rounded-full bg-accent text-accent-foreground" onClick={()=>setReceipt(null)}>{t('mp.drv.ui.backRequests')}</Button></section>:
-    active?<JobCard item={active} online={online} busy={busy} onReport={setProblem} proof={active.has_proof||proofs.has(active.assignment_id)} onProof={()=>{setProofItem(active);setProofOpen(true)}}/>:
+    active?<JobCard item={active} online={online} busy={busy} onReport={setProblem}/>:
     queue===null||data.errors.has('queue')?<section role="status" className="rounded-2xl border bg-card p-5"><p>{t(queue===null&&!data.errors.has('queue')?'mp.drv.ui.loading':'mp.drv.ui.queueFailed')}</p><Button variant="outline" className="mt-3 min-h-11" disabled={!online} onClick={()=>void refreshQueue()}>{t('mp.drv.ui.retry')}</Button></section>:
     <IdleCard on={onDuty} share={driver.accepts_location_tracking} range={data.preferences?.request_radius_km??null} busy={busy} online={online} onToggle={toggleDuty} onProfile={()=>setSection('profile')}/>}</div>
    </div>}
   </div>
-  {verified&&active&&next&&!offer&&!receipt&&tab==='jobs'&&<ActionSlider key={active.assignment_id+':'+next.label} label={!online?t('mp.drv.ui.waitingConnection'):next.label==='completeJob'?t('mp.drv.completeJob'):t('mp.drv.ui.'+next.label)} busy={busy} disabled={!online||!next.action} onConfirm={async()=>{if(next.action)await act(active,next.action)}}/>}
+  {verified&&active&&next&&!offer&&!receipt&&tab==='jobs'&&<ActionSlider key={active.assignment_id+':'+next.label} label={!online?t('mp.drv.ui.waitingConnection'):next.label==='completeJob'?'Enter buyer code':t('mp.drv.ui.'+next.label)} busy={busy} disabled={!online||!next.action} onConfirm={async()=>{if(next.action)await act(active,next.action)}}/>}
   {verified&&offer&&<OfferDialog key={offer.assignment_id} item={offer} online={online} busy={busy} onRespond={a=>void act(offer,a)} onExpired={expire}/>}
-  {verified&&proofItem&&<DriverProofSheet item={proofItem} driverId={driver.id} existing={proofs.get(proofItem.assignment_id)??null} online={online} open={proofOpen} onOpenChange={setProofOpen} onSaved={p=>{data.patchProof(p)}} onViewExisting={p=>void viewProof(p)} onError={e=>{if(sessionExpired(e))data.markError('session',e)}}/>}
+  {verified&&active?.journey_stage==='AT_BUYER'&&codeOpen&&<DriverDeliveryCodeSheet key={active.assignment_id} orderNumber={active.order_number} online={online} busy={busy} onClose={()=>setCodeOpen(false)} onVerify={verifyCode}/>}
   {verified&&active&&problem&&<ProblemSheet key={problem+active.assignment_id} kind={problem} online={online} onClose={()=>setProblem(null)} onSend={submitProblem}/>}
  </div>
 }
