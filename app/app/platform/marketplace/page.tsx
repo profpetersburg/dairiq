@@ -36,6 +36,7 @@ import MarketplaceKnowledgeBaseTab from './knowledge-base-tab';
 import { MarketplacePayoutsTab } from './payouts-tab';
 import { MarketplaceSupplierPayoutsTab } from './supplier-payouts-tab';
 import DriverPricingTab from './driver-pricing-tab';
+import { DeliveryCodeSettings } from './delivery-code-settings';
 
 type Tab =
   | 'commission' | 'suppliers' | 'drivers' | 'finance'
@@ -68,7 +69,7 @@ const EMPTY_CONFIG: ConfigForm = {
 
 export default function MarketplaceAdminPage() {
   const { t } = usePreferences();
-  const { isMarketplaceAdmin } = useFarm();
+  const { isMarketplaceAdmin, isSuperAdmin } = useFarm();
   const [tab, setTab] = useState<Tab>('commission');
 
   const [configs, setConfigs] = useState<CommissionConfig[]>([]);
@@ -588,7 +589,7 @@ export default function MarketplaceAdminPage() {
         </>
       )}
 
-      {tab === 'drivers' && <MarketplaceDriversTab />}
+      {tab === 'drivers' && <>{isSuperAdmin && <DeliveryCodeSettings />}<MarketplaceDriversTab /></>}
       {tab === 'driver-pricing' && <DriverPricingTab />}
 
       {tab === 'payouts' && <MarketplacePayoutsTab />}

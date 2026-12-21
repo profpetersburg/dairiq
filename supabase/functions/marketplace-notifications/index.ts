@@ -42,7 +42,7 @@ function emailHtml(subject: string, body: string, link?: string): string {
       <div style="padding: 24px; border: 1px solid #e5e7eb; border-top: none; border-radius: 0 0 8px 8px;">
         <h2 style="margin: 0 0 12px; font-size: 17px; color: #111827;">${escapeHtml(subject)}</h2>
         <p style="margin: 0; color: #374151; line-height: 1.6; font-size: 14px;">${escapeHtml(body)}</p>
-        ${link ? `<p style="margin: 20px 0;"><a href="${escapeHtml(link)}" style="color: #0d4a36; font-weight: 600;">View order and refund details</a></p>` : ""}
+        ${link ? `<p style="margin: 20px 0;"><a href="${escapeHtml(link)}" style="color: #0d4a36; font-weight: 600;">View order details</a></p>` : ""}
         <p style="margin: 24px 0 0; color: #9ca3af; font-size: 12px;">
           Sent by DairiQ. Open the app to see the full details.
         </p>
@@ -59,9 +59,13 @@ type OutboxRow = {
   body: string;
   event_type: string;
   order_id: string | null;
+  attempts?: number;
 };
 
-async function sendSms(row: OutboxRow): Promise<{ ok: boolean; ref?: string; error?: string }> {
+async function sendSms(row: OutboxRow): Promise<{ ok: boolean; ref?: string; error?: string; stop?: boolean }> {
+  if (row.event_type === "DELIVERY_BUYER_CODE" && (row.attempts ?? 1) > 1) {
+    return { ok: false, error: "Delivery code SMS previously attempted; check delivery before resending", stop: true };
+  }
   const accountSid = Deno.env.get("TWILIO_ACCOUNT_SID");
   const authToken = Deno.env.get("TWILIO_AUTH_TOKEN");
   const from = Deno.env.get("TWILIO_PHONE_NUMBER");
@@ -88,8 +92,8 @@ async function sendSms(row: OutboxRow): Promise<{ ok: boolean; ref?: string; err
   );
 
   if (!response.ok) {
-    const text = await response.text();
-    console.error("[marketplace-notifications] Twilio error", response.status, text);
+    // A provider error may include message content; never log a delivery code.
+    console.error("[marketplace-notifications] Twilio error", response.status);
     return { ok: false, error: "SMS provider rejected the message" };
   }
 
@@ -98,14 +102,14 @@ async function sendSms(row: OutboxRow): Promise<{ ok: boolean; ref?: string; err
 }
 
 function refundOrderLink(row: OutboxRow): string | undefined {
-  if (!row.order_id || !/^MARKETPLACE_(REFUND_|WALLET_CREDITED)/.test(row.event_type)) return undefined;
+  if (!row.order_id || (!/^MARKETPLACE_(REFUND_|WALLET_CREDITED)/.test(row.event_type) && row.event_type !== "DELIVERY_BUYER_CODE")) return undefined;
   const staging = Deno.env.get("SUPABASE_URL")?.includes("qggzkwovufvxcqyuxzla");
   const fallback = staging ? "https://profpetersburg-dairi-f71x.bolt.host" : "https://dairiq.com";
   const base = new URL(Deno.env.get("MARKETPLACE_APP_URL") || fallback);
   if (base.protocol !== "https:") throw new Error("Invalid marketplace app URL");
   const path = row.event_type === "MARKETPLACE_REFUND_REQUESTED"
     ? `/app/supplier/orders/${encodeURIComponent(row.order_id)}`
-    : `/app/marketplace/orders/${encodeURIComponent(row.order_id)}#refund-decision`;
+    : `/app/marketplace/orders/${encodeURIComponent(row.order_id)}#${row.event_type === "DELIVERY_BUYER_CODE" ? "delivery-confirmation-code" : "refund-decision"}`;
   return new URL(path, base.origin).toString();
 }
 
@@ -199,7 +203,21 @@ Deno.serve(async (req: Request) => {
     let skipped = 0;
     let failed = 0;
 
-    for (const row of rows) {
+    for (const queuedRow of rows) {
+      let row = queuedRow;
+      if (row.event_type === "DELIVERY_BUYER_CODE") {
+        const { data: body, error } = await supabase.rpc("resolve_delivery_code_notification", { p_notification_id: row.id });
+        if (error || typeof body !== "string" || !body) {
+          await supabase.rpc("complete_marketplace_notification", {
+            p_id: row.id, p_status: error ? "FAILED" : "SKIPPED",
+            p_error: error ? "Could not resolve delivery notification" : "Delivery code no longer active or channel disabled",
+          });
+          if (error) failed += 1; else skipped += 1;
+          continue;
+        }
+        // Never persist or log the buyer's code in the general notification outbox.
+        row = { ...row, body };
+      }
       if (!row.recipient_address) {
         await supabase.rpc("complete_marketplace_notification", {
           p_id: row.id,
@@ -210,7 +228,7 @@ Deno.serve(async (req: Request) => {
         continue;
       }
 
-      let result: { ok: boolean; ref?: string; error?: string };
+      let result: { ok: boolean; ref?: string; error?: string; stop?: boolean };
       try {
         result = row.channel === "SMS" ? await sendSms(row) : await sendEmail(row);
       } catch {
@@ -227,7 +245,7 @@ Deno.serve(async (req: Request) => {
       } else {
         // A missing provider is a configuration state, not a delivery failure: mark it
         // skipped so it does not consume the retry budget, and keep the row for the log.
-        const isConfig = /not configured/.test(result.error ?? "");
+        const isConfig = result.stop || /not configured/.test(result.error ?? "");
         await supabase.rpc("complete_marketplace_notification", {
           p_id: row.id,
           p_status: isConfig ? "SKIPPED" : "FAILED",
