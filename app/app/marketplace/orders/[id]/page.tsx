@@ -1,4 +1,5 @@
 'use client';
+import { BuyerDeliveryCodePanel } from '@/components/app/buyer-delivery-code-listener';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
@@ -395,6 +396,7 @@ export default function OrderDetailPage() {
       )}
 
       <BuyerMpesaCollection orderId={order.id} />
+      <BuyerDeliveryCodePanel userId={user?.id} orderId={order.id} />
       <section id="refund-decision" className="scroll-mt-24"><RefundRequestPanel orderId={order.id} orderStatus={order.status} totalAmount={Number(order.total_amount)} currency={order.currency} mode="buyer" /></section>
 
       {timelineIndex >= 0 && order.status !== 'CANCELLED' && (
