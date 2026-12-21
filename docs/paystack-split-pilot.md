@@ -6,10 +6,9 @@ The bank split route supports production using **only the existing `PAYSTACK_SEC
 Super Admin → Marketplace → Supplier Payouts now provides a global bank split switch and an explicit activation per verified supplier. Enabling globally opens bank setup; ordinary hosted payments continue for suppliers not opted in. Existing split attempts retain their frozen route even when disabled. Activate only after the supplier's bank destination is independently approved and ready. Each toggle requires a reason and is audited. The M-PESA transfer pilot remains separate.
 
 The default-off database setting is `marketplace_paystack_split_settings.enabled`. The
-pilot reads the existing `PAYSTACK_SECRET_KEY` from the Edge Function environment
-unless the optional `PAYSTACK_SPLIT_TEST_SECRET_KEY` override is already configured.
-It requires a nonempty `sk_test_` key and checks the staging Supabase URL before
-any provider request; an invalid override fails closed. The existing direct M-PESA,
+production release reads only the existing `PAYSTACK_SECRET_KEY` from the Edge Function environment.
+The test-only path requires a nonempty `sk_test_` key and checks the staging Supabase URL before
+any provider request; a missing or live key fails closed in that path. The independently deployed staging branch retains its own existing sandbox configuration. The existing direct M-PESA,
 subscription, veterinary, delivery, wallet/mixed payment and other flows are not replaced. Only orders voluntarily
 using hosted Paystack, with one supplier, collection, KES and no wallet or driver
 participate. A missing or unverified settlement mapping blocks pilot initialization.
@@ -246,9 +245,9 @@ or merchant-funded refund integration.
 
 1. In staging project `qggzkwovufvxcqyuxzla` only, reuse the existing
    `PAYSTACK_SECRET_KEY` under Edge Function secrets if it is a test-mode key.
-   No copying, disclosure or duplicate configuration is required. If the existing
-   key is live or absent, configure the optional `PAYSTACK_SPLIT_TEST_SECRET_KEY`
-   with a valid test key without changing the existing integration. Never paste a
+   No copying, disclosure or duplicate configuration is required for production.
+   The independently deployed staging branch retains its existing sandbox configuration;
+   do not replace or rotate that credential as part of the production release. Never paste a
    secret in PRs, logs, chats or SQL. Confirm the selected test credentials before
    enabling the feature; do not switch key sources after setup without re-confirming
    synthetic bank details (the key protects their encrypted records). Obtain
