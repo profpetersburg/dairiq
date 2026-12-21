@@ -9,7 +9,7 @@ DECLARE
  buyer uuid:=gen_random_uuid(); seller uuid:=gen_random_uuid(); org uuid:=gen_random_uuid(); plan uuid:=gen_random_uuid();
  order_a uuid:=gen_random_uuid(); order_b uuid:=gen_random_uuid(); sub_a uuid:=gen_random_uuid(); market_a uuid:=gen_random_uuid(); market_b uuid:=gen_random_uuid();
  ref text:='qa-switch-'||gen_random_uuid(); mr text:='qa-market-'||gen_random_uuid(); mr2 text:='qa-market-'||gen_random_uuid();
- first_renewal timestamptz; result jsonb; paid public.marketplace_payments;
+ first_renewal timestamptz; result jsonb; paid public.marketplace_payments; previous_direct uuid:=gen_random_uuid();
 BEGIN
  INSERT INTO auth.users(id,email) VALUES(buyer,buyer||'@example.invalid'),(seller,seller||'@example.invalid');
  INSERT INTO public.organisations(id,name,owner_user_id) VALUES(org,'QA switch farm',buyer);
@@ -43,8 +43,17 @@ BEGIN
  UPDATE public.payments SET status='FAILED',failure_reason='PAYSTACK_CONFIRMED_TERMINAL: abandoned' WHERE id=sub_a;
  paid:=public.fail_marketplace_payment(market_a,'PAYSTACK_CONFIRMED_TERMINAL: abandoned',jsonb_build_object('reference',mr,'status','abandoned'));
  IF paid.status<>'FAILED' THEN RAISE EXCEPTION 'Abandonment not closed'; END IF;
- INSERT INTO public.marketplace_payments(order_id,buyer_user_id,supplier_id,amount,currency,method,provider,status)
- VALUES(order_a,buyer,seller,100,'KES','MPESA','mpesa','PENDING');
+ -- Keep the older failed direct attempt for reconciliation; its original
+ -- unique key must not prevent a retry, and a second live retry must block.
+ INSERT INTO public.marketplace_payments(id,order_id,buyer_user_id,supplier_id,amount,currency,method,provider,status,idempotency_key)
+ VALUES(previous_direct,order_a,buyer,seller,100,'KES','MPESA','mpesa','FAILED','mkt-order-'||order_a);
+ INSERT INTO public.marketplace_payments(order_id,buyer_user_id,supplier_id,amount,currency,method,provider,status,idempotency_key)
+ VALUES(order_a,buyer,seller,100,'KES','MPESA','mpesa','PENDING','mkt-order-'||order_a||'-retry-'||previous_direct);
+ BEGIN
+   INSERT INTO public.marketplace_payments(order_id,buyer_user_id,supplier_id,amount,currency,method,provider,status,idempotency_key)
+   VALUES(order_a,buyer,seller,100,'KES','MPESA','mpesa','PENDING','mkt-order-'||order_a||'-retry-'||previous_direct);
+   RAISE EXCEPTION 'Duplicate M-Pesa retry reservation allowed' USING ERRCODE='XX000';
+ EXCEPTION WHEN unique_violation OR invalid_parameter_value OR raise_exception THEN NULL; END;
  -- Confirm a late success before any new STK has been issued.
  result:=public.activate_paystack_subscription(org,plan,'monthly',sub_a,ref);
  IF NOT coalesce((result->>'success')::boolean,false) THEN RAISE EXCEPTION 'Late subscription success was not reconciled: %',result; END IF;
