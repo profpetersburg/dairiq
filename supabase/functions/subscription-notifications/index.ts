@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.58.0";
+import { sendProviderSms, queuedCelcomBlock } from "../_shared/sms-provider.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -47,6 +48,7 @@ type NotificationRow = {
   user_id: string | null;
   org_id?: string;
   attempts?: number;
+  created_at?: string;
   claimed_at?: string | null;
   dedupe_key?: string | null;
 };
@@ -98,14 +100,10 @@ async function sendEmail(
 async function sendSms(
   supabase: ReturnType<typeof serviceClient>,
   row: NotificationRow,
-): Promise<{ ok: boolean; ref?: string; error?: string }> {
-  const accountSid = Deno.env.get("TWILIO_ACCOUNT_SID");
-  const authToken = Deno.env.get("TWILIO_AUTH_TOKEN");
-  const from = Deno.env.get("TWILIO_PHONE_NUMBER");
-
-  if (!accountSid || !authToken || !from) {
-    return { ok: false, error: "SMS provider not configured" };
-  }
+): Promise<{ ok: boolean; ref?: string; error?: string; stop?: boolean }> {
+  const env = (key: string) => Deno.env.get(key);
+  const block = queuedCelcomBlock(env, row.created_at, row.attempts);
+  if (block) return { ok: false, error: block, stop: true };
 
   if (!row.user_id) return { ok: false, error: "No user_id for SMS recipient" };
 
@@ -118,36 +116,7 @@ async function sendSms(
   const phone = settings?.two_factor_phone;
   if (!phone) return { ok: false, error: "No phone number on file" };
 
-  const normalized = phone.replace(/\s/g, "").replace(/[-()]/g, "");
-  const to = normalized.startsWith("+") ? normalized
-    : normalized.startsWith("0") ? "+254" + normalized.slice(1)
-    : "+" + normalized;
-
-  const form = new URLSearchParams();
-  form.append("From", from);
-  form.append("To", to);
-  form.append("Body", row.body.slice(0, 1600));
-
-  const response = await fetch(
-    `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`,
-    {
-      method: "POST",
-      headers: {
-        Authorization: "Basic " + btoa(`${accountSid}:${authToken}`),
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
-      body: form.toString(),
-    },
-  );
-
-  if (!response.ok) {
-    const text = await response.text();
-    console.error("[subscription-notifications] Twilio error", response.status, text);
-    return { ok: false, error: "SMS provider rejected the message" };
-  }
-
-  const data = await response.json();
-  return { ok: true, ref: data.sid };
+  return sendProviderSms(phone, row.body, env);
 }
 
 async function processQueue(
@@ -167,7 +136,7 @@ async function processQueue(
       .eq("id", row.id).eq("status", "PENDING").select("id").maybeSingle();
     if (claimError || !claim) continue;
 
-    let result: { ok: boolean; ref?: string; error?: string };
+    let result: { ok: boolean; ref?: string; error?: string; stop?: boolean };
     if (row.channel === "IN_APP") {
       result = { ok: true };
     } else if (row.channel === "EMAIL") {
@@ -181,7 +150,7 @@ async function processQueue(
     const nextAttempt = (row.attempts ?? 0) + 1;
     const notConfigured = /not configured/.test(result.error ?? "");
     const missingRecipient = /No email address|No user_id/.test(result.error ?? "");
-    const retryable = !result.ok && !missingRecipient && (notConfigured || nextAttempt < 5);
+    const retryable = !result.ok && !result.stop && !missingRecipient && (notConfigured || nextAttempt < 5);
     const retryMinutes = notConfigured ? 30 : Math.min(60, 5 * (2 ** Math.max(0, nextAttempt - 1)));
     const updateData: Record<string, unknown> = {
       status: result.ok ? "SENT" : missingRecipient ? "SKIPPED" : retryable ? "PENDING" : "FAILED",
@@ -278,19 +247,19 @@ Deno.serve(async (req: Request) => {
     const scheduledFor = new Date().toISOString();
     const [standardQueue, vetQueue, eventEmailQueue] = await Promise.all([
       supabase.from("subscription_notifications")
-        .select("id, channel, subject, body, user_id, org_id, attempts, dedupe_key")
+        .select("id, channel, subject, body, user_id, org_id, attempts, dedupe_key, created_at")
         .eq("status", "PENDING")
         .or(`scheduled_for.is.null,scheduled_for.lte.${scheduledFor}`)
         .order("created_at", { ascending: true })
         .limit(50),
       supabase.from("vet_subscription_notifications")
-        .select("id, channel, subject, body, user_id, attempts, dedupe_key")
+        .select("id, channel, subject, body, user_id, attempts, dedupe_key, created_at")
         .eq("status", "PENDING")
         .lte("scheduled_for", scheduledFor)
         .order("created_at", { ascending: true })
         .limit(50),
       supabase.from("vet_email_outbox")
-        .select("id, channel, subject, body, user_id, attempts, dedupe_key")
+        .select("id, channel, subject, body, user_id, attempts, dedupe_key, created_at")
         .eq("status", "PENDING")
         .lte("scheduled_for", scheduledFor)
         .order("created_at", { ascending: true })
