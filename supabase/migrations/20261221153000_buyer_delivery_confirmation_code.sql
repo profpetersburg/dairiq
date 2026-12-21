@@ -45,7 +45,7 @@ DECLARE
   challenge_id uuid;
   bytes bytea;
   n integer;
-  phone text;
+  v_phone text;
 BEGIN
   SELECT * INTO a FROM public.delivery_assignments WHERE id=p_assignment_id;
   IF NOT FOUND OR a.status<>'ARRIVED' OR a.journey_stage<>'AT_BUYER' THEN RETURN; END IF;
@@ -72,8 +72,8 @@ BEGIN
     SELECT COALESCE(
       (SELECT two_factor_phone FROM public.user_2fa_settings WHERE user_id=o.buyer_user_id AND two_factor_phone_verified),
       NULLIF(o.delivery_contact_phone,''),
-      (SELECT phone FROM auth.users WHERE id=o.buyer_user_id AND phone_confirmed_at IS NOT NULL)) INTO phone;
-    PERFORM public.enqueue_marketplace_notification('DELIVERY_BUYER_CODE','SMS',o.buyer_user_id,phone,
+      (SELECT u.phone FROM auth.users u WHERE u.id=o.buyer_user_id AND u.phone_confirmed_at IS NOT NULL)) INTO v_phone;
+    PERFORM public.enqueue_marketplace_notification('DELIVERY_BUYER_CODE','SMS',o.buyer_user_id,v_phone,
       NULL,'Delivery code will be resolved securely at send time.',
       'delivery-code-sms-'||challenge_id,'delivery_confirmation_code',challenge_id,o.id,o.supplier_id);
   END IF;
