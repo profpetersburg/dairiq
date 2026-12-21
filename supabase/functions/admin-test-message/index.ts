@@ -1,24 +1,11 @@
 import { createClient } from "npm:@supabase/supabase-js@2.58.0";
+import { normalizeSmsPhone, sendProviderSms } from "../_shared/sms-provider.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client-Info, Apikey",
 };
-
-// Kenyan numbers arrive as 0712345678, 712345678 or +254712345678 depending on where the
-// user typed them. All three must leave as +254712345678 — the local prefix is replaced
-// with the country code, never simply stripped. Kept identical to send-sms so a test
-// result predicts what a real message will do.
-function normalizePhone(raw: string): string {
-  const phone = String(raw).replace(/\s/g, "").replace(/[-()]/g, "");
-  if (phone.startsWith("+")) return phone;
-  if (phone.startsWith("254")) return "+" + phone;
-  if (phone.startsWith("0")) return "+254" + phone.slice(1);
-  if (phone.length === 9) return "+254" + phone;
-  if (phone.length >= 10) return "+" + phone;
-  return phone;
-}
 
 function escapeHtml(str: string): string {
   return str
@@ -96,7 +83,7 @@ Deno.serve(async (req: Request) => {
     }
 
     const body = String(message).slice(0, 1600);
-    const to = channel === "SMS" ? normalizePhone(String(recipient).trim()) : String(recipient).trim();
+    const to = channel === "SMS" ? normalizeSmsPhone(String(recipient)) : String(recipient).trim();
 
     if (channel === "SMS" && !/^\+[1-9]\d{6,14}$/.test(to)) {
       return json({ error: `"${to}" is not a usable phone number. Use a format like 0712345678.` }, 400);
@@ -110,60 +97,11 @@ Deno.serve(async (req: Request) => {
     let outcome: Outcome;
 
     if (channel === "SMS") {
-      const accountSid = Deno.env.get("TWILIO_ACCOUNT_SID");
-      const authToken = Deno.env.get("TWILIO_AUTH_TOKEN");
-      const twilioFrom = Deno.env.get("TWILIO_PHONE_NUMBER");
-
-      if (!accountSid || !authToken || !twilioFrom) {
-        outcome = {
-          status: "SKIPPED",
-          provider: "twilio",
-          providerRef: null,
-          error: "Twilio is not configured on this project",
-          to,
-        };
-      } else {
-        const formData = new URLSearchParams();
-        formData.append("From", twilioFrom);
-        formData.append("To", to);
-        formData.append("Body", body);
-
-        const res = await fetch(
-          `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`,
-          {
-            method: "POST",
-            headers: {
-              Authorization: "Basic " + btoa(`${accountSid}:${authToken}`),
-              "Content-Type": "application/x-www-form-urlencoded",
-            },
-            body: formData.toString(),
-          },
-        );
-
-        if (!res.ok) {
-          const errText = await res.text();
-          console.error("[admin-test-message] Twilio error:", res.status, errText);
-          // Twilio returns a JSON body with a human-readable `message`; surface that
-          // rather than the raw blob so the admin knows what to fix.
-          let detail = errText.slice(0, 300);
-          try {
-            const parsed = JSON.parse(errText);
-            if (parsed?.message) detail = String(parsed.message).slice(0, 300);
-          } catch {
-            // not JSON — keep the raw text
-          }
-          outcome = { status: "FAILED", provider: "twilio", providerRef: null, error: detail, to };
-        } else {
-          const data = await res.json();
-          outcome = {
-            status: "SENT",
-            provider: "twilio",
-            providerRef: data?.sid ? String(data.sid) : null,
-            error: null,
-            to,
-          };
-        }
-      }
+      const result = await sendProviderSms(to, body, (key) => Deno.env.get(key));
+      outcome = result.ok
+        ? { status: "SENT", provider: result.provider, providerRef: result.ref, error: null, to }
+        : { status: /not configured/.test(result.error) ? "SKIPPED" : "FAILED",
+          provider: result.provider, providerRef: null, error: result.error, to };
     } else {
       subject = "Dairiq test message";
 

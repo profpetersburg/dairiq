@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.58.0";
+import { sendProviderSms, queuedCelcomBlock } from "../_shared/sms-provider.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -22,15 +23,6 @@ function escapeHtml(str: string): string {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#039;");
-}
-
-// Matches the normalization used by send-sms so a number stored locally still reaches Twilio.
-function normalizePhone(raw: string): string {
-  const phone = String(raw).replace(/\s/g, "").replace(/[-()]/g, "");
-  if (phone.startsWith("+")) return phone;
-  if (phone.startsWith("0")) return "+254" + phone.slice(1);
-  if (phone.length >= 10) return "+" + phone;
-  return phone;
 }
 
 function emailHtml(subject: string, body: string, link?: string): string {
@@ -59,42 +51,15 @@ type OutboxRow = {
   body: string;
   event_type: string;
   order_id: string | null;
+  created_at?: string;
+  attempts?: number;
 };
 
-async function sendSms(row: OutboxRow): Promise<{ ok: boolean; ref?: string; error?: string }> {
-  const accountSid = Deno.env.get("TWILIO_ACCOUNT_SID");
-  const authToken = Deno.env.get("TWILIO_AUTH_TOKEN");
-  const from = Deno.env.get("TWILIO_PHONE_NUMBER");
-
-  if (!accountSid || !authToken || !from) {
-    return { ok: false, error: "SMS provider not configured" };
-  }
-
-  const form = new URLSearchParams();
-  form.append("From", from);
-  form.append("To", normalizePhone(row.recipient_address!));
-  form.append("Body", row.body.slice(0, 1600));
-
-  const response = await fetch(
-    `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`,
-    {
-      method: "POST",
-      headers: {
-        Authorization: "Basic " + btoa(`${accountSid}:${authToken}`),
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
-      body: form.toString(),
-    },
-  );
-
-  if (!response.ok) {
-    const text = await response.text();
-    console.error("[marketplace-notifications] Twilio error", response.status, text);
-    return { ok: false, error: "SMS provider rejected the message" };
-  }
-
-  const data = await response.json();
-  return { ok: true, ref: data.sid };
+async function sendSms(row: OutboxRow) {
+  const env = (key: string) => Deno.env.get(key);
+  const block = queuedCelcomBlock(env, row.created_at, Math.max(0, (row.attempts ?? 1) - 1));
+  if (block) return { ok: false, error: block, stop: true };
+  return sendProviderSms(row.recipient_address!, row.body, env);
 }
 
 function refundOrderLink(row: OutboxRow): string | undefined {
@@ -210,7 +175,7 @@ Deno.serve(async (req: Request) => {
         continue;
       }
 
-      let result: { ok: boolean; ref?: string; error?: string };
+      let result: { ok: boolean; ref?: string; error?: string; stop?: boolean };
       try {
         result = row.channel === "SMS" ? await sendSms(row) : await sendEmail(row);
       } catch {
@@ -227,7 +192,7 @@ Deno.serve(async (req: Request) => {
       } else {
         // A missing provider is a configuration state, not a delivery failure: mark it
         // skipped so it does not consume the retry budget, and keep the row for the log.
-        const isConfig = /not configured/.test(result.error ?? "");
+        const isConfig = result.stop || /not configured/.test(result.error ?? "");
         await supabase.rpc("complete_marketplace_notification", {
           p_id: row.id,
           p_status: isConfig ? "SKIPPED" : "FAILED",

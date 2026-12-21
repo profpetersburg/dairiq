@@ -45,7 +45,9 @@ async function sendSms(phone: string, message: string) {
       },
       body: JSON.stringify({ phone_number: phone, message, reference: "2fa" }),
     });
-    return response.ok;
+    if (!response.ok) return false;
+    const result = await response.json();
+    return result?.sent === true;
   } catch (e) {
     console.error("[auth-2fa] SMS send failed:", e.message);
     return false;
