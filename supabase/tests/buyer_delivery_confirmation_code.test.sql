@@ -14,17 +14,18 @@ DO $fixture$
 DECLARE
   buyer uuid:=gen_random_uuid(); other_buyer uuid:=gen_random_uuid(); driver_user uuid:=gen_random_uuid();
   supplier uuid:=gen_random_uuid(); driver uuid:=gen_random_uuid(); oid uuid:=gen_random_uuid(); aid uuid:=gen_random_uuid();
-  oid2 uuid:=gen_random_uuid(); aid2 uuid:=gen_random_uuid(); oid3 uuid:=gen_random_uuid(); aid3 uuid:=gen_random_uuid();
+  oid2 uuid:=gen_random_uuid(); aid2 uuid:=gen_random_uuid(); oid3 uuid:=gen_random_uuid();
   code_value text; wrong_code text; challenge_id uuid; email_id uuid; sms_id uuid; result jsonb; n int;
 BEGIN
   INSERT INTO auth.users(id,email) VALUES
     (buyer,buyer||'@example.invalid'),(other_buyer,other_buyer||'@example.invalid'),
     (driver_user,driver_user||'@example.invalid'),(supplier,supplier||'@example.invalid');
-  INSERT INTO public.suppliers(id,user_id,legal_name,contact_email)
-    VALUES(supplier,supplier,'Synthetic delivery QA',supplier||'@example.invalid');
+  INSERT INTO public.suppliers(id,user_id,legal_name,contact_email,physical_address)
+    VALUES(supplier,supplier,'Synthetic delivery QA',supplier||'@example.invalid','Synthetic pickup address');
   INSERT INTO public.delivery_drivers(id,user_id,full_name,phone,verification_status,availability)
     VALUES(driver,driver_user,'Synthetic driver','0000000000','VERIFIED','BUSY');
   UPDATE public.delivery_code_notification_settings SET email_enabled=true,sms_enabled=true WHERE id;
+  PERFORM set_config('request.jwt.claim.sub',buyer::text,true);
   INSERT INTO public.marketplace_orders(id,order_number,buyer_user_id,supplier_id,status,currency,subtotal,total_amount,commission_amount,supplier_payable,fulfilment_method,delivery_contact_phone)
     VALUES(oid,'DQ-QA-'||oid,buyer,supplier,'DISPATCHED','KES',100,100,10,90,'DELIVERY','0000000000');
   INSERT INTO public.delivery_assignments(id,order_id,supplier_id,driver_id,assigned_by,status,journey_stage,fee_to_driver)
