@@ -15,9 +15,11 @@ BEGIN
  INSERT INTO public.organisations(id,name,owner_user_id) VALUES(org,'QA switch farm',buyer);
  INSERT INTO public.subscription_plans(id,name,monthly_price,annual_price,currency) VALUES(plan,'QA switch plan '||plan,100,1200,'KES');
  INSERT INTO public.suppliers(id,user_id,legal_name,physical_address,status) VALUES(seller,seller,'QA switch seller','Synthetic address','APPROVED');
+ PERFORM set_config('request.jwt.claim.sub',buyer::text,true);
  INSERT INTO public.marketplace_orders(id,order_number,buyer_user_id,supplier_id,fulfilment_method,status,currency,subtotal,total_amount,commission_amount,supplier_payable,wallet_applied_amount,balance_due_amount)
  VALUES(order_a,'QA-SW-'||order_a,buyer,seller,'COLLECTION','PENDING_PAYMENT','KES',100,100,5,95,0,100),
        (order_b,'QA-SW-'||order_b,buyer,seller,'COLLECTION','PENDING_PAYMENT','KES',100,100,5,95,0,100);
+ PERFORM set_config('request.jwt.claim.sub','',true);
  INSERT INTO public.payments(id,org_id,user_id,plan_id,amount,currency,payment_method,provider,status,billing_cycle,paystack_reference)
  VALUES(sub_a,org,buyer,plan,100,'KES','card','paystack','PENDING','monthly',ref);
  INSERT INTO public.marketplace_payments(id,order_id,buyer_user_id,supplier_id,amount,currency,method,provider,status,provider_checkout_id,created_at)
