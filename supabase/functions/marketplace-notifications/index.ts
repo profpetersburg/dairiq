@@ -104,13 +104,13 @@ async function sendSms(row: OutboxRow): Promise<{ ok: boolean; ref?: string; err
 function refundOrderLink(row: OutboxRow): string | undefined {
   if (!row.order_id || (!/^MARKETPLACE_(REFUND_|WALLET_CREDITED)/.test(row.event_type) && row.event_type !== "DELIVERY_BUYER_CODE")) return undefined;
   const staging = Deno.env.get("SUPABASE_URL")?.includes("qggzkwovufvxcqyuxzla");
-  const fallback = staging ? "https://profpetersburg-dairi-f71x.bolt.host" : "https://dairiq.com";
-  const base = new URL(Deno.env.get("MARKETPLACE_APP_URL") || fallback);
-  if (base.protocol !== "https:") throw new Error("Invalid marketplace app URL");
+  // Use the canonical environment-specific origin; notification links must not
+  // depend on an optional deployment setting or point to an arbitrary host.
+  const base = staging ? "https://profpetersburg-dairi-f71x.bolt.host" : "https://dairiq.com";
   const path = row.event_type === "MARKETPLACE_REFUND_REQUESTED"
     ? `/app/supplier/orders/${encodeURIComponent(row.order_id)}`
     : `/app/marketplace/orders/${encodeURIComponent(row.order_id)}#${row.event_type === "DELIVERY_BUYER_CODE" ? "delivery-confirmation-code" : "refund-decision"}`;
-  return new URL(path, base.origin).toString();
+  return new URL(path, base).toString();
 }
 
 async function sendEmail(row: OutboxRow): Promise<{ ok: boolean; ref?: string; error?: string }> {
