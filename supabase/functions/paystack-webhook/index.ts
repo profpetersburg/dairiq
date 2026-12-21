@@ -146,10 +146,10 @@ Deno.serve(async (req: Request) => {
       await processVetConsultationEvent(supabase, event.event || "", tx, "vet_subscription");
     } else if (event.event === "charge.success") {
       await processSubscriptionPayment(supabase, tx);
-    } else if (event.event === "charge.failed") {
+    } else if (event.event === "charge.failed" && tx.status === "failed") {
       const { error } = await supabase.from("payments").update({
-        status: "FAILED", failure_reason: tx.gateway_response || "Paystack payment failed", updated_at: new Date().toISOString(),
-      }).eq("provider", "paystack").eq("paystack_reference", reference).eq("status", "PENDING");
+        status: "FAILED", failure_reason: "PAYSTACK_CONFIRMED_TERMINAL: failed", updated_at: new Date().toISOString(),
+      }).eq("provider", "paystack").eq("paystack_reference", reference).in("status", ["PENDING","PROCESSING"]);
       if (error) throw new Error(error.message);
     } else {
       console.log("[paystack-webhook] Ignored event:", event.event);
@@ -172,9 +172,7 @@ async function processMarketplaceEvent(supabase: SupabaseClient, eventName: stri
     const paidOk = Number(tx.amount) === Math.round(Number(payment.amount) * 100) &&
       String(tx.currency || "").toUpperCase() === String(payment.currency || "").toUpperCase();
     if (!paidOk) {
-      const { error } = await supabase.rpc("fail_marketplace_payment", {
-        p_payment_id: payment.id, p_reason: "Paystack amount or currency mismatch; held for reconciliation.", p_raw_callback: tx,
-      });
+      const { error } = await supabase.from("marketplace_payments").update({failure_reason:"RECONCILIATION_REQUIRED: Paystack amount or currency mismatch",raw_callback:tx,updated_at:new Date().toISOString()}).eq("id",payment.id).in("status",["PENDING","PROCESSING"]);
       if (error) throw new Error(error.message);
       return;
     }
@@ -182,9 +180,9 @@ async function processMarketplaceEvent(supabase: SupabaseClient, eventName: stri
       p_payment_id: payment.id, p_provider_ref: String(tx.reference), p_raw_callback: tx,
     });
     if (error) throw new Error(error.message);
-  } else {
+  } else if (tx.status === "failed") {
     const { error } = await supabase.rpc("fail_marketplace_payment", {
-      p_payment_id: payment.id, p_reason: tx.gateway_response || "Payment failed", p_raw_callback: tx,
+      p_payment_id: payment.id, p_reason: "PAYSTACK_CONFIRMED_TERMINAL: failed", p_raw_callback: tx,
     });
     if (error) throw new Error(error.message);
   }
@@ -240,14 +238,15 @@ async function processSubscriptionPayment(supabase: SupabaseClient, tx: Record<s
   if (String(tx.status || "").toLowerCase() !== "success") return;
   const reference = String(tx.reference || "");
   const { data: payment, error: lookupError } = await supabase.from("payments")
-    .select("id, org_id, plan_id, billing_cycle, amount, currency, status, provider, paystack_reference, user_id")
+    .select("id, org_id, plan_id, billing_cycle, amount, currency, status, provider, paystack_reference, user_id, failure_reason")
     .eq("provider", "paystack").eq("paystack_reference", reference).maybeSingle();
   if (lookupError) throw new Error(lookupError.message);
   if (!payment) {
     console.error("[paystack-webhook] No stored payment matches Paystack reference");
     return;
   }
-  if (payment.status !== "PENDING") return;
+  if (!["PENDING","PROCESSING"].includes(payment.status) &&
+      !(payment.status==="FAILED" && String(payment.failure_reason||"").startsWith("PAYSTACK_CONFIRMED_TERMINAL:"))) return;
   const metadata = tx.metadata || {};
   const metadataMatches =
     (!metadata.payment_id || metadata.payment_id === payment.id) &&

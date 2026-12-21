@@ -1,4 +1,5 @@
-import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.58.0";
+import { createClient } from "npm:@supabase/supabase-js@2.58.0";
+import { recoverMarketplaceSwitch } from "../_shared/paystack-switch-recovery.ts";
 import { collectionProviderBlock } from "../_shared/payment-provider-controls.ts";
 
 import { eligibleForSplit, initializeSplit, initializeMpesaCheckout, mpesaRouteSelected, lookupSplit, splitEnabled, supplierSplitSelected, verifySplitPayment } from "../_shared/marketplace-paystack-split.ts";
@@ -89,7 +90,9 @@ Deno.serve(async (req: Request) => {
     }
     if (!paystackSecret) return json({ error: "Card payments are not configured yet." }, 503);
     if (action === "verify") {
-      return json(await verifyOrderPayment(admin, paystackSecret, order));
+      if(order.status==="CANCELLED")return json({status:"CANCELLED"});
+      const result=await recoverMarketplaceSwitch(admin,orderId,paystackSecret);
+      return json({...result,status:result.status==="COMPLETED"?"PAID":result.status==="READY"?"FAILED":"PENDING"});
     }
 
     if (order.status !== "PENDING_PAYMENT") {
@@ -101,13 +104,8 @@ Deno.serve(async (req: Request) => {
       return json({ error: "This order has no payable amount" }, 400);
     }
 
-    // Supersede any earlier unfinished card attempt so only one reference can settle the order.
-    await admin
-      .from("marketplace_payments")
-      .update({ status: "CANCELLED", failure_reason: "Superseded by a new payment attempt", updated_at: new Date().toISOString() })
-      .eq("order_id", orderId)
-      .eq("provider", "paystack")
-      .in("status", ["PENDING", "PROCESSING"]);
+    const prior=await recoverMarketplaceSwitch(admin,orderId,paystackSecret);
+    if(prior.status!=="READY")return json(prior,prior.status==="COMPLETED"?200:409);
 
     const reference = `mkt-${order.order_number}-${crypto.randomUUID().slice(0, 8)}`;
     const { data: payment, error: createErr } = await admin
@@ -159,11 +157,7 @@ Deno.serve(async (req: Request) => {
 
     if (!initData?.status || !initData?.data?.authorization_url) {
       console.error("[marketplace-paystack] init failed:", JSON.stringify(initData));
-      await admin.rpc("fail_marketplace_payment", {
-        p_payment_id: payment.id,
-        p_reason: initData?.message || "Paystack initialization failed",
-      });
-      return json({ error: "The payment page could not be opened. Please try again." }, 502);
+      return json({status:"PREVIOUS_PAYMENT_CHECKING",message:"We’re checking your previous payment"},502);
     }
 
     await admin
@@ -177,66 +171,3 @@ Deno.serve(async (req: Request) => {
     return json({ error: "An unexpected error occurred. Please try again." }, 500);
   }
 });
-
-async function verifyOrderPayment(
-  admin: SupabaseClient,
-  paystackSecret: string,
-  order: { id: string; status: string; total_amount: number; balance_due_amount?: number | null; wallet_applied_amount?: number | null; currency: string },
-) {
-  if (order.status !== "PENDING_PAYMENT") return { status: "PAID" };
-
-  const { data: payment } = await admin
-    .from("marketplace_payments")
-    .select("id, amount, provider_checkout_id")
-    .eq("order_id", order.id)
-    .eq("provider", "paystack")
-    .in("status", ["PENDING", "PROCESSING"])
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (!payment?.provider_checkout_id) return { status: "NONE" };
-
-  const res = await fetch(
-    `https://api.paystack.co/transaction/verify/${encodeURIComponent(payment.provider_checkout_id)}`,
-    { headers: { Authorization: `Bearer ${paystackSecret}` } },
-  );
-  const result = await res.json();
-  const tx = result?.data;
-  if (!result?.status || !tx) return { status: "PENDING" };
-
-  if (tx.status === "success") {
-    const paidOk = Number(tx.amount) === Math.round(Number(order.balance_due_amount ?? Math.max(Number(order.total_amount) - Number(order.wallet_applied_amount ?? 0), 0)) * 100) &&
-      String(tx.currency).toUpperCase() === String(order.currency).toUpperCase();
-    if (!paidOk) {
-      await admin.rpc("fail_marketplace_payment", {
-        p_payment_id: payment.id,
-        p_reason: `Amount mismatch: expected ${order.balance_due_amount ?? (Number(order.total_amount) - Number(order.wallet_applied_amount ?? 0))} ${order.currency}, received ${Number(tx.amount) / 100} ${tx.currency}`,
-        p_raw_callback: tx,
-      });
-      return { status: "FAILED" };
-    }
-    const { error } = await admin.rpc("confirm_marketplace_payment", {
-      p_payment_id: payment.id,
-      p_provider_ref: String(tx.reference),
-      p_raw_callback: tx,
-    });
-    if (error) {
-      console.error("[marketplace-paystack] confirm error:", error.message);
-      return { status: "PENDING" };
-    }
-    return { status: "PAID" };
-  }
-
-  if (tx.status === "failed" || tx.status === "reversed" || tx.status === "abandoned") {
-    // "abandoned" also covers a checkout that is still open, so only record hard failures.
-    if (tx.status !== "abandoned") {
-      await admin.rpc("fail_marketplace_payment", {
-        p_payment_id: payment.id,
-        p_reason: tx.gateway_response || `Paystack status ${tx.status}`,
-        p_raw_callback: tx,
-      });
-      return { status: "FAILED" };
-    }
-  }
-  return { status: "PENDING" };
-}
