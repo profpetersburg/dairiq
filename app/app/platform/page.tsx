@@ -1,5 +1,7 @@
 'use client';
 
+import { PaymentProviderSettingsCard } from './payment-provider-settings';
+
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -901,6 +903,7 @@ export default function PlatformAdminPage() {
 
         {/* Payments */}
         <TabsContent value="payments" className="space-y-3">
+          {isSuperAdmin && <PaymentProviderSettingsCard/>}
           <div className="flex items-center gap-2 flex-wrap">
             {['ALL', 'COMPLETED', 'PENDING', 'FAILED', 'CANCELLED'].map((f) => (
               <Button

@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.58.0";
+import { collectionProviderBlock } from "../_shared/payment-provider-controls.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -62,6 +63,11 @@ Deno.serve(async (req: Request) => {
       Deno.env.get("SUPABASE_URL")!,
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
+
+    const providerBlock = await collectionProviderBlock(supabase, "paystack");
+    if (providerBlock) return new Response(JSON.stringify(providerBlock.body), {
+      status: providerBlock.status, headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
 
     const { data: plan, error: planErr } = await supabase
       .from("subscription_plans")

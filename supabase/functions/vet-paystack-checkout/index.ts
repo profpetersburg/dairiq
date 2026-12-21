@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.58.0";
+import { collectionProviderBlock } from "../_shared/payment-provider-controls.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -165,6 +166,9 @@ Deno.serve(async (req: Request) => {
     if (remainingPending?.length) {
       return json({ error: "A payment attempt is still being processed. Please refresh shortly.", code: "PAYMENT_STILL_PROCESSING" }, 409);
     }
+
+    const providerBlock = await collectionProviderBlock(admin, "paystack");
+    if (providerBlock) return json(providerBlock.body, providerBlock.status);
 
     const transactionId = crypto.randomUUID();
     const reference = `dairiq_vet_${transactionId.replaceAll("-", "")}`;

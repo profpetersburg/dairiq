@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.58.0";
+import { collectionProviderBlock } from "../_shared/payment-provider-controls.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -957,6 +958,9 @@ Deno.serve(async (req: Request) => {
           expected_total: Number.isFinite(persistedTotal) ? persistedTotal : null,
         }, 409);
       }
+
+      const providerBlock = await collectionProviderBlock(admin, "mpesa");
+      if (providerBlock) return json(providerBlock.body, providerBlock.status);
 
       // Do not request Modela credentials until the application and quote are eligible.
       const auth = await getModelaToken(admin);
