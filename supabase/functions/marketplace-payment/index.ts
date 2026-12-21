@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.58.0";
+import { recoverMarketplaceSwitch, checking } from "../_shared/paystack-switch-recovery.ts";
 import { collectionProviderBlock } from "../_shared/payment-provider-controls.ts";
 
 const corsHeaders = {
@@ -41,8 +42,9 @@ Deno.serve(async (req: Request) => {
     }
 
     const body = await req.json();
-    const { orderId, phone } = body ?? {};
-    if (!orderId || !phone) {
+    const { orderId, phone, action } = body ?? {};
+    const checkOnly = action === "check_previous";
+    if (!orderId || (!checkOnly && !phone)) {
       return json({ error: "Missing required fields: orderId, phone" }, 400);
     }
 
@@ -57,8 +59,8 @@ Deno.serve(async (req: Request) => {
       return json({ error: "Invalid or expired session" }, 401);
     }
 
-    const formattedPhone = normalisePhone(phone);
-    if (!formattedPhone) {
+    const formattedPhone = checkOnly ? "" : (normalisePhone(phone) || "");
+    if (!checkOnly && !formattedPhone) {
       return json({ error: "Enter a valid Safaricom number, for example 0712345678." }, 400);
     }
 
@@ -81,14 +83,12 @@ Deno.serve(async (req: Request) => {
       return json({ error: "This order does not belong to you" }, 403);
     }
     if (order.status !== "PENDING_PAYMENT") {
+      if (order.status !== "CANCELLED") return json({status:"COMPLETED",message:"Your previous payment has been confirmed. No new payment was started."});
       return json(
         { error: "This order is not awaiting payment.", status: order.status },
         409,
       );
     }
-
-    const providerBlock = await collectionProviderBlock(admin, "mpesa");
-    if (providerBlock) return json(providerBlock.body, providerBlock.status);
 
     const { data: split, error: splitError } = await admin.from("marketplace_paystack_split_ledger")
       .select("order_id").eq("order_id", orderId).maybeSingle();
@@ -99,6 +99,11 @@ Deno.serve(async (req: Request) => {
       if(re)return json({error:"Could not establish the supplier payout route."},503);
       if(route?.route==="MPESA_TRANSFER")return json({error:"This supplier uses Paystack-only checkout. No direct Till payment was started."},409);
     }
+
+    const recovery = await recoverMarketplaceSwitch(admin,orderId,Deno.env.get("PAYSTACK_SECRET_KEY"));
+    if(checkOnly || recovery.status!=="READY")return json(recovery,recovery.status==="PREVIOUS_PAYMENT_CHECKING"?409:200);
+    const providerBlock = await collectionProviderBlock(admin, "mpesa");
+    if (providerBlock) return json(providerBlock.body, providerBlock.status);
 
     // Re-read the amount from the frozen order total — never from the request body.
     const amount = Number(order.balance_due_amount ?? Math.max(Number(order.total_amount) - Number(order.wallet_applied_amount ?? 0), 0));
@@ -120,7 +125,8 @@ Deno.serve(async (req: Request) => {
     let paymentId: string;
     if (existing) {
       const ageMinutes = (Date.now() - new Date(existing.created_at).getTime()) / 60000;
-      if (existing.provider_checkout_id && ageMinutes < 5) {
+      const inSwitch = (await admin.from("platform_payment_provider_settings").select("paystack_enabled").eq("id",true).single()).data?.paystack_enabled !== true;
+      if (existing.provider_checkout_id && (ageMinutes < 5 || inSwitch)) {
         return json({
           paymentId: existing.id,
           status: "STK_SENT",
@@ -128,6 +134,7 @@ Deno.serve(async (req: Request) => {
           message: "A payment request is already pending. Check your phone for the M-Pesa prompt.",
         });
       }
+      if (inSwitch) return json({status:"PREVIOUS_PAYMENT_CHECKING",message:"An M-Pesa payment request is already awaiting confirmation."},409);
       await admin
         .from("marketplace_payments")
         .update({
@@ -137,7 +144,7 @@ Deno.serve(async (req: Request) => {
         })
         .eq("id", existing.id);
       paymentId = existing.id;
-      await admin
+      const {error:reuseError}=await admin
         .from("marketplace_payments")
         .update({
           status: "PENDING",
@@ -148,6 +155,10 @@ Deno.serve(async (req: Request) => {
           updated_at: new Date().toISOString(),
         })
         .eq("id", paymentId);
+      if(reuseError) {
+        const latest=await recoverMarketplaceSwitch(admin,orderId,Deno.env.get("PAYSTACK_SECRET_KEY"));
+        return json(latest.status==="READY"?checking():latest,latest.status==="COMPLETED"?200:409);
+      }
     } else {
       // Deterministic key: one live attempt per order, enforced by the unique index.
       const idempotencyKey = `mkt-order-${orderId}`;
@@ -168,18 +179,11 @@ Deno.serve(async (req: Request) => {
         .single();
 
       if (createErr || !created) {
-        // Unique violation means a concurrent request already created the attempt.
-        const { data: raced } = await admin
-          .from("marketplace_payments")
-          .select("id")
-          .eq("order_id", orderId)
-          .eq("idempotency_key", idempotencyKey)
-          .maybeSingle();
-        if (!raced) {
-          console.error("[marketplace-payment] create failed:", createErr?.message);
-          return json({ error: "Could not start the payment. Please try again." }, 500);
-        }
-        paymentId = raced.id;
+        // A concurrent request may have reserved or settled already. Never
+        // reuse its reservation to send a second STK request.
+        const latest=await recoverMarketplaceSwitch(admin,orderId,Deno.env.get("PAYSTACK_SECRET_KEY"));
+        if(latest.status!=="READY")return json(latest,latest.status==="COMPLETED"?200:409);
+        return json(checking(),409);
       } else {
         paymentId = created.id;
       }
@@ -236,6 +240,11 @@ Deno.serve(async (req: Request) => {
     const callbackUrl = Deno.env.get("MPESA_MARKETPLACE_CALLBACK_URL") ||
       `${Deno.env.get("SUPABASE_URL")}/functions/v1/marketplace-mpesa-callback`;
 
+    const beforeStk=await recoverMarketplaceSwitch(admin,orderId,Deno.env.get("PAYSTACK_SECRET_KEY"));
+    if(beforeStk.status!=="READY"){
+      await admin.rpc("fail_marketplace_payment",{p_payment_id:paymentId,p_reason:"New collection not sent: previous payment awaiting confirmation"});
+      return json(beforeStk,beforeStk.status==="COMPLETED"?200:409);
+    }
     const stkRes = await fetch(stkUrl, {
       method: "POST",
       headers: {
