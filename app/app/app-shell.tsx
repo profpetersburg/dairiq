@@ -36,6 +36,7 @@ import { canEditVetProfile } from '@/lib/vet';
 import { cn } from '@/lib/utils';
 import { DriverJobRequestListener } from '@/components/driver/driver-job-request-listener';
 import { BuyerDeliveryCodeListener } from '@/components/app/buyer-delivery-code-listener';
+import { useBuyerDeliveryNotifications } from '@/lib/use-buyer-delivery-notifications';
 import { BuyerRefundActionListener } from '@/components/app/buyer-refund-action-listener';
 import { SupplierOrderNotificationListener } from '@/components/app/supplier-order-notification-listener';
 import { NotificationSoundControl } from '@/components/app/notification-sound-control';
@@ -136,6 +137,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [sidebarOpen]);
 
   const isFarmMember = farms.length > 0 || !!farm;
+  const deliveryNotifications = useBuyerDeliveryNotifications(isFarmMember && !loading && !farmLoading && twoFactorChecked && (!twoFactorRequired || twoFactorVerified) && (!subscriptionAccessRestricted || isPlatformAdmin || isSupplier || isDriver) ? user?.id : undefined);
   const isDriverOnlyAccount = isDriver && !isPlatformAdmin && !isMarketplaceAdmin && !isSuperAdmin;
   // A veterinarian-only account has no other workspace: no farm membership,
   // supplier or driver profile, or admin role. It may only reach the vet
@@ -523,7 +525,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {!isDriverOnlyAccount && <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />}
       <Toaster richColors position="top-center" />
       <DriverJobRequestListener enabled={isDriver} soundEnabled={notificationSoundEnabled} />
-      {isFarmMember && <BuyerDeliveryCodeListener key={user.id} userId={user.id} />}
+      {isFarmMember && <BuyerDeliveryCodeListener key={user.id} userId={user.id} notifications={deliveryNotifications.items} markRead={deliveryNotifications.markRead} />}
       <BuyerRefundActionListener enabled={isFarmMember && !isSupplier && !isDriver && !isPlatformAdmin} userId={user.id} />
       <SupplierOrderNotificationListener enabled={isSupplier} userId={user.id} soundEnabled={notificationSoundEnabled} />
       <GuidedTour />
@@ -650,7 +652,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </span>
 
             {!isDriverOnlyAccount && <div className="hidden sm:block"><LanguageSwitcher /></div>}
-            <NotificationHub isSupplier={isSupplier} isDriver={isDriver} isVeterinarian={isVeterinarian} isPlatformAdmin={isPlatformAdmin} isFarmMember={isFarmMember} canManageFarmAlerts={isAdmin} />
+            <NotificationHub isSupplier={isSupplier} isDriver={isDriver} isVeterinarian={isVeterinarian} isPlatformAdmin={isPlatformAdmin} isFarmMember={isFarmMember} canManageFarmAlerts={isAdmin} deliveryNotifications={deliveryNotifications.items} markDeliveryNotificationRead={deliveryNotifications.markRead} />
             <div className="hidden sm:block"><NotificationSoundControl enabled={isSupplier || isDriver} soundEnabled={notificationSoundEnabled} onSoundEnabledChange={setNotificationSoundEnabled} /></div>
 
             <DropdownMenu>

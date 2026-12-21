@@ -4,16 +4,18 @@ import { useState } from 'react';
 import { Volume2, VolumeX } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
-import { isNotificationSoundSupported, playNotificationSound, unlockNotificationSound } from '@/lib/notification-sound';
+import { isNotificationSoundSupported, playNotificationSound, unlockNotificationSound, type NotificationSoundKind } from '@/lib/notification-sound';
 
 export function NotificationSoundControl({
   enabled,
   soundEnabled,
   onSoundEnabledChange,
+  tone = 'supplier',
 }: {
   enabled: boolean;
   soundEnabled: boolean;
   onSoundEnabledChange: (enabled: boolean) => Promise<void>;
+  tone?: NotificationSoundKind;
 }) {
   const [saving, setSaving] = useState(false);
   if (!enabled) return null;
@@ -43,7 +45,7 @@ export function NotificationSoundControl({
         return;
       }
       await onSoundEnabledChange(true);
-      playNotificationSound('supplier');
+      playNotificationSound(tone);
       toast.success('Sound alerts enabled', { description: 'Your preference is saved and will remain enabled after refresh.' });
     } catch {
       toast.error('Could not save your sound preference. Please try again.');

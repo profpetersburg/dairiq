@@ -48,8 +48,10 @@ export async function unlockNotificationSound(): Promise<boolean> {
   return audio.state === 'running';
 }
 
-function playTone(kind: 'driver' | 'supplier', audio: AudioContext): void {
-  const frequencies = kind === 'supplier' ? [740, 880, 1040] : [880, 660, 880];
+export type NotificationSoundKind = 'driver' | 'supplier' | 'buyer';
+
+function playTone(kind: NotificationSoundKind, audio: AudioContext): void {
+  const frequencies = kind === 'buyer' ? [660, 990, 1320] : kind === 'supplier' ? [740, 880, 1040] : [880, 660, 880];
   const startAt = audio.currentTime + 0.025;
 
   frequencies.forEach((frequency, index) => {
@@ -68,12 +70,19 @@ function playTone(kind: 'driver' | 'supplier', audio: AudioContext): void {
   });
 
   if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-    navigator.vibrate(kind === 'supplier' ? [180, 100, 180] : [260, 120, 260, 120, 520]);
+    try { navigator.vibrate(kind === 'buyer' ? [120, 100, 200] : kind === 'supplier' ? [180, 100, 180] : [260, 120, 260, 120, 520]); } catch { /* some mobile browsers restrict vibration */ }
   }
 }
 
+/** Try only when audio is unlocked, so callers can defer one alert until the next gesture. */
+export function playNotificationSoundIfReady(kind: NotificationSoundKind): boolean {
+  const audio = getAudioContext();
+  if (!audio || audio.state !== 'running') return false;
+  try { playTone(kind, audio); return true; } catch { return false; }
+}
+
 /** Short, distinct in-app alert tone. The context is unlocked by a user gesture. */
-export function playNotificationSound(kind: 'driver' | 'supplier' = 'driver'): void {
+export function playNotificationSound(kind: NotificationSoundKind = 'driver'): void {
   const audio = getAudioContext();
   if (!audio) return;
 
