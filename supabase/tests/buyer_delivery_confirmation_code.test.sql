@@ -71,7 +71,8 @@ BEGIN
   IF (SELECT code FROM public.get_my_active_delivery_codes() WHERE assignment_id=aid) IS DISTINCT FROM code_value THEN RAISE EXCEPTION 'Buyer cannot see correct code'; END IF;
   IF NOT EXISTS(SELECT 1 FROM public.get_my_delivery_code_notifications() WHERE id=challenge_id AND order_id=oid AND status='ACTIVE' AND read_at IS NULL) THEN RAISE EXCEPTION 'Buyer unread delivery alert missing'; END IF;
   IF EXISTS(SELECT 1 FROM public.get_my_delivery_code_notifications() a WHERE to_jsonb(a) ? 'code') THEN RAISE EXCEPTION 'Code leaked into notification list'; END IF;
-  IF NOT public.mark_my_delivery_code_notification_read(challenge_id) OR NOT EXISTS(SELECT 1 FROM public.get_my_delivery_code_notifications() WHERE id=challenge_id AND read_at IS NOT NULL) THEN RAISE EXCEPTION 'Buyer read state not saved'; END IF;
+  IF NOT public.mark_my_delivery_code_notification_read(challenge_id) THEN RAISE EXCEPTION 'Buyer cannot mark delivery alert read'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM public.get_my_delivery_code_notifications() WHERE id=challenge_id AND read_at IS NOT NULL) THEN RAISE EXCEPTION 'Buyer read state not saved'; END IF;
   PERFORM set_config('request.jwt.claim.sub',supplier::text,true);
   BEGIN
     PERFORM public.transition_order_status(oid,'DELIVERED','Synthetic bypass');
