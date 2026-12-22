@@ -5,7 +5,7 @@ SELECT lives_ok($assertions$
 DO $fixture$
 DECLARE
   cohort_month date:=date_trunc('month',(now()-interval '2 days') AT TIME ZONE 'Africa/Nairobi')::date;
-  report jsonb; previous_sub uuid; previous_payment uuid:=gen_random_uuid(); other_org uuid:=gen_random_uuid(); previous_org uuid:=gen_random_uuid(); buyer3 uuid:=gen_random_uuid(); buyer4 uuid:=gen_random_uuid();
+  report jsonb; expected_sales_count integer:=1; expected_sales_minor bigint:=200000; previous_sub uuid; previous_payment uuid:=gen_random_uuid(); other_org uuid:=gen_random_uuid(); previous_org uuid:=gen_random_uuid(); buyer3 uuid:=gen_random_uuid(); buyer4 uuid:=gen_random_uuid();
   checker uuid:=gen_random_uuid(); checker_sid uuid:=gen_random_uuid(); checker_staff uuid:=gen_random_uuid(); checker_claims jsonb; admin uuid:=gen_random_uuid(); agent uuid:=gen_random_uuid(); buyer uuid:=gen_random_uuid(); buyer2 uuid:=gen_random_uuid();
   driver_user uuid:=gen_random_uuid(); seller uuid:=gen_random_uuid(); vet_user uuid:=gen_random_uuid(); outsider uuid:=gen_random_uuid();
   admin_sid uuid:=gen_random_uuid(); agent_sid uuid:=gen_random_uuid(); staff uuid:=gen_random_uuid(); other_staff uuid:=gen_random_uuid();
@@ -128,8 +128,12 @@ BEGIN
   BEGIN PERFORM public.staff_admin_sales_performance(cohort_month); RAISE EXCEPTION 'AAL1 admin report permitted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   PERFORM set_config('request.jwt.claims',admin_claims::text,true);
   report:=public.staff_admin_sales_performance(month_start,staff);
-  IF (report->'summary'->>'firstSalesCount')::int<>CASE WHEN date_trunc('month',(now()-interval '1 hour') AT TIME ZONE 'Africa/Nairobi')::date=month_start THEN 2 ELSE 1 END
-     OR (report->'summary'->>'firstSalesMinor')::bigint<>CASE WHEN date_trunc('month',(now()-interval '1 hour') AT TIME ZONE 'Africa/Nairobi')::date=month_start THEN 300000 ELSE 200000 END
+  IF date_trunc('month',(now()-interval '1 hour') AT TIME ZONE 'Africa/Nairobi')::date=month_start THEN
+    expected_sales_count:=2;
+    expected_sales_minor:=300000;
+  END IF;
+  IF (report->'summary'->>'firstSalesCount')::int<>expected_sales_count
+     OR (report->'summary'->>'firstSalesMinor')::bigint<>expected_sales_minor
   THEN RAISE EXCEPTION 'First subscription sale month or renewal exclusion incorrect: %',report; END IF;
   report:=public.staff_admin_sales_performance(cohort_month,NULL,1,0);
   IF report->'summary'->>'referred'<>'6' OR report->'summary'->>'qualified'<>'5' OR jsonb_array_length(report->'staff')<>1
