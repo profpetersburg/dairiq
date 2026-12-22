@@ -11,6 +11,7 @@ import { staffSessionIdentity } from '@/lib/staff-session-identity';
 import { bindStaffInvitation, invitationForSession, isExistingSignup, type BoundStaffInvitation } from '@/lib/staff-invitation-flow';
 import { AuthenticatorSetup } from '@/components/staff/authenticator-setup';
 import { FinancePayoutQueue } from '@/components/staff/commission-payouts';
+import { StaffSalesTargets } from '@/components/staff/sales-targets';
 import { StaffSalesPerformance } from '@/components/staff/sales-performance';
 import { CommissionLedger } from '@/components/staff/commission-ledger';
 import { CommissionPreview, type StaffCommissionPreview } from '@/components/staff/commission-preview';
@@ -313,6 +314,7 @@ export function StaffSignIn() {
             <p className="text-xs text-muted-foreground">These are referred profiles, not commercial activations or earned commissions.</p>
           </section>}
           <StaffSalesPerformance onUnauthorized={refresh} />
+          <StaffSalesTargets onUnauthorized={refresh} />
           {gate.staff.workspaceRole==='finance'&&<FinancePayoutQueue onUnauthorized={refresh}/>}
           <CommissionLedger snapshotCount={gate.staff.commissionPreview?.snapshotCount} onUnauthorized={refresh} />
           {gate.staff.commissionPreview ? <CommissionPreview preview={gate.staff.commissionPreview} onRefresh={() => void refresh()} busy={busy} /> : <p className="text-sm text-muted-foreground">Commission preview unavailable. <button className="underline" onClick={() => void refresh()}>Retry</button></p>}

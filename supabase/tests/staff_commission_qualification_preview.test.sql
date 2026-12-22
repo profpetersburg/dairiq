@@ -5,7 +5,7 @@ SELECT lives_ok($assertions$
 DO $fixture$
 DECLARE
   cohort_month date:=date_trunc('month',(now()-interval '2 days') AT TIME ZONE 'Africa/Nairobi')::date;
-  report jsonb; expected_sales_count integer:=1; expected_sales_minor bigint:=200000; previous_sub uuid; previous_payment uuid:=gen_random_uuid(); other_org uuid:=gen_random_uuid(); previous_org uuid:=gen_random_uuid(); buyer3 uuid:=gen_random_uuid(); buyer4 uuid:=gen_random_uuid();
+  targets jsonb; target_kind text; future_month date; report jsonb; expected_sales_count integer:=1; expected_sales_minor bigint:=200000; previous_sub uuid; previous_payment uuid:=gen_random_uuid(); other_org uuid:=gen_random_uuid(); previous_org uuid:=gen_random_uuid(); buyer3 uuid:=gen_random_uuid(); buyer4 uuid:=gen_random_uuid();
   checker uuid:=gen_random_uuid(); checker_sid uuid:=gen_random_uuid(); checker_staff uuid:=gen_random_uuid(); checker_claims jsonb; admin uuid:=gen_random_uuid(); agent uuid:=gen_random_uuid(); buyer uuid:=gen_random_uuid(); buyer2 uuid:=gen_random_uuid();
   driver_user uuid:=gen_random_uuid(); seller uuid:=gen_random_uuid(); vet_user uuid:=gen_random_uuid(); outsider uuid:=gen_random_uuid();
   admin_sid uuid:=gen_random_uuid(); agent_sid uuid:=gen_random_uuid(); staff uuid:=gen_random_uuid(); other_staff uuid:=gen_random_uuid();
@@ -127,6 +127,102 @@ BEGIN
   PERFORM set_config('request.jwt.claims',(admin_claims||jsonb_build_object('aal','aal1'))::text,true);
   BEGIN PERFORM public.staff_admin_sales_performance(cohort_month); RAISE EXCEPTION 'AAL1 admin report permitted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   PERFORM set_config('request.jwt.claims',admin_claims::text,true);
+  -- Targets use the same referral cohort, but freeze the rule threshold and the assigned count.
+  future_month:=(month_start+interval '1 month')::date;
+  IF has_table_privilege('authenticated','staff_acquisition.monthly_target_revisions','SELECT')
+    OR has_table_privilege('service_role','staff_acquisition.monthly_target_revisions','INSERT')
+    OR has_function_privilege('authenticated','staff_acquisition.monthly_target_report(uuid,date,boolean,integer,integer)','EXECUTE')
+    OR has_function_privilege('anon','public.staff_admin_set_monthly_target(uuid,date,text,numeric,integer,text)','EXECUTE')
+    OR has_function_privilege('anon','public.get_my_staff_monthly_targets(date)','EXECUTE')
+    OR has_function_privilege('anon','public.staff_admin_monthly_targets(date,uuid,integer,integer)','EXECUTE')
+  THEN RAISE EXCEPTION 'Target permissions unsafe'; END IF;
+  targets:=public.staff_admin_monthly_targets(month_start,staff);
+  IF targets->'summary'->>'configured'<>'0' OR targets->'summary'->>'target'<>'0'
+     OR jsonb_array_length(targets->'categories')<>4 THEN RAISE EXCEPTION 'Unassigned targets incorrect'; END IF;
+  IF cohort_month=month_start THEN
+    FOR target_kind IN SELECT unnest(ARRAY['farmer','driver','vet','supplier']) LOOP
+      PERFORM public.staff_admin_set_monthly_target(staff,cohort_month,target_kind,
+        CASE WHEN target_kind='farmer' THEN 1 ELSE 2 END,0,'QA initial cohort goal');
+    END LOOP;
+    PERFORM public.staff_admin_set_monthly_target(other_staff,cohort_month,'farmer',1,0,'QA unqualified goal');
+  ELSE
+    -- On the first two days of a month the acquisition fixture belongs to the previous month.
+    -- Seed only synthetic historical target revisions to test closed-month achievement.
+    INSERT INTO staff_acquisition.monthly_target_revisions(staff_id,period,acquisition_type,revision,target_count,rule_id,rule_version,threshold,reason,set_by)
+      SELECT staff,cohort_month,r.acquisition_type,1,CASE WHEN r.acquisition_type='farmer' THEN 1 ELSE 2 END,r.id,r.version,r.threshold,'QA historical fixture',admin
+      FROM (SELECT DISTINCT ON(acquisition_type) * FROM staff_acquisition.rule_versions ORDER BY acquisition_type,version DESC) r;
+    INSERT INTO staff_acquisition.monthly_target_revisions(staff_id,period,acquisition_type,revision,target_count,rule_id,rule_version,threshold,reason,set_by)
+      SELECT other_staff,cohort_month,'farmer',1,1,r.id,r.version,r.threshold,'QA historical fixture',admin
+      FROM staff_acquisition.rule_versions r WHERE r.acquisition_type='farmer' ORDER BY r.version DESC LIMIT 1;
+  END IF;
+  targets:=public.staff_admin_monthly_targets(cohort_month,staff);
+  IF targets->'summary'->>'target'<>'7' OR targets->'summary'->>'actual'<>'5' OR targets->'summary'->>'remaining'<>'3'
+    OR targets->'summary'->>'configured'<>'4' OR targets->'categories'->0->>'actual'<>'2'
+    OR targets->'categories'->0->>'remaining'<>'0' OR targets->'categories'->1->>'threshold'<>'5'
+    OR jsonb_array_length(targets->'categories'->0->'history')<>1
+  THEN RAISE EXCEPTION 'Individual target achievement or threshold incorrect: %',targets; END IF;
+  targets:=public.staff_admin_monthly_targets(cohort_month,NULL,1,0);
+  IF targets->'summary'->>'target'<>'8' OR targets->'summary'->>'actual'<>'5' OR targets->'summary'->>'remaining'<>'4'
+    OR targets->'summary'->>'targetedStaff'<>'2' OR targets->'summary'->>'configured'<>'5'
+    OR jsonb_array_length(targets->'staff')<>1 OR targets->'staff'->0->>'id'<>staff::text
+    OR jsonb_array_length(targets->'categories'->0->'history')<>0
+  THEN RAISE EXCEPTION 'Team target totals, surplus gap or pagination incorrect: %',targets; END IF;
+  targets:=public.staff_admin_monthly_targets(cohort_month,NULL,1,1);
+  IF targets->'summary'->>'target'<>'8' OR targets->'staff'->0->>'id'<>other_staff::text THEN RAISE EXCEPTION 'Target pagination changed team totals'; END IF;
+  IF public.staff_admin_set_monthly_target(staff,future_month,'driver',3,0,'QA plan next month')<>1
+  THEN RAISE EXCEPTION 'Future target not created'; END IF;
+  IF public.staff_admin_set_monthly_target(staff,future_month,'driver',4,1,'QA revised plan')<>2
+  THEN RAISE EXCEPTION 'Target revision failed'; END IF;
+  IF public.staff_admin_set_monthly_target(staff,future_month,'driver',4,2,'QA unchanged plan')<>2
+  THEN RAISE EXCEPTION 'Unchanged target duplicated'; END IF;
+  BEGIN PERFORM public.staff_admin_set_monthly_target(staff,future_month,'driver',5,1,'QA stale plan'); RAISE EXCEPTION 'Stale target overwrite permitted'; EXCEPTION WHEN serialization_failure THEN NULL; END;
+  IF public.staff_admin_set_monthly_target(staff,future_month,'driver',NULL,2,'QA remove plan')<>3
+  THEN RAISE EXCEPTION 'Target removal failed'; END IF;
+  targets:=public.staff_admin_monthly_targets(future_month,staff);
+  IF targets->'summary'->>'configured'<>'0' OR targets->'categories'->1->>'revision'<>'3'
+    OR jsonb_array_length(targets->'categories'->1->'history')<>3
+  THEN RAISE EXCEPTION 'Removed target history lost'; END IF;
+  IF public.staff_admin_set_monthly_target(staff,future_month,'driver',2,3,'QA restore plan')<>4
+  THEN RAISE EXCEPTION 'Target restore failed'; END IF;
+  targets:=public.staff_admin_monthly_targets(future_month,staff);
+  IF targets->'summary'->>'target'<>'2' OR targets->'summary'->>'actual'<>'0' OR targets->'summary'->>'remaining'<>'2'
+    OR targets->'categories'->1->>'threshold'<>'5' OR jsonb_array_length(targets->'categories'->1->'history')<>4
+    OR (SELECT count(*) FROM staff_acquisition.admin_audit WHERE staff_id=staff AND action='sales_target_changed' AND detail->>'period'=future_month::text)<>4
+  THEN RAISE EXCEPTION 'Future target, revision audit, or zero actual incorrect'; END IF;
+  BEGIN PERFORM public.staff_admin_set_monthly_target(staff,future_month,'vet',0,0,'QA zero target'); RAISE EXCEPTION 'Zero target permitted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN PERFORM public.staff_admin_set_monthly_target(staff,future_month,'vet',1.5,0,'QA fractional target'); RAISE EXCEPTION 'Fractional target permitted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN PERFORM public.staff_admin_set_monthly_target(staff,future_month,'vet',1000001,0,'QA excessive target'); RAISE EXCEPTION 'Excessive target permitted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN PERFORM public.staff_admin_set_monthly_target(staff,future_month,'vet',NULL,0,'QA absent target'); RAISE EXCEPTION 'Absent target removed'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN PERFORM public.staff_admin_set_monthly_target(staff,(month_start-interval '1 month')::date,'vet',2,0,'QA historical edit'); RAISE EXCEPTION 'Closed month target edited'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN PERFORM public.staff_admin_set_monthly_target(staff,(month_start+interval '13 months')::date,'vet',2,0,'QA invalid future'); RAISE EXCEPTION 'Target outside horizon permitted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN PERFORM public.staff_admin_set_monthly_target(staff,future_month+1,'vet',2,0,'QA invalid date'); RAISE EXCEPTION 'Non-month target permitted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN PERFORM public.staff_admin_set_monthly_target(staff,future_month,'unknown',2,0,'QA invalid type'); RAISE EXCEPTION 'Unknown type target permitted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN PERFORM public.staff_admin_set_monthly_target(staff,future_month,'vet',2,0,' '); RAISE EXCEPTION 'Missing target reason permitted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN PERFORM public.staff_admin_set_monthly_target(gen_random_uuid(),future_month,'vet',2,0,'QA unknown staff'); RAISE EXCEPTION 'Unknown staff target permitted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  PERFORM set_config('request.jwt.claims',agent_claims::text,true);
+  targets:=public.get_my_staff_monthly_targets(cohort_month);
+  IF targets->'summary'->>'actual'<>'5' OR targets->'summary'->>'target'<>'7'
+    OR (targets->>'editable')::boolean OR jsonb_array_length(targets->'staff')<>0
+    OR EXISTS(SELECT FROM jsonb_array_elements(targets->'categories') c WHERE jsonb_array_length(c->'history')<>0)
+  THEN RAISE EXCEPTION 'Own target privacy incorrect: %',targets; END IF;
+  BEGIN PERFORM public.staff_admin_monthly_targets(cohort_month,other_staff); RAISE EXCEPTION 'Agent accessed other staff targets'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN PERFORM public.staff_admin_set_monthly_target(staff,future_month,'vet',2,0,'QA unauthorized'); RAISE EXCEPTION 'Agent edited target'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  PERFORM set_config('request.jwt.claims',checker_claims::text,true);
+  BEGIN PERFORM public.staff_admin_monthly_targets(cohort_month); RAISE EXCEPTION 'Finance accessed team targets'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN PERFORM public.staff_admin_set_monthly_target(staff,future_month,'vet',2,0,'QA unauthorized'); RAISE EXCEPTION 'Finance edited target'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  IF public.get_my_staff_monthly_targets(cohort_month)->'summary'->>'configured'<>'0' THEN RAISE EXCEPTION 'Finance self target leakage'; END IF;
+  PERFORM set_config('request.jwt.claims',(agent_claims||jsonb_build_object('aal','aal1'))::text,true);
+  BEGIN PERFORM public.get_my_staff_monthly_targets(cohort_month); RAISE EXCEPTION 'AAL1 own targets permitted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  PERFORM set_config('request.jwt.claims',(admin_claims||jsonb_build_object('aal','aal1'))::text,true);
+  BEGIN PERFORM public.staff_admin_monthly_targets(cohort_month); RAISE EXCEPTION 'AAL1 admin targets permitted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN PERFORM public.staff_admin_set_monthly_target(staff,future_month,'vet',2,0,'QA AAL1'); RAISE EXCEPTION 'AAL1 target edit permitted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  PERFORM set_config('request.jwt.claims',admin_claims::text,true);
+  -- Additional synthetic closed-month goal for an older referral that has not yet converted.
+  INSERT INTO staff_acquisition.monthly_target_revisions(staff_id,period,acquisition_type,revision,target_count,rule_id,rule_version,threshold,reason,set_by)
+      SELECT other_staff,(cohort_month-interval '1 month')::date,'farmer',1,1,r.id,r.version,r.threshold,'QA older cohort',admin
+      FROM staff_acquisition.rule_versions r WHERE r.acquisition_type='farmer' ORDER BY r.version DESC LIMIT 1;
+  IF public.staff_admin_monthly_targets((cohort_month-interval '1 month')::date,other_staff)->'summary'->>'actual'<>'0'
+  THEN RAISE EXCEPTION 'Unconverted historical target counted'; END IF;
   report:=public.staff_admin_sales_performance(month_start,staff);
   IF date_trunc('month',(now()-interval '1 hour') AT TIME ZONE 'Africa/Nairobi')::date=month_start THEN
     expected_sales_count:=2;
@@ -409,6 +505,9 @@ BEGIN
   report:=public.staff_admin_sales_performance(cohort_month,staff);
   IF report->'summary'->>'referred'<>'5' OR report->'summary'->>'qualified'<>'1' OR report->'summary'->>'firstSubscriptionMinor'<>'200000'
   THEN RAISE EXCEPTION 'Refunds or renewals misreported in referral cohort: %',report; END IF;
+  targets:=public.staff_admin_monthly_targets(cohort_month,staff);
+  IF targets->'summary'->>'target'<>'7' OR targets->'summary'->>'actual'<>'1' OR targets->'summary'->>'remaining'<>'6'
+  THEN RAISE EXCEPTION 'Refund did not reduce achievement while preserving target: %',targets; END IF;
   IF EXISTS(SELECT FROM jsonb_array_elements(stmt->'entries') x WHERE x?'evidence' OR x?'recorded_by' OR x?'approved_by') THEN RAISE EXCEPTION 'Private evidence exposed'; END IF;
   IF public.staff_admin_commission_statement(other_staff,month_start)->>'closingMinor'<>'0' THEN RAISE EXCEPTION 'Cross staff statement leakage'; END IF;
   BEGIN PERFORM public.staff_admin_commission_statement(staff,month_start+1); RAISE EXCEPTION 'Non-month accepted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
@@ -439,8 +538,20 @@ BEGIN
   report:=public.staff_admin_sales_performance((cohort_month-interval '1 month')::date,other_staff);
   IF report->'summary'->>'referred'<>'1' OR report->'summary'->>'qualified'<>'1' OR report->'summary'->>'firstSubscriptionMinor'<>'300000'
      OR report->'summary'->>'firstSalesCount'<>'0' THEN RAISE EXCEPTION 'Prior cohort conversion and actual sale month mixed: %',report; END IF;
+  targets:=public.staff_admin_monthly_targets((cohort_month-interval '1 month')::date,other_staff);
+  IF targets->'summary'->>'target'<>'1' OR targets->'summary'->>'actual'<>'1' OR (targets->>'editable')::boolean
+  THEN RAISE EXCEPTION 'Late qualification not credited to original target cohort'; END IF;
+  -- Changing a draft commission threshold must not redefine a previously assigned target.
+  IF public.staff_admin_create_commission_rule('supplier',2,4,NULL,200000,'QA threshold change after targets')<>3
+  THEN RAISE EXCEPTION 'Threshold fixture change failed'; END IF;
+  targets:=public.staff_admin_monthly_targets(cohort_month,staff);
+  IF targets->'categories'->3->>'threshold'<>'5' OR targets->'categories'->3->>'actual'<>'0'
+     OR targets->'summary'->>'target'<>'7' THEN RAISE EXCEPTION 'Pinned target threshold changed'; END IF;
   -- Staff deactivation blocks own ledger access but keeps historical admin visibility.
   PERFORM public.staff_admin_deactivate(staff);
+  targets:=public.staff_admin_monthly_targets(cohort_month,staff);
+  IF targets->'summary'->>'target'<>'7' OR (targets->>'editable')::boolean THEN RAISE EXCEPTION 'Deactivated staff target history lost'; END IF;
+  BEGIN PERFORM public.staff_admin_set_monthly_target(staff,future_month,'driver',2,4,'QA deactivated'); RAISE EXCEPTION 'Deactivated staff target edited'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
   IF public.staff_admin_sales_performance(cohort_month,staff)->'summary'->>'referred'<>'5' THEN RAISE EXCEPTION 'Deactivated staff historical report lost'; END IF;
   IF (public.staff_admin_commission_ledger(staff)->'summary'->>'reversedMinor')::bigint<>65000 THEN RAISE EXCEPTION 'Historical ledger lost'; END IF;
   PERFORM set_config('request.jwt.claims',agent_claims::text,true);
@@ -448,6 +559,7 @@ BEGIN
   BEGIN PERFORM public.get_my_staff_commission_payouts(); RAISE EXCEPTION 'Deactivated staff accessed payouts'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   BEGIN PERFORM public.get_my_staff_commission_statement(month_start); RAISE EXCEPTION 'Deactivated staff accessed statements'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   BEGIN PERFORM public.get_my_staff_sales_performance(cohort_month); RAISE EXCEPTION 'Deactivated staff accessed reporting'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN PERFORM public.get_my_staff_monthly_targets(cohort_month); RAISE EXCEPTION 'Deactivated staff accessed targets'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   PERFORM set_config('request.jwt.claims','{}',true);
 END;
 $fixture$;
