@@ -59,21 +59,21 @@ async function sendSms(row: OutboxRow) {
   const env = (key: string) => Deno.env.get(key);
   const block = queuedCelcomBlock(env, row.created_at, Math.max(0, (row.attempts ?? 1) - 1));
   if (block) return { ok: false, error: block, stop: true };
-  if (row.event_type === "DELIVERY_BUYER_CODE" && (row.attempts ?? 1) > 1) {
-    return { ok: false, error: "Delivery code SMS previously attempted; check delivery before resending", stop: true };
+  if (["DELIVERY_BUYER_CODE", "COLLECTION_BUYER_CODE"].includes(row.event_type) && (row.attempts ?? 1) > 1) {
+    return { ok: false, error: "Confirmation code SMS previously attempted; check delivery before resending", stop: true };
   }
   return sendProviderSms(row.recipient_address!, row.body, env);
 }
 
 function refundOrderLink(row: OutboxRow): string | undefined {
-  if (!row.order_id || (!/^MARKETPLACE_(REFUND_|WALLET_CREDITED)/.test(row.event_type) && row.event_type !== "DELIVERY_BUYER_CODE")) return undefined;
+  if (!row.order_id || (!/^MARKETPLACE_(REFUND_|WALLET_CREDITED)/.test(row.event_type) && !["DELIVERY_BUYER_CODE", "COLLECTION_BUYER_CODE"].includes(row.event_type))) return undefined;
   const staging = Deno.env.get("SUPABASE_URL")?.includes("qggzkwovufvxcqyuxzla");
   const fallback = staging ? "https://profpetersburg-dairi-f71x.bolt.host" : "https://dairiq.com";
-  const base = new URL(Deno.env.get("MARKETPLACE_APP_URL") || fallback);
+  const base = new URL(row.event_type === "COLLECTION_BUYER_CODE" ? fallback : Deno.env.get("MARKETPLACE_APP_URL") || fallback);
   if (base.protocol !== "https:") throw new Error("Invalid marketplace app URL");
   const path = row.event_type === "MARKETPLACE_REFUND_REQUESTED"
     ? `/app/supplier/orders/${encodeURIComponent(row.order_id)}`
-    : `/app/marketplace/orders/${encodeURIComponent(row.order_id)}#${row.event_type === "DELIVERY_BUYER_CODE" ? "delivery-confirmation-code" : "refund-decision"}`;
+    : `/app/marketplace/orders/${encodeURIComponent(row.order_id)}#${row.event_type === "DELIVERY_BUYER_CODE" ? "delivery-confirmation-code" : row.event_type === "COLLECTION_BUYER_CODE" ? "collection-confirmation-code" : "refund-decision"}`;
   return new URL(path, base.origin).toString();
 }
 
@@ -169,12 +169,13 @@ Deno.serve(async (req: Request) => {
 
     for (const queuedRow of rows) {
       let row = queuedRow;
-      if (row.event_type === "DELIVERY_BUYER_CODE") {
-        const { data: body, error } = await supabase.rpc("resolve_delivery_code_notification", { p_notification_id: row.id });
+      if (["DELIVERY_BUYER_CODE", "COLLECTION_BUYER_CODE"].includes(row.event_type)) {
+        const resolver = row.event_type === "COLLECTION_BUYER_CODE" ? "resolve_collection_code_notification" : "resolve_delivery_code_notification";
+        const { data: body, error } = await supabase.rpc(resolver, { p_notification_id: row.id });
         if (error || typeof body !== "string" || !body) {
           await supabase.rpc("complete_marketplace_notification", {
             p_id: row.id, p_status: error ? "FAILED" : "SKIPPED",
-            p_error: error ? "Could not resolve delivery notification" : "Delivery code no longer active or channel disabled",
+            p_error: error ? "Could not resolve confirmation notification" : "Confirmation code no longer active or channel disabled",
           });
           if (error) failed += 1; else skipped += 1;
           continue;
@@ -224,8 +225,8 @@ Deno.serve(async (req: Request) => {
       JSON.stringify({ claimed: rows.length, sent, skipped, failed }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
-  } catch (err) {
-    console.error("[marketplace-notifications] unexpected error", err.message);
+  } catch {
+    console.error("[marketplace-notifications] unexpected error");
     return new Response(JSON.stringify({ error: "Internal error" }), {
       status: 500,
       headers: { ...corsHeaders, "Content-Type": "application/json" },

@@ -1,5 +1,6 @@
 'use client';
 import { BuyerDeliveryCodePanel } from '@/components/app/buyer-delivery-code-listener';
+import { BuyerCollectionCodePanel } from '@/components/marketplace/collection-confirmation';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
@@ -208,10 +209,10 @@ export default function OrderDetailPage() {
   }, [orderId, load]);
 
   useEffect(() => {
-    if (!loading && order?.id && window.location.hash === '#refund-decision') {
-      document.getElementById('refund-decision')?.scrollIntoView({ block: 'start' });
+    if (!loading && order?.id && ['#refund-decision', '#collection-confirmation-code'].includes(window.location.hash)) {
+      document.getElementById(window.location.hash.slice(1))?.scrollIntoView({ block: 'start' });
     }
-  }, [loading, order?.id]);
+  }, [loading, order?.id, order?.status]);
 
   const transition = async (status: MarketplaceOrder['status'], reason?: string) => {
     if (!order) return;
@@ -326,7 +327,8 @@ export default function OrderDetailPage() {
   }
 
   const settledPayment = payments.find((p) => p.status === 'SUCCEEDED') ?? payments[0] ?? null;
-  const timelineIndex = TIMELINE.indexOf(order.status);
+  const timeline = order.fulfilment_method === 'COLLECTION' ? TIMELINE.filter(step => step !== 'OUT_FOR_DELIVERY') : TIMELINE;
+  const timelineIndex = timeline.indexOf(order.status);
   const canCancel = BUYER_CANCELLABLE.includes(order.status);
   const canDispute = BUYER_DISPUTABLE.includes(order.status);
 
@@ -395,8 +397,9 @@ export default function OrderDetailPage() {
         </Card>
       )}
 
-      <BuyerMpesaCollection orderId={order.id} />
-      <BuyerDeliveryCodePanel userId={user?.id} orderId={order.id} />
+      {user?.id === order.buyer_user_id && order.fulfilment_method === 'COLLECTION' && order.status === 'DISPATCHED' && <BuyerCollectionCodePanel key={user.id + ':' + order.id} orderId={order.id} />}
+      <BuyerMpesaCollection key={order.id + ':' + order.status} orderId={order.id} />
+      {order.fulfilment_method === 'DELIVERY' && <BuyerDeliveryCodePanel userId={user?.id} orderId={order.id} />}
       <section id="refund-decision" className="scroll-mt-24"><RefundRequestPanel orderId={order.id} orderStatus={order.status} totalAmount={Number(order.total_amount)} currency={order.currency} mode="buyer" /></section>
 
       {timelineIndex >= 0 && order.status !== 'CANCELLED' && (
@@ -409,7 +412,7 @@ export default function OrderDetailPage() {
           </CardHeader>
           <CardContent>
             <div className="flex flex-wrap items-center gap-1.5">
-              {TIMELINE.map((step, index) => (
+              {timeline.map((step, index) => (
                 <div key={step} className="flex items-center gap-1.5">
                   <div
                     className={cn(
@@ -430,7 +433,7 @@ export default function OrderDetailPage() {
                       : order.fulfilment_method === 'DELIVERY' && step === 'OUT_FOR_DELIVERY' ? 'Dispatched'
                       : t(`mp.status.${step}`)}
                   </div>
-                  {index < TIMELINE.length - 1 && (
+                  {index < timeline.length - 1 && (
                     <span className="text-muted-foreground/40">—</span>
                   )}
                 </div>
