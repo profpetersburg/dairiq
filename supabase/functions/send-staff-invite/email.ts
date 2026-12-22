@@ -7,7 +7,8 @@ export function staffInviteOrigin(projectUrl: string): string | null {
   return null;
 }
 function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, character => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character] ?? character));
+  const escapes: Record<string, string> = {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'};
+  return value.replace(/[&<>"']/g, character => escapes[character] ?? character);
 }
 export function staffInviteEmail(invite: PreparedInvite, origin: string, fromEmail: string) {
   const expiry = new Intl.DateTimeFormat('en-KE',{ dateStyle:'medium',timeStyle:'short',timeZone:'Africa/Nairobi' }).format(new Date(invite.expires_at));
