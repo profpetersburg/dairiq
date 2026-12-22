@@ -294,7 +294,7 @@ function StaffAdminDirectory() {
             <p className="text-sm break-words">{s.email || 'Auth identity removed'} · {roles[s.workspace_role as keyof typeof roles] || s.workspace_role}</p>
             <p className="text-xs text-muted-foreground break-all">{s.staff_code} · {s.territory || 'No territory'} · {employment[s.employment_type as keyof typeof employment] || s.employment_type}</p>
             {s.status === 'invited' && s.invitation_expires_at && <p className="text-xs">{Date.parse(s.invitation_expires_at) <= Date.now() ? 'Invitation expired; cancel and reissue' : 'Invited · awaiting activation'}</p>}
-            {s.referral_code && <p className="text-xs break-all">Referral: {s.referral_code}{s.revoked_at ? ' (disabled)' : ' (not connected to onboarding yet)'}</p>}
+            {s.referral_code && <p className="text-xs break-all">Referral: {s.referral_code}{s.revoked_at ? ' (disabled)' : ' (active)'}</p>}
           </div>
           {s.status !== 'deactivated' && <Button size="sm" variant="outline" disabled={busy} onClick={() => setConfirmStaff(s)}>{s.status === 'invited' ? 'Cancel invitation' : 'Deactivate'}</Button>}
         </article>)}
