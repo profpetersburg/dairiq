@@ -103,7 +103,7 @@ BEGIN
   out:=public.staff_admin_capture_commission_review(staff);
   IF (out->>'captured')::int<>0 THEN RAISE EXCEPTION 'Duplicate snapshot'; END IF;
   IF (public.staff_admin_commission_preview(other_staff)->>'estimatedMinor')::bigint<>0 THEN RAISE EXCEPTION 'Cross-staff leakage'; END IF;
-  INSERT INTO staff_acquisition.rule_versions(acquisition_type,version,qualifying_event,threshold,fixed_minor) VALUES('supplier',2,'paid_completed_order',5,200000);
+  IF public.staff_admin_create_commission_rule('supplier',1,5,NULL,200000,'QA snapshot preservation')<>2 THEN RAISE EXCEPTION 'Commission rule version not advanced'; END IF;
   out:=public.staff_admin_commission_preview(staff);
   IF (out->>'estimatedMinor')::bigint<>395000 OR (out->>'snapshotMinor')::bigint<>345000 THEN RAISE EXCEPTION 'Rate snapshot not frozen'; END IF;
   -- Simulate a payment correction, order refund, and vet refund using only fixture rows.

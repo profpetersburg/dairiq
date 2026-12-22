@@ -9,6 +9,8 @@ import { staffSessionIdentity } from '@/lib/staff-session-identity';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { AuthenticatorSetup } from '@/components/staff/authenticator-setup';
+import { CommissionRuleEditor } from '@/components/staff/commission-rule-editor';
 import { CommissionPreview, type StaffCommissionPreview } from '@/components/staff/commission-preview';
 
 const staging = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, '') ===
@@ -21,7 +23,7 @@ const employment = { permanent: 'Permanent', contract: 'Contract', commission_on
 type Staff = {
   id: string; staff_code: string; display_name: string; email: string | null;
   workspace_role: string; employment_type: string; territory: string | null;
-  status: string; invitation_expires_at?: string | null; referral_code: string | null; revoked_at: string | null; deactivated_at: string | null;
+  status: string; invitation_expires_at?: string | null; invitation_retrievable?: boolean; referral_code: string | null; revoked_at: string | null; deactivated_at: string | null;
 };
 type Directory = { cutoff: string; total: number; staff: Staff[] };
 const pageSize = 100;
@@ -43,13 +45,15 @@ function StaffAdminDirectory() {
   const [offset, setOffset] = useState(0);
   const [form, setForm] = useState(emptyForm);
   const [cutoffDraft, setCutoffDraft] = useState('');
-  const [invitation, setInvitation] = useState<{ code: string; expires_at: string; email: string } | null>(null);
+  const [invitation, setInvitation] = useState<{ staffId: string; code: string; expires_at: string; email: string } | null>(null);
   const [factorId, setFactorId] = useState('');
   const [setupKey, setSetupKey] = useState('');
+  const [qrCode, setQrCode] = useState('');
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [replaceStaff, setReplaceStaff] = useState<Staff | null>(null);
   const [confirmStaff, setConfirmStaff] = useState<Staff | null>(null);
   const [review, setReview] = useState<{ staff: Staff; preview: StaffCommissionPreview } | null>(null);
   const identity = useRef<string | null>(null);
@@ -66,9 +70,11 @@ function StaffAdminDirectory() {
     setInvitation(null);
     setCutoffDraft('');
     setConfirmStaff(null);
+    setReplaceStaff(null);
     setReview(null);
     setFactorId('');
     setSetupKey('');
+    setQrCode('');
     setCode('');
     setError('');
     setMessage('');
@@ -80,38 +86,42 @@ function StaffAdminDirectory() {
       const { data: { session } } = await supabase.auth.getSession();
       if (seq !== serial.current) return;
       const current = staffSessionIdentity(session);
-      if (!current) { setData(null); setReview(null); setGate('denied'); return; }
+      if (!current) { setData(null); setReview(null); setInvitation(null); setSetupKey(''); setQrCode(''); setReplaceStaff(null); setGate('denied'); return; }
       const result = await supabase.rpc('staff_admin_directory', { p_limit: pageSize, p_offset: offset });
       if (seq !== serial.current) return;
       if (!result.error && result.data && Array.isArray(result.data.staff)) {
         setData(result.data as Directory);
+        setInvitation(previous => previous && (result.data as Directory).staff.some(s => s.id === previous.staffId && s.status === 'invited' && Boolean(s.invitation_expires_at && Date.parse(s.invitation_expires_at) > Date.now())) ? previous : null);
         setGate('ready');
         setFactorId('');
         setCode('');
         setSetupKey('');
+        setQrCode('');
         return;
       }
       setData(null);
       setReview(null);
       setInvitation(null);
+      setReplaceStaff(null);
       setConfirmStaff(null);
       const role = await supabase.rpc('is_super_admin');
       if (seq !== serial.current) return;
-      if (role.error || role.data !== true) { setGate('denied'); return; }
+      if (role.error || role.data !== true) { setGate('denied'); setSetupKey(''); setQrCode(''); return; }
       const assurance = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
       if (seq !== serial.current) return;
       if (assurance.error || assurance.data?.currentLevel === 'aal2') {
         setGate('denied');
+        setSetupKey(''); setQrCode('');
         setError('Could not verify administrator access. Sign in again or retry.');
         return;
       }
       setGate('mfa');
       const factors = await supabase.auth.mfa.listFactors();
       if (seq !== serial.current) return;
-      if (factors.error) { setGate('denied'); setError('Could not check authenticator. Retry.'); return; }
+      if (factors.error) { setGate('denied'); setSetupKey(''); setQrCode(''); setError('Could not check authenticator. Retry.'); return; }
       setFactorId(old => old || factors.data.totp[0]?.id || '');
     } catch {
-      if (seq === serial.current) { setData(null); setReview(null); setGate('denied'); setError('Could not load staff administration. Retry.'); }
+      if (seq === serial.current) { setData(null); setReview(null); setGate('denied'); setInvitation(null); setSetupKey(''); setQrCode(''); setReplaceStaff(null); setError('Could not load staff administration. Retry.'); }
     }
   }, [offset]);
 
@@ -138,6 +148,13 @@ function StaffAdminDirectory() {
     return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', recheck); };
   }, [refresh]);
 
+  // Hide sensitive material on idle display or when it expires. Reopen requires a fresh guarded RPC.
+  useEffect(() => {
+    if (!invitation) return;
+    const timer = window.setTimeout(() => setInvitation(null), Math.max(0, Math.min(60000, Date.parse(invitation.expires_at) - Date.now())));
+    return () => window.clearTimeout(timer);
+  }, [invitation]);
+
   const act = async (fn: (valid: () => boolean) => Promise<void>) => {
     if (busyRef.current) return;
     busyRef.current = true;
@@ -157,6 +174,7 @@ function StaffAdminDirectory() {
     if (result.error || !result.data?.totp?.secret) throw new Error('Enrollment failed');
     setFactorId(result.data.id);
     setSetupKey(result.data.totp.secret);
+    setQrCode(result.data.totp.qr_code ?? '');
   });
 
   const verify = (e: FormEvent) => {
@@ -168,6 +186,7 @@ function StaffAdminDirectory() {
       setCode('');
       if (result.error) { setError('Code did not verify. Enter a new authenticator code.'); return; }
       setSetupKey('');
+      setQrCode('');
       await refresh();
     });
   };
@@ -203,9 +222,23 @@ function StaffAdminDirectory() {
       if (result.error?.code === '42501') await refresh();
       return;
     }
-    setInvitation({ code: result.data.code, expires_at: result.data.expires_at, email: form.email.trim() });
+    setInvitation({ staffId: result.data.staff_id, code: result.data.code, expires_at: result.data.expires_at, email: form.email.trim() });
     setForm(emptyForm);
     if (offset !== 0) setOffset(0); else await refresh();
+  });
+
+  const revealInvitation = (staff: Staff, replaceLegacy = false) => void act(async valid => {
+    setInvitation(null);
+    const result = await supabase.rpc('staff_admin_reveal_invitation', { p_staff_id: staff.id, p_replace_legacy: replaceLegacy });
+    if (!valid()) return;
+    if (result.error) { if (result.error.code === '42501') await refresh(); throw new Error('Invitation lookup failed'); }
+    if (result.data?.status === 'legacy') { setReplaceStaff(staff); return; }
+    setReplaceStaff(null);
+    if (result.data?.status !== 'ready' || !result.data.code) {
+      setError('This invitation is expired, used, cancelled or unavailable. Refresh the directory.'); await refresh(); return;
+    }
+    setInvitation({ staffId: staff.id, code: result.data.code, expires_at: result.data.expires_at, email: result.data.email });
+    if (replaceLegacy) { setMessage('Replacement code created. The old code no longer works.'); await refresh(); }
   });
 
   const openReview = (staff: Staff) => void act(async valid => {
@@ -273,7 +306,7 @@ function StaffAdminDirectory() {
       <p className="text-sm text-muted-foreground">Use your authenticator app before opening staff records.</p>
       {!factorId ? <Button disabled={busy} onClick={enroll}>Set up authenticator</Button> :
         <form className="space-y-3" onSubmit={verify}>
-          {setupKey && <div className="space-y-1"><p className="text-sm">Add a time-based entry using this setup key. Do not share it.</p><code className="block break-all rounded border p-2">{setupKey}</code></div>}
+          {setupKey && <AuthenticatorSetup setupKey={setupKey} qrCode={qrCode} />}
           <Label htmlFor="admin-mfa-code">Authenticator code</Label>
           <Input id="admin-mfa-code" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={code} onChange={e => setCode(e.target.value)} required />
           <Button disabled={busy || code.length !== 6}>Verify</Button>
@@ -290,13 +323,7 @@ function StaffAdminDirectory() {
           <div className="space-y-1"><Label htmlFor="staff-employment">Employment type</Label><select id="staff-employment" className="w-full rounded-md border bg-background p-2 text-sm" value={form.employment} onChange={e => setForm(f => ({...f,employment:e.target.value}))}>{Object.entries(employment).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></div>
           <div className="space-y-1"><Label htmlFor="staff-territory">Territory (optional)</Label><Input id="staff-territory" maxLength={150} value={form.territory} onChange={e => setForm(f => ({...f,territory:e.target.value}))}/></div>
           <div className="flex flex-wrap gap-2"><Button disabled={busy || !form.name.trim() || !form.email.trim()} type="button" onClick={invite}>Create invitation</Button><Button variant="outline" disabled={busy} type="submit">Link verified account</Button></div>
-          {invitation && <div className="space-y-2 rounded-lg border p-3 text-sm">
-            <p className="font-medium">Invitation created for {invitation.email}</p>
-            <p>Privately share this code with the employee at their work email. They can open <Link className="underline" href="/staff/login">Staff sign-in</Link> to create their account and verify MFA. The code expires in 72 hours and is not retrievable after leaving this page. No email has been sent automatically.</p>
-            <code className="block break-all rounded border p-2">{invitation.code}</code>
-            <Button type="button" variant="outline" size="sm" onClick={() => void navigator.clipboard.writeText(invitation.code).then(() => setMessage('Invitation code copied.')).catch(() => setError('Copy not available. Select and copy the code.'))}>Copy code</Button>
-            <Button type="button" variant="ghost" size="sm" onClick={() => setInvitation(null)}>Hide code</Button>
-          </div>}
+
         </form>
         <form className="space-y-3 self-start rounded-xl border bg-card p-4" onSubmit={changeCutoff}>
           <h2 className="font-semibold">Daily session expiry</h2>
@@ -306,6 +333,7 @@ function StaffAdminDirectory() {
           <Button disabled={busy || !cutoffDraft} type="submit">Save cut-off</Button>
         </form>
       </div>
+      <CommissionRuleEditor onUnauthorized={refresh} onChanged={() => setReview(null)} />
       <section className="space-y-3 rounded-xl border bg-card p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-semibold">Staff directory ({data.total})</h2>
@@ -319,15 +347,30 @@ function StaffAdminDirectory() {
             <p className="text-xs text-muted-foreground break-all">{s.staff_code} · {s.territory || 'No territory'} · {employment[s.employment_type as keyof typeof employment] || s.employment_type}</p>
             {s.status === 'invited' && s.invitation_expires_at && <p className="text-xs">{Date.parse(s.invitation_expires_at) <= Date.now() ? 'Invitation expired; cancel and reissue' : 'Invited · awaiting activation'}</p>}
             {s.referral_code && <p className="text-xs break-all">Referral: {s.referral_code}{s.revoked_at ? ' (disabled)' : ' (active)'}</p>}
+        {invitation?.staffId === s.id && <section role="region" aria-label="Invitation code" className="space-y-2 rounded-lg border p-3 text-sm">
+          <p className="font-medium">Invitation code for {invitation.email}</p>
+          <p>Share privately with the staff member. They can open <Link className="underline" href="/staff/login">Staff sign-in</Link> to create their account and verify MFA. No email is sent automatically.</p>
+          <p>Expires: {new Date(invitation.expires_at).toLocaleString('en-KE', {timeZone:'Africa/Nairobi'})} EAT. The code hides after one minute; you can reopen it while pending.</p>
+          <code className="block break-all rounded border p-2">{invitation.code}</code>
+          <Button type="button" variant="outline" size="sm" onClick={() => void navigator.clipboard.writeText(invitation.code).then(() => setMessage('Invitation code copied.')).catch(() => setError('Copy not available. Select and copy the code.'))}>Copy code</Button>
+          <Button type="button" variant="ghost" size="sm" onClick={() => setInvitation(null)}>Hide code</Button>
+        </section>}
+        {replaceStaff?.id === s.id && <section role="alertdialog" aria-label="Replace legacy invitation" className="space-y-2 rounded-lg border p-3 text-sm">
+          <p>Replace the invitation code for {replaceStaff.display_name}? The old code will stop working. The original expiry remains unchanged.</p>
+          <Button type="button" disabled={busy} onClick={() => revealInvitation(replaceStaff,true)}>Replace code</Button>
+          <Button type="button" variant="ghost" disabled={busy} onClick={() => setReplaceStaff(null)}>Cancel</Button>
+        </section>}
+
           </div>
           <div className="flex flex-wrap gap-2">
+            {s.status === 'invited' && s.invitation_expires_at && Date.parse(s.invitation_expires_at) > Date.now() && <Button size="sm" variant="outline" disabled={busy} onClick={() => revealInvitation(s)}>{s.invitation_retrievable ? 'View invitation code' : 'Replace legacy code'}</Button>}
             {s.status !== 'invited' && <Button size="sm" variant="outline" disabled={busy} onClick={() => openReview(s)}>Commission preview</Button>}
             {s.status !== 'deactivated' && <Button size="sm" variant="outline" disabled={busy} onClick={() => setConfirmStaff(s)}>{s.status === 'invited' ? 'Cancel invitation' : 'Deactivate'}</Button>}
           </div>
         </article>)}
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" disabled={busy || offset === 0} onClick={() => setOffset(n => Math.max(0,n-pageSize))}>Previous</Button>
-          <Button variant="outline" size="sm" disabled={busy || offset+pageSize >= data.total} onClick={() => setOffset(n => n+pageSize)}>Next</Button>
+          <Button variant="outline" size="sm" disabled={busy || offset === 0} onClick={() => { setInvitation(null); setReplaceStaff(null); setOffset(n => Math.max(0,n-pageSize)); }}>Previous</Button>
+          <Button variant="outline" size="sm" disabled={busy || offset+pageSize >= data.total} onClick={() => { setInvitation(null); setReplaceStaff(null); setOffset(n => n+pageSize); }}>Next</Button>
         </div>
       </section>
       {review && <div className="space-y-3">

@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { supabase } from '@/lib/supabase';
 import { staffSessionIdentity } from '@/lib/staff-session-identity';
+import { AuthenticatorSetup } from '@/components/staff/authenticator-setup';
 import { CommissionPreview, type StaffCommissionPreview } from '@/components/staff/commission-preview';
 
 type Gate =
@@ -35,6 +36,7 @@ export function StaffSignIn() {
   const pendingCode = useRef('');
   const [factorId, setFactorId] = useState('');
   const [setupKey, setSetupKey] = useState('');
+  const [qrCode, setQrCode] = useState('');
   const [code, setCode] = useState('');
   const [factorLookupFailed, setFactorLookupFailed] = useState(false);
   const [factorLoading, setFactorLoading] = useState(true);
@@ -47,6 +49,7 @@ export function StaffSignIn() {
   const clearFactor = useCallback(() => {
     setFactorId('');
     setSetupKey('');
+    setQrCode('');
     setCode('');
     setFactorLoading(true);
     setFactorLookupFailed(false);
@@ -218,6 +221,7 @@ export function StaffSignIn() {
     if (setupError || !data?.totp?.secret) throw new Error('Could not enroll factor');
     setFactorId(data.id);
     setSetupKey(data.totp.secret);
+    setQrCode(data.totp.qr_code ?? '');
   });
 
   const verify = (event: FormEvent) => {
@@ -228,6 +232,7 @@ export function StaffSignIn() {
       setCode('');
       if (verifyError) { setError('The authenticator code did not verify. Try a new code.'); return; }
       setSetupKey('');
+      setQrCode('');
       await refresh();
     });
   };
@@ -289,7 +294,7 @@ export function StaffSignIn() {
           {factorLoading ? <p role="status">Checking your authenticator…</p> : factorLookupFailed ? <Button variant="outline" disabled={busy} onClick={() => setFactorRefresh((value) => value + 1)}>Check authenticator again</Button> : !factorId ?
             <Button disabled={busy} onClick={() => void setup()}>Set up authenticator</Button> :
             <form className="space-y-4" onSubmit={verify}>
-              {setupKey && <div className="space-y-2"><p className="text-sm">Add a time-based entry in your authenticator app and enter this setup key. Don’t share it.</p><code className="block break-all rounded border p-3">{setupKey}</code></div>}
+              {setupKey && <AuthenticatorSetup setupKey={setupKey} qrCode={qrCode} />}
               <Label htmlFor="staff-code">Authenticator code</Label>
               <Input id="staff-code" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={code} onChange={(event) => setCode(event.target.value)} required />
               <Button disabled={busy || code.length !== 6}>Verify code</Button>
