@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { supabase } from '@/lib/supabase';
 import { staffSessionIdentity } from '@/lib/staff-session-identity';
 import { AuthenticatorSetup } from '@/components/staff/authenticator-setup';
+import { CommissionLedger } from '@/components/staff/commission-ledger';
 import { CommissionPreview, type StaffCommissionPreview } from '@/components/staff/commission-preview';
 
 type Gate =
@@ -276,6 +277,7 @@ export function StaffSignIn() {
             </div>
             <p className="text-xs text-muted-foreground">These are referred profiles, not commercial activations or earned commissions.</p>
           </section>}
+          <CommissionLedger snapshotCount={gate.staff.commissionPreview?.snapshotCount} onUnauthorized={refresh} />
           {gate.staff.commissionPreview ? <CommissionPreview preview={gate.staff.commissionPreview} onRefresh={() => void refresh()} busy={busy} /> : <p className="text-sm text-muted-foreground">Commission preview unavailable. <button className="underline" onClick={() => void refresh()}>Retry</button></p>}
           <Button variant="outline" disabled={busy} onClick={() => void signOut()}>Sign out</Button>
         </> : gate.status === 'not_authorized' ? <>
