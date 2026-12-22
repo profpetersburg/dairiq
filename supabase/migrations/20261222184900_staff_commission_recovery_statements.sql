@@ -22,9 +22,6 @@ CREATE TABLE staff_acquisition.commission_external_references (
  reference text PRIMARY KEY CHECK(reference=upper(btrim(reference)) AND length(reference) BETWEEN 3 AND 150),
  kind text NOT NULL CHECK(kind IN ('payout','recovery')),record_id uuid NOT NULL,UNIQUE(kind,record_id)
 );
-LOCK TABLE staff_acquisition.payout_resolutions IN SHARE ROW EXCLUSIVE MODE;
-INSERT INTO staff_acquisition.commission_external_references(reference,kind,record_id)
- SELECT upper(btrim(reference)),'payout',attempt_id FROM staff_acquisition.payout_resolutions WHERE status='paid';
 CREATE FUNCTION staff_acquisition.register_commission_reference()
 RETURNS trigger LANGUAGE plpgsql SET search_path='' AS $$
 BEGIN
@@ -38,6 +35,13 @@ END;
 $$;
 REVOKE ALL ON FUNCTION staff_acquisition.register_commission_reference() FROM PUBLIC,anon,authenticated,service_role;
 CREATE TRIGGER staff_payout_register_reference AFTER INSERT ON staff_acquisition.payout_resolutions FOR EACH ROW EXECUTE FUNCTION staff_acquisition.register_commission_reference();
+-- Install the outgoing trigger before backfill. CREATE TRIGGER takes a table lock;
+-- pre-installation writes are included in backfill and subsequent writes register
+-- through the trigger. Duplicate existing payout references refer to the same attempt
+-- (the original paid-reference unique index). Recovery writers are not exposed yet.
+INSERT INTO staff_acquisition.commission_external_references(reference,kind,record_id)
+ SELECT upper(btrim(reference)),'payout',attempt_id FROM staff_acquisition.payout_resolutions WHERE status='paid'
+ ON CONFLICT DO NOTHING;
 CREATE TRIGGER staff_recovery_register_reference AFTER INSERT ON staff_acquisition.commission_recovery_receipts FOR EACH ROW EXECUTE FUNCTION staff_acquisition.register_commission_reference();
 ALTER TABLE staff_acquisition.commission_recovery_receipts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE staff_acquisition.commission_recovery_allocations ENABLE ROW LEVEL SECURITY;
