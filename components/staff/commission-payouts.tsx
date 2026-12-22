@@ -127,7 +127,7 @@ export function CommissionPayouts({staffId,entries,summary,onChanged,onUnauthori
     <p className="text-sm text-muted-foreground">Payments are grouped by recipient and Nairobi calendar month. Only confirmed external M-Pesa or bank payments are marked paid.</p>
     {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
     {message&&<p role="status" className="text-sm">{message}</p>}
-    {summary.recoveryMinor>0&&<p role="alert" className="rounded border p-2 text-sm">Recovery required: {money(summary.recoveryMinor)} was already paid on reversed earnings. Original payments are retained. Further payouts are blocked until recovery is resolved; no automatic deduction or transfer is made.</p>}
+    {summary.recoveryMinor>0&&<p role="alert" className="rounded border p-2 text-sm">Recovery outstanding: {money(summary.recoveryMinor)}. Original payments are retained. Further payouts are blocked until verified recovery receipts settle the outstanding amount; no automatic deduction or transfer is made.</p>}
     {summary.paidReviewMinor>0&&<p className="rounded border p-2 text-sm">Previously paid earnings of {money(summary.paidReviewMinor)} need evidence review. Further reservations are blocked.</p>}
     {staffId&&<>
       <div className="space-y-3 rounded-lg border bg-muted/20 p-3">
