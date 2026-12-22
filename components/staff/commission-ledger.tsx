@@ -83,11 +83,12 @@ export function CommissionLedger({ staffId, snapshotCount, onUnauthorized }: {st
     const {entry,mode}=selection;
     try {
       const res=mode==='authorize'?await supabase.rpc('staff_admin_authorize_commission_rule',{p_rule_id:entry.rule_id,p_reason:reason.trim()}):
-      mode==='approve'?await supabase.rpc('staff_admin_approve_commission_earning',{p_type:entry.acquisition_type,p_subject_id:entry.subject_id,p_reconciliations:refs,p_live_attested:attested,p_reason:reason.trim()}):
+      mode==='approve'?await supabase.rpc('staff_admin_approve_commission_earning',{p_type:entry.acquisition_type,p_subject_id:entry.subject_id,p_reconciliations:refs,p_live_attested:attested,p_reason:reason.trim(),p_expected_evidence:entry.evidence}):
       await supabase.rpc('staff_admin_reverse_commission_earning',{p_earning_id:entry.earning_id,p_reason:reason.trim()});
       if(!active.current || sequence!==serial.current)return;
       if(res.error){
         if(res.error.code==='42501'){close();await onUnauthorized();return;}
+        if(res.error.code==='40001'){close();await refresh();if(active.current)setError('Payment evidence changed since review. Reconcile the latest evidence before approving.');return;}
         setError('Action rejected. Check the exact rate version and reconcile current evidence before retrying.');return;
       }
       close();
