@@ -506,6 +506,7 @@ export default function PlatformAdminPage() {
             <div className="grid gap-2 border-t border-border p-3 sm:grid-cols-2">
               <Button size="sm" variant="outline" className="justify-start" onClick={() => setActiveTab('superusers')}>Super users</Button>
               {canManagePlatformUsers && <Button size="sm" variant="outline" className="justify-start" onClick={() => setActiveTab('users')}>All users</Button>}
+              {isSuperAdmin && ['https://qggzkwovufvxcqyuxzla.supabase.co', 'https://jnfnoaiacssshqjvzuag.supabase.co'].includes(process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, '') ?? '') && <Button size="sm" variant="outline" className="justify-start" asChild><Link href="/app/platform/staff">Staff management</Link></Button>}
               <Button size="sm" variant="outline" className="justify-start" onClick={() => setActiveTab('security')}>Security &amp; 2FA</Button>
               <Button size="sm" variant="outline" className="justify-start" onClick={() => setActiveTab('audit')}>Platform audit</Button>
               {isAdmin && <Button size="sm" variant="outline" className="justify-start" asChild><Link href="/app/admin">Farm administration</Link></Button>}

@@ -15,6 +15,8 @@ import { cn } from '@/lib/utils';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { KENYA_COUNTIES, townsForCounty } from '@/lib/kenya-locations';
 
+const staffReferralsEnabled = ['https://qggzkwovufvxcqyuxzla.supabase.co', 'https://jnfnoaiacssshqjvzuag.supabase.co'].includes(process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, '') ?? '');
+
 export default function SignUpPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -28,6 +30,7 @@ export default function SignUpPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { user } = useAuth();
+  const [referral, setReferral] = useState(() => staffReferralsEnabled ? (searchParams.get('ref') ?? '') : '');
   const inviteToken = searchParams.get('invite');
   const planId = searchParams.get('plan');
   const cycleParam = searchParams.get('cycle');
@@ -111,7 +114,26 @@ export default function SignUpPage() {
       setLoading(false);
       return;
     }
-    const { data, error } = await supabase.auth.signUp({ email, password });
+    // The code is an untrusted acquisition input, never an authorization claim.
+    // Only the server's initial auth.users insert captures it; later metadata edits cannot.
+    const code = staffReferralsEnabled ? referral.trim().toUpperCase() : '';
+    let signupOptions: { data: { dairiq_staff_referral: { code: string; type: string } } } | undefined;
+    if (code) {
+      try {
+        const result = await supabase.rpc('staff_validate_referral', { p_code: code });
+        if (result.error || result.data !== true) {
+          setError('Referral code could not be verified. Correct it or remove it to register without a referral.');
+          setLoading(false);
+          return;
+        }
+      } catch {
+        setError('Referral verification is unavailable. Try again or remove the optional code.');
+        setLoading(false);
+        return;
+      }
+      signupOptions = { data: { dairiq_staff_referral: { code, type: intent === 'veterinarian' ? 'vet' : intent ?? 'farmer' } } };
+    }
+    const { data, error } = await supabase.auth.signUp({ email, password, ...(signupOptions ? { options: signupOptions } : {}) });
     if (error) {
       setError(error.message);
       setLoading(false);
@@ -242,6 +264,33 @@ export default function SignUpPage() {
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-4">
+              {staffReferralsEnabled && !inviteToken && !planId && referral.trim() && (
+                <div className="space-y-2">
+                  <Label htmlFor="referral-account-type">Register as</Label>
+                  <Select value={intent ?? 'farmer'} disabled={loading} onValueChange={value => {
+                    const params = new URLSearchParams(searchParams.toString());
+                    if (value === 'farmer') params.delete('intent'); else params.set('intent', value);
+                    params.set('ref', referral.trim());
+                    router.replace('/signup?' + params.toString());
+                  }}>
+                    <SelectTrigger id="referral-account-type"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="farmer">Farmer</SelectItem>
+                      <SelectItem value="driver">Driver</SelectItem>
+                      <SelectItem value="veterinarian">Veterinarian</SelectItem>
+                      <SelectItem value="supplier">Supplier</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+              {staffReferralsEnabled && !inviteToken && (
+                <div className="space-y-2">
+                  <Label htmlFor="staff-referral">Staff referral code (optional)</Label>
+                  <Input id="staff-referral" value={referral} maxLength={32} autoComplete="off" spellCheck={false} disabled={loading}
+                    onChange={event => setReferral(event.target.value.toUpperCase())} />
+                  <p className="text-xs text-muted-foreground">Enter the code from your DairiQ representative when creating a new account.</p>
+                </div>
+              )}
               {!inviteToken && !intent && (
                 <>
                 <div className="space-y-2">
