@@ -13,7 +13,7 @@ DO $fixture$
 DECLARE
  buyer uuid:=gen_random_uuid(); supplier uuid:=gen_random_uuid(); admin_user uuid:=gen_random_uuid();
  o uuid; l public.marketplace_paystack_split_ledger; ref text; case_id uuid; kind integer;
- b record; expected_refund numeric; t_id text; setup public.marketplace_paystack_split_setup_requests;
+ b record; expected_refund numeric; t_id text; setup public.marketplace_paystack_split_setup_requests; collection_code text; collection_result jsonb;
 BEGIN
  INSERT INTO auth.users(id,email) VALUES(buyer,buyer||'@example.invalid'),(supplier,supplier||'@example.invalid'),(admin_user,admin_user||'@example.invalid');
  INSERT INTO public.suppliers(id,user_id,legal_name,physical_address,status) VALUES(supplier,supplier,'Synthetic live split supplier','Synthetic pickup, Eldoret','APPROVED');
@@ -143,7 +143,17 @@ BEGIN
    IF (SELECT status FROM public.marketplace_orders WHERE id=o)<>'PAID' THEN RAISE EXCEPTION 'Verified payment did not mark order paid'; END IF;
    PERFORM set_config('request.jwt.claim.sub',supplier::text,true);
    IF NOT EXISTS(SELECT 1 FROM public.my_marketplace_paystack_split_sales() WHERE gross_minor=200000 AND supplier_minor=190000) THEN RAISE EXCEPTION 'Supplier split visibility missing'; END IF;
-   UPDATE public.marketplace_orders SET status='DELIVERED',delivered_at=now()-interval '120 days' WHERE id=o;
+   -- Complete the synthetic sale through the same buyer-code path as the live portal.
+   PERFORM public.transition_order_status(o,'ACCEPTED',NULL);
+   PERFORM public.transition_order_status(o,'PREPARING',NULL);
+   PERFORM public.transition_order_status(o,'DISPATCHED',NULL);
+   PERFORM set_config('request.jwt.claim.sub',buyer::text,true);
+   collection_code:=public.get_my_collection_code(o);
+   IF collection_code IS NULL THEN RAISE EXCEPTION 'Buyer collection code missing'; END IF;
+   PERFORM set_config('request.jwt.claim.sub',supplier::text,true);
+   collection_result:=public.verify_buyer_collection_code(o,collection_code);
+   IF collection_result->>'ok' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'Collection confirmation failed: %',collection_result->>'error'; END IF;
+   UPDATE public.marketplace_orders SET delivered_at=now()-interval '120 days' WHERE id=o;
    SELECT * INTO b FROM public.supplier_available_balance();
    IF b.available<>0 THEN RAISE EXCEPTION 'Split became withdrawable'; END IF;
    BEGIN

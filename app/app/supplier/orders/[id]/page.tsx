@@ -16,6 +16,7 @@ import { orderStep, nextSupplierStatus, canCancelOrder } from '@/components/supp
 import { RejectOrderSheet } from '@/components/supplier/order-decision';
 import { OrderItems, BuyerDetails, PaymentDetails, OrderAmounts, detailPanel } from '@/components/supplier/order-detail-content';
 import { OrderDeliveryDetail } from '@/components/supplier/order-delivery-detail';
+import { SupplierCollectionPanel } from '@/components/marketplace/collection-confirmation';
 import { OrderChat } from '@/components/order/order-chat';
 import { RefundRequestPanel } from '@/components/marketplace/refund-request-panel';
 import { supabase } from '@/lib/supabase';
@@ -58,7 +59,7 @@ function OrderDetails({ order, refresh, stale }: { order: MarketplaceOrder; refr
         <h2 className="font-display text-lg font-bold">{t('mp.sui.orderProgress')}</h2>
         <ol className="grid grid-cols-5 gap-1" aria-label={t('mp.sui.orderProgress')}>
           {steps.map((name, index) => <li key={name} className="flex flex-col items-center gap-1 text-center" aria-current={index === step ? 'step' : undefined}>
-            <span className={`grid h-8 w-8 place-items-center rounded-full text-xs font-bold ${index <= step ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'}`}>{index < step ? <Check className="h-4 w-4" aria-hidden /> : index + 1}</span><span className="text-xs leading-tight">{t(`mp.sui.step.${name}`)}</span>
+            <span className={`grid h-8 w-8 place-items-center rounded-full text-xs font-bold ${index <= step ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'}`}>{index < step ? <Check className="h-4 w-4" aria-hidden /> : index + 1}</span><span className="text-xs leading-tight">{t(collection && name === "handedOver" ? "mp.sui.collected" : `mp.sui.step.${name}`)}</span>
           </li>)}
         </ol>
       </section>}
@@ -78,6 +79,7 @@ function OrderDetails({ order, refresh, stale }: { order: MarketplaceOrder; refr
         </aside>
       </div>
       <OrderChat orderId={order.id} />
+      {collection && order.status === 'DISPATCHED' && <SupplierCollectionPanel key={order.id} orderId={order.id} disabled={blocked} onComplete={refresh} />}
       {next && <div className="sticky bottom-[calc(5rem+env(safe-area-inset-bottom))] z-20 rounded-[20px] border border-border bg-card/95 p-3 shadow-lg backdrop-blur sm:bottom-4">
         {error && <p role="alert" className="mb-2 text-sm text-destructive">{t('mp.sord.actionFailed')}</p>}
         <Button className="min-h-14 w-full rounded-full" disabled={blocked} onClick={() => next === 'DISPATCHED' ? setConfirmReady(true) : void advance()}>{acting && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}{t(label)}</Button>

@@ -9,7 +9,7 @@ SELECT lives_ok($test$
 DO $fixture$
 DECLARE b uuid:=gen_random_uuid(); s uuid:=gen_random_uuid(); a uuid:=gen_random_uuid(); other uuid:=gen_random_uuid();
  d uuid; d2 uuid; o uuid; first_o uuid; second_o uuid; l public.marketplace_paystack_split_ledger;
- w public.marketplace_paystack_mpesa_withdrawals; q public.marketplace_paystack_mpesa_withdrawals; n bigint; i integer; refund_case uuid;
+ w public.marketplace_paystack_mpesa_withdrawals; q public.marketplace_paystack_mpesa_withdrawals; n bigint; i integer; refund_case uuid; collection_code text; collection_result jsonb;
 BEGIN
  INSERT INTO auth.users(id,email) VALUES(b,b||'@example.invalid'),(s,s||'@example.invalid'),(a,a||'@example.invalid'),(other,other||'@example.invalid');
  INSERT INTO public.suppliers(id,user_id,legal_name,physical_address,status,country) VALUES(s,s,'Synthetic supplier','Synthetic pickup','APPROVED','Kenya');
@@ -64,13 +64,24 @@ BEGIN
   IF l.dairiq_net_minor<>7000 OR EXISTS(SELECT 1 FROM public.marketplace_ledger_entries WHERE order_id=o) THEN RAISE EXCEPTION 'Legacy ledger or commission incorrect'; END IF;
   IF EXISTS(SELECT 1 FROM public.mpesa_pilot_earnings(s)) AND i=1 THEN RAISE EXCEPTION 'Uncollected funds available'; END IF;
   PERFORM set_config('request.jwt.claim.sub',s::text,true);
-  UPDATE public.marketplace_orders SET status='DELIVERED',delivered_at=now()-interval '120 days' WHERE id=o;
+  -- Complete the synthetic sale through the same buyer-code path as the live portal.
+   PERFORM public.transition_order_status(o,'ACCEPTED',NULL);
+   PERFORM public.transition_order_status(o,'PREPARING',NULL);
+   PERFORM public.transition_order_status(o,'DISPATCHED',NULL);
+   PERFORM set_config('request.jwt.claim.sub',b::text,true);
+   collection_code:=public.get_my_collection_code(o);
+   IF collection_code IS NULL THEN RAISE EXCEPTION 'Buyer collection code missing'; END IF;
+   PERFORM set_config('request.jwt.claim.sub',s::text,true);
+   collection_result:=public.verify_buyer_collection_code(o,collection_code);
+   IF collection_result->>'ok' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'Collection confirmation failed: %',collection_result->>'error'; END IF;
+   UPDATE public.marketplace_orders SET delivered_at=now()-interval '120 days' WHERE id=o;
   PERFORM set_config('request.jwt.claim.sub','',true);
   BEGIN
    PERFORM public.record_mpesa_pilot_collection(o,other);
    RAISE EXCEPTION 'Non-buyer collection confirmation accepted';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   PERFORM public.record_mpesa_pilot_collection(o,b);
+  IF (SELECT count(*) FROM public.marketplace_paystack_mpesa_collections WHERE order_id=o AND buyer_user_id=b)<>1 THEN RAISE EXCEPTION 'Code handover did not record one buyer collection'; END IF;
   IF EXISTS(SELECT 1 FROM public.mpesa_pilot_earnings(s) WHERE order_id=o) THEN RAISE EXCEPTION 'Unfunded earnings available'; END IF;
   PERFORM public.record_mpesa_pilot_funding(o,a,197000,'Synthetic credit evidence '||o);
   IF NOT EXISTS(SELECT 1 FROM public.mpesa_pilot_earnings(s) WHERE order_id=o AND available_minor=190000) THEN RAISE EXCEPTION 'Eligible earnings missing'; END IF;
