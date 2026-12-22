@@ -11,7 +11,7 @@ DECLARE
   org uuid:=gen_random_uuid(); org2 uuid:=gen_random_uuid(); plan uuid:=gen_random_uuid(); sub uuid; sub2 uuid;
   driver uuid:=gen_random_uuid(); supplier uuid:=gen_random_uuid(); vet uuid:=gen_random_uuid(); farm uuid:=gen_random_uuid(); billing uuid:=gen_random_uuid();
   pay1 uuid:=gen_random_uuid(); pay2 uuid:=gen_random_uuid(); renewal uuid:=gen_random_uuid(); ord uuid; payment uuid; assignment uuid; first_order uuid; first_market_payment uuid; wallet uuid;
-  consult uuid; invoice uuid; vet_pay uuid; first_vet_pay uuid; i integer; out jsonb; admin_claims jsonb; agent_claims jsonb; snap record; refs jsonb; earning uuid; first_earning uuid; driver_earning uuid; ledger jsonb; rule_id uuid; reviewed_evidence jsonb;
+  consult uuid; invoice uuid; vet_pay uuid; first_vet_pay uuid; i integer; out jsonb; admin_claims jsonb; agent_claims jsonb; snap record; refs jsonb; earning uuid; first_earning uuid; driver_earning uuid; ledger jsonb; rule_id uuid; reviewed_evidence jsonb; attempt1 uuid:=gen_random_uuid(); attempt2 uuid:=gen_random_uuid(); attempt3 uuid:=gen_random_uuid(); month_start date:=date_trunc('month',now() AT TIME ZONE 'Africa/Nairobi')::date; paid_date date:=(now() AT TIME ZONE 'Africa/Nairobi')::date; payout_ref text:='QA-'||gen_random_uuid();
 BEGIN
   IF has_table_privilege('authenticated','staff_acquisition.commission_review_snapshots','SELECT')
     OR has_table_privilege('service_role','staff_acquisition.commission_review_snapshots','INSERT')
@@ -158,7 +158,7 @@ BEGIN
   END LOOP;
   ledger:=public.staff_admin_commission_ledger(staff,2,0);
   IF (ledger->'summary'->>'approvedMinor')::bigint<>345000 OR (ledger->'summary'->>'pendingMinor')::bigint<>0
-    OR (ledger->'summary'->>'payableMinor')::bigint<>0 OR jsonb_array_length(ledger->'entries')<>2
+    OR (ledger->'summary'->>'payableMinor')::bigint<>345000 OR jsonb_array_length(ledger->'entries')<>2
     OR (SELECT count(*) FROM staff_acquisition.commission_earnings)<>5 THEN RAISE EXCEPTION 'Approved ledger incorrect'; END IF;
   IF (SELECT (x->'summary'->>'approvedMinor')::bigint FROM (SELECT public.staff_admin_commission_ledger(other_staff) x) y)<>0 THEN RAISE EXCEPTION 'Cross staff earnings'; END IF;
   PERFORM set_config('request.jwt.claims',agent_claims::text,true);
@@ -166,6 +166,56 @@ BEGIN
   IF (ledger->'summary'->>'approvedMinor')::bigint<>345000 OR EXISTS(SELECT FROM jsonb_array_elements(ledger->'entries') x WHERE x?'evidence' OR x?'reconciliations' OR x?'approval_reason')
   THEN RAISE EXCEPTION 'Own ledger or data minimization failed'; END IF;
   PERFORM set_config('request.jwt.claims',admin_claims::text,true);
+
+  -- Manual payout reservation, idempotency, amount balance and recipient isolation.
+  IF has_table_privilege('authenticated','staff_acquisition.payout_attempts','SELECT') OR
+    has_table_privilege('service_role','staff_acquisition.payout_resolutions','INSERT') OR
+    has_function_privilege('anon','public.staff_admin_reserve_commission_payout(uuid,date,text,jsonb,uuid,text)','EXECUTE')
+  THEN RAISE EXCEPTION 'Unsafe payout grants'; END IF;
+  PERFORM set_config('request.jwt.claims',agent_claims::text,true);
+  BEGIN PERFORM public.staff_admin_reserve_commission_payout(staff,month_start,'bank',jsonb_build_object(first_earning::text,5000),attempt1,'QA payout'); RAISE EXCEPTION 'Agent payout permitted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN PERFORM public.staff_admin_commission_payouts(other_staff); RAISE EXCEPTION 'Agent admin payout read'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  INSERT INTO public.platform_users(user_id,platform_role) VALUES(agent,'SUPER_ADMIN');
+  BEGIN PERFORM public.staff_admin_reserve_commission_payout(staff,month_start,'bank',jsonb_build_object(first_earning::text,5000),attempt1,'QA payout'); RAISE EXCEPTION 'Self payout permitted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  DELETE FROM public.platform_users WHERE user_id=agent;
+  PERFORM set_config('request.jwt.claims',(admin_claims||jsonb_build_object('aal','aal1'))::text,true);
+  BEGIN PERFORM public.staff_admin_reserve_commission_payout(staff,month_start,'bank',jsonb_build_object(first_earning::text,5000),attempt1,'QA payout'); RAISE EXCEPTION 'AAL1 payout permitted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  PERFORM set_config('request.jwt.claims',admin_claims::text,true);
+  BEGIN PERFORM public.staff_admin_reserve_commission_payout(other_staff,month_start,'bank',jsonb_build_object(first_earning::text,5000),attempt1,'QA cross staff'); RAISE EXCEPTION 'Cross recipient allocation permitted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN PERFORM public.staff_admin_reserve_commission_payout(staff,month_start,'bank',jsonb_build_object(first_earning::text,15001),attempt1,'QA excessive'); RAISE EXCEPTION 'Excess allocation permitted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN PERFORM public.staff_admin_reserve_commission_payout(staff,(month_start-interval '1 month')::date,'bank',jsonb_build_object(first_earning::text,5000),attempt1,'QA prior month'); RAISE EXCEPTION 'Payout before approval month permitted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN PERFORM public.staff_admin_reserve_commission_payout(staff,(month_start+interval '1 month')::date,'bank',jsonb_build_object(first_earning::text,5000),attempt1,'QA future month'); RAISE EXCEPTION 'Future payout month permitted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN PERFORM public.staff_admin_reserve_commission_payout(staff,month_start,'bank',jsonb_build_object(first_earning::text,0),attempt1,'QA zero'); RAISE EXCEPTION 'Zero allocation permitted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN PERFORM public.staff_admin_reserve_commission_payout(staff,month_start,'bank',jsonb_build_object(first_earning::text,1.5),attempt1,'QA fractional'); RAISE EXCEPTION 'Fractional allocation permitted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  IF public.staff_admin_reserve_commission_payout(staff,month_start,'bank',jsonb_build_object(first_earning::text,5000,driver_earning::text,1000),attempt1,'QA payout')<>attempt1 OR
+     public.staff_admin_reserve_commission_payout(staff,month_start,'bank',jsonb_build_object(first_earning::text,5000,driver_earning::text,1000),attempt1,'QA payout')<>attempt1
+  THEN RAISE EXCEPTION 'Reservation replay failed'; END IF;
+  BEGIN PERFORM public.staff_admin_reserve_commission_payout(staff,month_start,'bank',jsonb_build_object(first_earning::text,5001),attempt1,'QA payout'); RAISE EXCEPTION 'Changed replay permitted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN PERFORM public.staff_admin_reserve_commission_payout(staff,month_start,'bank',jsonb_build_object(first_earning::text,1000),attempt2,'QA concurrent'); RAISE EXCEPTION 'Second unresolved payout permitted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  ledger:=public.staff_admin_commission_ledger(staff);
+  IF (ledger->'summary'->>'reservedMinor')::bigint<>6000 OR (ledger->'summary'->>'paidMinor')::bigint<>0 OR (ledger->'summary'->>'payableMinor')::bigint<>339000 THEN RAISE EXCEPTION 'Reservation ledger incorrect'; END IF;
+  INSERT INTO public.platform_users(user_id,platform_role) VALUES(agent,'SUPER_ADMIN');
+  PERFORM set_config('request.jwt.claims',agent_claims::text,true);
+  BEGIN PERFORM public.staff_admin_resolve_commission_payout(attempt1,'paid',payout_ref,paid_date,'QA self payment',true); RAISE EXCEPTION 'Self payment resolution permitted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  DELETE FROM public.platform_users WHERE user_id=agent;
+  PERFORM set_config('request.jwt.claims',admin_claims::text,true);
+  BEGIN PERFORM public.staff_admin_resolve_commission_payout(attempt1,'paid',payout_ref,paid_date,'QA bank receipt',false); RAISE EXCEPTION 'Unattested payment permitted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  IF NOT public.staff_admin_resolve_commission_payout(attempt1,'paid',payout_ref,paid_date,'QA bank receipt',true) OR
+     public.staff_admin_resolve_commission_payout(attempt1,'paid',lower(payout_ref),paid_date,'QA bank receipt',true)
+  THEN RAISE EXCEPTION 'Payment resolution replay failed'; END IF;
+  BEGIN PERFORM public.staff_admin_resolve_commission_payout(attempt1,'failed',NULL,NULL,'QA changed outcome',true); RAISE EXCEPTION 'Paid outcome rewritten'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  PERFORM public.staff_admin_reserve_commission_payout(staff,month_start,'mpesa',jsonb_build_object(first_earning::text,1000),attempt2,'QA second');
+  BEGIN PERFORM public.staff_admin_resolve_commission_payout(attempt2,'paid',' '||lower(payout_ref)||' ',paid_date,'QA duplicate reference',true); RAISE EXCEPTION 'Duplicate payment reference permitted'; EXCEPTION WHEN unique_violation THEN NULL; END;
+  IF NOT public.staff_admin_resolve_commission_payout(attempt2,'failed',NULL,NULL,'QA verified failed, no money sent',true) THEN RAISE EXCEPTION 'Failure not recorded'; END IF;
+  ledger:=public.staff_admin_commission_ledger(staff);
+  IF (ledger->'summary'->>'reservedMinor')::bigint<>0 OR (ledger->'summary'->>'paidMinor')::bigint<>6000 OR (ledger->'summary'->>'payableMinor')::bigint<>339000
+    OR (SELECT count(*) FROM staff_acquisition.payout_batches WHERE staff_id=staff)<>1 THEN RAISE EXCEPTION 'Partial payout or monthly grouping incorrect'; END IF;
+  PERFORM set_config('request.jwt.claims',agent_claims::text,true);
+  ledger:=public.get_my_staff_commission_payouts();
+  IF (ledger->>'total')::int<>2 OR EXISTS(SELECT FROM jsonb_array_elements(ledger->'entries') x WHERE x->>'resolution_evidence' IS NOT NULL OR x->>'reservation_reason' IS NOT NULL) THEN RAISE EXCEPTION 'Payout history or privacy failed'; END IF;
+  PERFORM set_config('request.jwt.claims',admin_claims::text,true);
+  PERFORM public.staff_admin_reserve_commission_payout(staff,month_start,'mpesa',jsonb_build_object(driver_earning::text,2000),attempt3,'QA in flight');
+
   -- A changed provider reference must hold earnings even if the payment still qualifies structurally.
   UPDATE public.payments SET paystack_reference='qa-changed-reference' WHERE id=pay1;
   ledger:=public.staff_admin_commission_ledger(staff);
@@ -182,6 +232,9 @@ BEGIN
 
   ledger:=public.staff_admin_commission_ledger(staff);
   IF (ledger->'summary'->>'heldMinor')::bigint<>315000 OR (ledger->'summary'->>'approvedMinor')::bigint<>30000 THEN RAISE EXCEPTION 'Refund hold incorrect: %',ledger->'summary'; END IF;
+  IF EXISTS(SELECT FROM jsonb_array_elements(public.staff_admin_commission_payouts(staff)->'entries') x WHERE x->>'id'=attempt3::text AND (x->>'eligible_now')::boolean) THEN RAISE EXCEPTION 'In-flight payout still shown eligible after refund'; END IF;
+  IF NOT public.staff_admin_resolve_commission_payout(attempt3,'paid','QA-'||gen_random_uuid(),paid_date,'QA confirmed in-flight transfer',true) THEN RAISE EXCEPTION 'Confirmed in-flight transfer not recorded'; END IF;
+  IF (public.staff_admin_commission_ledger(staff)->'summary'->>'paidReviewMinor')::bigint<>8000 THEN RAISE EXCEPTION 'Paid review amount incorrect'; END IF;
   IF NOT public.staff_admin_reverse_commission_earning(first_earning,'QA confirmed refund') OR
     public.staff_admin_reverse_commission_earning(first_earning,'QA duplicate reversal') THEN RAISE EXCEPTION 'Reversal not idempotent'; END IF;
   ledger:=public.staff_admin_commission_ledger(staff);
@@ -189,14 +242,17 @@ BEGIN
     OR (SELECT sum(amount_minor) FROM staff_acquisition.commission_earnings)<>345000
     OR NOT EXISTS(SELECT FROM staff_acquisition.admin_audit WHERE action='commission_earning_reversed' AND detail->>'earning_id'=first_earning::text)
   THEN RAISE EXCEPTION 'Reversal or immutable original incorrect'; END IF;
+  IF (ledger->'summary'->>'recoveryMinor')::bigint<>5000 OR (ledger->'summary'->>'paidMinor')::bigint<>8000 THEN RAISE EXCEPTION 'Paid reversal history/recovery incorrect'; END IF;
+  BEGIN PERFORM public.staff_admin_reserve_commission_payout(staff,month_start,'bank',jsonb_build_object((SELECT id::text FROM staff_acquisition.commission_earnings WHERE subject_id=org2),1000),gen_random_uuid(),'QA recovery block'); RAISE EXCEPTION 'Payout allowed despite outstanding recovery'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
   -- Staff deactivation blocks own ledger access but keeps historical admin visibility.
   PERFORM public.staff_admin_deactivate(staff);
   IF (public.staff_admin_commission_ledger(staff)->'summary'->>'reversedMinor')::bigint<>15000 THEN RAISE EXCEPTION 'Historical ledger lost'; END IF;
   PERFORM set_config('request.jwt.claims',agent_claims::text,true);
   BEGIN PERFORM public.get_my_staff_commission_ledger(); RAISE EXCEPTION 'Deactivated staff accessed ledger'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN PERFORM public.get_my_staff_commission_payouts(); RAISE EXCEPTION 'Deactivated staff accessed payouts'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   PERFORM set_config('request.jwt.claims','{}',true);
 END;
 $fixture$;
-$assertions$,'staff commission qualification: first verified payments, thresholds, wallet evidence, known tests, immutable snapshots, refunds, authorized earnings, manual reconciliation, hold and reversal, role isolation');
+$assertions$,'staff commission qualification: first verified payments, thresholds, wallet evidence, known tests, immutable snapshots, refunds, authorized earnings, manual reconciliation, monthly payouts, partial and failed allocations, duplicate references, hold and recovery, role isolation');
 SELECT * FROM finish();
 ROLLBACK;
