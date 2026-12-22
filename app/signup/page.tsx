@@ -11,6 +11,8 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Logo } from '@/components/brand/logo';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth-context';
+import { useAccountWorkspace } from '@/lib/use-account-workspace';
+import { isCorporateStaffEmail } from '@/lib/account-workspace';
 import { cn } from '@/lib/utils';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { KENYA_COUNTIES, townsForCounty } from '@/lib/kenya-locations';
@@ -30,6 +32,7 @@ export default function SignUpPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { user } = useAuth();
+  const workspace = useAccountWorkspace(user?.id, user?.email);
   const [referral, setReferral] = useState(() => staffReferralsEnabled ? (searchParams.get('ref') ?? '') : '');
   const inviteToken = searchParams.get('invite');
   const planId = searchParams.get('plan');
@@ -55,14 +58,18 @@ export default function SignUpPage() {
             : '/app/dashboard';
 
   useEffect(() => {
-    if (user) {
+    if (user && workspace === 'staff') {
+      router.replace('/staff/login');
+      return;
+    }
+    if (user && workspace === 'public') {
       if (inviteToken) {
         acceptInvitation(inviteToken);
       } else {
         router.push(afterSignupPath);
       }
     }
-  }, [user, router, inviteToken, afterSignupPath]);
+  }, [user, router, inviteToken, afterSignupPath, workspace]);
 
   const acceptInvitation = async (token: string) => {
     setInviteStatus('Accepting your invitation...');
@@ -88,6 +95,14 @@ export default function SignUpPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    if (isCorporateStaffEmail(email)) {
+      setError('DairiQ work emails are reserved for staff. Use Staff sign-in with your invitation, or register with a personal email.');
+      return;
+    }
+    if (user) {
+      setError('You are already signed in. Sign out before creating another account.');
+      return;
+    }
     setLoading(true);
 
     if (inviteToken) {
@@ -263,6 +278,7 @@ export default function SignUpPage() {
             </CardDescription>
           </CardHeader>
           <CardContent>
+            {user && (workspace === 'error' || workspace === 'sign_in') && <p role="alert" className="mb-4 text-sm text-destructive">Could not verify your workspace. Refresh the page or sign in again.</p>}
             <form onSubmit={handleSubmit} className="space-y-4">
               {staffReferralsEnabled && !inviteToken && !planId && referral.trim() && (
                 <div className="space-y-2">
