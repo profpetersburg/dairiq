@@ -6,13 +6,25 @@ export function staffInviteOrigin(projectUrl: string): string | null {
   if (url === 'https://jnfnoaiacssshqjvzuag.supabase.co') return 'https://dairiq.com';
   return null;
 }
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, character => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character] ?? character));
+}
 export function staffInviteEmail(invite: PreparedInvite, origin: string, fromEmail: string) {
   const expiry = new Intl.DateTimeFormat('en-KE',{ dateStyle:'medium',timeStyle:'short',timeZone:'Africa/Nairobi' }).format(new Date(invite.expires_at));
+  const link = origin + '/staff/login';
+  const steps = [
+    'Open Staff sign-in. If you already have a DairiQ account, select Sign in with existing account and use your existing password. If you forgot it, choose Forgot password.',
+    'If you are new to DairiQ, select Create my account, enter the work email and invitation code below, and confirm your email if prompted.',
+    'Accept your staff invitation using the code, then set up or verify your authenticator app. You will be taken to your staff workspace.',
+  ];
+  const introduction = 'The DairiQ Super Admin has invited you to join the staff portal. Staff access is invitation-only.';
+  const privacy = 'Keep your invitation code private. If you did not expect this invitation, ignore it or contact your DairiQ administrator.';
   return {
     from: `DairiQ <${fromEmail}>`,
     to: [invite.email],
-    subject: 'Your DairiQ staff invitation',
-    text: `Hello ${invite.name},\n\nYou have been invited to join the DairiQ staff portal.\n\nOpen ${origin}/staff/login and select the invitation option. Use your invited email address (${invite.email}) and this single-use invitation code:\n\n${invite.code}\n\nThe invitation expires on ${expiry} East Africa Time. You will need to verify your email and set up or verify your authenticator app.\n\nKeep the code private. If you did not expect this invitation, contact your DairiQ administrator or ignore this email.\n\nDairiQ\n`,
+    subject: 'Accept your DairiQ staff invitation',
+    text: `Hello ${invite.name},\n\n${introduction}\n\nAccept your DairiQ staff invitation: ${link}\n\nWork email: ${invite.email}\nInvitation code:\n${invite.code}\nExpires: ${expiry} East Africa Time.\n\n${steps.map((step,index)=>`${index+1}. ${step}`).join('\n')}\n\n${privacy}\n\nDairiQ\n`,
+    html: `<div style="font-family:Arial,sans-serif;color:#152d25;max-width:560px;margin:auto;padding:24px"><h1 style="font-size:24px">You're invited to DairiQ Staff</h1><p>Hello ${escapeHtml(invite.name)},</p><p>${introduction}</p><p style="margin:24px 0"><a href="${escapeHtml(link)}" style="display:inline-block;padding:14px 22px;border-radius:8px;background:#0d4a36;color:#fff;text-decoration:none;font-weight:bold">Accept your DairiQ staff invitation</a></p><p style="font-size:13px;overflow-wrap:anywhere">If the button doesn't work: <a href="${escapeHtml(link)}">${escapeHtml(link)}</a></p><p><strong>Work email:</strong> ${escapeHtml(invite.email)}</p><p><strong>Invitation code</strong></p><div style="font-family:monospace;background:#eff5f1;padding:14px;border-radius:6px;overflow-wrap:anywhere;word-break:break-all">${escapeHtml(invite.code)}</div><p><strong>Expires:</strong> ${escapeHtml(expiry)} East Africa Time.</p><ol style="padding-left:24px;line-height:1.6">${steps.map(step=>'<li style="margin-bottom:12px">'+escapeHtml(step)+'</li>').join('')}</ol><p style="font-size:13px;color:#4b5563">${privacy}</p><p>DairiQ</p></div>`,
   };
 }
 export async function submitStaffInvite(invite: PreparedInvite, origin: string, sender: string, key: string, send: typeof fetch = fetch): Promise<Outcome> {

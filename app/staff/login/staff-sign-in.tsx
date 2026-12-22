@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { supabase } from '@/lib/supabase';
 import { staffSessionIdentity } from '@/lib/staff-session-identity';
+import { bindStaffInvitation, invitationForSession, isExistingSignup, type BoundStaffInvitation } from '@/lib/staff-invitation-flow';
 import { AuthenticatorSetup } from '@/components/staff/authenticator-setup';
 import { CommissionLedger } from '@/components/staff/commission-ledger';
 import { CommissionPreview, type StaffCommissionPreview } from '@/components/staff/commission-preview';
@@ -33,8 +34,9 @@ export function StaffSignIn() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [creating, setCreating] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const [inviteCode, setInviteCode] = useState('');
-  const pendingCode = useRef('');
+  const pendingCode = useRef<BoundStaffInvitation | null>(null);
   const [factorId, setFactorId] = useState('');
   const [setupKey, setSetupKey] = useState('');
   const [qrCode, setQrCode] = useState('');
@@ -64,7 +66,7 @@ export function StaffSignIn() {
       const identity = staffSessionIdentity(session);
       if (identity !== currentIdentity.current) {
         currentIdentity.current = identity;
-        pendingCode.current = '';
+        if (pendingCode.current?.identity !== identity) pendingCode.current = null;
         ++identityRevision.current;
         clearFactor();
       }
@@ -72,16 +74,17 @@ export function StaffSignIn() {
       let { data, error: readError } = await supabase.rpc('get_my_staff_workspace');
       if (id !== revision.current) return;
       if (readError || !data?.status) throw new Error('Could not check staff access');
-      if (data.status === 'not_authorized' && pendingCode.current) {
-        const claim = await supabase.rpc('staff_claim_invitation', { p_code: pendingCode.current });
+      const invitation = invitationForSession(pendingCode.current, identity);
+      if (data.status === 'not_authorized' && invitation) {
+        const claim = await supabase.rpc('staff_claim_invitation', { p_code: invitation });
         if (id !== revision.current) return;
         if (claim.error || claim.data === 'invalid') {
-          pendingCode.current = '';
+          pendingCode.current = null;
           setError('Invitation could not be accepted. Check the code, work email and expiry.');
         } else if (claim.data === 'mfa_required') {
           data = { status: 'mfa_required' };
         } else if (claim.data === 'activated') {
-          pendingCode.current = '';
+          pendingCode.current = null;
           setInviteCode('');
           const workspace = await supabase.rpc('get_my_staff_workspace');
           if (id !== revision.current) return;
@@ -120,7 +123,7 @@ export function StaffSignIn() {
       const identity = staffSessionIdentity(session);
       if (identity === currentIdentity.current && event !== 'SIGNED_OUT') return;
       currentIdentity.current = identity;
-      pendingCode.current = '';
+      if (event === 'SIGNED_OUT' || pendingCode.current?.identity !== identity) pendingCode.current = null;
       setInviteCode('');
       ++identityRevision.current;
       ++revision.current;
@@ -184,25 +187,52 @@ export function StaffSignIn() {
     event.preventDefault();
     void run(async () => {
       setNotice('');
+      const submittedEmail = email.trim();
+      const submittedCode = inviteCode.trim();
       if (creating) {
-        const precheck = await supabase.rpc('staff_check_invitation', { p_email: email.trim(), p_code: inviteCode.trim() });
+        const precheck = await supabase.rpc('staff_check_invitation', { p_email: submittedEmail, p_code: submittedCode });
         if (precheck.error || precheck.data !== true) {
           setError('Invalid or expired invitation. Check your work email and invitation code.'); return;
         }
-        const result = await supabase.auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: window.location.origin + '/staff/login' } });
+        const result = await supabase.auth.signUp({ email: submittedEmail, password, options: { emailRedirectTo: window.location.origin + '/staff/login' } });
         setPassword('');
-        if (result.error) { setError('Could not create the account. If you already have an account, sign in instead.'); return; }
+        if (isExistingSignup(result.error?.code, result.data.user?.identities?.length)) {
+          setCreating(false);
+          setInviteCode(submittedCode);
+          setNotice('This email may already have a DairiQ account. Sign in with your existing password or select Forgot password. Your invitation remains valid.');
+          return;
+        }
+        if (result.error) { setError(result.error.code === 'weak_password' ? 'Choose a stronger password, then try again.' : 'Account creation did not complete. Check your details and try again, or sign in if you already have an account.'); return; }
         setCreating(false);
-        if (!result.data.session) {
-          setNotice('Check your work email to confirm your account if required, then return here to sign in and enter your invitation code.');
+        if (result.data.session) {
+          pendingCode.current = bindStaffInvitation(staffSessionIdentity(result.data.session), result.data.session?.user.email, submittedEmail, submittedCode);
+        } else {
+          setInviteCode(submittedCode);
+          setNotice('Check your work email to confirm your account. Open the confirmation link, then return to Staff sign-in. Keep your invitation email handy in case you need the code again.');
         }
         await refresh();
         return;
       }
-      const { error: signInError } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+      const { data, error: signInError } = await supabase.auth.signInWithPassword({ email: submittedEmail, password });
       setPassword('');
-      if (signInError) { setError('Could not sign in with those details.'); return; }
+      if (signInError) { setError(signInError.code === 'email_not_confirmed' ? 'Confirm your email using the link in your inbox, then sign in.' : 'Could not sign in with those details. Use Forgot password if needed.'); return; }
+      pendingCode.current = bindStaffInvitation(staffSessionIdentity(data.session), data.session?.user.email, submittedEmail, submittedCode);
       await refresh();
+    });
+  };
+
+  const requestReset = (event: FormEvent) => {
+    event.preventDefault();
+    void run(async () => {
+      setNotice('');
+      // Reuse the same account recovery service as ordinary DairiQ sign-in.
+      await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL || ''}/functions/v1/send-password-reset`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '' },
+        body: JSON.stringify({ email: email.trim() }),
+      });
+      // Do not reveal whether an account exists or display raw provider errors.
+      setNotice('If a reset email can be sent, check your inbox and spam folder. After resetting your password, return to Staff sign-in. Contact your DairiQ administrator if you need help.');
+      setResetting(false);
     });
   };
 
@@ -210,7 +240,9 @@ export function StaffSignIn() {
     event.preventDefault();
     if (!/^[a-f0-9]{64}$/.test(inviteCode.trim())) return;
     void run(async () => {
-      pendingCode.current = inviteCode.trim();
+      const identity = currentIdentity.current;
+      if (!identity) return;
+      pendingCode.current = { identity, code: inviteCode.trim() };
       await refresh();
     });
   };
@@ -241,7 +273,7 @@ export function StaffSignIn() {
   const signOut = () => run(async () => {
     ++revision.current;
     ++identityRevision.current;
-    pendingCode.current = '';
+    pendingCode.current = null;
     setInviteCode('');
     setNotice('');
     clearFactor();
@@ -253,6 +285,7 @@ export function StaffSignIn() {
   return (
     <main className="mx-auto flex min-h-[85dvh] max-w-md flex-col justify-center gap-5 px-5 py-10">
       <h1 className="text-3xl font-semibold">DairiQ Staff</h1>
+      <p className="text-sm text-muted-foreground">Staff access is by invitation from the DairiQ Super Admin only.</p>
       {!isStaging ? <p>Staff sign-in is not available here.</p> : loading ? <p role="status">Checking staff access…</p> :
         gate.status === 'ready' ? <>
           <p>Welcome, {gate.staff.displayName}.</p>
@@ -281,7 +314,8 @@ export function StaffSignIn() {
           {gate.staff.commissionPreview ? <CommissionPreview preview={gate.staff.commissionPreview} onRefresh={() => void refresh()} busy={busy} /> : <p className="text-sm text-muted-foreground">Commission preview unavailable. <button className="underline" onClick={() => void refresh()}>Retry</button></p>}
           <Button variant="outline" disabled={busy} onClick={() => void signOut()}>Sign out</Button>
         </> : gate.status === 'not_authorized' ? <>
-          <p>This account doesn’t have active staff access. Ask your DairiQ administrator to confirm your invitation.</p>
+          <h2 className="font-semibold">Accept your staff invitation</h2>
+          <p>Enter the code from your invitation email. If you have not received an invitation, contact your DairiQ administrator.</p>
           <form className="space-y-3" onSubmit={claimInvitation}>
             <Label htmlFor="accept-invitation">Invitation code</Label>
             <Input id="accept-invitation" required autoComplete="off" spellCheck={false} maxLength={64} value={inviteCode} onChange={event => setInviteCode(event.target.value)} />
@@ -292,7 +326,8 @@ export function StaffSignIn() {
           <p>Your daily staff session expired. Sign out and sign back in to continue.</p>
           <Button disabled={busy} onClick={() => void signOut()}>Sign out</Button>
         </> : gate.status === 'mfa_required' ? <>
-          <p>Verify with an authenticator app to open your staff workspace.</p>
+          <h2 className="font-semibold">Verify your identity</h2>
+          <p>Use an authenticator app to complete staff access. If you’re new, set it up by scanning the QR code or entering the setup key.</p>
           {factorLoading ? <p role="status">Checking your authenticator…</p> : factorLookupFailed ? <Button variant="outline" disabled={busy} onClick={() => setFactorRefresh((value) => value + 1)}>Check authenticator again</Button> : !factorId ?
             <Button disabled={busy} onClick={() => void setup()}>Set up authenticator</Button> :
             <form className="space-y-4" onSubmit={verify}>
@@ -302,13 +337,15 @@ export function StaffSignIn() {
               <Button disabled={busy || code.length !== 6}>Verify code</Button>
             </form>}
           <Button variant="outline" disabled={busy} onClick={() => void signOut()}>Sign out</Button>
-        </> : <form className="space-y-4" onSubmit={signIn}>
-          <p className="text-sm text-muted-foreground">{creating ? 'Create an account using the work email and invitation code supplied by your administrator.' : 'For invited DairiQ staff. Use your existing DairiQ account.'}</p>
-          <div className="space-y-2"><Label htmlFor="staff-email">Work email</Label><Input id="staff-email" type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} /></div>
-          <div className="space-y-2"><Label htmlFor="staff-password">Password</Label><Input id="staff-password" type="password" autoComplete={creating ? "new-password" : "current-password"} minLength={creating ? 12 : undefined} required value={password} onChange={(event) => setPassword(event.target.value)} /></div>
-          {creating && <div className="space-y-2"><Label htmlFor="signup-invitation">Invitation code</Label><Input id="signup-invitation" required autoComplete="off" spellCheck={false} maxLength={64} value={inviteCode} onChange={event => setInviteCode(event.target.value)} /><p className="text-xs text-muted-foreground">Use at least 12 characters for your password.</p></div>}
-          <Button disabled={busy} className="w-full">{creating ? 'Create staff account' : 'Sign in'}</Button>
-          <Button type="button" variant="outline" disabled={busy} className="w-full" onClick={() => { setCreating(!creating); setPassword(''); setNotice(''); setError(''); }}>{creating ? 'I already have an account' : 'Create account with invitation'}</Button>
+        </> : <form className="space-y-4" onSubmit={resetting ? requestReset : signIn}>
+          <h2 className="font-semibold">{resetting ? 'Reset your password' : creating ? 'Create my account' : 'Sign in with existing account'}</h2>
+          <p className="text-sm text-muted-foreground">{resetting ? 'Enter your invited work email.' : creating ? 'Use the exact work email and invitation code in your email. Only create an account if you are new to DairiQ.' : 'Already have a DairiQ account? Sign in with your invited work email. New to DairiQ? Choose Create my account below.'}</p>
+          <div className="space-y-2"><Label htmlFor="staff-email">Work email</Label><Input id="staff-email" type="email" autoComplete="username" required value={email} onChange={(event) => { setEmail(event.target.value); setInviteCode(''); }} /></div>
+          {!resetting && <div className="space-y-2"><Label htmlFor="staff-password">Password</Label><Input id="staff-password" type="password" autoComplete={creating ? "new-password" : "current-password"} minLength={creating ? 12 : undefined} required value={password} onChange={(event) => setPassword(event.target.value)} /></div>}
+          {!resetting && creating && <div className="space-y-2"><Label htmlFor="signup-invitation">Invitation code</Label><Input id="signup-invitation" required autoComplete="off" spellCheck={false} maxLength={64} value={inviteCode} onChange={event => setInviteCode(event.target.value)} /><p className="text-xs text-muted-foreground">Use at least 12 characters for your password.</p></div>}
+          <Button disabled={busy} className="w-full">{resetting ? 'Send reset link' : creating ? 'Create my account' : 'Sign in with existing account'}</Button>
+          <Button type="button" variant="outline" disabled={busy} className="w-full" onClick={() => { if (resetting) { setResetting(false); setCreating(false); } else setCreating(!creating); setPassword(''); setNotice(''); setError(''); }}>{resetting || creating ? 'Sign in with existing account' : 'Create my account'}</Button>
+          {!creating && !resetting && <button type="button" className="text-sm underline" disabled={busy} onClick={() => { setResetting(true); setPassword(''); setNotice(''); setError(''); }}>Forgot password?</button>}
         </form>}
       {notice && <p role="status" className="text-sm">{notice}</p>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
