@@ -20,7 +20,7 @@ const employment = { permanent: 'Permanent', contract: 'Contract', commission_on
 type Staff = {
   id: string; staff_code: string; display_name: string; email: string | null;
   workspace_role: string; employment_type: string; territory: string | null;
-  status: string; referral_code: string | null; revoked_at: string | null; deactivated_at: string | null;
+  status: string; invitation_expires_at?: string | null; referral_code: string | null; revoked_at: string | null; deactivated_at: string | null;
 };
 type Directory = { cutoff: string; total: number; staff: Staff[] };
 const pageSize = 100;
@@ -42,6 +42,7 @@ function StaffAdminDirectory() {
   const [offset, setOffset] = useState(0);
   const [form, setForm] = useState(emptyForm);
   const [cutoffDraft, setCutoffDraft] = useState('');
+  const [invitation, setInvitation] = useState<{ code: string; expires_at: string; email: string } | null>(null);
   const [factorId, setFactorId] = useState('');
   const [setupKey, setSetupKey] = useState('');
   const [code, setCode] = useState('');
@@ -60,6 +61,7 @@ function StaffAdminDirectory() {
     setData(null);
     setGate('loading');
     setForm(emptyForm);
+    setInvitation(null);
     setCutoffDraft('');
     setConfirmStaff(null);
     setFactorId('');
@@ -87,6 +89,7 @@ function StaffAdminDirectory() {
         return;
       }
       setData(null);
+      setInvitation(null);
       setConfirmStaff(null);
       const role = await supabase.rpc('is_super_admin');
       if (seq !== serial.current) return;
@@ -184,6 +187,23 @@ function StaffAdminDirectory() {
     });
   };
 
+  const invite = () => void act(async valid => {
+    setInvitation(null);
+    const result = await supabase.rpc('staff_admin_invite', {
+      p_email: form.email.trim(), p_name: form.name.trim(), p_role: form.role,
+      p_employment: form.employment, p_territory: form.territory.trim() || null,
+    });
+    if (!valid()) return;
+    if (result.error || !result.data?.code) {
+      setError(result.error?.code === '23505' ? 'A pending invitation already exists. Cancel it before issuing another.' : 'Could not create invitation. Check account details and administrator access.');
+      if (result.error?.code === '42501') await refresh();
+      return;
+    }
+    setInvitation({ code: result.data.code, expires_at: result.data.expires_at, email: form.email.trim() });
+    setForm(emptyForm);
+    if (offset !== 0) setOffset(0); else await refresh();
+  });
+
   const deactivate = () => {
     if (!confirmStaff) return;
     const staffId = confirmStaff.id;
@@ -192,6 +212,7 @@ function StaffAdminDirectory() {
       if (!valid()) return;
       if (result.error) { await refresh(); throw new Error('Deactivation failed'); }
       setConfirmStaff(null);
+      setInvitation(null);
       setMessage(result.data === true ? 'Staff access and referral code disabled. Historical attribution retained.' : 'This staff record is already inactive or cannot be changed.');
       await refresh();
     });
@@ -237,14 +258,21 @@ function StaffAdminDirectory() {
     {gate === 'ready' && data && <>
       <div className="grid gap-4 md:grid-cols-2">
         <form className="space-y-3 rounded-xl border bg-card p-4" onSubmit={provision}>
-          <h2 className="font-semibold">Link verified staff account</h2>
-          <p className="text-sm text-muted-foreground">Use the work email of an already verified DairiQ account. This does not send an invitation or create an Auth account.</p>
+          <h2 className="font-semibold">Add staff member</h2>
+          <p className="text-sm text-muted-foreground">Issue an invitation for a new staff member, or link an already verified DairiQ account.</p>
           <div className="space-y-1"><Label htmlFor="staff-name">Full name</Label><Input id="staff-name" maxLength={150} required value={form.name} onChange={e => setForm(f => ({...f,name:e.target.value}))}/></div>
           <div className="space-y-1"><Label htmlFor="staff-email">Work email</Label><Input id="staff-email" type="email" maxLength={254} required value={form.email} onChange={e => setForm(f => ({...f,email:e.target.value}))}/></div>
           <div className="space-y-1"><Label htmlFor="staff-role">Staff role</Label><select id="staff-role" className="w-full rounded-md border bg-background p-2 text-sm" value={form.role} onChange={e => setForm(f => ({...f,role:e.target.value}))}>{Object.entries(roles).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></div>
           <div className="space-y-1"><Label htmlFor="staff-employment">Employment type</Label><select id="staff-employment" className="w-full rounded-md border bg-background p-2 text-sm" value={form.employment} onChange={e => setForm(f => ({...f,employment:e.target.value}))}>{Object.entries(employment).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></div>
           <div className="space-y-1"><Label htmlFor="staff-territory">Territory (optional)</Label><Input id="staff-territory" maxLength={150} value={form.territory} onChange={e => setForm(f => ({...f,territory:e.target.value}))}/></div>
-          <Button disabled={busy} type="submit">Link staff account</Button>
+          <div className="flex flex-wrap gap-2"><Button disabled={busy || !form.name.trim() || !form.email.trim()} type="button" onClick={invite}>Create invitation</Button><Button variant="outline" disabled={busy} type="submit">Link verified account</Button></div>
+          {invitation && <div className="space-y-2 rounded-lg border p-3 text-sm">
+            <p className="font-medium">Invitation created for {invitation.email}</p>
+            <p>Privately share this code with the employee at their work email. They can open <Link className="underline" href="/staff/login">Staff sign-in</Link> to create their account and verify MFA. The code expires in 72 hours and is not retrievable after leaving this page. No email has been sent automatically.</p>
+            <code className="block break-all rounded border p-2">{invitation.code}</code>
+            <Button type="button" variant="outline" size="sm" onClick={() => void navigator.clipboard.writeText(invitation.code).then(() => setMessage('Invitation code copied.')).catch(() => setError('Copy not available. Select and copy the code.'))}>Copy code</Button>
+            <Button type="button" variant="ghost" size="sm" onClick={() => setInvitation(null)}>Hide code</Button>
+          </div>}
         </form>
         <form className="space-y-3 self-start rounded-xl border bg-card p-4" onSubmit={changeCutoff}>
           <h2 className="font-semibold">Daily session expiry</h2>
@@ -265,9 +293,10 @@ function StaffAdminDirectory() {
             <p className="font-medium break-words">{s.display_name} <span className="text-xs text-muted-foreground">· {s.status}</span></p>
             <p className="text-sm break-words">{s.email || 'Auth identity removed'} · {roles[s.workspace_role as keyof typeof roles] || s.workspace_role}</p>
             <p className="text-xs text-muted-foreground break-all">{s.staff_code} · {s.territory || 'No territory'} · {employment[s.employment_type as keyof typeof employment] || s.employment_type}</p>
+            {s.status === 'invited' && s.invitation_expires_at && <p className="text-xs">{Date.parse(s.invitation_expires_at) <= Date.now() ? 'Invitation expired; cancel and reissue' : 'Invited · awaiting activation'}</p>}
             {s.referral_code && <p className="text-xs break-all">Referral: {s.referral_code}{s.revoked_at ? ' (disabled)' : ' (not connected to onboarding yet)'}</p>}
           </div>
-          {s.status !== 'deactivated' && <Button size="sm" variant="outline" disabled={busy} onClick={() => setConfirmStaff(s)}>Deactivate</Button>}
+          {s.status !== 'deactivated' && <Button size="sm" variant="outline" disabled={busy} onClick={() => setConfirmStaff(s)}>{s.status === 'invited' ? 'Cancel invitation' : 'Deactivate'}</Button>}
         </article>)}
         <div className="flex gap-2">
           <Button variant="outline" size="sm" disabled={busy || offset === 0} onClick={() => setOffset(n => Math.max(0,n-pageSize))}>Previous</Button>
@@ -275,7 +304,7 @@ function StaffAdminDirectory() {
         </div>
       </section>
       {confirmStaff && <section role="alertdialog" aria-label="Confirm staff deactivation" className="space-y-3 rounded-xl border border-destructive p-4">
-        <h2 className="font-semibold">Deactivate {confirmStaff.display_name}?</h2>
+        <h2 className="font-semibold">{confirmStaff.status === 'invited' ? 'Cancel invitation for' : 'Deactivate'} {confirmStaff.display_name}?</h2>
         <p className="text-sm">Staff workspace access and new referrals will be disabled immediately. Historical records are retained. Reactivation is not supported in this release.</p>
         <div className="flex gap-2"><Button variant="destructive" disabled={busy} onClick={deactivate}>Confirm deactivation</Button><Button variant="outline" disabled={busy} onClick={() => setConfirmStaff(null)}>Cancel</Button></div>
       </section>}
