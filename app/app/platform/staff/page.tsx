@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { AuthenticatorSetup } from '@/components/staff/authenticator-setup';
+import { CommissionLedger } from '@/components/staff/commission-ledger';
 import { CommissionRuleEditor } from '@/components/staff/commission-rule-editor';
 import { CommissionPreview, type StaffCommissionPreview } from '@/components/staff/commission-preview';
 
@@ -364,7 +365,7 @@ function StaffAdminDirectory() {
           </div>
           <div className="flex flex-wrap gap-2">
             {s.status === 'invited' && s.invitation_expires_at && Date.parse(s.invitation_expires_at) > Date.now() && <Button size="sm" variant="outline" disabled={busy} onClick={() => revealInvitation(s)}>{s.invitation_retrievable ? 'View invitation code' : 'Replace legacy code'}</Button>}
-            {s.status !== 'invited' && <Button size="sm" variant="outline" disabled={busy} onClick={() => openReview(s)}>Commission preview</Button>}
+            {s.status !== 'invited' && <Button size="sm" variant="outline" disabled={busy} onClick={() => openReview(s)}>Commissions</Button>}
             {s.status !== 'deactivated' && <Button size="sm" variant="outline" disabled={busy} onClick={() => setConfirmStaff(s)}>{s.status === 'invited' ? 'Cancel invitation' : 'Deactivate'}</Button>}
           </div>
         </article>)}
@@ -376,6 +377,7 @@ function StaffAdminDirectory() {
       {review && <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">{review.staff.display_name} · {review.staff.staff_code}</h2><Button variant="ghost" disabled={busy} onClick={() => setReview(null)}>Close</Button></div>
         <CommissionPreview preview={review.preview} onRefresh={() => openReview(review.staff)} onCapture={captureReview} busy={busy} />
+        <CommissionLedger key={review.staff.id} staffId={review.staff.id} snapshotCount={review.preview.snapshotCount} onUnauthorized={refresh} />
       </div>}
       {confirmStaff && <section role="alertdialog" aria-label="Confirm staff deactivation" className="space-y-3 rounded-xl border border-destructive p-4">
         <h2 className="font-semibold">{confirmStaff.status === 'invited' ? 'Cancel invitation for' : 'Deactivate'} {confirmStaff.display_name}?</h2>
