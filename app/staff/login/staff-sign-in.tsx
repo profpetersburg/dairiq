@@ -8,10 +8,11 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { supabase } from '@/lib/supabase';
 import { staffSessionIdentity } from '@/lib/staff-session-identity';
+import { CommissionPreview, type StaffCommissionPreview } from '@/components/staff/commission-preview';
 
 type Gate =
   | { status: 'sign_in' | 'not_authorized' | 'reauthenticate' | 'mfa_required' }
-  | { status: 'ready'; staff: { staffCode: string; displayName: string; workspaceRole: string; referralCode?: string | null; acquisitionCounts?: Record<string, number> }; expiresAt: string };
+  | { status: 'ready'; staff: { staffCode: string; displayName: string; workspaceRole: string; referralCode?: string | null; acquisitionCounts?: Record<string, number>; commissionPreview?: StaffCommissionPreview | null }; expiresAt: string };
 
 const isStaging = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, '') ===
   'https://qggzkwovufvxcqyuxzla.supabase.co';
@@ -84,6 +85,13 @@ export function StaffSignIn() {
           readError = workspace.error;
           if (readError || !data?.status) throw new Error('Could not check activated staff access');
         } else throw new Error('Unexpected activation response');
+      }
+      if (data.status === 'ready') {
+        // Do not show a previous user's preview if the access session changes mid-read.
+        const preview = await supabase.rpc('get_my_staff_commission_preview');
+        if (id !== revision.current) return;
+        if (preview.error?.code === '42501') { setGate({ status: 'sign_in' }); return; }
+        data = { ...data, staff: { ...data.staff, commissionPreview: preview.error ? null : preview.data } };
       }
       if (data.status !== 'mfa_required') {
         ++identityRevision.current;
@@ -261,8 +269,9 @@ export function StaffSignIn() {
               {Object.entries({farmer:'Farm organisations',driver:'Drivers',vet:'Veterinarians',supplier:'Suppliers'}).map(([key,label]) =>
                 <div key={key} className="rounded-lg border p-3"><p className="text-2xl font-semibold">{gate.staff.acquisitionCounts?.[key] ?? 0}</p><p className="text-sm text-muted-foreground">{label}</p></div>)}
             </div>
-            <p className="text-xs text-muted-foreground">These are referred profiles, not commercial activations or earned commissions. Commission tracking is not enabled yet.</p>
+            <p className="text-xs text-muted-foreground">These are referred profiles, not commercial activations or earned commissions.</p>
           </section>}
+          {gate.staff.commissionPreview ? <CommissionPreview preview={gate.staff.commissionPreview} onRefresh={() => void refresh()} busy={busy} /> : <p className="text-sm text-muted-foreground">Commission preview unavailable. <button className="underline" onClick={() => void refresh()}>Retry</button></p>}
           <Button variant="outline" disabled={busy} onClick={() => void signOut()}>Sign out</Button>
         </> : gate.status === 'not_authorized' ? <>
           <p>This account doesn’t have active staff access. Ask your DairiQ administrator to confirm your invitation.</p>

@@ -9,6 +9,7 @@ import { staffSessionIdentity } from '@/lib/staff-session-identity';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { CommissionPreview, type StaffCommissionPreview } from '@/components/staff/commission-preview';
 
 const staging = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, '') ===
   'https://qggzkwovufvxcqyuxzla.supabase.co';
@@ -50,6 +51,7 @@ function StaffAdminDirectory() {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [confirmStaff, setConfirmStaff] = useState<Staff | null>(null);
+  const [review, setReview] = useState<{ staff: Staff; preview: StaffCommissionPreview } | null>(null);
   const identity = useRef<string | null>(null);
   const epoch = useRef(0);
   const serial = useRef(0);
@@ -64,6 +66,7 @@ function StaffAdminDirectory() {
     setInvitation(null);
     setCutoffDraft('');
     setConfirmStaff(null);
+    setReview(null);
     setFactorId('');
     setSetupKey('');
     setCode('');
@@ -77,7 +80,7 @@ function StaffAdminDirectory() {
       const { data: { session } } = await supabase.auth.getSession();
       if (seq !== serial.current) return;
       const current = staffSessionIdentity(session);
-      if (!current) { setData(null); setGate('denied'); return; }
+      if (!current) { setData(null); setReview(null); setGate('denied'); return; }
       const result = await supabase.rpc('staff_admin_directory', { p_limit: pageSize, p_offset: offset });
       if (seq !== serial.current) return;
       if (!result.error && result.data && Array.isArray(result.data.staff)) {
@@ -89,6 +92,7 @@ function StaffAdminDirectory() {
         return;
       }
       setData(null);
+      setReview(null);
       setInvitation(null);
       setConfirmStaff(null);
       const role = await supabase.rpc('is_super_admin');
@@ -107,7 +111,7 @@ function StaffAdminDirectory() {
       if (factors.error) { setGate('denied'); setError('Could not check authenticator. Retry.'); return; }
       setFactorId(old => old || factors.data.totp[0]?.id || '');
     } catch {
-      if (seq === serial.current) { setData(null); setGate('denied'); setError('Could not load staff administration. Retry.'); }
+      if (seq === serial.current) { setData(null); setReview(null); setGate('denied'); setError('Could not load staff administration. Retry.'); }
     }
   }, [offset]);
 
@@ -204,6 +208,26 @@ function StaffAdminDirectory() {
     if (offset !== 0) setOffset(0); else await refresh();
   });
 
+  const openReview = (staff: Staff) => void act(async valid => {
+    setReview(null);
+    const result = await supabase.rpc('staff_admin_commission_preview', { p_staff_id: staff.id });
+    if (!valid()) return;
+    if (result.error || !result.data) { if (result.error?.code === '42501') await refresh(); throw new Error('Preview failed'); }
+    setReview({ staff, preview: result.data as StaffCommissionPreview });
+  });
+
+  const captureReview = () => {
+    if (!review) return;
+    const staff = review.staff;
+    void act(async valid => {
+      const result = await supabase.rpc('staff_admin_capture_commission_review', { p_staff_id: staff.id });
+      if (!valid()) return;
+      if (result.error || !result.data?.summary) { if (result.error?.code === '42501') await refresh(); throw new Error('Review capture failed'); }
+      setReview({ staff, preview: result.data.summary as StaffCommissionPreview });
+      setMessage(`Captured ${result.data.captured} new non-payable review snapshot(s).`);
+    });
+  };
+
   const deactivate = () => {
     if (!confirmStaff) return;
     const staffId = confirmStaff.id;
@@ -296,13 +320,20 @@ function StaffAdminDirectory() {
             {s.status === 'invited' && s.invitation_expires_at && <p className="text-xs">{Date.parse(s.invitation_expires_at) <= Date.now() ? 'Invitation expired; cancel and reissue' : 'Invited · awaiting activation'}</p>}
             {s.referral_code && <p className="text-xs break-all">Referral: {s.referral_code}{s.revoked_at ? ' (disabled)' : ' (active)'}</p>}
           </div>
-          {s.status !== 'deactivated' && <Button size="sm" variant="outline" disabled={busy} onClick={() => setConfirmStaff(s)}>{s.status === 'invited' ? 'Cancel invitation' : 'Deactivate'}</Button>}
+          <div className="flex flex-wrap gap-2">
+            {s.status !== 'invited' && <Button size="sm" variant="outline" disabled={busy} onClick={() => openReview(s)}>Commission preview</Button>}
+            {s.status !== 'deactivated' && <Button size="sm" variant="outline" disabled={busy} onClick={() => setConfirmStaff(s)}>{s.status === 'invited' ? 'Cancel invitation' : 'Deactivate'}</Button>}
+          </div>
         </article>)}
         <div className="flex gap-2">
           <Button variant="outline" size="sm" disabled={busy || offset === 0} onClick={() => setOffset(n => Math.max(0,n-pageSize))}>Previous</Button>
           <Button variant="outline" size="sm" disabled={busy || offset+pageSize >= data.total} onClick={() => setOffset(n => n+pageSize)}>Next</Button>
         </div>
       </section>
+      {review && <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">{review.staff.display_name} · {review.staff.staff_code}</h2><Button variant="ghost" disabled={busy} onClick={() => setReview(null)}>Close</Button></div>
+        <CommissionPreview preview={review.preview} onRefresh={() => openReview(review.staff)} onCapture={captureReview} busy={busy} />
+      </div>}
       {confirmStaff && <section role="alertdialog" aria-label="Confirm staff deactivation" className="space-y-3 rounded-xl border border-destructive p-4">
         <h2 className="font-semibold">{confirmStaff.status === 'invited' ? 'Cancel invitation for' : 'Deactivate'} {confirmStaff.display_name}?</h2>
         <p className="text-sm">Staff workspace access and new referrals will be disabled immediately. Historical records are retained. Reactivation is not supported in this release.</p>

@@ -1,0 +1,17 @@
+# Staff commission qualification preview — staging issue #216
+
+This is a **non-payable qualification and evidence review** slice. All rule versions remain draft, no earnings accrual, payable balance, approval, payout or external transfer is created. No automated scheduler yet. Staff see their own projected commissions and event counts after verified native MFA and the daily session boundary. Super Admin can request a staff-specific preview and explicitly capture immutable review snapshots, protected by existing live same-user AAL2 and exact Super Admin checks. Invited/deactivated staff cannot see staff data; administrator review can retain prior attributions.
+
+## Evidence rules
+
+- Farmer: organisation's earliest completed positive subscription payment, including a first refunded/reversed record as a blocker. Qualify only if after attribution, connected to the organisation's subscription and plan, KES, status COMPLETED, verified Paystack reference or successful M-Pesa receipt/result. Do not move commission to a renewal if the first payment fails later. Uses actual paid principal in minor units (15% default).
+- Driver: verified active driver, completed journey/assignment and buyer confirmation code, a distinct completed paid delivery **order** after attribution, no self-buyer or refund/dispute. Five orders, KSh 500.
+- Supplier: approved non-expired supplier, five distinct completed paid orders, no self-buyer/refund/dispute, KSh 1,500.
+- Vet: approved profile, distinct completed consultation with paid matched invoice and confirmed provider transaction for exact gross amount; no refunded invoice or payment, no self-owned farm. Three, KSh 1,000.
+- Marketplace: linked SUCCEEDED payment with verified callback/server query, exact KES amount; valid internal wallet payment or mixed payment requires the actual wallet debit. Reject cancelled/refunded/disputed/open refund cases and explicit test provider payloads. No MANUAL payment verification in this conservative preview. Explicit Paystack test domains in marketplace/vet payloads are excluded. Subscription payments do not store reliable provider test/live mode. Unknown environment, fraud or unsupported reconciliation evidence is NOT adequate for payout approval.
+- Events must be after attribution and not future dated. Counts are distinct per commercial subject and order/consultation, not notification or webhook replay counts.
+- Use the latest draft full-activation rate for current estimates. Snapshots freeze rule/version/rate, threshold, minor amount, evidence IDs, actor and timestamp; one per immutable attribution, repeated requests no-op. Underlying invalidated evidence or a changed farmer amount makes snapshot stale, even when substitute events meet threshold. Do not rewrite original snapshots. Existing draft rate versions are unchanged; versioned draft editing, approval/activation, re-assessment/correction, fraud and payment-environment gating, separate earnings and manual payout ledger remain future slices. No commercial approval is implied by a snapshot.
+
+## Validation
+
+Fixture uses synthetic source rows, both farm payment providers, renewal, verified driver completion, marketplace amount mismatch and mixed-wallet debit, explicit test payloads, veteran consultation and thresholds, rate-change snapshot freeze, refunds, authority/access and duplicate capture. Roll back all rows. No email, actual provider call or payout. Browser tests of live staff and admin flows remain outstanding.
