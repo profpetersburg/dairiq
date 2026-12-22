@@ -11,7 +11,7 @@ import { staffSessionIdentity } from '@/lib/staff-session-identity';
 
 type Gate =
   | { status: 'sign_in' | 'not_authorized' | 'reauthenticate' | 'mfa_required' }
-  | { status: 'ready'; staff: { staffCode: string; displayName: string; workspaceRole: string }; expiresAt: string };
+  | { status: 'ready'; staff: { staffCode: string; displayName: string; workspaceRole: string; referralCode?: string | null; acquisitionCounts?: Record<string, number> }; expiresAt: string };
 
 const isStaging = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, '') ===
   'https://qggzkwovufvxcqyuxzla.supabase.co';
@@ -243,7 +243,26 @@ export function StaffSignIn() {
         gate.status === 'ready' ? <>
           <p>Welcome, {gate.staff.displayName}.</p>
           <p>{roleLabels[gate.staff.workspaceRole] ?? 'Staff'} · {gate.staff.staffCode}</p>
-          <p className="text-sm text-muted-foreground">Sales and commissions aren’t connected to this workspace yet.</p>
+          {gate.staff.referralCode && <section className="space-y-3 rounded-xl border p-4">
+            <h2 className="font-semibold">Your referral code</h2>
+            <code className="block break-all rounded border p-2">{gate.staff.referralCode}</code>
+            <p className="text-sm text-muted-foreground">Share this code or link with a new customer or partner. They can choose farmer, driver, veterinarian or supplier when registering.</p>
+            {(() => {
+              const url = window.location.origin + '/signup?ref=' + encodeURIComponent(gate.staff.referralCode ?? '');
+              return <div className="space-y-2">
+                <p className="break-all text-sm">{url}</p>
+                <Button variant="outline" disabled={busy} onClick={() => void navigator.clipboard.writeText(url).then(() => setNotice('Referral link copied.')).catch(() => setError('Copy unavailable. Select and copy the displayed link.'))}>Copy referral link</Button>
+              </div>;
+            })()}
+          </section>}
+          {gate.staff.acquisitionCounts && <section className="space-y-3 rounded-xl border p-4">
+            <h2 className="font-semibold">Referred accounts</h2>
+            <div className="grid grid-cols-2 gap-3">
+              {Object.entries({farmer:'Farm organisations',driver:'Drivers',vet:'Veterinarians',supplier:'Suppliers'}).map(([key,label]) =>
+                <div key={key} className="rounded-lg border p-3"><p className="text-2xl font-semibold">{gate.staff.acquisitionCounts?.[key] ?? 0}</p><p className="text-sm text-muted-foreground">{label}</p></div>)}
+            </div>
+            <p className="text-xs text-muted-foreground">These are referred profiles, not commercial activations or earned commissions. Commission tracking is not enabled yet.</p>
+          </section>}
           <Button variant="outline" disabled={busy} onClick={() => void signOut()}>Sign out</Button>
         </> : gate.status === 'not_authorized' ? <>
           <p>This account doesn’t have active staff access. Ask your DairiQ administrator to confirm your invitation.</p>
