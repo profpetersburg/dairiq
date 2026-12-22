@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Logo } from '@/components/brand/logo';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth-context';
+import { useAccountWorkspace } from '@/lib/use-account-workspace';
 
 export default function SignInPage() {
   const [email, setEmail] = useState('');
@@ -25,6 +26,7 @@ export default function SignInPage() {
   const searchParams = useSearchParams();
   const { user, twoFactorChecked, twoFactorRequired } = useAuth();
   const inviteToken = searchParams.get('invite');
+  const workspace = useAccountWorkspace(user?.id, user?.email);
 
   useEffect(() => {
     // Skip the session redirect while an explicit sign-out from the 2FA page is
@@ -33,7 +35,11 @@ export default function SignInPage() {
     try { signingOut = sessionStorage.getItem('dairiq-signing-out') === '1'; } catch {}
 
     // Only redirect after 2FA status has been fully determined
-    if (user && twoFactorChecked && !signingOut) {
+    if (user && !signingOut && workspace === 'staff') {
+      router.replace('/staff/login');
+      return;
+    }
+    if (user && twoFactorChecked && !signingOut && workspace === 'public') {
       if (twoFactorRequired) {
         router.push(`/app/verify-2fa?uid=${user.id}`);
       } else {
@@ -44,7 +50,7 @@ export default function SignInPage() {
         }
       }
     }
-  }, [user, twoFactorChecked, twoFactorRequired, router, inviteToken]);
+  }, [user, twoFactorChecked, twoFactorRequired, router, inviteToken, workspace]);
 
   const acceptInvitation = async (token: string) => {
     setInviteStatus('Accepting your invitation...');
@@ -71,16 +77,15 @@ export default function SignInPage() {
     e.preventDefault();
     setError('');
     setLoading(true);
-    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) {
       setError(error.message);
       setLoading(false);
-    } else if (data.user && inviteToken) {
-      await acceptInvitation(inviteToken);
+    } else {
       setLoading(false);
     }
-    // For non-invite logins, the useEffect will handle the redirect
-    // based on 2FA status (triggered by onAuthStateChange)
+    // The authenticated workspace and 2FA checks above own every redirect,
+    // including farm invitations.
   };
 
   return (
@@ -112,9 +117,10 @@ export default function SignInPage() {
         <Card variant="elevated">
           <CardHeader className="text-center">
             <CardTitle className="text-2xl">Welcome back</CardTitle>
-            <CardDescription>Sign in to your farm dashboard</CardDescription>
+            <CardDescription>Sign in to your DairiQ account</CardDescription>
           </CardHeader>
           <CardContent>
+            {user && (workspace === 'error' || workspace === 'sign_in') && <p role="alert" className="mb-4 text-sm text-destructive">Could not verify your workspace. Refresh the page or sign in again.</p>}
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="email">Email</Label>
