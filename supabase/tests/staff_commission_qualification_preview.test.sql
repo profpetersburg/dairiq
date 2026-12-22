@@ -4,6 +4,8 @@ SELECT plan(1);
 SELECT lives_ok($assertions$
 DO $fixture$
 DECLARE
+  cohort_month date:=date_trunc('month',(now()-interval '2 days') AT TIME ZONE 'Africa/Nairobi')::date;
+  report jsonb; other_org uuid:=gen_random_uuid(); previous_org uuid:=gen_random_uuid(); buyer3 uuid:=gen_random_uuid(); buyer4 uuid:=gen_random_uuid();
   checker uuid:=gen_random_uuid(); checker_sid uuid:=gen_random_uuid(); checker_staff uuid:=gen_random_uuid(); checker_claims jsonb; admin uuid:=gen_random_uuid(); agent uuid:=gen_random_uuid(); buyer uuid:=gen_random_uuid(); buyer2 uuid:=gen_random_uuid();
   driver_user uuid:=gen_random_uuid(); seller uuid:=gen_random_uuid(); vet_user uuid:=gen_random_uuid(); outsider uuid:=gen_random_uuid();
   admin_sid uuid:=gen_random_uuid(); agent_sid uuid:=gen_random_uuid(); staff uuid:=gen_random_uuid(); other_staff uuid:=gen_random_uuid();
@@ -19,13 +21,14 @@ BEGIN
     OR has_function_privilege('authenticated','staff_acquisition.calculate_commission_preview(uuid)','EXECUTE')
   THEN RAISE EXCEPTION 'Unsafe commission privileges'; END IF;
   INSERT INTO auth.users(id,email,email_confirmed_at)
-    SELECT v,v||'@example.invalid',now() FROM unnest(ARRAY[admin,agent,buyer,buyer2,driver_user,seller,vet_user,outsider,checker]) v;
+    SELECT v,v||'@example.invalid',now() FROM unnest(ARRAY[admin,agent,buyer,buyer2,driver_user,seller,vet_user,outsider,checker,buyer3,buyer4]) v;
   INSERT INTO public.platform_users(user_id,platform_role) VALUES(admin,'SUPER_ADMIN');
   INSERT INTO auth.sessions(id,user_id,created_at,aal) VALUES(admin_sid,admin,now(),'aal2'),(agent_sid,agent,now(),'aal2'),(checker_sid,checker,now(),'aal2');
   INSERT INTO staff_acquisition.staff_directory(id,auth_user_id,staff_code,display_name,workspace_role,employment_type,status) VALUES
     (staff,agent,'DQ-'||left(ref,20),'QA agent','sales_agent','contract','active'),(other_staff,outsider,'DQ-'||left(ref2,20),'QA other','sales_agent','contract','active'),(checker_staff,checker,'DQ-'||left(upper(replace(checker::text,'-','')),20),'QA finance','finance','contract','active');
   INSERT INTO staff_acquisition.referral_codes(code,staff_id) VALUES(ref,staff),(ref2,other_staff);
   INSERT INTO public.organisations(id,name,owner_user_id) VALUES(org,'QA commission farm',buyer),(org2,'QA commission farm MPESA',buyer2);
+  INSERT INTO public.organisations(id,name,owner_user_id) VALUES(other_org,'QA report month start',buyer3),(previous_org,'QA report previous month',buyer4);
   INSERT INTO public.subscription_plans(id,name,monthly_price,annual_price,currency) VALUES(plan,'QA commission plan '||plan,1000,12000,'KES');
   INSERT INTO public.org_subscriptions(org_id,plan_id,status,billing_cycle) VALUES(org,plan,'ACTIVE','monthly') ON CONFLICT(org_id) DO UPDATE SET plan_id=excluded.plan_id,status='ACTIVE' RETURNING id INTO sub;
   INSERT INTO public.org_subscriptions(org_id,plan_id,status,billing_cycle) VALUES(org2,plan,'ACTIVE','monthly') ON CONFLICT(org_id) DO UPDATE SET plan_id=excluded.plan_id,status='ACTIVE' RETURNING id INTO sub2;
@@ -37,7 +40,9 @@ BEGIN
   INSERT INTO staff_acquisition.attributions(acquisition_type,subject_id,staff_id,referral_code,attributed_at) VALUES
     ('farmer',org,staff,ref,now()-interval '2 days'),('farmer',org2,staff,ref,now()-interval '2 days'),
     ('supplier',supplier,staff,ref,now()-interval '2 days'),('driver',driver,staff,ref,now()-interval '2 days'),
-    ('vet',vet,staff,ref,now()-interval '2 days');
+    ('vet',vet,staff,ref,now()-interval '2 days'),
+    ('farmer',other_org,other_staff,ref2,cohort_month::timestamp AT TIME ZONE 'Africa/Nairobi'),
+    ('farmer',previous_org,other_staff,ref2,(cohort_month::timestamp AT TIME ZONE 'Africa/Nairobi')-interval '1 microsecond');
   INSERT INTO public.payments(id,org_id,subscription_id,plan_id,user_id,amount,currency,payment_method,provider,status,billing_cycle,provider_ref,paystack_reference,created_at,completed_at)
   VALUES(pay1,org,sub,plan,buyer,1000,'KES','card','paystack','COMPLETED','monthly','qa-'||pay1,'qa-'||pay1,now()-interval '1 hour',now()-interval '1 hour'),
     (renewal,org,sub,plan,buyer,1200,'KES','card','paystack','COMPLETED','monthly','qa-'||renewal,'qa-'||renewal,now(),now());
@@ -46,6 +51,10 @@ BEGIN
   IF (SELECT sum(estimated_minor) FROM staff_acquisition.calculate_commission_preview(staff))<>45000
      OR (SELECT sum(progress) FROM staff_acquisition.calculate_commission_preview(staff) WHERE acquisition_type='farmer')<>2
   THEN RAISE EXCEPTION 'First subscription / both providers failed'; END IF;
+  report:=staff_acquisition.sales_performance(staff,cohort_month,25,0);
+  IF report->'summary'->>'referred'<>'5' OR report->'summary'->>'qualified'<>'2' OR report->'summary'->>'firstSubscriptionMinor'<>'300000'
+     OR report->'summary'->>'earnedMinor'<>'0' OR report->'summary'->>'paidMinor'<>'0'
+  THEN RAISE EXCEPTION 'Pre-qualification reporting incorrect: %',report; END IF;
   -- A cancelled/pending/unverified or wrong-value order must never count. Use actual source records.
   PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',buyer::text,'role','authenticated')::text,true);
   FOR i IN 1..6 LOOP
@@ -96,6 +105,43 @@ BEGIN
   PERFORM set_config('request.jwt.claims',agent_claims::text,true);
   out:=public.get_my_staff_commission_preview();
   IF (out->>'estimatedMinor')::bigint<>345000 OR (out->>'payable')::boolean THEN RAISE EXCEPTION 'Own preview incorrect: %',out; END IF;
+  IF has_function_privilege('authenticated','staff_acquisition.sales_performance(uuid,date,integer,integer)','EXECUTE')
+    OR has_function_privilege('anon','public.get_my_staff_sales_performance(date)','EXECUTE')
+    OR has_function_privilege('anon','public.staff_admin_sales_performance(date,uuid,integer,integer)','EXECUTE')
+    OR has_function_privilege('service_role','public.staff_admin_sales_performance(date,uuid,integer,integer)','EXECUTE')
+  THEN RAISE EXCEPTION 'Sales reporting grants unsafe'; END IF;
+  report:=public.get_my_staff_sales_performance(cohort_month);
+  IF report->'summary'->>'referred'<>'5' OR report->'summary'->>'qualified'<>'5' OR report->'summary'->>'unconfigured'<>'0'
+    OR report->'summary'->>'firstSubscriptionMinor'<>'300000' OR jsonb_array_length(report->'categories')<>4
+    OR jsonb_array_length(report->'staff')<>0 OR report->>'totalStaff'<>'0'
+    OR EXISTS(SELECT FROM jsonb_array_elements(report->'categories') c
+       WHERE c->>'qualified' IS DISTINCT FROM CASE WHEN c->>'acquisitionType'='farmer' THEN '2' ELSE '1' END)
+  THEN RAISE EXCEPTION 'Own cohort conversion, threshold or privacy failed: %',report; END IF;
+  BEGIN PERFORM public.staff_admin_sales_performance(cohort_month); RAISE EXCEPTION 'Agent accessed team report'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN PERFORM public.staff_admin_sales_performance(cohort_month,other_staff); RAISE EXCEPTION 'Agent accessed another staff report'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  PERFORM set_config('request.jwt.claims',checker_claims::text,true);
+  BEGIN PERFORM public.staff_admin_sales_performance(cohort_month); RAISE EXCEPTION 'Finance accessed team report'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  IF public.get_my_staff_sales_performance(cohort_month)->'summary'->>'referred'<>'0' THEN RAISE EXCEPTION 'Finance own report leaked'; END IF;
+  PERFORM set_config('request.jwt.claims',(agent_claims||jsonb_build_object('aal','aal1'))::text,true);
+  BEGIN PERFORM public.get_my_staff_sales_performance(cohort_month); RAISE EXCEPTION 'AAL1 own report permitted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  PERFORM set_config('request.jwt.claims',(admin_claims||jsonb_build_object('aal','aal1'))::text,true);
+  BEGIN PERFORM public.staff_admin_sales_performance(cohort_month); RAISE EXCEPTION 'AAL1 admin report permitted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  PERFORM set_config('request.jwt.claims',admin_claims::text,true);
+  report:=public.staff_admin_sales_performance(cohort_month,NULL,1,0);
+  IF report->'summary'->>'referred'<>'6' OR report->'summary'->>'qualified'<>'5' OR jsonb_array_length(report->'staff')<>1
+     OR report->'staff'->0->>'id'<>staff::text OR (report->>'totalStaff')::int<3
+  THEN RAISE EXCEPTION 'Team aggregation or first page incorrect: %',report; END IF;
+  report:=public.staff_admin_sales_performance(cohort_month,NULL,1,1);
+  IF report->'summary'->>'referred'<>'6' OR report->'staff'->0->>'id'<>other_staff::text THEN RAISE EXCEPTION 'Pagination or totals broken'; END IF;
+  report:=public.staff_admin_sales_performance(cohort_month,other_staff);
+  IF report->'summary'->>'referred'<>'1' OR report->'summary'->>'qualified'<>'0' OR report->'summary'->>'firstSubscriptionMinor'<>'0'
+  THEN RAISE EXCEPTION 'Nairobi month start boundary or staff isolation incorrect'; END IF;
+  report:=public.staff_admin_sales_performance((cohort_month-interval '1 month')::date,other_staff);
+  IF report->'summary'->>'referred'<>'1' OR report->'summary'->>'qualified'<>'0' THEN RAISE EXCEPTION 'Previous month end boundary incorrect'; END IF;
+  BEGIN PERFORM public.staff_admin_sales_performance(month_start+1); RAISE EXCEPTION 'Non-month report accepted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN PERFORM public.staff_admin_sales_performance((month_start+interval '1 month')::date); RAISE EXCEPTION 'Future report accepted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN PERFORM public.staff_admin_sales_performance(cohort_month,gen_random_uuid()); RAISE EXCEPTION 'Unknown staff report accepted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  PERFORM set_config('request.jwt.claims',agent_claims::text,true);
   BEGIN PERFORM public.staff_admin_capture_commission_review(staff); RAISE EXCEPTION 'Agent captured admin review'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   BEGIN PERFORM public.staff_admin_commission_preview(other_staff); RAISE EXCEPTION 'Agent accessed others'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   PERFORM set_config('request.jwt.claims',admin_claims::text,true);
@@ -346,6 +392,13 @@ BEGIN
   IF stmt->>'openingMinor'<>'0' OR stmt->>'earnedMinor'<>'345000' OR stmt->>'reversedMinor'<>'65000' OR
     stmt->>'paidMinor'<>'8000' OR stmt->>'recoveredMinor'<>'8000' OR stmt->>'closingMinor'<>'280000' OR jsonb_array_length(stmt->'entries')<>13
   THEN RAISE EXCEPTION 'Statement reconciliation incorrect: %',stmt; END IF;
+  report:=public.staff_admin_sales_performance(month_start,staff);
+  IF report->'summary'->>'earnedMinor'<>stmt->>'earnedMinor' OR report->'summary'->>'reversedMinor'<>stmt->>'reversedMinor'
+    OR report->'summary'->>'paidMinor'<>stmt->>'paidMinor' OR report->'summary'->>'recoveredMinor'<>stmt->>'recoveredMinor'
+  THEN RAISE EXCEPTION 'Performance financial activity does not reconcile to monthly statement: %',report; END IF;
+  report:=public.staff_admin_sales_performance(cohort_month,staff);
+  IF report->'summary'->>'referred'<>'5' OR report->'summary'->>'qualified'<>'1' OR report->'summary'->>'firstSubscriptionMinor'<>'200000'
+  THEN RAISE EXCEPTION 'Refunds or renewals misreported in referral cohort: %',report; END IF;
   IF EXISTS(SELECT FROM jsonb_array_elements(stmt->'entries') x WHERE x?'evidence' OR x?'recorded_by' OR x?'approved_by') THEN RAISE EXCEPTION 'Private evidence exposed'; END IF;
   IF public.staff_admin_commission_statement(other_staff,month_start)->>'closingMinor'<>'0' THEN RAISE EXCEPTION 'Cross staff statement leakage'; END IF;
   BEGIN PERFORM public.staff_admin_commission_statement(staff,month_start+1); RAISE EXCEPTION 'Non-month accepted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
@@ -359,13 +412,19 @@ BEGIN
   IF stmt->>'openingMinor'<>'30000' OR stmt->>'earnedMinor'<>'315000' OR stmt->>'closingMinor'<>'280000' THEN RAISE EXCEPTION 'Opening balance incorrect'; END IF;
   IF public.staff_admin_commission_statement(staff,(month_start-interval '1 month')::date)->>'closingMinor'<>'30000' THEN RAISE EXCEPTION 'Previous month balance incorrect'; END IF;
 
+  report:=public.staff_admin_sales_performance(month_start,staff);
+  IF report->'summary'->>'earnedMinor'<>'315000' OR report->'summary'->>'paidMinor'<>'8000' THEN RAISE EXCEPTION 'Report mixed referral month and financial event month'; END IF;
+  report:=public.staff_admin_sales_performance((month_start-interval '1 month')::date,staff);
+  IF report->'summary'->>'earnedMinor'<>'30000' OR report->'summary'->>'paidMinor'<>'0' THEN RAISE EXCEPTION 'Prior-month financial movements incorrect'; END IF;
   -- Staff deactivation blocks own ledger access but keeps historical admin visibility.
   PERFORM public.staff_admin_deactivate(staff);
+  IF public.staff_admin_sales_performance(cohort_month,staff)->'summary'->>'referred'<>'5' THEN RAISE EXCEPTION 'Deactivated staff historical report lost'; END IF;
   IF (public.staff_admin_commission_ledger(staff)->'summary'->>'reversedMinor')::bigint<>65000 THEN RAISE EXCEPTION 'Historical ledger lost'; END IF;
   PERFORM set_config('request.jwt.claims',agent_claims::text,true);
   BEGIN PERFORM public.get_my_staff_commission_ledger(); RAISE EXCEPTION 'Deactivated staff accessed ledger'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   BEGIN PERFORM public.get_my_staff_commission_payouts(); RAISE EXCEPTION 'Deactivated staff accessed payouts'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   BEGIN PERFORM public.get_my_staff_commission_statement(month_start); RAISE EXCEPTION 'Deactivated staff accessed statements'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN PERFORM public.get_my_staff_sales_performance(cohort_month); RAISE EXCEPTION 'Deactivated staff accessed reporting'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   PERFORM set_config('request.jwt.claims','{}',true);
 END;
 $fixture$;
