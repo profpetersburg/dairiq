@@ -11,7 +11,7 @@ DECLARE
   org uuid:=gen_random_uuid(); org2 uuid:=gen_random_uuid(); plan uuid:=gen_random_uuid(); sub uuid; sub2 uuid;
   driver uuid:=gen_random_uuid(); supplier uuid:=gen_random_uuid(); vet uuid:=gen_random_uuid(); farm uuid:=gen_random_uuid(); billing uuid:=gen_random_uuid();
   pay1 uuid:=gen_random_uuid(); pay2 uuid:=gen_random_uuid(); renewal uuid:=gen_random_uuid(); ord uuid; payment uuid; assignment uuid; first_order uuid; first_market_payment uuid; wallet uuid;
-  consult uuid; invoice uuid; vet_pay uuid; first_vet_pay uuid; i integer; out jsonb; admin_claims jsonb; agent_claims jsonb; snap record; refs jsonb; earning uuid; first_earning uuid; driver_earning uuid; ledger jsonb; rule_id uuid;
+  consult uuid; invoice uuid; vet_pay uuid; first_vet_pay uuid; i integer; out jsonb; admin_claims jsonb; agent_claims jsonb; snap record; refs jsonb; earning uuid; first_earning uuid; driver_earning uuid; ledger jsonb; rule_id uuid; reviewed_evidence jsonb;
 BEGIN
   IF has_table_privilege('authenticated','staff_acquisition.commission_review_snapshots','SELECT')
     OR has_table_privilege('service_role','staff_acquisition.commission_review_snapshots','INSERT')
@@ -110,13 +110,13 @@ BEGIN
   -- Every snapshot needs its exact rate authorization and a live external reconciliation for every event.
   IF has_table_privilege('authenticated','staff_acquisition.commission_earnings','SELECT') OR
      has_table_privilege('service_role','staff_acquisition.commission_earnings','INSERT') OR
-     has_function_privilege('anon','public.staff_admin_approve_commission_earning(text,uuid,jsonb,boolean,text)','EXECUTE')
+     has_function_privilege('anon','public.staff_admin_approve_commission_earning(text,uuid,jsonb,boolean,text,jsonb)','EXECUTE')
   THEN RAISE EXCEPTION 'Ledger privileges unsafe'; END IF;
   ledger:=public.staff_admin_commission_ledger(staff);
   IF (ledger->'summary'->>'pendingMinor')::bigint<>345000 OR (ledger->'summary'->>'approvedMinor')::bigint<>0
     OR jsonb_array_length(ledger->'entries')<>5 THEN RAISE EXCEPTION 'Pending ledger incorrect'; END IF;
   SELECT s.rule_id INTO rule_id FROM staff_acquisition.commission_review_snapshots s WHERE s.acquisition_type='farmer' AND s.subject_id=org;
-  BEGIN PERFORM public.staff_admin_approve_commission_earning('farmer',org,jsonb_build_object(pay1::text,'QA reconciliation'),true,'QA approve');
+  BEGIN PERFORM public.staff_admin_approve_commission_earning('farmer',org,jsonb_build_object(pay1::text,'QA reconciliation'),true,'QA approve',staff_acquisition.commission_evidence('farmer',ARRAY[pay1]));
     RAISE EXCEPTION 'Unauthorized rate approved'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
   PERFORM set_config('request.jwt.claims',agent_claims::text,true);
   BEGIN PERFORM public.staff_admin_authorize_commission_rule(rule_id,'QA unauthorized'); RAISE EXCEPTION 'Agent authorized rate'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
@@ -128,27 +128,32 @@ BEGIN
     IF NOT public.staff_admin_authorize_commission_rule(snap.rule_id,'QA rate reviewed') THEN RAISE EXCEPTION 'Rule authorization failed'; END IF;
     IF public.staff_admin_authorize_commission_rule(snap.rule_id,'QA duplicate') THEN RAISE EXCEPTION 'Duplicate authorization'; END IF;
   END LOOP;
-  BEGIN PERFORM public.staff_admin_approve_commission_earning('farmer',org,jsonb_build_object(pay1::text,'QA reconciliation'),false,'QA no attestation');
+  BEGIN PERFORM public.staff_admin_approve_commission_earning('farmer',org,jsonb_build_object(pay1::text,'QA reconciliation'),false,'QA no attestation',staff_acquisition.commission_evidence('farmer',ARRAY[pay1]));
     RAISE EXCEPTION 'Unattested earning approved'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
-  BEGIN PERFORM public.staff_admin_approve_commission_earning('farmer',org,jsonb_build_object(renewal::text,'QA wrong event'),true,'QA wrong event');
+  BEGIN PERFORM public.staff_admin_approve_commission_earning('farmer',org,jsonb_build_object(renewal::text,'QA wrong event'),true,'QA wrong event',staff_acquisition.commission_evidence('farmer',ARRAY[pay1]));
     RAISE EXCEPTION 'Wrong evidence approved'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
   UPDATE public.payments SET status='REFUNDED' WHERE id=pay1;
-  BEGIN PERFORM public.staff_admin_approve_commission_earning('farmer',org,jsonb_build_object(pay1::text,'QA stale'),true,'QA stale');
+  BEGIN PERFORM public.staff_admin_approve_commission_earning('farmer',org,jsonb_build_object(pay1::text,'QA stale'),true,'QA stale',staff_acquisition.commission_evidence('farmer',ARRAY[pay1]));
     RAISE EXCEPTION 'Stale snapshot approved'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
   UPDATE public.payments SET status='COMPLETED' WHERE id=pay1;
+  reviewed_evidence:=staff_acquisition.commission_evidence('farmer',ARRAY[pay1]);
+  UPDATE public.payments SET paystack_reference='qa-review-race' WHERE id=pay1;
+  BEGIN PERFORM public.staff_admin_approve_commission_earning('farmer',org,jsonb_build_object(pay1::text,'QA stale view'),true,'QA changed payment',reviewed_evidence);
+    RAISE EXCEPTION 'Changed since review evidence approved'; EXCEPTION WHEN serialization_failure THEN NULL; END;
+  UPDATE public.payments SET paystack_reference='qa-'||pay1 WHERE id=pay1;
   -- Verify no self-approval even if a staff member later gains the platform admin role.
   INSERT INTO public.platform_users(user_id,platform_role) VALUES(agent,'SUPER_ADMIN');
   PERFORM set_config('request.jwt.claims',agent_claims::text,true);
-  BEGIN PERFORM public.staff_admin_approve_commission_earning('farmer',org,jsonb_build_object(pay1::text,'QA self'),true,'QA self');
+  BEGIN PERFORM public.staff_admin_approve_commission_earning('farmer',org,jsonb_build_object(pay1::text,'QA self'),true,'QA self',staff_acquisition.commission_evidence('farmer',ARRAY[pay1]));
     RAISE EXCEPTION 'Self-approval'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   DELETE FROM public.platform_users WHERE user_id=agent;
   PERFORM set_config('request.jwt.claims',admin_claims::text,true);
   FOR snap IN SELECT * FROM staff_acquisition.commission_review_snapshots LOOP
     SELECT jsonb_object_agg(ev.id::text,'QA synthetic reconciliation '||ev.id::text) INTO refs FROM unnest(snap.evidence_ids) ev(id);
-    earning:=public.staff_admin_approve_commission_earning(snap.acquisition_type,snap.subject_id,refs,true,'QA synthetic commercial evidence');
+    earning:=public.staff_admin_approve_commission_earning(snap.acquisition_type,snap.subject_id,refs,true,'QA synthetic commercial evidence',staff_acquisition.commission_evidence(snap.acquisition_type,snap.evidence_ids));
     IF snap.subject_id=org THEN first_earning:=earning; END IF;
     IF snap.acquisition_type='driver' THEN driver_earning:=earning; END IF;
-    IF public.staff_admin_approve_commission_earning(snap.acquisition_type,snap.subject_id,refs,true,'QA retry') IS DISTINCT FROM earning
+    IF public.staff_admin_approve_commission_earning(snap.acquisition_type,snap.subject_id,refs,true,'QA retry',staff_acquisition.commission_evidence(snap.acquisition_type,snap.evidence_ids)) IS DISTINCT FROM earning
     THEN RAISE EXCEPTION 'Duplicate approval not idempotent'; END IF;
   END LOOP;
   ledger:=public.staff_admin_commission_ledger(staff,2,0);
