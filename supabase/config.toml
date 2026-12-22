@@ -105,3 +105,6 @@ verify_jwt = true
 
 [functions.marketplace-paystack-mpesa]
 verify_jwt = true
+
+[functions.send-staff-invite]
+verify_jwt = true
