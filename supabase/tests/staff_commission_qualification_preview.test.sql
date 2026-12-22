@@ -11,7 +11,7 @@ DECLARE
   org uuid:=gen_random_uuid(); org2 uuid:=gen_random_uuid(); plan uuid:=gen_random_uuid(); sub uuid; sub2 uuid;
   driver uuid:=gen_random_uuid(); supplier uuid:=gen_random_uuid(); vet uuid:=gen_random_uuid(); farm uuid:=gen_random_uuid(); billing uuid:=gen_random_uuid();
   pay1 uuid:=gen_random_uuid(); pay2 uuid:=gen_random_uuid(); renewal uuid:=gen_random_uuid(); ord uuid; payment uuid; assignment uuid; first_order uuid; first_market_payment uuid; wallet uuid;
-  consult uuid; invoice uuid; vet_pay uuid; first_vet_pay uuid; i integer; out jsonb; admin_claims jsonb; agent_claims jsonb;
+  consult uuid; invoice uuid; vet_pay uuid; first_vet_pay uuid; i integer; out jsonb; admin_claims jsonb; agent_claims jsonb; snap record; refs jsonb; earning uuid; first_earning uuid; driver_earning uuid; ledger jsonb; rule_id uuid; reviewed_evidence jsonb;
 BEGIN
   IF has_table_privilege('authenticated','staff_acquisition.commission_review_snapshots','SELECT')
     OR has_table_privilege('service_role','staff_acquisition.commission_review_snapshots','INSERT')
@@ -106,6 +106,71 @@ BEGIN
   IF public.staff_admin_create_commission_rule('supplier',1,5,NULL,200000,'QA snapshot preservation')<>2 THEN RAISE EXCEPTION 'Commission rule version not advanced'; END IF;
   out:=public.staff_admin_commission_preview(staff);
   IF (out->>'estimatedMinor')::bigint<>395000 OR (out->>'snapshotMinor')::bigint<>345000 THEN RAISE EXCEPTION 'Rate snapshot not frozen'; END IF;
+
+  -- Every snapshot needs its exact rate authorization and a live external reconciliation for every event.
+  IF has_table_privilege('authenticated','staff_acquisition.commission_earnings','SELECT') OR
+     has_table_privilege('service_role','staff_acquisition.commission_earnings','INSERT') OR
+     has_function_privilege('anon','public.staff_admin_approve_commission_earning(text,uuid,jsonb,boolean,text,jsonb)','EXECUTE')
+  THEN RAISE EXCEPTION 'Ledger privileges unsafe'; END IF;
+  ledger:=public.staff_admin_commission_ledger(staff);
+  IF (ledger->'summary'->>'pendingMinor')::bigint<>345000 OR (ledger->'summary'->>'approvedMinor')::bigint<>0
+    OR jsonb_array_length(ledger->'entries')<>5 THEN RAISE EXCEPTION 'Pending ledger incorrect'; END IF;
+  SELECT s.rule_id INTO rule_id FROM staff_acquisition.commission_review_snapshots s WHERE s.acquisition_type='farmer' AND s.subject_id=org;
+  BEGIN PERFORM public.staff_admin_approve_commission_earning('farmer',org,jsonb_build_object(pay1::text,'QA reconciliation'),true,'QA approve',staff_acquisition.commission_evidence('farmer',ARRAY[pay1]));
+    RAISE EXCEPTION 'Unauthorized rate approved'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  PERFORM set_config('request.jwt.claims',agent_claims::text,true);
+  BEGIN PERFORM public.staff_admin_authorize_commission_rule(rule_id,'QA unauthorized'); RAISE EXCEPTION 'Agent authorized rate'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN PERFORM public.staff_admin_commission_ledger(other_staff); RAISE EXCEPTION 'Agent read admin ledger'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  PERFORM set_config('request.jwt.claims',(admin_claims||jsonb_build_object('aal','aal1'))::text,true);
+  BEGIN PERFORM public.staff_admin_authorize_commission_rule(rule_id,'QA AAL1'); RAISE EXCEPTION 'AAL1 authorization'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  PERFORM set_config('request.jwt.claims',admin_claims::text,true);
+  FOR snap IN SELECT DISTINCT s.rule_id FROM staff_acquisition.commission_review_snapshots s LOOP
+    IF NOT public.staff_admin_authorize_commission_rule(snap.rule_id,'QA rate reviewed') THEN RAISE EXCEPTION 'Rule authorization failed'; END IF;
+    IF public.staff_admin_authorize_commission_rule(snap.rule_id,'QA duplicate') THEN RAISE EXCEPTION 'Duplicate authorization'; END IF;
+  END LOOP;
+  BEGIN PERFORM public.staff_admin_approve_commission_earning('farmer',org,jsonb_build_object(pay1::text,'QA reconciliation'),false,'QA no attestation',staff_acquisition.commission_evidence('farmer',ARRAY[pay1]));
+    RAISE EXCEPTION 'Unattested earning approved'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN PERFORM public.staff_admin_approve_commission_earning('farmer',org,jsonb_build_object(renewal::text,'QA wrong event'),true,'QA wrong event',staff_acquisition.commission_evidence('farmer',ARRAY[pay1]));
+    RAISE EXCEPTION 'Wrong evidence approved'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  UPDATE public.payments SET status='REFUNDED' WHERE id=pay1;
+  BEGIN PERFORM public.staff_admin_approve_commission_earning('farmer',org,jsonb_build_object(pay1::text,'QA stale'),true,'QA stale',staff_acquisition.commission_evidence('farmer',ARRAY[pay1]));
+    RAISE EXCEPTION 'Stale snapshot approved'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  UPDATE public.payments SET status='COMPLETED' WHERE id=pay1;
+  reviewed_evidence:=staff_acquisition.commission_evidence('farmer',ARRAY[pay1]);
+  UPDATE public.payments SET paystack_reference='qa-review-race' WHERE id=pay1;
+  BEGIN PERFORM public.staff_admin_approve_commission_earning('farmer',org,jsonb_build_object(pay1::text,'QA stale view'),true,'QA changed payment',reviewed_evidence);
+    RAISE EXCEPTION 'Changed since review evidence approved'; EXCEPTION WHEN serialization_failure THEN NULL; END;
+  UPDATE public.payments SET paystack_reference='qa-'||pay1 WHERE id=pay1;
+  -- Verify no self-approval even if a staff member later gains the platform admin role.
+  INSERT INTO public.platform_users(user_id,platform_role) VALUES(agent,'SUPER_ADMIN');
+  PERFORM set_config('request.jwt.claims',agent_claims::text,true);
+  BEGIN PERFORM public.staff_admin_approve_commission_earning('farmer',org,jsonb_build_object(pay1::text,'QA self'),true,'QA self',staff_acquisition.commission_evidence('farmer',ARRAY[pay1]));
+    RAISE EXCEPTION 'Self-approval'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  DELETE FROM public.platform_users WHERE user_id=agent;
+  PERFORM set_config('request.jwt.claims',admin_claims::text,true);
+  FOR snap IN SELECT * FROM staff_acquisition.commission_review_snapshots LOOP
+    SELECT jsonb_object_agg(ev.id::text,'QA synthetic reconciliation '||ev.id::text) INTO refs FROM unnest(snap.evidence_ids) ev(id);
+    earning:=public.staff_admin_approve_commission_earning(snap.acquisition_type,snap.subject_id,refs,true,'QA synthetic commercial evidence',staff_acquisition.commission_evidence(snap.acquisition_type,snap.evidence_ids));
+    IF snap.subject_id=org THEN first_earning:=earning; END IF;
+    IF snap.acquisition_type='driver' THEN driver_earning:=earning; END IF;
+    IF public.staff_admin_approve_commission_earning(snap.acquisition_type,snap.subject_id,refs,true,'QA retry',staff_acquisition.commission_evidence(snap.acquisition_type,snap.evidence_ids)) IS DISTINCT FROM earning
+    THEN RAISE EXCEPTION 'Duplicate approval not idempotent'; END IF;
+  END LOOP;
+  ledger:=public.staff_admin_commission_ledger(staff,2,0);
+  IF (ledger->'summary'->>'approvedMinor')::bigint<>345000 OR (ledger->'summary'->>'pendingMinor')::bigint<>0
+    OR (ledger->'summary'->>'payableMinor')::bigint<>0 OR jsonb_array_length(ledger->'entries')<>2
+    OR (SELECT count(*) FROM staff_acquisition.commission_earnings)<>5 THEN RAISE EXCEPTION 'Approved ledger incorrect'; END IF;
+  IF (SELECT (x->'summary'->>'approvedMinor')::bigint FROM (SELECT public.staff_admin_commission_ledger(other_staff) x) y)<>0 THEN RAISE EXCEPTION 'Cross staff earnings'; END IF;
+  PERFORM set_config('request.jwt.claims',agent_claims::text,true);
+  ledger:=public.get_my_staff_commission_ledger();
+  IF (ledger->'summary'->>'approvedMinor')::bigint<>345000 OR EXISTS(SELECT FROM jsonb_array_elements(ledger->'entries') x WHERE x?'evidence' OR x?'reconciliations' OR x?'approval_reason')
+  THEN RAISE EXCEPTION 'Own ledger or data minimization failed'; END IF;
+  PERFORM set_config('request.jwt.claims',admin_claims::text,true);
+  -- A changed provider reference must hold earnings even if the payment still qualifies structurally.
+  UPDATE public.payments SET paystack_reference='qa-changed-reference' WHERE id=pay1;
+  ledger:=public.staff_admin_commission_ledger(staff);
+  IF (ledger->'summary'->>'heldMinor')::bigint<>15000 THEN RAISE EXCEPTION 'Changed provider evidence not held'; END IF;
+  UPDATE public.payments SET paystack_reference='qa-'||pay1 WHERE id=pay1;
   -- Simulate a payment correction, order refund, and vet refund using only fixture rows.
   UPDATE public.payments SET status='REFUNDED' WHERE id=pay1;
   UPDATE public.marketplace_payments SET status='REFUNDED' WHERE id=first_market_payment;
@@ -114,9 +179,24 @@ BEGIN
   IF (out->>'estimatedMinor')::bigint<>30000 OR (out->>'staleSnapshots')::int<>4
      OR (out->>'snapshotMinor')::bigint<>30000 THEN RAISE EXCEPTION 'Refund/renewal/reversal preview incorrect: %',out; END IF;
   IF (SELECT sum(estimated_minor) FROM staff_acquisition.commission_review_snapshots)<>345000 THEN RAISE EXCEPTION 'Immutable snapshot changed'; END IF;
+
+  ledger:=public.staff_admin_commission_ledger(staff);
+  IF (ledger->'summary'->>'heldMinor')::bigint<>315000 OR (ledger->'summary'->>'approvedMinor')::bigint<>30000 THEN RAISE EXCEPTION 'Refund hold incorrect: %',ledger->'summary'; END IF;
+  IF NOT public.staff_admin_reverse_commission_earning(first_earning,'QA confirmed refund') OR
+    public.staff_admin_reverse_commission_earning(first_earning,'QA duplicate reversal') THEN RAISE EXCEPTION 'Reversal not idempotent'; END IF;
+  ledger:=public.staff_admin_commission_ledger(staff);
+  IF (ledger->'summary'->>'reversedMinor')::bigint<>15000 OR (ledger->'summary'->>'heldMinor')::bigint<>300000
+    OR (SELECT sum(amount_minor) FROM staff_acquisition.commission_earnings)<>345000
+    OR NOT EXISTS(SELECT FROM staff_acquisition.admin_audit WHERE action='commission_earning_reversed' AND detail->>'earning_id'=first_earning::text)
+  THEN RAISE EXCEPTION 'Reversal or immutable original incorrect'; END IF;
+  -- Staff deactivation blocks own ledger access but keeps historical admin visibility.
+  PERFORM public.staff_admin_deactivate(staff);
+  IF (public.staff_admin_commission_ledger(staff)->'summary'->>'reversedMinor')::bigint<>15000 THEN RAISE EXCEPTION 'Historical ledger lost'; END IF;
+  PERFORM set_config('request.jwt.claims',agent_claims::text,true);
+  BEGIN PERFORM public.get_my_staff_commission_ledger(); RAISE EXCEPTION 'Deactivated staff accessed ledger'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   PERFORM set_config('request.jwt.claims','{}',true);
 END;
 $fixture$;
-$assertions$,'staff commission qualification: first verified payments, thresholds, wallet evidence, known tests, immutable snapshots, refunds, privileges');
+$assertions$,'staff commission qualification: first verified payments, thresholds, wallet evidence, known tests, immutable snapshots, refunds, authorized earnings, manual reconciliation, hold and reversal, role isolation');
 SELECT * FROM finish();
 ROLLBACK;

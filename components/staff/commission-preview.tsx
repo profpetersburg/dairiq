@@ -19,7 +19,7 @@ export function CommissionPreview({ preview, onRefresh, onCapture, busy }: { pre
     <div className="rounded-lg border p-3">
       <p className="text-xs text-muted-foreground">Estimated at draft rates</p>
       <p className="text-2xl font-semibold tabular-nums">{money(preview.estimatedMinor)}</p>
-      <p className="text-xs text-muted-foreground">Not earned, approved or payable. Commercial evidence needs review.</p>
+      <p className="text-xs text-muted-foreground">Estimates are not additional earnings. Check the separate ledger for approved, held or reversed amounts.</p>
     </div>
     <div className="grid gap-2 sm:grid-cols-2">
       {preview.types.map(t => <div key={t.type} className="rounded-lg border p-3 text-sm space-y-1">
@@ -33,7 +33,7 @@ export function CommissionPreview({ preview, onRefresh, onCapture, busy }: { pre
       <p className="font-medium">Captured review snapshots</p>
       <p>{preview.snapshotCount} snapshots · {money(preview.snapshotMinor)} with current evidence</p>
       {preview.staleSnapshots>0 && <p className="text-destructive">{preview.staleSnapshots} need reassessment because the underlying evidence changed.</p>}
-      <p className="text-xs text-muted-foreground">Snapshots preserve draft rates and evidence. They do not authorise a payment.</p>
+      <p className="text-xs text-muted-foreground">Snapshots preserve rates and evidence. Review and approve each qualifying acquisition in the ledger before it can become earnings.</p>
     </div>
     {onCapture && <Button size="sm" variant="outline" disabled={busy} onClick={onCapture}>Capture non-payable review snapshots</Button>}
   </section>;
