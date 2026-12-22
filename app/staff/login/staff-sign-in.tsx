@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { supabase } from '@/lib/supabase';
+import { staffSessionIdentity } from '@/lib/staff-session-identity';
 
 type Gate =
   | { status: 'sign_in' | 'not_authorized' | 'reauthenticate' | 'mfa_required' }
@@ -35,50 +36,81 @@ export function StaffSignIn() {
   const [factorRefresh, setFactorRefresh] = useState(0);
   const revision = useRef(0);
   const busyRef = useRef(false);
+  const currentIdentity = useRef<string | null>(null);
+  const identityRevision = useRef(0);
+
+  const clearFactor = useCallback(() => {
+    setFactorId('');
+    setSetupKey('');
+    setCode('');
+    setFactorLoading(true);
+    setFactorLookupFailed(false);
+  }, []);
 
   const refresh = useCallback(async () => {
     const id = ++revision.current;
     try {
       const { data: { session } } = await supabase.auth.getSession();
       if (id !== revision.current) return;
+      const identity = staffSessionIdentity(session);
+      if (identity !== currentIdentity.current) {
+        currentIdentity.current = identity;
+        ++identityRevision.current;
+        clearFactor();
+      }
       if (!session) { setGate({ status: 'sign_in' }); return; }
       const { data, error: readError } = await supabase.rpc('get_my_staff_workspace');
       if (id !== revision.current) return;
       if (readError || !data?.status) throw new Error('Could not check staff access');
+      if (data.status !== 'mfa_required') {
+        ++identityRevision.current;
+        clearFactor();
+      }
       setGate(data as Gate);
     } catch {
       if (id === revision.current) {
+        ++identityRevision.current;
+        clearFactor();
         setGate({ status: 'sign_in' });
         setError('Could not check staff access. Try again.');
       }
     } finally { if (id === revision.current) setLoading(false); }
-  }, []);
+  }, [clearFactor]);
 
   useEffect(() => {
     if (!isStaging) return;
     void refresh();
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'SIGNED_OUT') {
-        ++revision.current;
-        setGate({ status: 'sign_in' });
-        setFactorId('');
-        setSetupKey('');
-        setCode('');
-        setLoading(false);
-      }
+    let refreshTimer: number | undefined;
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      const identity = staffSessionIdentity(session);
+      if (identity === currentIdentity.current && event !== 'SIGNED_OUT') return;
+      currentIdentity.current = identity;
+      ++identityRevision.current;
+      ++revision.current;
+      clearFactor();
+      setError('');
+      setGate({ status: 'sign_in' });
+      setLoading(Boolean(session));
+      window.clearTimeout(refreshTimer);
+      // Leave the Auth callback before calling another Supabase method.
+      if (session) refreshTimer = window.setTimeout(() => void refresh(), 0);
     });
-    return () => { ++revision.current; subscription.unsubscribe(); };
-  }, [refresh]);
+    return () => {
+      ++revision.current;
+      ++identityRevision.current;
+      window.clearTimeout(refreshTimer);
+      subscription.unsubscribe();
+    };
+  }, [clearFactor, refresh]);
 
   useEffect(() => {
-    if (gate.status !== 'ready') return;
+    if (gate.status !== 'ready' && gate.status !== 'mfa_required') return;
     const recheck = () => { if (!document.hidden) void refresh(); };
     const timer = window.setInterval(recheck, 30000);
-    const untilExpiry = Math.max(0, Date.parse(gate.expiresAt) - Date.now());
-    const expiryTimer = window.setTimeout(() => {
+    const expiryTimer = gate.status === 'ready' ? window.setTimeout(() => {
       ++revision.current;
       setGate({ status: 'reauthenticate' });
-    }, untilExpiry + 500);
+    }, Math.max(0, Date.parse(gate.expiresAt) - Date.now()) + 500) : undefined;
     document.addEventListener('visibilitychange', recheck);
     return () => {
       window.clearInterval(timer);
@@ -122,7 +154,9 @@ export function StaffSignIn() {
   };
 
   const setup = () => run(async () => {
+    const identity = identityRevision.current;
     const { data, error: setupError } = await supabase.auth.mfa.enroll({ factorType: 'totp' });
+    if (identity !== identityRevision.current) return;
     if (setupError || !data?.totp?.secret) throw new Error('Could not enroll factor');
     setFactorId(data.id);
     setSetupKey(data.totp.secret);
@@ -142,10 +176,9 @@ export function StaffSignIn() {
 
   const signOut = () => run(async () => {
     ++revision.current;
+    ++identityRevision.current;
+    clearFactor();
     setGate({ status: 'sign_in' });
-    setFactorId('');
-    setSetupKey('');
-    setCode('');
     const { error: logoutError } = await supabase.auth.signOut({ scope: 'local' });
     if (logoutError) throw logoutError;
   });

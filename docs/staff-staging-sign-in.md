@@ -22,3 +22,19 @@ AAL2 and same-session binding, the cut-off, deactivation, and revoked Auth
 sessions. Run the normal Supabase DB suite after a fresh local reset. The
 next browser test needs an approved synthetic staff identity and
 authenticator. Do not promote this PR to production.
+
+## Hosted release check
+
+A GitHub merge and an applied Supabase migration do not publish the Bolt
+frontend. In the existing Bolt staging project, sync the current `staging`
+branch and publish to the existing staging URL with the staging Supabase
+public URL and anon key. Confirm that a fresh browser gets a 200 and sees the
+work-email form at `/staff/login` and that `/signin` links to it. If the staff
+route is 404, verify the branch and published revision; if it says staff
+sign-in is not available, verify the build's staging Supabase URL. Do not
+switch or publish the production site.
+
+After publishing, use two tabs to verify switching from synthetic staff to a
+different account clears both the workspace and any in-progress authenticator
+setup. A token refresh for the same session should preserve setup. Include
+the standard customer sign-in smoke test and do not enable commission rules.
