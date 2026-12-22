@@ -191,25 +191,6 @@ function StaffAdminDirectory() {
     });
   };
 
-  const provision = (e: FormEvent) => {
-    e.preventDefault();
-    void act(async valid => {
-      const result = await supabase.rpc('staff_admin_provision_existing', {
-        p_email: form.email.trim(), p_name: form.name.trim(), p_role: form.role,
-        p_employment: form.employment, p_territory: form.territory.trim() || null,
-      });
-      if (!valid()) return;
-      if (result.error) {
-        setError(result.error.code === '23505' ? 'This account already has a staff record.' : 'Use an eligible, verified, non-platform account. Check the details and try again.');
-        if (result.error.code === '42501') await refresh();
-        return;
-      }
-      setForm(emptyForm);
-      setMessage('Staff account linked. The staff member must use authenticator MFA to sign in.');
-      if (offset !== 0) setOffset(0); else await refresh();
-    });
-  };
-
   const sendInvitation = async (staffId: string, valid: () => boolean, created = false) => {
     if (!valid()) return;
     const prefix = created ? 'Invitation created. ' : '';
@@ -339,15 +320,15 @@ function StaffAdminDirectory() {
     </div>}
     {gate === 'ready' && data && <>
       <div className="grid gap-4 md:grid-cols-2">
-        <form className="space-y-3 rounded-xl border bg-card p-4" onSubmit={provision}>
+        <form className="space-y-3 rounded-xl border bg-card p-4" onSubmit={event => { event.preventDefault(); if (form.name.trim() && form.email.trim()) invite(); }}>
           <h2 className="font-semibold">Add staff member</h2>
-          <p className="text-sm text-muted-foreground">Create and email an invitation for a new staff member, or link an already verified DairiQ account.</p>
+          <p className="text-sm text-muted-foreground">Invite every staff member, including people who already have a DairiQ account. Access starts only after they accept and verify their authenticator.</p>
           <div className="space-y-1"><Label htmlFor="staff-name">Full name</Label><Input id="staff-name" maxLength={150} required value={form.name} onChange={e => setForm(f => ({...f,name:e.target.value}))}/></div>
           <div className="space-y-1"><Label htmlFor="staff-email">Work email</Label><Input id="staff-email" type="email" maxLength={254} required value={form.email} onChange={e => setForm(f => ({...f,email:e.target.value}))}/></div>
           <div className="space-y-1"><Label htmlFor="staff-role">Staff role</Label><select id="staff-role" className="w-full rounded-md border bg-background p-2 text-sm" value={form.role} onChange={e => setForm(f => ({...f,role:e.target.value}))}>{Object.entries(roles).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></div>
           <div className="space-y-1"><Label htmlFor="staff-employment">Employment type</Label><select id="staff-employment" className="w-full rounded-md border bg-background p-2 text-sm" value={form.employment} onChange={e => setForm(f => ({...f,employment:e.target.value}))}>{Object.entries(employment).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></div>
           <div className="space-y-1"><Label htmlFor="staff-territory">Territory (optional)</Label><Input id="staff-territory" maxLength={150} value={form.territory} onChange={e => setForm(f => ({...f,territory:e.target.value}))}/></div>
-          <div className="flex flex-wrap gap-2"><Button disabled={busy || !form.name.trim() || !form.email.trim()} type="button" onClick={invite}>Create &amp; send invitation</Button><Button variant="outline" disabled={busy} type="submit">Link verified account</Button></div>
+          <div className="flex flex-wrap gap-2"><Button disabled={busy || !form.name.trim() || !form.email.trim()} type="submit">Create &amp; send invitation</Button></div>
 
         </form>
         <form className="space-y-3 self-start rounded-xl border bg-card p-4" onSubmit={changeCutoff}>
@@ -375,7 +356,7 @@ function StaffAdminDirectory() {
             {s.referral_code && <p className="text-xs break-all">Referral: {s.referral_code}{s.revoked_at ? ' (disabled)' : ' (active)'}</p>}
         {invitation?.staffId === s.id && <section role="region" aria-label="Invitation code" className="space-y-2 rounded-lg border p-3 text-sm">
           <p className="font-medium">Invitation code for {invitation.email}</p>
-          <p>Share privately with the staff member. They can open <Link className="underline" href="/staff/login">Staff sign-in</Link> to create their account and verify MFA. An email is requested when an invitation is created. You can resend from the directory without changing the code or expiry.</p>
+          <p>Share privately with the staff member. They can open <Link className="underline" href="/staff/login">Staff sign-in</Link> to sign in with an existing account or create a new account, accept the invitation and verify their authenticator. An email is requested when an invitation is created. You can resend from the directory without changing the code or expiry.</p>
           <p>Expires: {new Date(invitation.expires_at).toLocaleString('en-KE', {timeZone:'Africa/Nairobi'})} EAT. The code hides after one minute; you can reopen it while pending.</p>
           <code className="block break-all rounded border p-2">{invitation.code}</code>
           <Button type="button" variant="outline" size="sm" onClick={() => void navigator.clipboard.writeText(invitation.code).then(() => setMessage('Invitation code copied.')).catch(() => setError('Copy not available. Select and copy the code.'))}>Copy code</Button>
