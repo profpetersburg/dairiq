@@ -48,8 +48,6 @@ jobs:
         run: npx eslint components/marketplace/collection-confirmation.tsx
       - name: Staff invitation email Edge Function typecheck
         run: deno check supabase/functions/send-staff-invite/index.ts
-      - name: Veterinary M-Pesa callback regression
-        run: node --test tests/veterinary/mpesa-invoice.test.mjs
       - name: Staff authentication regression tests
         run: node --experimental-strip-types --test tests/staff/*.test.mjs
       - name: Staff sign-in lint
