@@ -109,6 +109,7 @@ function StaffAdminDirectory() {
   }, [offset]);
 
   useEffect(() => {
+    let refreshTimer: number | undefined;
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       const next = staffSessionIdentity(session);
       if (next === identity.current) return;
@@ -116,10 +117,11 @@ function StaffAdminDirectory() {
       clear();
       setOffset(0);
       // No Supabase call inside the auth callback.
-      window.setTimeout(() => void refresh(), 0);
+      window.clearTimeout(refreshTimer);
+      refreshTimer = window.setTimeout(() => void refresh(), 0);
     });
     void refresh();
-    return () => { ++serial.current; subscription.unsubscribe(); };
+    return () => { ++serial.current; window.clearTimeout(refreshTimer); subscription.unsubscribe(); };
   }, [clear, refresh]);
 
   useEffect(() => {
