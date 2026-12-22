@@ -36,6 +36,10 @@ jobs:
         run: deno check supabase/functions/marketplace-paystack-setup/index.ts supabase/functions/marketplace-paystack-mpesa/index.ts supabase/functions/marketplace-paystack/index.ts supabase/functions/paystack-webhook/index.ts supabase/functions/marketplace-payment/index.ts supabase/functions/marketplace-refund/index.ts
       - name: Global payment provider Edge Function typecheck
         run: deno check supabase/functions/_shared/payment-provider-controls.ts supabase/functions/_shared/paystack-switch-recovery.ts supabase/functions/paystack-verify/index.ts
+      - name: Staff authentication regression tests
+        run: node --experimental-strip-types --test tests/staff/*.test.mjs
+      - name: Staff sign-in lint
+        run: npx eslint app/staff/login app/signin/page.tsx lib/staff-session-identity.ts
       - name: TypeScript typecheck
         run: npm run typecheck
       - name: ESLint on refund feature
