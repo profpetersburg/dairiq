@@ -23,7 +23,7 @@ BEGIN
   INSERT INTO public.platform_users(user_id,platform_role) VALUES(admin,'SUPER_ADMIN');
   INSERT INTO auth.sessions(id,user_id,created_at,aal) VALUES(admin_sid,admin,now(),'aal2'),(agent_sid,agent,now(),'aal2'),(checker_sid,checker,now(),'aal2');
   INSERT INTO staff_acquisition.staff_directory(id,auth_user_id,staff_code,display_name,workspace_role,employment_type,status) VALUES
-    (staff,agent,'DQ-'||left(ref,20),'QA agent','sales_agent','contract','active'),(other_staff,outsider,'DQ-'||left(ref2,20),'QA other','sales_agent','contract','active'),(checker_staff,checker,'DQ-'||left(replace(checker::text,'-',''),20),'QA finance','finance','contract','active');
+    (staff,agent,'DQ-'||left(ref,20),'QA agent','sales_agent','contract','active'),(other_staff,outsider,'DQ-'||left(ref2,20),'QA other','sales_agent','contract','active'),(checker_staff,checker,'DQ-'||left(upper(replace(checker::text,'-','')),20),'QA finance','finance','contract','active');
   INSERT INTO staff_acquisition.referral_codes(code,staff_id) VALUES(ref,staff),(ref2,other_staff);
   INSERT INTO public.organisations(id,name,owner_user_id) VALUES(org,'QA commission farm',buyer),(org2,'QA commission farm MPESA',buyer2);
   INSERT INTO public.subscription_plans(id,name,monthly_price,annual_price,currency) VALUES(plan,'QA commission plan '||plan,1000,12000,'KES');
