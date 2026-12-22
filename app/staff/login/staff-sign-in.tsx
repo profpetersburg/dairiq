@@ -1,0 +1,317 @@
+'use client';
+
+import Link from 'next/link';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { supabase } from '@/lib/supabase';
+import { staffSessionIdentity } from '@/lib/staff-session-identity';
+import { AuthenticatorSetup } from '@/components/staff/authenticator-setup';
+import { CommissionLedger } from '@/components/staff/commission-ledger';
+import { CommissionPreview, type StaffCommissionPreview } from '@/components/staff/commission-preview';
+
+type Gate =
+  | { status: 'sign_in' | 'not_authorized' | 'reauthenticate' | 'mfa_required' }
+  | { status: 'ready'; staff: { staffCode: string; displayName: string; workspaceRole: string; referralCode?: string | null; acquisitionCounts?: Record<string, number>; commissionPreview?: StaffCommissionPreview | null }; expiresAt: string };
+
+const staffEnabled = ['https://qggzkwovufvxcqyuxzla.supabase.co', 'https://jnfnoaiacssshqjvzuag.supabase.co'].includes(process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, '') ?? '');
+
+const roleLabels: Record<string, string> = {
+  sales_agent: 'Sales agent', sales_manager: 'Sales manager', regional_manager: 'Regional manager',
+  finance: 'Finance', operations: 'Operations', support: 'Support', super_admin: 'Super Admin',
+};
+
+export function StaffSignIn() {
+  const [gate, setGate] = useState<Gate>({ status: 'sign_in' });
+  const [loading, setLoading] = useState(staffEnabled);
+  const [busy, setBusy] = useState(false);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [inviteCode, setInviteCode] = useState('');
+  const pendingCode = useRef('');
+  const [factorId, setFactorId] = useState('');
+  const [setupKey, setSetupKey] = useState('');
+  const [qrCode, setQrCode] = useState('');
+  const [code, setCode] = useState('');
+  const [factorLookupFailed, setFactorLookupFailed] = useState(false);
+  const [factorLoading, setFactorLoading] = useState(true);
+  const [factorRefresh, setFactorRefresh] = useState(0);
+  const revision = useRef(0);
+  const busyRef = useRef(false);
+  const currentIdentity = useRef<string | null>(null);
+  const identityRevision = useRef(0);
+
+  const clearFactor = useCallback(() => {
+    setFactorId('');
+    setSetupKey('');
+    setQrCode('');
+    setCode('');
+    setFactorLoading(true);
+    setFactorLookupFailed(false);
+  }, []);
+
+  const refresh = useCallback(async () => {
+    const id = ++revision.current;
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (id !== revision.current) return;
+      const identity = staffSessionIdentity(session);
+      if (identity !== currentIdentity.current) {
+        currentIdentity.current = identity;
+        pendingCode.current = '';
+        ++identityRevision.current;
+        clearFactor();
+      }
+      if (!session) { setGate({ status: 'sign_in' }); return; }
+      let { data, error: readError } = await supabase.rpc('get_my_staff_workspace');
+      if (id !== revision.current) return;
+      if (readError || !data?.status) throw new Error('Could not check staff access');
+      if (data.status === 'not_authorized' && pendingCode.current) {
+        const claim = await supabase.rpc('staff_claim_invitation', { p_code: pendingCode.current });
+        if (id !== revision.current) return;
+        if (claim.error || claim.data === 'invalid') {
+          pendingCode.current = '';
+          setError('Invitation could not be accepted. Check the code, work email and expiry.');
+        } else if (claim.data === 'mfa_required') {
+          data = { status: 'mfa_required' };
+        } else if (claim.data === 'activated') {
+          pendingCode.current = '';
+          setInviteCode('');
+          const workspace = await supabase.rpc('get_my_staff_workspace');
+          if (id !== revision.current) return;
+          data = workspace.data;
+          readError = workspace.error;
+          if (readError || !data?.status) throw new Error('Could not check activated staff access');
+        } else throw new Error('Unexpected activation response');
+      }
+      if (data.status === 'ready') {
+        // Do not show a previous user's preview if the access session changes mid-read.
+        const preview = await supabase.rpc('get_my_staff_commission_preview');
+        if (id !== revision.current) return;
+        if (preview.error?.code === '42501') { setGate({ status: 'sign_in' }); return; }
+        data = { ...data, staff: { ...data.staff, commissionPreview: preview.error ? null : preview.data } };
+      }
+      if (data.status !== 'mfa_required') {
+        ++identityRevision.current;
+        clearFactor();
+      }
+      setGate(data as Gate);
+    } catch {
+      if (id === revision.current) {
+        ++identityRevision.current;
+        clearFactor();
+        setGate({ status: 'sign_in' });
+        setError('Could not check staff access. Try again.');
+      }
+    } finally { if (id === revision.current) setLoading(false); }
+  }, [clearFactor]);
+
+  useEffect(() => {
+    if (!staffEnabled) return;
+    void refresh();
+    let refreshTimer: number | undefined;
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      const identity = staffSessionIdentity(session);
+      if (identity === currentIdentity.current && event !== 'SIGNED_OUT') return;
+      currentIdentity.current = identity;
+      pendingCode.current = '';
+      setInviteCode('');
+      ++identityRevision.current;
+      ++revision.current;
+      clearFactor();
+      setError('');
+      setGate({ status: 'sign_in' });
+      setLoading(Boolean(session));
+      window.clearTimeout(refreshTimer);
+      // Leave the Auth callback before calling another Supabase method.
+      if (session) refreshTimer = window.setTimeout(() => void refresh(), 0);
+    });
+    return () => {
+      ++revision.current;
+      ++identityRevision.current;
+      window.clearTimeout(refreshTimer);
+      subscription.unsubscribe();
+    };
+  }, [clearFactor, refresh]);
+
+  useEffect(() => {
+    if (gate.status !== 'ready' && gate.status !== 'mfa_required') return;
+    const recheck = () => { if (!document.hidden) void refresh(); };
+    const timer = window.setInterval(recheck, 30000);
+    const expiryTimer = gate.status === 'ready' ? window.setTimeout(() => {
+      ++revision.current;
+      setGate({ status: 'reauthenticate' });
+    }, Math.max(0, Date.parse(gate.expiresAt) - Date.now()) + 500) : undefined;
+    document.addEventListener('visibilitychange', recheck);
+    return () => {
+      window.clearInterval(timer);
+      window.clearTimeout(expiryTimer);
+      document.removeEventListener('visibilitychange', recheck);
+    };
+  }, [gate, refresh]);
+
+  useEffect(() => {
+    if (gate.status !== 'mfa_required') return;
+    let current = true;
+    setFactorLookupFailed(false);
+    setFactorLoading(true);
+    void supabase.auth.mfa.listFactors().then(({ data, error: factorError }) => {
+      if (!current) return;
+      if (factorError) { setFactorLookupFailed(true); return; }
+      setFactorId(data.totp[0]?.id ?? '');
+    }).catch(() => { if (current) setFactorLookupFailed(true); })
+      .finally(() => { if (current) setFactorLoading(false); });
+    return () => { current = false; };
+  }, [gate.status, factorRefresh]);
+
+  const run = async (action: () => Promise<void>) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    setError('');
+    try { await action(); }
+    catch { setError('That didn’t work. Check your details and try again.'); }
+    finally { busyRef.current = false; setBusy(false); }
+  };
+
+  const signIn = (event: FormEvent) => {
+    event.preventDefault();
+    void run(async () => {
+      setNotice('');
+      if (creating) {
+        const precheck = await supabase.rpc('staff_check_invitation', { p_email: email.trim(), p_code: inviteCode.trim() });
+        if (precheck.error || precheck.data !== true) {
+          setError('Invalid or expired invitation. Check your work email and invitation code.'); return;
+        }
+        const result = await supabase.auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: window.location.origin + '/staff/login' } });
+        setPassword('');
+        if (result.error) { setError('Could not create the account. If you already have an account, sign in instead.'); return; }
+        setCreating(false);
+        if (!result.data.session) {
+          setNotice('Check your work email to confirm your account if required, then return here to sign in and enter your invitation code.');
+        }
+        await refresh();
+        return;
+      }
+      const { error: signInError } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+      setPassword('');
+      if (signInError) { setError('Could not sign in with those details.'); return; }
+      await refresh();
+    });
+  };
+
+  const claimInvitation = (event: FormEvent) => {
+    event.preventDefault();
+    if (!/^[a-f0-9]{64}$/.test(inviteCode.trim())) return;
+    void run(async () => {
+      pendingCode.current = inviteCode.trim();
+      await refresh();
+    });
+  };
+
+  const setup = () => run(async () => {
+    const identity = identityRevision.current;
+    const { data, error: setupError } = await supabase.auth.mfa.enroll({ factorType: 'totp' });
+    if (identity !== identityRevision.current) return;
+    if (setupError || !data?.totp?.secret) throw new Error('Could not enroll factor');
+    setFactorId(data.id);
+    setSetupKey(data.totp.secret);
+    setQrCode(data.totp.qr_code ?? '');
+  });
+
+  const verify = (event: FormEvent) => {
+    event.preventDefault();
+    void run(async () => {
+      if (!factorId || !/^\d{6}$/.test(code)) return;
+      const { error: verifyError } = await supabase.auth.mfa.challengeAndVerify({ factorId, code });
+      setCode('');
+      if (verifyError) { setError('The authenticator code did not verify. Try a new code.'); return; }
+      setSetupKey('');
+      setQrCode('');
+      await refresh();
+    });
+  };
+
+  const signOut = () => run(async () => {
+    ++revision.current;
+    ++identityRevision.current;
+    pendingCode.current = '';
+    setInviteCode('');
+    setNotice('');
+    clearFactor();
+    setGate({ status: 'sign_in' });
+    const { error: logoutError } = await supabase.auth.signOut({ scope: 'local' });
+    if (logoutError) throw logoutError;
+  });
+
+  return (
+    <main className="mx-auto flex min-h-[85dvh] max-w-md flex-col justify-center gap-5 px-5 py-10">
+      <h1 className="text-3xl font-semibold">DairiQ Staff</h1>
+      {!staffEnabled ? <p>Staff sign-in is not available here.</p> : loading ? <p role="status">Checking staff access…</p> :
+        gate.status === 'ready' ? <>
+          <p>Welcome, {gate.staff.displayName}.</p>
+          <p>{roleLabels[gate.staff.workspaceRole] ?? 'Staff'} · {gate.staff.staffCode}</p>
+          {gate.staff.referralCode && <section className="space-y-3 rounded-xl border p-4">
+            <h2 className="font-semibold">Your referral code</h2>
+            <code className="block break-all rounded border p-2">{gate.staff.referralCode}</code>
+            <p className="text-sm text-muted-foreground">Share this code or link with a new customer or partner. They can choose farmer, driver, veterinarian or supplier when registering.</p>
+            {(() => {
+              const url = window.location.origin + '/signup?ref=' + encodeURIComponent(gate.staff.referralCode ?? '');
+              return <div className="space-y-2">
+                <p className="break-all text-sm">{url}</p>
+                <Button variant="outline" disabled={busy} onClick={() => void navigator.clipboard.writeText(url).then(() => setNotice('Referral link copied.')).catch(() => setError('Copy unavailable. Select and copy the displayed link.'))}>Copy referral link</Button>
+              </div>;
+            })()}
+          </section>}
+          {gate.staff.acquisitionCounts && <section className="space-y-3 rounded-xl border p-4">
+            <h2 className="font-semibold">Referred accounts</h2>
+            <div className="grid grid-cols-2 gap-3">
+              {Object.entries({farmer:'Farm organisations',driver:'Drivers',vet:'Veterinarians',supplier:'Suppliers'}).map(([key,label]) =>
+                <div key={key} className="rounded-lg border p-3"><p className="text-2xl font-semibold">{gate.staff.acquisitionCounts?.[key] ?? 0}</p><p className="text-sm text-muted-foreground">{label}</p></div>)}
+            </div>
+            <p className="text-xs text-muted-foreground">These are referred profiles, not commercial activations or earned commissions.</p>
+          </section>}
+          <CommissionLedger snapshotCount={gate.staff.commissionPreview?.snapshotCount} onUnauthorized={refresh} />
+          {gate.staff.commissionPreview ? <CommissionPreview preview={gate.staff.commissionPreview} onRefresh={() => void refresh()} busy={busy} /> : <p className="text-sm text-muted-foreground">Commission preview unavailable. <button className="underline" onClick={() => void refresh()}>Retry</button></p>}
+          <Button variant="outline" disabled={busy} onClick={() => void signOut()}>Sign out</Button>
+        </> : gate.status === 'not_authorized' ? <>
+          <p>This account doesn’t have active staff access. Ask your DairiQ administrator to confirm your invitation.</p>
+          <form className="space-y-3" onSubmit={claimInvitation}>
+            <Label htmlFor="accept-invitation">Invitation code</Label>
+            <Input id="accept-invitation" required autoComplete="off" spellCheck={false} maxLength={64} value={inviteCode} onChange={event => setInviteCode(event.target.value)} />
+            <Button disabled={busy || !/^[a-f0-9]{64}$/.test(inviteCode.trim())}>Accept invitation</Button>
+          </form>
+          <Button variant="outline" disabled={busy} onClick={() => void signOut()}>Use another account</Button>
+        </> : gate.status === 'reauthenticate' ? <>
+          <p>Your daily staff session expired. Sign out and sign back in to continue.</p>
+          <Button disabled={busy} onClick={() => void signOut()}>Sign out</Button>
+        </> : gate.status === 'mfa_required' ? <>
+          <p>Verify with an authenticator app to open your staff workspace.</p>
+          {factorLoading ? <p role="status">Checking your authenticator…</p> : factorLookupFailed ? <Button variant="outline" disabled={busy} onClick={() => setFactorRefresh((value) => value + 1)}>Check authenticator again</Button> : !factorId ?
+            <Button disabled={busy} onClick={() => void setup()}>Set up authenticator</Button> :
+            <form className="space-y-4" onSubmit={verify}>
+              {setupKey && <AuthenticatorSetup setupKey={setupKey} qrCode={qrCode} />}
+              <Label htmlFor="staff-code">Authenticator code</Label>
+              <Input id="staff-code" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={code} onChange={(event) => setCode(event.target.value)} required />
+              <Button disabled={busy || code.length !== 6}>Verify code</Button>
+            </form>}
+          <Button variant="outline" disabled={busy} onClick={() => void signOut()}>Sign out</Button>
+        </> : <form className="space-y-4" onSubmit={signIn}>
+          <p className="text-sm text-muted-foreground">{creating ? 'Create an account using the work email and invitation code supplied by your administrator.' : 'For invited DairiQ staff. Use your existing DairiQ account.'}</p>
+          <div className="space-y-2"><Label htmlFor="staff-email">Work email</Label><Input id="staff-email" type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} /></div>
+          <div className="space-y-2"><Label htmlFor="staff-password">Password</Label><Input id="staff-password" type="password" autoComplete={creating ? "new-password" : "current-password"} minLength={creating ? 12 : undefined} required value={password} onChange={(event) => setPassword(event.target.value)} /></div>
+          {creating && <div className="space-y-2"><Label htmlFor="signup-invitation">Invitation code</Label><Input id="signup-invitation" required autoComplete="off" spellCheck={false} maxLength={64} value={inviteCode} onChange={event => setInviteCode(event.target.value)} /><p className="text-xs text-muted-foreground">Use at least 12 characters for your password.</p></div>}
+          <Button disabled={busy} className="w-full">{creating ? 'Create staff account' : 'Sign in'}</Button>
+          <Button type="button" variant="outline" disabled={busy} className="w-full" onClick={() => { setCreating(!creating); setPassword(''); setNotice(''); setError(''); }}>{creating ? 'I already have an account' : 'Create account with invitation'}</Button>
+        </form>}
+      {notice && <p role="status" className="text-sm">{notice}</p>}
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      <Link href="/signin" className="text-sm underline">Back to regular sign-in</Link>
+    </main>
+  );
+}

@@ -198,6 +198,9 @@ export default function SignInPage() {
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
             Back to home
           </Link>
+          {['https://qggzkwovufvxcqyuxzla.supabase.co', 'https://jnfnoaiacssshqjvzuag.supabase.co'].includes(process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, '') ?? '') && (
+            <Link href="/staff/login" className="ml-4 text-sm text-muted-foreground underline">Staff sign-in</Link>
+          )}
         </div>
       </div>
     </div>
