@@ -9,7 +9,7 @@ import { formatPerformanceKes, performanceConversion, nairobiPerformanceMonth, v
 
 type Metrics = {
   referred: number; qualified: number; unconfigured: number;
-  firstSubscriptionMinor: string; earnedMinor: string; reversedMinor: string; paidMinor: string; recoveredMinor: string;
+  firstSubscriptionMinor: string; firstSalesCount:number; firstSalesMinor:string; earnedMinor: string; reversedMinor: string; paidMinor: string; recoveredMinor: string;
 };
 type Category = Metrics & { acquisitionType: 'farmer'|'driver'|'vet'|'supplier'; threshold: number|null };
 type StaffRow = Metrics & { id:string; staffCode:string; displayName:string; territory:string|null; status:string };
@@ -112,6 +112,14 @@ export function StaffSalesPerformance({admin=false,onUnauthorized}:{admin?:boole
         </div>
       </div>
       <div className="space-y-2">
+        <h3 className="font-medium">First subscription sales this month</h3>
+        <p className="text-xs text-muted-foreground">Currently verified first farmer subscription payments dated in this month, even when the farmer was referred earlier. Renewals and refunded first payments are excluded.</p>
+        <div className="grid grid-cols-2 gap-2">
+          <Metric label="New paying farms" value={report.summary.firstSalesCount}/>
+          <Metric label="Gross first subscription sales" value={formatPerformanceKes(report.summary.firstSalesMinor)}/>
+        </div>
+      </div>
+      <div className="space-y-2">
         <h3 className="font-medium">Commission activity this month</h3>
         <p className="text-xs text-muted-foreground">Ledger movements dated within the selected month, including older referrals. Approved is gross before reversals; paid and recovered are separately confirmed external transactions. For outstanding balances and holds, use the commission ledger.</p>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -130,6 +138,8 @@ export function StaffSalesPerformance({admin=false,onUnauthorized}:{admin?:boole
           <div className="grid grid-cols-2 gap-2 text-sm">
             <div><p className="text-xs text-muted-foreground">Referrals / qualified</p><p className="tabular-nums">{s.referred} / {s.qualified}</p></div>
             <div><p className="text-xs text-muted-foreground">Conversion</p><p>{performanceConversion(s.qualified,s.referred)}</p></div>
+            <div><p className="text-xs text-muted-foreground">New paying farms</p><p className="tabular-nums">{s.firstSalesCount}</p></div>
+            <div><p className="text-xs text-muted-foreground">First subscription sales</p><p className="break-words">{formatPerformanceKes(s.firstSalesMinor)}</p></div>
             <div><p className="text-xs text-muted-foreground">Gross approved</p><p className="break-words">{formatPerformanceKes(s.earnedMinor)}</p></div>
             <div><p className="text-xs text-muted-foreground">Confirmed paid</p><p className="break-words">{formatPerformanceKes(s.paidMinor)}</p></div>
           </div>

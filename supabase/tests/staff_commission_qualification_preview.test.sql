@@ -5,7 +5,7 @@ SELECT lives_ok($assertions$
 DO $fixture$
 DECLARE
   cohort_month date:=date_trunc('month',(now()-interval '2 days') AT TIME ZONE 'Africa/Nairobi')::date;
-  report jsonb; other_org uuid:=gen_random_uuid(); previous_org uuid:=gen_random_uuid(); buyer3 uuid:=gen_random_uuid(); buyer4 uuid:=gen_random_uuid();
+  report jsonb; previous_sub uuid; previous_payment uuid:=gen_random_uuid(); other_org uuid:=gen_random_uuid(); previous_org uuid:=gen_random_uuid(); buyer3 uuid:=gen_random_uuid(); buyer4 uuid:=gen_random_uuid();
   checker uuid:=gen_random_uuid(); checker_sid uuid:=gen_random_uuid(); checker_staff uuid:=gen_random_uuid(); checker_claims jsonb; admin uuid:=gen_random_uuid(); agent uuid:=gen_random_uuid(); buyer uuid:=gen_random_uuid(); buyer2 uuid:=gen_random_uuid();
   driver_user uuid:=gen_random_uuid(); seller uuid:=gen_random_uuid(); vet_user uuid:=gen_random_uuid(); outsider uuid:=gen_random_uuid();
   admin_sid uuid:=gen_random_uuid(); agent_sid uuid:=gen_random_uuid(); staff uuid:=gen_random_uuid(); other_staff uuid:=gen_random_uuid();
@@ -127,6 +127,10 @@ BEGIN
   PERFORM set_config('request.jwt.claims',(admin_claims||jsonb_build_object('aal','aal1'))::text,true);
   BEGIN PERFORM public.staff_admin_sales_performance(cohort_month); RAISE EXCEPTION 'AAL1 admin report permitted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   PERFORM set_config('request.jwt.claims',admin_claims::text,true);
+  report:=public.staff_admin_sales_performance(month_start,staff);
+  IF (report->'summary'->>'firstSalesCount')::int<>CASE WHEN date_trunc('month',(now()-interval '1 hour') AT TIME ZONE 'Africa/Nairobi')::date=month_start THEN 2 ELSE 1 END
+     OR (report->'summary'->>'firstSalesMinor')::bigint<>CASE WHEN date_trunc('month',(now()-interval '1 hour') AT TIME ZONE 'Africa/Nairobi')::date=month_start THEN 300000 ELSE 200000 END
+  THEN RAISE EXCEPTION 'First subscription sale month or renewal exclusion incorrect: %',report; END IF;
   report:=public.staff_admin_sales_performance(cohort_month,NULL,1,0);
   IF report->'summary'->>'referred'<>'6' OR report->'summary'->>'qualified'<>'5' OR jsonb_array_length(report->'staff')<>1
      OR report->'staff'->0->>'id'<>staff::text OR (report->>'totalStaff')::int<3
@@ -396,6 +400,8 @@ BEGIN
   IF report->'summary'->>'earnedMinor'<>stmt->>'earnedMinor' OR report->'summary'->>'reversedMinor'<>stmt->>'reversedMinor'
     OR report->'summary'->>'paidMinor'<>stmt->>'paidMinor' OR report->'summary'->>'recoveredMinor'<>stmt->>'recoveredMinor'
   THEN RAISE EXCEPTION 'Performance financial activity does not reconcile to monthly statement: %',report; END IF;
+  IF report->'summary'->>'firstSalesCount'<>'1' OR report->'summary'->>'firstSalesMinor'<>'200000'
+  THEN RAISE EXCEPTION 'Refunded first payment or renewal counted as sale'; END IF;
   report:=public.staff_admin_sales_performance(cohort_month,staff);
   IF report->'summary'->>'referred'<>'5' OR report->'summary'->>'qualified'<>'1' OR report->'summary'->>'firstSubscriptionMinor'<>'200000'
   THEN RAISE EXCEPTION 'Refunds or renewals misreported in referral cohort: %',report; END IF;
@@ -416,6 +422,19 @@ BEGIN
   IF report->'summary'->>'earnedMinor'<>'315000' OR report->'summary'->>'paidMinor'<>'8000' THEN RAISE EXCEPTION 'Report mixed referral month and financial event month'; END IF;
   report:=public.staff_admin_sales_performance((month_start-interval '1 month')::date,staff);
   IF report->'summary'->>'earnedMinor'<>'30000' OR report->'summary'->>'paidMinor'<>'0' THEN RAISE EXCEPTION 'Prior-month financial movements incorrect'; END IF;
+  -- An older referral makes its first sale this month; it must be a current-month sale,
+  -- but it must not be a new referral in the sales month.
+  INSERT INTO public.org_subscriptions(org_id,plan_id,status,billing_cycle) VALUES(previous_org,plan,'ACTIVE','monthly')
+    ON CONFLICT(org_id) DO UPDATE SET plan_id=excluded.plan_id,status='ACTIVE' RETURNING id INTO previous_sub;
+  INSERT INTO public.payments(id,org_id,subscription_id,plan_id,user_id,amount,currency,payment_method,provider,status,billing_cycle,mpesa_receipt_number,result_code,completed_at)
+    VALUES(previous_payment,previous_org,previous_sub,plan,buyer4,3000,'KES','mpesa','mpesa','COMPLETED','monthly','qa-'||previous_payment,0,now());
+  report:=public.staff_admin_sales_performance(month_start,other_staff);
+  IF report->'summary'->>'firstSalesCount'<>'1' OR report->'summary'->>'firstSalesMinor'<>'300000' OR report->'summary'->>'earnedMinor'<>'0'
+     OR report->'summary'->>'firstSubscriptionMinor'<>'0'
+  THEN RAISE EXCEPTION 'Older-referral sale incorrectly attributed to commission or referral month: %',report; END IF;
+  report:=public.staff_admin_sales_performance((cohort_month-interval '1 month')::date,other_staff);
+  IF report->'summary'->>'referred'<>'1' OR report->'summary'->>'qualified'<>'1' OR report->'summary'->>'firstSubscriptionMinor'<>'300000'
+     OR report->'summary'->>'firstSalesCount'<>'0' THEN RAISE EXCEPTION 'Prior cohort conversion and actual sale month mixed: %',report; END IF;
   -- Staff deactivation blocks own ledger access but keeps historical admin visibility.
   PERFORM public.staff_admin_deactivate(staff);
   IF public.staff_admin_sales_performance(cohort_month,staff)->'summary'->>'referred'<>'5' THEN RAISE EXCEPTION 'Deactivated staff historical report lost'; END IF;
