@@ -280,7 +280,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (vetRedirect) router.replace(vetRedirect);
   }, [vetRedirect, router]);
 
-  if (loading || (user && (accountWorkspace === 'loading' || accountWorkspace === 'staff')) || (user && accountWorkspace === 'public' && (!twoFactorChecked || farmLoading)) || vetRedirect) {
+  if (user && (accountWorkspace === 'loading' || accountWorkspace === 'staff')) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background">
+        <div className="flex flex-col items-center gap-3">
+          <LogoMark className="h-12 w-12 rounded-xl text-xl animate-pulse" />
+          <p className="text-sm text-muted-foreground">{t('shell.loading')}</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (loading || (user && !twoFactorChecked) || (user && farmLoading) || vetRedirect) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-3">
