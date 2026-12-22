@@ -15,3 +15,8 @@ export function minorUnits(value:string):number|null {
 }
 export function amountInput(minor:number){return (minor/100).toFixed(2);}
 
+
+// A reservation request ID remains reusable only until the exact attempt is observed.
+export function hasRecordedRequest(requestId:string|null,entries:readonly {id:string}[]):boolean {
+  return requestId!==null&&entries.some(entry=>entry.id===requestId);
+}

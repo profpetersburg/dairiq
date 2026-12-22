@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { amountInput, minorUnits, nairobiDate } from '../../lib/staff-payouts.ts';
+import { amountInput, hasRecordedRequest, minorUnits, nairobiDate } from '../../lib/staff-payouts.ts';
 
 test('commission input uses exact positive integer minor units',()=>{
   assert.equal(minorUnits('1000'),100000);
@@ -14,4 +14,11 @@ test('commission input uses exact positive integer minor units',()=>{
 test('monthly payout dates follow Nairobi rather than device timezone',()=>{
   assert.equal(nairobiDate(new Date('2026-12-31T20:59:59Z')),'2026-12-31');
   assert.equal(nairobiDate(new Date('2026-12-31T21:00:00Z')),'2027-01-01');
+});
+
+test('lost reservation response retires only the ID observed in payout history',()=>{
+  assert.equal(hasRecordedRequest('request-a',[]),false);
+  assert.equal(hasRecordedRequest('request-a',[{id:'request-b'}]),false);
+  assert.equal(hasRecordedRequest('request-a',[{id:'request-b'},{id:'request-a'}]),true);
+  assert.equal(hasRecordedRequest(null,[{id:'request-a'}]),false);
 });

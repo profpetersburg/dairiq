@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { supabase } from '@/lib/supabase';
-import { amountInput, minorUnits, nairobiDate } from '@/lib/staff-payouts';
+import { amountInput, hasRecordedRequest, minorUnits, nairobiDate } from '@/lib/staff-payouts';
 
 type Entry = { earning_id?:string; acquisition_type:string; subject_id:string; approved_at?:string; payable_minor?:number };
 type Summary = { reservedMinor:number; recoveryMinor:number; paidReviewMinor:number };
@@ -51,7 +51,15 @@ export function CommissionPayouts({staffId,entries,summary,onChanged,onUnauthori
       if(res.error||!Array.isArray(res.data?.entries)){
         setHistory(null);setError('Could not load payout history.');
         if(res.error?.code==='42501')await onUnauthorized();
-      }else setHistory(res.data as History);
+      }else {
+        const data=res.data as History;
+        setHistory(data);
+        // A lost reservation response is reconciled only by the exact request
+        // appearing in server history. Never reuse a known attempt's ID.
+        if(hasRecordedRequest(requestId.current,data.entries)){
+          requestId.current=null;setAmounts({});setReason('');
+        }
+      }
     }catch{if(active.current&&seq===serial.current){setHistory(null);setError('Could not load payout history.');}}
     finally{if(active.current&&seq===serial.current)setLoading(false);}
   },[staffId,offset,onUnauthorized]);
@@ -83,13 +91,13 @@ export function CommissionPayouts({staffId,entries,summary,onChanged,onUnauthori
       if(!active.current)return;
       if(res.error){
         if(res.error.code==='42501'){await onUnauthorized();return;}
-        setError(actionError(res.error.code));await reload();return;
+        setError(actionError(res.error.code));if(offset!==0)setOffset(0);await reload();return;
       }
       requestId.current=null;setAmounts({});setReason('');
       setMessage('Payout request recorded. DairiQ did not send money. Check the payment history and verify current eligibility before making an external payment.');
       if(offset!==0)setOffset(0);
       await reload();
-    }catch{if(active.current)setError(actionError());}
+    }catch{if(active.current){setError(actionError());if(offset!==0)setOffset(0);await reload();}}
     finally{writing.current=false;if(active.current)setBusy(false);}
   };
   const resolve=async()=>{
@@ -105,6 +113,7 @@ export function CommissionPayouts({staffId,entries,summary,onChanged,onUnauthori
         if(res.error.code==='42501'){resetResolution();await onUnauthorized();return;}
         setError(actionError(res.error.code));await reload();return;
       }
+      if(requestId.current===resolution.id){requestId.current=null;setAmounts({});setReason('');}
       setMessage(resolution.status==='paid'?'Confirmed external payment recorded.':'Verified failure recorded. Eligible allocations are released.');
       resetResolution();await reload();
     }catch{if(active.current)setError(actionError());}
