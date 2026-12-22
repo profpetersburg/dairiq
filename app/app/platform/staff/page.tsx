@@ -23,7 +23,7 @@ const employment = { permanent: 'Permanent', contract: 'Contract', commission_on
 type Staff = {
   id: string; staff_code: string; display_name: string; email: string | null;
   workspace_role: string; employment_type: string; territory: string | null;
-  status: string; invitation_expires_at?: string | null; invitation_retrievable?: boolean; referral_code: string | null; revoked_at: string | null; deactivated_at: string | null;
+  status: string; invitation_email_status?: 'pending' | 'accepted' | 'failed' | 'unknown' | null; invitation_email_attempt_at?: string | null; invitation_expires_at?: string | null; invitation_retrievable?: boolean; referral_code: string | null; revoked_at: string | null; deactivated_at: string | null;
 };
 type Directory = { cutoff: string; total: number; staff: Staff[] };
 const pageSize = 100;
@@ -210,6 +210,30 @@ function StaffAdminDirectory() {
     });
   };
 
+  const sendInvitation = async (staffId: string, valid: () => boolean, created = false) => {
+    if (!valid()) return;
+    const prefix = created ? 'Invitation created. ' : '';
+    try {
+      const result = await supabase.functions.invoke('send-staff-invite', { body: { staff_id: staffId } });
+      if (!valid()) return;
+      const status = result.error ? 'unknown' : result.data?.status;
+      if (status === 'accepted') setMessage(prefix + 'Invitation email accepted for delivery.');
+      else if (status === 'not_configured') setError(prefix + 'Email delivery is not configured. You can still view and privately share the code.');
+      else if (status === 'rate_limited') setError(prefix + 'An email was recently requested. Wait before resending; check the recipient inbox first.');
+      else if (status === 'legacy') setError(prefix + 'Replace the legacy invitation code before sending an email.');
+      else if (status === 'unavailable') setError(prefix + 'This invitation is no longer available. Refresh the directory.');
+      else if (status === 'failed') setError(prefix + 'Email could not be sent. You can resend or share the code privately.');
+      else setError(prefix + 'Email delivery could not be confirmed. Check the recipient inbox before resending.');
+    } catch {
+      if (valid()) setError(prefix + 'Email delivery could not be confirmed. Check the recipient inbox before resending.');
+    }
+  };
+
+  const resendInvitation = (staff: Staff) => void act(async valid => {
+    await sendInvitation(staff.id, valid);
+    if (valid()) await refresh();
+  });
+
   const invite = () => void act(async valid => {
     setInvitation(null);
     const result = await supabase.rpc('staff_admin_invite', {
@@ -224,7 +248,8 @@ function StaffAdminDirectory() {
     }
     setInvitation({ staffId: result.data.staff_id, code: result.data.code, expires_at: result.data.expires_at, email: form.email.trim() });
     setForm(emptyForm);
-    if (offset !== 0) setOffset(0); else await refresh();
+    await sendInvitation(result.data.staff_id, valid, true);
+    if (valid()) { if (offset !== 0) setOffset(0); else await refresh(); }
   });
 
   const revealInvitation = (staff: Staff, replaceLegacy = false) => void act(async valid => {
@@ -316,13 +341,13 @@ function StaffAdminDirectory() {
       <div className="grid gap-4 md:grid-cols-2">
         <form className="space-y-3 rounded-xl border bg-card p-4" onSubmit={provision}>
           <h2 className="font-semibold">Add staff member</h2>
-          <p className="text-sm text-muted-foreground">Issue an invitation for a new staff member, or link an already verified DairiQ account.</p>
+          <p className="text-sm text-muted-foreground">Create and email an invitation for a new staff member, or link an already verified DairiQ account.</p>
           <div className="space-y-1"><Label htmlFor="staff-name">Full name</Label><Input id="staff-name" maxLength={150} required value={form.name} onChange={e => setForm(f => ({...f,name:e.target.value}))}/></div>
           <div className="space-y-1"><Label htmlFor="staff-email">Work email</Label><Input id="staff-email" type="email" maxLength={254} required value={form.email} onChange={e => setForm(f => ({...f,email:e.target.value}))}/></div>
           <div className="space-y-1"><Label htmlFor="staff-role">Staff role</Label><select id="staff-role" className="w-full rounded-md border bg-background p-2 text-sm" value={form.role} onChange={e => setForm(f => ({...f,role:e.target.value}))}>{Object.entries(roles).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></div>
           <div className="space-y-1"><Label htmlFor="staff-employment">Employment type</Label><select id="staff-employment" className="w-full rounded-md border bg-background p-2 text-sm" value={form.employment} onChange={e => setForm(f => ({...f,employment:e.target.value}))}>{Object.entries(employment).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></div>
           <div className="space-y-1"><Label htmlFor="staff-territory">Territory (optional)</Label><Input id="staff-territory" maxLength={150} value={form.territory} onChange={e => setForm(f => ({...f,territory:e.target.value}))}/></div>
-          <div className="flex flex-wrap gap-2"><Button disabled={busy || !form.name.trim() || !form.email.trim()} type="button" onClick={invite}>Create invitation</Button><Button variant="outline" disabled={busy} type="submit">Link verified account</Button></div>
+          <div className="flex flex-wrap gap-2"><Button disabled={busy || !form.name.trim() || !form.email.trim()} type="button" onClick={invite}>Create &amp; send invitation</Button><Button variant="outline" disabled={busy} type="submit">Link verified account</Button></div>
 
         </form>
         <form className="space-y-3 self-start rounded-xl border bg-card p-4" onSubmit={changeCutoff}>
@@ -346,10 +371,11 @@ function StaffAdminDirectory() {
             <p className="text-sm break-words">{s.email || 'Auth identity removed'} · {roles[s.workspace_role as keyof typeof roles] || s.workspace_role}</p>
             <p className="text-xs text-muted-foreground break-all">{s.staff_code} · {s.territory || 'No territory'} · {employment[s.employment_type as keyof typeof employment] || s.employment_type}</p>
             {s.status === 'invited' && s.invitation_expires_at && <p className="text-xs">{Date.parse(s.invitation_expires_at) <= Date.now() ? 'Invitation expired; cancel and reissue' : 'Invited · awaiting activation'}</p>}
+            {s.status === 'invited' && <p className="text-xs text-muted-foreground">Email: {s.invitation_email_status === 'accepted' ? 'Accepted for delivery' : s.invitation_email_status === 'failed' ? 'Send failed' : s.invitation_email_status === 'pending' || s.invitation_email_status === 'unknown' ? 'Delivery unconfirmed' : 'Not requested'}{s.invitation_email_attempt_at ? ' · ' + new Date(s.invitation_email_attempt_at).toLocaleString('en-KE', {timeZone:'Africa/Nairobi'}) + ' EAT' : ''}</p>}
             {s.referral_code && <p className="text-xs break-all">Referral: {s.referral_code}{s.revoked_at ? ' (disabled)' : ' (active)'}</p>}
         {invitation?.staffId === s.id && <section role="region" aria-label="Invitation code" className="space-y-2 rounded-lg border p-3 text-sm">
           <p className="font-medium">Invitation code for {invitation.email}</p>
-          <p>Share privately with the staff member. They can open <Link className="underline" href="/staff/login">Staff sign-in</Link> to create their account and verify MFA. No email is sent automatically.</p>
+          <p>Share privately with the staff member. They can open <Link className="underline" href="/staff/login">Staff sign-in</Link> to create their account and verify MFA. An email is requested when an invitation is created. You can resend from the directory without changing the code or expiry.</p>
           <p>Expires: {new Date(invitation.expires_at).toLocaleString('en-KE', {timeZone:'Africa/Nairobi'})} EAT. The code hides after one minute; you can reopen it while pending.</p>
           <code className="block break-all rounded border p-2">{invitation.code}</code>
           <Button type="button" variant="outline" size="sm" onClick={() => void navigator.clipboard.writeText(invitation.code).then(() => setMessage('Invitation code copied.')).catch(() => setError('Copy not available. Select and copy the code.'))}>Copy code</Button>
@@ -364,6 +390,7 @@ function StaffAdminDirectory() {
           </div>
           <div className="flex flex-wrap gap-2">
             {s.status === 'invited' && s.invitation_expires_at && Date.parse(s.invitation_expires_at) > Date.now() && <Button size="sm" variant="outline" disabled={busy} onClick={() => revealInvitation(s)}>{s.invitation_retrievable ? 'View invitation code' : 'Replace legacy code'}</Button>}
+            {s.status === 'invited' && s.invitation_retrievable && s.invitation_expires_at && Date.parse(s.invitation_expires_at) > Date.now() && <Button size="sm" variant="outline" disabled={busy} onClick={() => resendInvitation(s)}>{s.invitation_email_attempt_at ? 'Resend invitation email' : 'Send invitation email'}</Button>}
             {s.status !== 'invited' && <Button size="sm" variant="outline" disabled={busy} onClick={() => openReview(s)}>Commissions</Button>}
             {s.status !== 'deactivated' && <Button size="sm" variant="outline" disabled={busy} onClick={() => setConfirmStaff(s)}>{s.status === 'invited' ? 'Cancel invitation' : 'Deactivate'}</Button>}
           </div>
