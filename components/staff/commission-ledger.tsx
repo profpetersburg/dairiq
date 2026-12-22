@@ -5,12 +5,16 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { supabase } from '@/lib/supabase';
+import { CommissionPayouts } from '@/components/staff/commission-payouts';
+import { CommissionRecovery } from '@/components/staff/commission-recovery';
+import { CommissionStatement } from '@/components/staff/commission-statement';
 
-type Summary = { pendingMinor:number; approvedMinor:number; heldMinor:number; reversedMinor:number; evidenceChangedMinor:number; payableMinor:number; paidMinor:number; total:number };
+type Summary = { pendingMinor:number; approvedMinor:number; heldMinor:number; reversedMinor:number; evidenceChangedMinor:number; payableMinor:number; paidMinor:number; reservedMinor:number; recoveryMinor:number; recoveredMinor:number; paidReviewMinor:number; total:number };
 type Payment = { id:string; provider:string; reference:string|null; amountMinor:number; walletMinor?:number; orderTotalMinor?:number; verifiedAt:string|null };
 type Evidence = { eventId:string; payments:Payment[] };
 type Entry = { acquisition_type:string; subject_id:string; rule_id?:string; rule_version:number; threshold?:number; rate_bps?:number|null; fixed_minor?:number|null;
   rule_authorized?:boolean; amount_minor:number; captured_at:string; approved_at?:string; reversed_at?:string; earning_id?:string; status:string;
+  payable_minor?:number; paid_minor?:number; reserved_minor?:number; recovery_minor?:number; recovered_minor?:number; paid_review_minor?:number;
   evidence?:Evidence[]; approved_evidence?:Evidence[]; reconciliations?:Record<string,string>; approval_reason?:string; reversal_reason?:string };
 type Ledger = { summary:Summary; entries:Entry[] };
 type Selection = { entry:Entry; mode:'authorize'|'approve'|'reverse' };
@@ -99,17 +103,18 @@ export function CommissionLedger({ staffId, snapshotCount, onUnauthorized }: {st
   };
   return <section className="space-y-3 rounded-xl border bg-card p-4">
     <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Commission earnings ledger</h2><Button size="sm" variant="outline" disabled={busy} onClick={()=>{close();void refresh();}}>Refresh ledger</Button></div>
-    <p className="text-sm text-muted-foreground">Approved earnings are separate from the draft estimates. Payouts are not enabled yet.</p>
+    <p className="text-sm text-muted-foreground">Approved earnings are separate from draft estimates. Paid amounts are recorded only after independent confirmation of an external payment.</p>
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     {status && <p role="status" className="text-sm">{status}</p>}
     {ledger && <>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {([['Pending review',ledger.summary.pendingMinor],['Approved earnings',ledger.summary.approvedMinor],['Held',ledger.summary.heldMinor],['Reversed',ledger.summary.reversedMinor],['Evidence changed',ledger.summary.evidenceChangedMinor],['Paid',ledger.summary.paidMinor]] as [string,number][]).map(([label,m])=><div key={label} className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">{label}</p><p className="font-semibold tabular-nums">{money(m)}</p></div>)}
+        {([['Pending review',ledger.summary.pendingMinor],['Available to allocate',ledger.summary.payableMinor],['Processing',ledger.summary.reservedMinor],['Approved earnings (gross)',ledger.summary.approvedMinor],['Held',ledger.summary.heldMinor],['Reversed',ledger.summary.reversedMinor],['Evidence changed',ledger.summary.evidenceChangedMinor],['Paid (historical)',ledger.summary.paidMinor],['Paid awaiting review',ledger.summary.paidReviewMinor],['Recovery outstanding',ledger.summary.recoveryMinor],['Recovered',ledger.summary.recoveredMinor || 0]] as [string,number][]).map(([label,m])=><div key={label} className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">{label}</p><p className="font-semibold tabular-nums">{money(m)}</p></div>)}
       </div>
       {!ledger.entries.length && <p className="text-sm text-muted-foreground">No captured commission reviews yet.</p>}
       {ledger.entries.map(entry=><article key={entry.acquisition_type+entry.subject_id} className="space-y-2 rounded-lg border p-3">
         <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="font-medium">{names[entry.acquisition_type] || entry.acquisition_type} acquisition</p><p className="text-xs text-muted-foreground">{date(entry.captured_at)} · Rule v{entry.rule_version} · {states[entry.status] || entry.status}</p></div><p className="font-semibold tabular-nums">{money(entry.amount_minor)}</p></div>
         <p className="break-all text-xs text-muted-foreground">Acquisition: {entry.subject_id}</p>
+        {entry.earning_id && <p className="text-xs text-muted-foreground">Available: {money(entry.payable_minor || 0)} · Processing: {money(entry.reserved_minor || 0)} · Paid: {money(entry.paid_minor || 0)}{Boolean(entry.recovered_minor) && ` · Recovered: ${money(entry.recovered_minor || 0)}`}{Boolean(entry.recovery_minor) && ` · Recovery required: ${money(entry.recovery_minor || 0)}`}{Boolean(entry.paid_review_minor) && ` · Paid awaiting review: ${money(entry.paid_review_minor || 0)}`}</p>}
         {admin && <>
           <p className="text-xs">{entry.rate_bps!=null ? (entry.rate_bps/100).toFixed(2)+'%' : money(entry.fixed_minor || 0)} · {entry.threshold} qualifying event(s) · {entry.rule_authorized?'Rate authorized':'Rate not authorized'}</p>
           <details className="text-sm"><summary className="cursor-pointer">Current payment evidence</summary><EvidenceList evidence={entry.evidence || []}/></details>
@@ -131,13 +136,16 @@ export function CommissionLedger({ staffId, snapshotCount, onUnauthorized }: {st
               </div>)}
               <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={attested} onChange={e=>setAttested(e.target.checked)}/>I independently verified genuine live payments, completed services, partner eligibility and no fraud or refund for all listed events.</label>
             </>}
-            {selection.mode==='reverse' && <p className="text-sm">This permanently reverses the approved earning of {money(entry.amount_minor)}; it does not move money.</p>}
+            {selection.mode==='reverse' && <p className="text-sm">This permanently reverses the approved earning of {money(entry.amount_minor)}; it does not move money. Any confirmed payout is retained and flagged for recovery.</p>}
             <Label htmlFor="commission-action-reason">Audit reason</Label><Input id="commission-action-reason" maxLength={500} value={reason} onChange={e=>setReason(e.target.value)}/>
             <div className="flex gap-2"><Button size="sm" disabled={!valid||busy} onClick={()=>void submit()}>{selection.mode==='authorize'?'Authorize rate':selection.mode==='approve'?'Approve earning':'Confirm reversal'}</Button><Button size="sm" variant="outline" disabled={busy} onClick={close}>Cancel</Button></div>
           </div>}
         </>}
       </article>)}
       <div className="flex gap-2"><Button size="sm" variant="outline" disabled={busy||offset===0} onClick={()=>setOffset(n=>Math.max(0,n-pageSize))}>Previous</Button><Button size="sm" variant="outline" disabled={busy||offset+pageSize>=ledger.summary.total} onClick={()=>setOffset(n=>n+pageSize)}>Next</Button></div>
+      {staffId && <CommissionRecovery staffId={staffId} entries={ledger.entries} onChanged={refresh} onUnauthorized={onUnauthorized} />}
+      <CommissionStatement key={staffId || 'own'} staffId={staffId} onUnauthorized={onUnauthorized} />
+      <CommissionPayouts staffId={staffId} entries={ledger.entries} summary={ledger.summary} onChanged={refresh} onUnauthorized={onUnauthorized} />
     </>}
   </section>;
 }
