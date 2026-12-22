@@ -9,7 +9,7 @@ import { amountInput, hasRecordedRequest, minorUnits, nairobiDate } from '@/lib/
 
 type Entry = { earning_id?:string; acquisition_type:string; subject_id:string; approved_at?:string; payable_minor?:number };
 type Summary = { reservedMinor:number; recoveryMinor:number; paidReviewMinor:number };
-type Attempt = { id:string; period:string; method:'bank'|'mpesa'; amount_minor:number; created_at:string; status:'processing'|'paid'|'failed';
+type Attempt = { approval_status?:'awaiting_approval'|'authorized'|'legacy'; authorized_at?:string|null; authorization_reason?:string|null; recipient_name?:string|null; recipient_code?:string|null; can_authorize?:boolean; can_record_paid?:boolean; can_record_failed?:boolean; id:string; period:string; method:'bank'|'mpesa'; amount_minor:number; created_at:string; status:'processing'|'paid'|'failed';
   reference:string|null; paid_on:string|null; resolved_at:string|null; eligible_now:boolean; resolution_evidence:string|null; reservation_reason:string|null;
   allocations:{ earning_id:string; acquisition_type:string; amount_minor:number }[] };
 type History = { entries:Attempt[]; total:number };
@@ -18,8 +18,8 @@ const today=()=>nairobiDate(new Date());
 const shortDate=(value:string)=>new Date(value).toLocaleDateString('en-KE',{timeZone:'Africa/Nairobi'});
 const pageSize=25;
 
-export function CommissionPayouts({staffId,entries,summary,onChanged,onUnauthorized}:{
-  staffId?:string; entries:Entry[]; summary:Summary; onChanged:()=>Promise<void>; onUnauthorized:()=>Promise<void>;
+export function CommissionPayouts({staffId,finance=false,entries,summary,onChanged,onUnauthorized}:{
+  staffId?:string; finance?:boolean; entries:Entry[]; summary:Summary; onChanged:()=>Promise<void>; onUnauthorized:()=>Promise<void>;
 }){
   const [history,setHistory]=useState<History|null>(null);
   const [offset,setOffset]=useState(0);
@@ -31,7 +31,7 @@ export function CommissionPayouts({staffId,entries,summary,onChanged,onUnauthori
   const [method,setMethod]=useState<'bank'|'mpesa'>('mpesa');
   const [amounts,setAmounts]=useState<Record<string,string>>({});
   const [reason,setReason]=useState('');
-  const [resolution,setResolution]=useState<{id:string;status:'paid'|'failed'}|null>(null);
+  const [resolution,setResolution]=useState<{id:string;status:'paid'|'failed'|'authorize'}|null>(null);
   const [reference,setReference]=useState('');
   const [paidOn,setPaidOn]=useState(today);
   const [evidence,setEvidence]=useState('');
@@ -46,6 +46,7 @@ export function CommissionPayouts({staffId,entries,summary,onChanged,onUnauthori
     setLoading(true);
     try {
       const res=staffId?await supabase.rpc('staff_admin_commission_payouts',{p_staff_id:staffId,p_limit:pageSize,p_offset:offset}):
+        finance?await supabase.rpc('staff_finance_commission_payout_queue',{p_limit:pageSize,p_offset:offset}):
         await supabase.rpc('get_my_staff_commission_payouts',{p_limit:pageSize,p_offset:offset});
       if(!active.current||seq!==serial.current)return;
       if(res.error||!Array.isArray(res.data?.entries)){
@@ -62,7 +63,7 @@ export function CommissionPayouts({staffId,entries,summary,onChanged,onUnauthori
       }
     }catch{if(active.current&&seq===serial.current){setHistory(null);setError('Could not load payout history.');}}
     finally{if(active.current&&seq===serial.current)setLoading(false);}
-  },[staffId,offset,onUnauthorized]);
+  },[staffId,finance,offset,onUnauthorized]);
 
   useEffect(()=>{active.current=true;void refresh();return()=>{active.current=false;++serial.current;};},[refresh,entries]);
   const available=entries.filter(e=>e.earning_id&&Number(e.payable_minor)>0&&e.approved_at&&
@@ -94,7 +95,7 @@ export function CommissionPayouts({staffId,entries,summary,onChanged,onUnauthori
         setError(actionError(res.error.code));if(offset!==0)setOffset(0);await reload();return;
       }
       requestId.current=null;setAmounts({});setReason('');
-      setMessage('Payout request recorded. DairiQ did not send money. Check the payment history and verify current eligibility before making an external payment.');
+      setMessage('Payout reserved. A separate verified Finance or Super Admin reviewer must authorize it before any external transfer. DairiQ did not send money.');
       if(offset!==0)setOffset(0);
       await reload();
     }catch{if(active.current){setError(actionError());if(offset!==0)setOffset(0);await reload();}}
@@ -105,7 +106,7 @@ export function CommissionPayouts({staffId,entries,summary,onChanged,onUnauthori
       (resolution.status==='paid'&&(reference.trim().length<3||!paidOn)))return;
     writing.current=true;setBusy(true);setError('');setMessage('');
     try{
-      const res=await supabase.rpc('staff_admin_resolve_commission_payout',{
+      const res=resolution.status==='authorize'?await supabase.rpc('staff_finance_authorize_commission_payout',{p_attempt_id:resolution.id,p_reason:evidence.trim(),p_attested:attested}):await supabase.rpc('staff_admin_resolve_commission_payout',{
         p_attempt_id:resolution.id,p_status:resolution.status,p_reference:resolution.status==='paid'?reference.trim():null,
         p_paid_on:resolution.status==='paid'?paidOn:null,p_evidence:evidence.trim(),p_attested:attested});
       if(!active.current)return;
@@ -114,17 +115,17 @@ export function CommissionPayouts({staffId,entries,summary,onChanged,onUnauthori
         setError(actionError(res.error.code));await reload();return;
       }
       if(requestId.current===resolution.id){requestId.current=null;setAmounts({});setReason('');}
-      setMessage(resolution.status==='paid'?'Confirmed external payment recorded.':'Verified failure recorded. Eligible allocations are released.');
-      resetResolution();await reload();
+      setMessage(resolution.status==='authorize'?'Independent authorization recorded. No money has been sent by DairiQ. Refresh and independently verify eligibility immediately before any external transfer.':resolution.status==='paid'?'Confirmed external payment recorded.':'Verified failure recorded. Eligible allocations are released.');
+      resetResolution();if(finance&&offset!==0)setOffset(0);await reload();
     }catch{if(active.current)setError(actionError());}
     finally{writing.current=false;if(active.current)setBusy(false);}
   };
   return <section className="space-y-4 rounded-lg border p-3">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h3 className="font-semibold">Monthly commission payouts</h3>
+      <h3 className="font-semibold">{finance?'Finance payout review queue':'Monthly commission payouts'}</h3>
       <Button size="sm" variant="outline" disabled={busy||loading} onClick={()=>{setError('');void reload();}}>Refresh payouts</Button>
     </div>
-    <p className="text-sm text-muted-foreground">Payments are grouped by recipient and Nairobi calendar month. Only confirmed external M-Pesa or bank payments are marked paid.</p>
+    <p className="text-sm text-muted-foreground">Payments are grouped by recipient and Nairobi calendar month. New reservations require independent approval before any transfer. Only confirmed external M-Pesa or bank payments are marked paid.</p>
     {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
     {message&&<p role="status" className="text-sm">{message}</p>}
     {summary.recoveryMinor>0&&<p role="alert" className="rounded border p-2 text-sm">Recovery outstanding: {money(summary.recoveryMinor)}. Original payments are retained. Further payouts are blocked until verified recovery receipts settle the outstanding amount; no automatic deduction or transfer is made.</p>}
@@ -132,7 +133,7 @@ export function CommissionPayouts({staffId,entries,summary,onChanged,onUnauthori
     {staffId&&<>
       <div className="space-y-3 rounded-lg border bg-muted/20 p-3">
         <h4 className="text-sm font-medium">Reserve a manual payout</h4>
-        <p className="text-xs text-muted-foreground">Select available earnings on this ledger page. A reservation prevents duplicate allocation; it does not initiate a transfer. Older eligible earnings can be carried into a later month.</p>
+        <p className="text-xs text-muted-foreground">Select available earnings on this ledger page. A reservation prevents duplicate allocation; it does not initiate a transfer. Another verified reviewer must authorize it. Older eligible earnings can be carried into a later month.</p>
         {summary.reservedMinor>0&&<p className="text-sm">Resolve the existing processing payment before reserving another one.</p>}
         <div className="grid gap-2 sm:grid-cols-2">
           <div><Label htmlFor="commission-period">Payout month</Label><Input id="commission-period" type="month" value={period} max={today().slice(0,7)} disabled={busy} onChange={e=>{setPeriod(e.target.value);setAmounts({});}}/></div>
@@ -157,12 +158,12 @@ export function CommissionPayouts({staffId,entries,summary,onChanged,onUnauthori
         <div className="flex flex-wrap items-center justify-between gap-2"><p className="font-medium">Total selected: {money(total)}</p><Button size="sm" disabled={!canReserve} onClick={()=>void reserve()}>Reserve payout</Button></div>
       </div>
     </>}
-    <h4 className="text-sm font-medium">Payment history</h4>
+    <h4 className="text-sm font-medium">{finance?'Unresolved payouts for other staff':'Payment history'}</h4>
     {loading&&!history&&<p role="status" className="text-sm">Loading payouts…</p>}
-    {history?.entries.length===0&&<p className="text-sm text-muted-foreground">No commission payments recorded yet.</p>}
+    {history?.entries.length===0&&<p className="text-sm text-muted-foreground">{finance?'No unresolved payouts to review.':'No commission payments recorded yet.'}</p>}
     {history?.entries.map(a=><article key={a.id} className="space-y-2 rounded-lg border p-3">
       <div className="flex items-start justify-between gap-3">
-        <div><p className="font-medium">{a.method==='mpesa'?'M-Pesa':'Bank transfer'} · {a.period.slice(0,7)}</p><p className="text-xs text-muted-foreground">{a.status==='processing'?'Processing — external outcome unconfirmed':a.status==='paid'?'Paid — externally confirmed':'Failed — verified no payment'} · {shortDate(a.created_at)}</p></div>
+        <div>{finance&&<p className="font-medium break-words">{a.recipient_name} · {a.recipient_code}</p>}<p className="font-medium">{a.method==='mpesa'?'M-Pesa':'Bank transfer'} · {a.period.slice(0,7)}</p><p className="text-xs text-muted-foreground">{a.status==='processing'?(a.approval_status==='awaiting_approval'?'Awaiting independent approval':a.approval_status==='authorized'?'Authorized — external outcome unconfirmed':'Processing — external outcome unconfirmed'):a.status==='paid'?'Paid — externally confirmed':'Failed — verified no payment'} · {shortDate(a.created_at)}</p></div>
         <p className="font-semibold tabular-nums whitespace-nowrap">{money(a.amount_minor)}</p>
       </div>
       {a.reference&&<p className="text-xs break-all">Payment reference: {a.reference} · Paid on {a.paid_on}</p>}
@@ -170,23 +171,25 @@ export function CommissionPayouts({staffId,entries,summary,onChanged,onUnauthori
         <ul className="space-y-1">{a.allocations.map(x=><li key={x.earning_id} className="break-all">{x.acquisition_type} · {money(x.amount_minor)} · {x.earning_id}</li>)}</ul>
       </details>
       {a.reservation_reason&&<p className="text-xs break-words">Reservation: {a.reservation_reason}</p>}
+      {a.authorized_at&&<p className="text-xs">Authorized {shortDate(a.authorized_at)}{a.authorization_reason?' · '+a.authorization_reason:''}</p>}
       {a.resolution_evidence&&<p className="text-xs break-words">Reconciliation: {a.resolution_evidence}</p>}
-      {staffId&&a.status==='processing'&&<>
-        <p className="text-xs">{a.eligible_now?'Eligibility current at last refresh. Independently verify amount, recipient, and evidence immediately before paying externally.':'Evidence changed or review required. Do not send money. If a transfer was already sent, reconcile its actual outcome.'} Unknown or pending external status must remain processing.</p>
+      {(staffId||finance)&&a.status==='processing'&&<>
+        <p className="text-xs">{a.approval_status==='legacy'?'Legacy reservation: do not initiate a new transfer. Reconcile only a verified previously initiated transfer, or confirm no payment.':a.approval_status==='awaiting_approval'?'Do not send money until an independent reviewer authorizes this reservation.':a.eligible_now?'Authorized and eligibility current at last refresh. Independently verify amount, recipient, and evidence immediately before paying externally.':'Evidence changed or review required. Do not send money. If a transfer was already sent, reconcile its actual outcome.'} Unknown or pending external status must remain processing.</p>
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" disabled={busy||loading} onClick={()=>{resetResolution();setResolution({id:a.id,status:'paid'});}}>Record confirmed payment</Button>
-          <Button size="sm" variant="outline" disabled={busy||loading} onClick={()=>{resetResolution();setResolution({id:a.id,status:'failed'});}}>Record verified failure</Button>
+          {a.can_authorize&&<Button size="sm" disabled={busy||loading} onClick={()=>{resetResolution();setResolution({id:a.id,status:'authorize'});}}>Authorize payout</Button>}
+          {a.can_record_paid&&<Button size="sm" variant="outline" disabled={busy||loading} onClick={()=>{resetResolution();setResolution({id:a.id,status:'paid'});}}>Record confirmed payment</Button>}
+          {a.can_record_failed&&<Button size="sm" variant="outline" disabled={busy||loading} onClick={()=>{resetResolution();setResolution({id:a.id,status:'failed'});}}>Record verified failure</Button>}
         </div>
         {resolution?.id===a.id&&<div className="space-y-2 rounded border p-3">
-          <p className="font-medium text-sm">{resolution.status==='paid'?'Confirm external payment of '+money(a.amount_minor):'Confirm no money was paid'}</p>
+          <p className="font-medium text-sm">{resolution.status==='authorize'?'Independently authorize '+money(a.amount_minor):resolution.status==='paid'?'Confirm external payment of '+money(a.amount_minor):'Confirm no money was paid'}</p>
           {resolution.status==='paid'&&<>
             <Label htmlFor="commission-payment-reference">External payment reference</Label><Input id="commission-payment-reference" maxLength={150} value={reference} onChange={e=>setReference(e.target.value)}/>
             <Label htmlFor="commission-paid-date">Actual payment date (Nairobi)</Label><Input id="commission-paid-date" type="date" value={paidOn} max={today()} onChange={e=>setPaidOn(e.target.value)}/>
           </>}
-          <Label htmlFor="commission-resolution-evidence">Reconciliation evidence / audit note</Label><Input id="commission-resolution-evidence" maxLength={500} value={evidence} onChange={e=>setEvidence(e.target.value)}/>
+          <Label htmlFor="commission-resolution-evidence">{resolution.status==='authorize'?'Approval review / audit note':'Reconciliation evidence / audit note'}</Label><Input id="commission-resolution-evidence" maxLength={500} value={evidence} onChange={e=>setEvidence(e.target.value)}/>
           <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={attested} onChange={e=>setAttested(e.target.checked)}/>
-            {resolution.status==='paid'?'I independently verified the full amount was successfully paid to the intended recipient using this reference.':'I independently verified the external payment failed or was never sent, and no money was paid. A timeout alone is not proof.'}</label>
-          <div className="flex gap-2"><Button size="sm" disabled={busy||!attested||evidence.trim().length<3||(resolution.status==='paid'&&(reference.trim().length<3||!paidOn))} onClick={()=>void resolve()}>Confirm record</Button><Button size="sm" variant="outline" disabled={busy} onClick={resetResolution}>Cancel</Button></div>
+            {resolution.status==='authorize'?'I independently checked the recipient, allocation, amount, and current eligibility. This authorizes a manual transfer but does not send money.':resolution.status==='paid'?'I independently verified the full amount was successfully paid to the intended recipient using this reference.':'I independently verified the external payment failed or was never sent, and no money was paid. A timeout alone is not proof.'}</label>
+          <div className="flex gap-2"><Button size="sm" disabled={busy||!attested||evidence.trim().length<3||(resolution.status==='paid'&&(reference.trim().length<3||!paidOn))} onClick={()=>void resolve()}>{resolution.status==='authorize'?'Confirm authorization':'Confirm record'}</Button><Button size="sm" variant="outline" disabled={busy} onClick={resetResolution}>Cancel</Button></div>
         </div>}
       </>}
     </article>)}
@@ -195,4 +198,11 @@ export function CommissionPayouts({staffId,entries,summary,onChanged,onUnauthori
       <Button size="sm" variant="outline" disabled={busy||loading||offset+pageSize>=history.total} onClick={()=>{resetResolution();setOffset(n=>n+pageSize);}}>Next</Button>
     </div>}
   </section>;
+}
+
+const noEntries:Entry[]=[];
+const emptySummary:Summary={reservedMinor:0,recoveryMinor:0,paidReviewMinor:0};
+const noChange=async()=>{};
+export function FinancePayoutQueue({onUnauthorized}:{onUnauthorized:()=>Promise<void>}){
+  return <CommissionPayouts finance entries={noEntries} summary={emptySummary} onChanged={noChange} onUnauthorized={onUnauthorized}/>;
 }

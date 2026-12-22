@@ -4,7 +4,7 @@ SELECT plan(1);
 SELECT lives_ok($assertions$
 DO $fixture$
 DECLARE
-  admin uuid:=gen_random_uuid(); agent uuid:=gen_random_uuid(); buyer uuid:=gen_random_uuid(); buyer2 uuid:=gen_random_uuid();
+  checker uuid:=gen_random_uuid(); checker_sid uuid:=gen_random_uuid(); checker_staff uuid:=gen_random_uuid(); checker_claims jsonb; admin uuid:=gen_random_uuid(); agent uuid:=gen_random_uuid(); buyer uuid:=gen_random_uuid(); buyer2 uuid:=gen_random_uuid();
   driver_user uuid:=gen_random_uuid(); seller uuid:=gen_random_uuid(); vet_user uuid:=gen_random_uuid(); outsider uuid:=gen_random_uuid();
   admin_sid uuid:=gen_random_uuid(); agent_sid uuid:=gen_random_uuid(); staff uuid:=gen_random_uuid(); other_staff uuid:=gen_random_uuid();
   ref text:=upper(replace(gen_random_uuid()::text,'-','')); ref2 text:=upper(replace(gen_random_uuid()::text,'-',''));
@@ -19,11 +19,11 @@ BEGIN
     OR has_function_privilege('authenticated','staff_acquisition.calculate_commission_preview(uuid)','EXECUTE')
   THEN RAISE EXCEPTION 'Unsafe commission privileges'; END IF;
   INSERT INTO auth.users(id,email,email_confirmed_at)
-    SELECT v,v||'@example.invalid',now() FROM unnest(ARRAY[admin,agent,buyer,buyer2,driver_user,seller,vet_user,outsider]) v;
+    SELECT v,v||'@example.invalid',now() FROM unnest(ARRAY[admin,agent,buyer,buyer2,driver_user,seller,vet_user,outsider,checker]) v;
   INSERT INTO public.platform_users(user_id,platform_role) VALUES(admin,'SUPER_ADMIN');
-  INSERT INTO auth.sessions(id,user_id,created_at,aal) VALUES(admin_sid,admin,now(),'aal2'),(agent_sid,agent,now(),'aal2');
+  INSERT INTO auth.sessions(id,user_id,created_at,aal) VALUES(admin_sid,admin,now(),'aal2'),(agent_sid,agent,now(),'aal2'),(checker_sid,checker,now(),'aal2');
   INSERT INTO staff_acquisition.staff_directory(id,auth_user_id,staff_code,display_name,workspace_role,employment_type,status) VALUES
-    (staff,agent,'DQ-'||left(ref,20),'QA agent','sales_agent','contract','active'),(other_staff,outsider,'DQ-'||left(ref2,20),'QA other','sales_agent','contract','active');
+    (staff,agent,'DQ-'||left(ref,20),'QA agent','sales_agent','contract','active'),(other_staff,outsider,'DQ-'||left(ref2,20),'QA other','sales_agent','contract','active'),(checker_staff,checker,'DQ-'||left(upper(replace(checker::text,'-','')),20),'QA finance','finance','contract','active');
   INSERT INTO staff_acquisition.referral_codes(code,staff_id) VALUES(ref,staff),(ref2,other_staff);
   INSERT INTO public.organisations(id,name,owner_user_id) VALUES(org,'QA commission farm',buyer),(org2,'QA commission farm MPESA',buyer2);
   INSERT INTO public.subscription_plans(id,name,monthly_price,annual_price,currency) VALUES(plan,'QA commission plan '||plan,1000,12000,'KES');
@@ -91,6 +91,7 @@ BEGIN
      OR (SELECT progress FROM staff_acquisition.calculate_commission_preview(staff) WHERE acquisition_type='vet')<>3
   THEN RAISE EXCEPTION 'Vet threshold/test exclusion failed'; END IF;
   admin_claims:=jsonb_build_object('sub',admin::text,'role','authenticated','aal','aal2','session_id',admin_sid::text);
+  checker_claims:=jsonb_build_object('sub',checker::text,'role','authenticated','aal','aal2','session_id',checker_sid::text);
   agent_claims:=jsonb_build_object('sub',agent::text,'role','authenticated','aal','aal2','session_id',agent_sid::text);
   PERFORM set_config('request.jwt.claims',agent_claims::text,true);
   out:=public.get_my_staff_commission_preview();
@@ -199,14 +200,56 @@ BEGIN
   BEGIN PERFORM public.staff_admin_resolve_commission_payout(attempt1,'paid',payout_ref,paid_date,'QA self payment',true); RAISE EXCEPTION 'Self payment resolution permitted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   DELETE FROM public.platform_users WHERE user_id=agent;
   PERFORM set_config('request.jwt.claims',admin_claims::text,true);
+  IF has_table_privilege('authenticated','staff_acquisition.payout_authorizations','SELECT')
+    OR has_table_privilege('service_role','staff_acquisition.payout_authorizations','INSERT')
+    OR has_function_privilege('anon','public.staff_finance_authorize_commission_payout(uuid,text,boolean)','EXECUTE')
+    OR has_function_privilege('anon','public.staff_finance_commission_payout_queue(integer,integer)','EXECUTE')
+  THEN RAISE EXCEPTION 'Unsafe finance privileges'; END IF;
+  BEGIN PERFORM public.staff_finance_authorize_commission_payout(attempt1,'QA self authorization',true); RAISE EXCEPTION 'Maker authorized own payout'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN PERFORM public.staff_admin_resolve_commission_payout(attempt1,'paid',payout_ref,paid_date,'QA maker paid',true); RAISE EXCEPTION 'Maker marked own reservation paid'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  PERFORM set_config('request.jwt.claims',agent_claims::text,true);
+  BEGIN PERFORM public.staff_finance_commission_payout_queue(); RAISE EXCEPTION 'Sales agent finance queue permitted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN PERFORM public.staff_finance_authorize_commission_payout(attempt1,'QA sales agent',true); RAISE EXCEPTION 'Sales agent approval permitted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  PERFORM set_config('request.jwt.claims',(checker_claims||jsonb_build_object('aal','aal1'))::text,true);
+  BEGIN PERFORM public.staff_finance_commission_payout_queue(); RAISE EXCEPTION 'AAL1 finance queue permitted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN PERFORM public.staff_finance_authorize_commission_payout(attempt1,'QA AAL1',true); RAISE EXCEPTION 'AAL1 finance approval permitted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  PERFORM set_config('request.jwt.claims',checker_claims::text,true);
+  UPDATE auth.sessions SET not_after=now()-interval '1 second' WHERE id=checker_sid;
+  BEGIN PERFORM public.staff_finance_commission_payout_queue(); RAISE EXCEPTION 'Expired finance session permitted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  UPDATE auth.sessions SET not_after=NULL WHERE id=checker_sid;
+  BEGIN PERFORM public.staff_admin_commission_ledger(staff); RAISE EXCEPTION 'Finance general admin ledger permitted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN PERFORM public.staff_admin_reserve_commission_payout(staff,month_start,'bank',jsonb_build_object(first_earning::text,1000),attempt2,'QA finance reserve'); RAISE EXCEPTION 'Finance reservation permitted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN PERFORM public.staff_admin_commission_statement(staff,month_start); RAISE EXCEPTION 'Finance statement permitted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  out:=public.staff_finance_commission_payout_queue();
+  IF (out->>'total')::int<>1 OR out->'entries'->0->>'approval_status'<>'awaiting_approval'
+     OR NOT (out->'entries'->0->>'can_authorize')::boolean OR (out->'entries'->0->>'can_record_paid')::boolean
+     OR (out->'entries'->0->>'eligible_now')::boolean THEN RAISE EXCEPTION 'Unapproved queue state incorrect: %',out; END IF;
+  BEGIN PERFORM public.staff_admin_resolve_commission_payout(attempt1,'paid',payout_ref,paid_date,'QA unapproved paid',true); RAISE EXCEPTION 'Unapproved payout marked paid'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN PERFORM public.staff_finance_authorize_commission_payout(attempt1,'QA unchecked',false); RAISE EXCEPTION 'Unattested approval permitted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  IF NOT public.staff_finance_authorize_commission_payout(attempt1,'QA independent review',true) OR public.staff_finance_authorize_commission_payout(attempt1,'QA independent review',true)
+  THEN RAISE EXCEPTION 'Authorization replay failed'; END IF;
+  out:=public.staff_finance_commission_payout_queue();
+  IF out->'entries'->0->>'approval_status'<>'authorized' OR NOT (out->'entries'->0->>'eligible_now')::boolean
+    OR (out->'entries'->0->>'can_authorize')::boolean OR NOT (out->'entries'->0->>'can_record_paid')::boolean
+    OR NOT EXISTS(SELECT FROM staff_acquisition.admin_audit WHERE action='commission_payout_authorized' AND actor_id=checker AND detail->>'attempt_id'=attempt1::text)
+    THEN RAISE EXCEPTION 'Authorized queue or audit incorrect'; END IF;
+  PERFORM set_config('request.jwt.claims',admin_claims::text,true);
+  BEGIN PERFORM public.staff_admin_resolve_commission_payout(attempt1,'paid',payout_ref,paid_date,'QA maker paid after approval',true); RAISE EXCEPTION 'Maker marked authorized reservation paid'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN PERFORM public.staff_admin_resolve_commission_payout(attempt1,'failed',NULL,NULL,'QA maker failed after approval',true); RAISE EXCEPTION 'Maker closed authorized reservation'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  PERFORM set_config('request.jwt.claims',checker_claims::text,true);
   BEGIN PERFORM public.staff_admin_resolve_commission_payout(attempt1,'paid',payout_ref,paid_date,'QA bank receipt',false); RAISE EXCEPTION 'Unattested payment permitted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
   IF NOT public.staff_admin_resolve_commission_payout(attempt1,'paid',payout_ref,paid_date,'QA bank receipt',true) OR
      public.staff_admin_resolve_commission_payout(attempt1,'paid',lower(payout_ref),paid_date,'QA bank receipt',true)
   THEN RAISE EXCEPTION 'Payment resolution replay failed'; END IF;
   BEGIN PERFORM public.staff_admin_resolve_commission_payout(attempt1,'failed',NULL,NULL,'QA changed outcome',true); RAISE EXCEPTION 'Paid outcome rewritten'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  IF (public.staff_finance_commission_payout_queue()->>'total')::int<>0 THEN RAISE EXCEPTION 'Resolved attempt remains in queue'; END IF;
+  PERFORM set_config('request.jwt.claims',admin_claims::text,true);
   PERFORM public.staff_admin_reserve_commission_payout(staff,month_start,'mpesa',jsonb_build_object(first_earning::text,1000),attempt2,'QA second');
+  PERFORM set_config('request.jwt.claims',checker_claims::text,true);
+  PERFORM public.staff_finance_authorize_commission_payout(attempt2,'QA independent second approval',true);
   BEGIN PERFORM public.staff_admin_resolve_commission_payout(attempt2,'paid',' '||lower(payout_ref)||' ',paid_date,'QA duplicate reference',true); RAISE EXCEPTION 'Duplicate payment reference permitted'; EXCEPTION WHEN unique_violation THEN NULL; END;
   IF NOT public.staff_admin_resolve_commission_payout(attempt2,'failed',NULL,NULL,'QA verified failed, no money sent',true) THEN RAISE EXCEPTION 'Failure not recorded'; END IF;
+  PERFORM set_config('request.jwt.claims',admin_claims::text,true);
   ledger:=public.staff_admin_commission_ledger(staff);
   IF (ledger->'summary'->>'reservedMinor')::bigint<>0 OR (ledger->'summary'->>'paidMinor')::bigint<>6000 OR (ledger->'summary'->>'payableMinor')::bigint<>339000
     OR (SELECT count(*) FROM staff_acquisition.payout_batches WHERE staff_id=staff)<>1 THEN RAISE EXCEPTION 'Partial payout or monthly grouping incorrect'; END IF;
@@ -215,6 +258,13 @@ BEGIN
   IF (ledger->>'total')::int<>2 OR EXISTS(SELECT FROM jsonb_array_elements(ledger->'entries') x WHERE x->>'resolution_evidence' IS NOT NULL OR x->>'reservation_reason' IS NOT NULL) THEN RAISE EXCEPTION 'Payout history or privacy failed'; END IF;
   PERFORM set_config('request.jwt.claims',admin_claims::text,true);
   PERFORM public.staff_admin_reserve_commission_payout(staff,month_start,'mpesa',jsonb_build_object(driver_earning::text,2000),attempt3,'QA in flight');
+  PERFORM set_config('request.jwt.claims',checker_claims::text,true);
+  UPDATE public.marketplace_payments SET status='REFUNDED' WHERE id=first_market_payment;
+  BEGIN PERFORM public.staff_finance_authorize_commission_payout(attempt3,'QA changed evidence',true); RAISE EXCEPTION 'Held payout authorized'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  IF EXISTS(SELECT FROM staff_acquisition.payout_authorizations WHERE attempt_id=attempt3) THEN RAISE EXCEPTION 'Held authorization persisted'; END IF;
+  UPDATE public.marketplace_payments SET status='SUCCEEDED' WHERE id=first_market_payment;
+  PERFORM public.staff_finance_authorize_commission_payout(attempt3,'QA independent third approval',true);
+  PERFORM set_config('request.jwt.claims',admin_claims::text,true);
 
   -- A changed provider reference must hold earnings even if the payment still qualifies structurally.
   UPDATE public.payments SET paystack_reference='qa-changed-reference' WHERE id=pay1;
@@ -233,7 +283,9 @@ BEGIN
   ledger:=public.staff_admin_commission_ledger(staff);
   IF (ledger->'summary'->>'heldMinor')::bigint<>315000 OR (ledger->'summary'->>'approvedMinor')::bigint<>30000 THEN RAISE EXCEPTION 'Refund hold incorrect: %',ledger->'summary'; END IF;
   IF EXISTS(SELECT FROM jsonb_array_elements(public.staff_admin_commission_payouts(staff)->'entries') x WHERE x->>'id'=attempt3::text AND (x->>'eligible_now')::boolean) THEN RAISE EXCEPTION 'In-flight payout still shown eligible after refund'; END IF;
+  PERFORM set_config('request.jwt.claims',checker_claims::text,true);
   IF NOT public.staff_admin_resolve_commission_payout(attempt3,'paid','QA-'||gen_random_uuid(),paid_date,'QA confirmed in-flight transfer',true) THEN RAISE EXCEPTION 'Confirmed in-flight transfer not recorded'; END IF;
+  PERFORM set_config('request.jwt.claims',admin_claims::text,true);
   IF (public.staff_admin_commission_ledger(staff)->'summary'->>'paidReviewMinor')::bigint<>8000 THEN RAISE EXCEPTION 'Paid review amount incorrect'; END IF;
   IF NOT public.staff_admin_reverse_commission_earning(first_earning,'QA confirmed refund') OR
     public.staff_admin_reverse_commission_earning(first_earning,'QA duplicate reversal') THEN RAISE EXCEPTION 'Reversal not idempotent'; END IF;
@@ -285,8 +337,11 @@ BEGIN
   BEGIN PERFORM public.staff_admin_record_commission_recovery(staff,'bank','QA-'||gen_random_uuid(),paid_date,jsonb_build_object(first_earning::text,1),'QA receipt',true); RAISE EXCEPTION 'Over-recovery after settlement'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
   SELECT id INTO earning2 FROM staff_acquisition.commission_earnings WHERE subject_id=org2;
   PERFORM public.staff_admin_reserve_commission_payout(staff,month_start,'bank',jsonb_build_object(earning2::text,1000),attempt4,'QA post recovery');
+  PERFORM set_config('request.jwt.claims',checker_claims::text,true);
+  PERFORM public.staff_finance_authorize_commission_payout(attempt4,'QA independent fourth approval',true);
   BEGIN PERFORM public.staff_admin_resolve_commission_payout(attempt4,'paid',lower(rr1),paid_date,'QA reused incoming ref',true); RAISE EXCEPTION 'Recovery reference reused for payout'; EXCEPTION WHEN unique_violation THEN NULL; END;
   PERFORM public.staff_admin_resolve_commission_payout(attempt4,'failed',NULL,NULL,'QA no transfer',true);
+  PERFORM set_config('request.jwt.claims',admin_claims::text,true);
   stmt:=public.staff_admin_commission_statement(staff,month_start);
   IF stmt->>'openingMinor'<>'0' OR stmt->>'earnedMinor'<>'345000' OR stmt->>'reversedMinor'<>'65000' OR
     stmt->>'paidMinor'<>'8000' OR stmt->>'recoveredMinor'<>'8000' OR stmt->>'closingMinor'<>'280000' OR jsonb_array_length(stmt->'entries')<>13
