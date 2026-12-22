@@ -1,7 +1,7 @@
 name: Standalone refunds and disputes checks
 
 concurrency:
-  group: dairiq-shared-local-supabase-ci
+  group: dairiq-staff-refunds-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: false
 
 on:
