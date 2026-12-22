@@ -38,10 +38,12 @@ jobs:
         run: deno check supabase/functions/_shared/payment-provider-controls.ts supabase/functions/_shared/paystack-switch-recovery.ts supabase/functions/paystack-verify/index.ts
       - name: Staff invitation email Edge Function typecheck
         run: deno check supabase/functions/send-staff-invite/index.ts
+      - name: Veterinary M-Pesa callback regression
+        run: node --test tests/veterinary/mpesa-invoice.test.mjs
       - name: Staff authentication regression tests
         run: node --experimental-strip-types --test tests/staff/*.test.mjs
       - name: Staff sign-in lint
-        run: npx eslint app/staff/login app/signin/page.tsx lib/staff-session-identity.ts lib/staff-authenticator-qr.ts app/app/platform/staff components/staff
+        run: npx eslint app/staff/login app/signin/page.tsx lib/staff-session-identity.ts lib/staff-authenticator-qr.ts lib/staff-payouts.ts app/app/platform/staff components/staff
       - name: TypeScript typecheck
         run: npm run typecheck
       - name: ESLint on refund feature
