@@ -6,7 +6,7 @@ DO $fixture$
 DECLARE
   agent uuid:=gen_random_uuid(); sid uuid:=gen_random_uuid(); staff uuid:=gen_random_uuid();
   ref text:=upper(replace(gen_random_uuid()::text,'-','')); applicant uuid; farmer uuid; driver uuid; vet uuid; supplier uuid;
-  wrong uuid; no_ref uuid; revoked uuid; org uuid; extra_org uuid; item uuid; kind text; subject uuid; claims jsonb; output jsonb;
+  wrong uuid; no_ref uuid; revoked uuid; invited_driver uuid; placeholder uuid; org uuid; extra_org uuid; item uuid; kind text; subject uuid; claims jsonb; output jsonb;
 BEGIN
   IF has_table_privilege('authenticated','staff_acquisition.signup_referrals','SELECT')
     OR has_table_privilege('service_role','staff_acquisition.attributions','INSERT')
@@ -18,6 +18,7 @@ BEGIN
     VALUES(staff,agent,'DQ-'||left(ref,20),'QA referral','sales_agent','contract','active');
   INSERT INTO staff_acquisition.referral_codes(code,staff_id) VALUES(ref,staff);
   IF NOT public.staff_validate_referral(lower(ref)) OR public.staff_validate_referral('INVALID00') THEN RAISE EXCEPTION 'Validation failed'; END IF;
+  UPDATE public.marketplace_delivery_settings SET allow_self_registered_drivers=true WHERE id;
   FOREACH kind IN ARRAY ARRAY['farmer','driver','vet','supplier'] LOOP
     applicant:=gen_random_uuid();
     INSERT INTO auth.users(id,email,email_confirmed_at,raw_user_meta_data)
@@ -32,7 +33,7 @@ BEGIN
       IF EXISTS(SELECT FROM staff_acquisition.attributions WHERE subject_id=extra_org) THEN RAISE EXCEPTION 'Extra organisation double counted'; END IF;
     ELSIF kind='driver' THEN
       driver:=applicant;
-      INSERT INTO public.delivery_drivers(user_id,full_name,phone) VALUES(applicant,'QA Driver','+254700123456') RETURNING id INTO subject;
+      SELECT (public.register_as_driver('QA Driver','+254700123456',applicant||'@example.invalid')).id INTO subject;
     ELSIF kind='vet' THEN
       vet:=applicant;
       INSERT INTO public.veterinarian_profiles(user_id,full_name,registration_number,qualification) VALUES(applicant,'QA Vet',applicant::text,'QA') RETURNING id INTO subject;
@@ -45,6 +46,19 @@ BEGIN
     THEN RAISE EXCEPTION 'Missing attribution %',kind; END IF;
   END LOOP;
   IF (SELECT count(*) FROM staff_acquisition.attributions WHERE staff_id=staff)<>4 THEN RAISE EXCEPTION 'Unexpected attribution count'; END IF;
+  -- Exercise the real registration RPC: existing supplier invitation yields a replacement row.
+  invited_driver:=gen_random_uuid();
+  INSERT INTO public.delivery_drivers(user_id,full_name,phone,email,onboarding_route)
+    VALUES(NULL,'QA Existing Invite','+254700123457',invited_driver||'@example.invalid','SUPPLIER_INVITED') RETURNING id INTO placeholder;
+  INSERT INTO auth.users(id,email,email_confirmed_at,raw_user_meta_data)
+    VALUES(invited_driver,invited_driver||'@example.invalid',now(),jsonb_build_object('dairiq_staff_referral',jsonb_build_object('type','driver','code',ref)));
+  PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',invited_driver::text,'role','authenticated')::text,true);
+  SELECT (public.register_as_driver('QA Existing Invite','+254700123457',invited_driver||'@example.invalid')).id INTO item;
+  IF EXISTS(SELECT FROM public.delivery_drivers WHERE id=placeholder)
+    OR NOT EXISTS(SELECT FROM public.delivery_drivers WHERE id=item AND onboarding_route='SUPPLIER_INVITED')
+    OR EXISTS(SELECT FROM staff_acquisition.attributions WHERE subject_id=item)
+    OR NOT EXISTS(SELECT FROM staff_acquisition.signup_referrals WHERE auth_user_id=invited_driver AND excluded_at IS NOT NULL AND consumed_at IS NULL)
+  THEN RAISE EXCEPTION 'Supplier-invited driver claim incorrectly credited'; END IF;
   -- Updating metadata after creation cannot capture a code.
   no_ref:=gen_random_uuid();
   INSERT INTO auth.users(id,email,email_confirmed_at) VALUES(no_ref,no_ref||'@example.invalid',now());
@@ -79,6 +93,6 @@ BEGIN
   PERFORM set_config('request.jwt.claims','{}',true);
 END;
 $fixture$;
-$assertions$,'staff referral: all four onboarding subjects, once-only, immutable signup capture, ownership and revocation');
+$assertions$,'staff referral: four actual onboarding subjects, invitation claim exclusion, once-only signup capture, ownership and revocation');
 SELECT * FROM finish();
 ROLLBACK;
