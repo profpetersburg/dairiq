@@ -23,6 +23,8 @@ import { StaffSalesTargets } from '@/components/staff/sales-targets';
 import { StaffSalesPerformance } from '@/components/staff/sales-performance';
 import { CommissionLedger } from '@/components/staff/commission-ledger';
 import { CommissionPreview, type StaffCommissionPreview } from '@/components/staff/commission-preview';
+import { StaffSectionNavigation } from '@/components/staff/section-navigation';
+import { staffWorkspaceSections, type StaffSection } from '@/lib/staff-workspace-sections';
 
 type Gate =
   | { status: 'sign_in' | 'not_authorized' | 'reauthenticate' | 'mfa_required' }
@@ -35,6 +37,50 @@ const roleLabels: Record<string, string> = {
   sales_agent: 'Sales agent', sales_manager: 'Sales manager', regional_manager: 'Regional manager',
   finance: 'Finance', operations: 'Operations', support: 'Support', super_admin: 'Super Admin',
 };
+
+function StaffWorkspace({ staff, busy, refresh, signOut }: {
+  staff: Extract<Gate, { status: 'ready' }>['staff']; busy: boolean; refresh: () => Promise<void>; signOut: () => void;
+}) {
+  const sections = staffWorkspaceSections(staff.workspaceRole, Boolean(staff.referralCode || staff.acquisitionCounts));
+  const [selection, setSelection] = useState<StaffSection>(() => sections[0].id);
+  const active = sections.some(section => section.id === selection) ? selection : sections[0].id;
+  return <>
+    <header className="flex flex-wrap items-start justify-between gap-3">
+      <div><p className="text-lg font-semibold">Welcome, {staff.displayName}</p>
+        <p className="text-sm text-muted-foreground">{roleLabels[staff.workspaceRole] ?? 'Staff'} · {staff.staffCode}</p></div>
+      <Button variant="outline" disabled={busy} onClick={signOut}>Sign out</Button>
+    </header>
+    <StaffSectionNavigation sections={sections} active={active} onChange={setSelection} disabled={busy} />
+    <div className="min-w-0 space-y-4">
+      {active === 'operations' && staff.workspaceRole === 'operations' && <StaffOperationsWorkspace onUnauthorized={refresh} />}
+      {active === 'support' && staff.workspaceRole === 'support' && <StaffSupportWorkspace onUnauthorized={refresh} />}
+      {active === 'finance' && staff.workspaceRole === 'finance' && <><StaffPayoutProfileReview onUnauthorized={refresh}/><FinancePayoutQueue onUnauthorized={refresh}/></>}
+      {active === 'team' && ['sales_manager','regional_manager'].includes(staff.workspaceRole) && <StaffTeamReport regional={staff.workspaceRole === 'regional_manager'} onUnauthorized={refresh} />}
+      {active === 'crm' && ['sales_agent','sales_manager','regional_manager'].includes(staff.workspaceRole) && <StaffCRM onUnauthorized={refresh} />}
+      {active === 'performance' && <StaffSalesPerformance onUnauthorized={refresh} />}
+      {active === 'targets' && <StaffSalesTargets onUnauthorized={refresh} />}
+      {active === 'referrals' && <>
+        {staff.referralCode && <StaffReferralShare key={staff.referralCode} referral={staff.referralCode} disabled={busy} />}
+        {staff.acquisitionCounts && <section className="space-y-2 rounded-xl border p-4">
+          <h2 className="font-semibold">Lifetime referrals</h2>
+          <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {Object.entries({farmer:'Farm organisations',driver:'Drivers',vet:'Veterinarians',supplier:'Suppliers'}).map(([kind,label]) =>
+              <div key={kind} className="rounded-lg border p-3"><dt className="text-sm text-muted-foreground">{label}</dt><dd className="text-xl font-semibold">{staff.acquisitionCounts?.[kind] ?? 0}</dd></div>)}
+          </dl>
+          <p className="text-xs text-muted-foreground">All attributed profiles, not qualified acquisitions or payable earnings.</p>
+        </section>}
+      </>}
+      {active === 'earnings' && <>
+        <CommissionLedger snapshotCount={staff.commissionPreview?.snapshotCount} onUnauthorized={refresh} />
+        <details className="rounded-xl border p-3">
+          <summary className="cursor-pointer font-medium">Qualification estimates and review snapshots (not payable)</summary>
+          <div className="mt-3">{staff.commissionPreview ? <CommissionPreview preview={staff.commissionPreview} onRefresh={() => void refresh()} busy={busy} /> : <p className="text-sm text-muted-foreground">Commission preview unavailable. <button className="underline" onClick={() => void refresh()}>Retry</button></p>}</div>
+        </details>
+      </>}
+      {active === 'account' && <><StaffPayoutProfiles onUnauthorized={refresh}/><StaffPasskeySettings staffCode={staff.staffCode} disabled={busy}/></>}
+    </div>
+  </>;
+}
 
 export function StaffSignIn() {
   const [gate, setGate] = useState<Gate>({ status: 'sign_in' });
@@ -310,35 +356,11 @@ export function StaffSignIn() {
   });
 
   return (
-    <main className="mx-auto flex min-h-[85dvh] max-w-md flex-col justify-center gap-5 px-5 py-10">
+    <main className={'mx-auto flex min-h-[85dvh] flex-col gap-5 px-4 py-6 sm:px-6 '+(gate.status === 'ready' ? 'max-w-6xl' : 'max-w-md justify-center py-10')}>
       <h1 className="text-3xl font-semibold">DairiQ Staff</h1>
-      <p className="text-sm text-muted-foreground">Staff access is by invitation from the DairiQ Super Admin only.</p>
+      {gate.status !== 'ready' && <p className="text-sm text-muted-foreground">Staff access is by invitation from the DairiQ Super Admin only.</p>}
       {!isStaging ? <p>Staff sign-in is not available here.</p> : loading ? <p role="status">Checking staff access…</p> :
-        gate.status === 'ready' ? <>
-          <p>Welcome, {gate.staff.displayName}.</p>
-          <p>{roleLabels[gate.staff.workspaceRole] ?? 'Staff'} · {gate.staff.staffCode}</p>
-          {gate.staff.workspaceRole==='operations'&&<StaffOperationsWorkspace key={gate.staff.staffCode} onUnauthorized={refresh} />}
-          {gate.staff.workspaceRole==='support'&&<StaffSupportWorkspace key={gate.staff.staffCode} onUnauthorized={refresh} />}
-          {gate.staff.referralCode && <StaffReferralShare key={gate.staff.referralCode} referral={gate.staff.referralCode} disabled={busy} />}
-          {gate.staff.acquisitionCounts && <section className="space-y-3 rounded-xl border p-4">
-            <h2 className="font-semibold">All-time referred accounts</h2>
-            <div className="grid grid-cols-2 gap-3">
-              {Object.entries({farmer:'Farm organisations',driver:'Drivers',vet:'Veterinarians',supplier:'Suppliers'}).map(([key,label]) =>
-                <div key={key} className="rounded-lg border p-3"><p className="text-2xl font-semibold">{gate.staff.acquisitionCounts?.[key] ?? 0}</p><p className="text-sm text-muted-foreground">{label}</p></div>)}
-            </div>
-            <p className="text-xs text-muted-foreground">These are referred profiles, not commercial activations or earned commissions.</p>
-          </section>}
-          {['sales_manager','regional_manager'].includes(gate.staff.workspaceRole) && <StaffTeamReport key={gate.staff.staffCode} regional={gate.staff.workspaceRole === 'regional_manager'} onUnauthorized={refresh} />}
-          {['sales_agent','sales_manager','regional_manager'].includes(gate.staff.workspaceRole) && <StaffCRM key={gate.staff.staffCode} onUnauthorized={refresh} />}
-          <StaffSalesPerformance onUnauthorized={refresh} />
-          <StaffSalesTargets onUnauthorized={refresh} />
-          <StaffPayoutProfiles key={'destination:'+gate.staff.staffCode} onUnauthorized={refresh}/>
-          <StaffPasskeySettings key={'passkey:'+gate.staff.staffCode} staffCode={gate.staff.staffCode} disabled={busy}/>
-          {gate.staff.workspaceRole==='finance'&&<><StaffPayoutProfileReview onUnauthorized={refresh}/><FinancePayoutQueue onUnauthorized={refresh}/></>}
-          <CommissionLedger snapshotCount={gate.staff.commissionPreview?.snapshotCount} onUnauthorized={refresh} />
-          {gate.staff.commissionPreview ? <CommissionPreview preview={gate.staff.commissionPreview} onRefresh={() => void refresh()} busy={busy} /> : <p className="text-sm text-muted-foreground">Commission preview unavailable. <button className="underline" onClick={() => void refresh()}>Retry</button></p>}
-          <Button variant="outline" disabled={busy} onClick={() => void signOut()}>Sign out</Button>
-        </> : gate.status === 'not_authorized' ? <>
+        gate.status === 'ready' ? <StaffWorkspace key={gate.staff.staffCode+':'+gate.staff.workspaceRole} staff={gate.staff} busy={busy} refresh={refresh} signOut={() => void signOut()} /> : gate.status === 'not_authorized' ? <>
           <h2 className="font-semibold">Accept your staff invitation</h2>
           <p>Enter the code from your invitation email. If you have not received an invitation, contact your DairiQ administrator.</p>
           <form className="space-y-3" onSubmit={claimInvitation}>
@@ -375,7 +397,7 @@ export function StaffSignIn() {
         </form>}
       {notice && <p role="status" className="text-sm">{notice}</p>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      <Link href="/signin" className="text-sm underline">Back to regular sign-in</Link>
+      {gate.status !== 'ready' && <Link href="/signin" className="text-sm underline">Back to regular sign-in</Link>}
     </main>
   );
 }

@@ -93,7 +93,7 @@ export function StaffOperationsWorkspace({admin=false,onUnauthorized}:{admin?:bo
     {queue&&<div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{Object.entries(states).map(([key,label])=><button key={key} type="button" aria-pressed={state===key} onClick={()=>{filter();setState(state===key?'':key);}} className={'rounded-lg border p-2.5 text-left '+(state===key?'border-primary bg-primary/10':'')}><span className="block text-xs text-muted-foreground">{label}</span><span className="text-xl font-semibold">{queue.summary[key]??0}</span></button>)}</div>}
     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2"><select className={selectClass} aria-label="Exception category" value={kind} onChange={e=>{filter();setKind(e.target.value);}}>
       <option value="">All categories</option>{Object.entries(categories).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select>
-      <select className={selectClass} aria-label="Triage status" value={state} onChange={e=>{filter();setState(e.target.value);}}><option value="">All review states</option>{Object.entries(states).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></div>
+      <Button size="sm" variant="outline" aria-pressed={!state} onClick={()=>{filter();setState('');}}>All review states</Button></div>
     {loading&&<p role="status" className="text-sm text-muted-foreground">Loading operational exceptions…</p>}
     {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
     {queue&&<>
