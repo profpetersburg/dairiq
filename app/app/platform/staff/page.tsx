@@ -17,6 +17,7 @@ import { StaffCRM } from '@/components/staff/crm';
 import { StaffTeamAssignment } from '@/components/staff/team-assignment';
 import { StaffSalesTargets } from '@/components/staff/sales-targets';
 import { StaffSalesPerformance } from '@/components/staff/sales-performance';
+import { StaffPayoutProfileReview } from '@/components/staff/payout-profiles';
 import { CommissionLedger } from '@/components/staff/commission-ledger';
 import { CommissionRuleEditor } from '@/components/staff/commission-rule-editor';
 import { CommissionPreview, type StaffCommissionPreview } from '@/components/staff/commission-preview';
@@ -406,6 +407,7 @@ function StaffAdminDirectory() {
       {review && <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">{review.staff.display_name} · {review.staff.staff_code}</h2><Button variant="ghost" disabled={busy} onClick={() => setReview(null)}>Close</Button></div>
         <CommissionPreview preview={review.preview} onRefresh={() => openReview(review.staff)} onCapture={captureReview} busy={busy} />
+        <StaffPayoutProfileReview key={'destination:'+review.staff.id} staffId={review.staff.id} onUnauthorized={refresh} />
         <CommissionLedger key={review.staff.id} staffId={review.staff.id} snapshotCount={review.preview.snapshotCount} onUnauthorized={refresh} />
       </div>}
       {confirmStaff && <section role="alertdialog" aria-label="Confirm staff deactivation" className="space-y-3 rounded-xl border border-destructive p-4">
