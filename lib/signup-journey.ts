@@ -45,8 +45,10 @@ export function parseFarmSignupDraft(value: unknown): FarmSignupDraft | null {
 // are deliberately reviewable and explicit submission is required, even when full.
 export function farmDraftFromMetadata(metadata: unknown, id: string): FarmSignupDraft | null {
   if (!metadata || typeof metadata !== 'object') return null;
-  const x=metadata as Record<string,unknown>;
-  const existing=parseFarmSignupDraft(x.dairiq_farm_setup);
+  const original=metadata as Record<string,unknown>;
+  const nested=original.dairiq_farm_setup && typeof original.dairiq_farm_setup==='object' ? original.dairiq_farm_setup as Record<string,unknown> : {};
+  const x={...original, ...(typeof nested.name==='string'?{farm_name:nested.name}:{}), ...(typeof nested.county==='string'?{farm_county:nested.county}:{}), ...(typeof nested.town==='string'?{farm_town:nested.town}:{}), ...(typeof nested.location==='string'?{farm_location:nested.location}:{})};
+  const existing=parseFarmSignupDraft(original.dairiq_farm_setup);
   if(existing)return existing;
   if(!uuidV4.test(id))return null;
   const field=(keys:string[],max:number)=>{for(const key of keys){const v=x[key];if(typeof v==='string'&&v.trim()&&v.trim().length<=max)return v.trim()}return ''};

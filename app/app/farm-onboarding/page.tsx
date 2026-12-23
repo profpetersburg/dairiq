@@ -31,7 +31,7 @@ export default function FarmOnboarding(){
  const draft=initial.draft;
  const initialCounty=KENYA_COUNTIES.find(v=>v.toLowerCase()===draft?.county.toLowerCase())??'';
  const initialTown=townsForCounty(initialCounty).find(v=>v.toLowerCase()===draft?.town.toLowerCase())??'';
- const [fields,setFields]=useState<Fields>({name:draft?.name??'',county:initialCounty,town:initialTown,location:draft?.location??(draft?.town&&!initialTown?draft.town:'')});
+ const [fields,setFields]=useState<Fields>({name:draft?.name??'',county:initialCounty,town:initialTown,location:draft?.location??[draft?.county&&!initialCounty?draft.county:'',draft?.town&&!initialTown?draft.town:''].filter(Boolean).join(', ')});
  const fieldsRef=useRef(fields),id=useRef(draft?.id??'');
  const attempted=useRef(false),locked=useRef(false),dirty=useRef(Boolean(draft&&farmDraftFingerprint(draft)!==farmDraftFingerprint(initial.remote)));
  const lastSaved=useRef(farmDraftFingerprint(initial.remote)),queue=useRef<Promise<void>>(Promise.resolve()),timer=useRef<ReturnType<typeof setTimeout>|null>(null);

@@ -18,6 +18,7 @@ test('partial drafts preserve exact details and do not create a farm automatical
 test('recover definite legacy farmer fields, never infer a farm name from a generic personal name',()=>{
  assert.deepEqual(farmDraftFromMetadata({farmName:'Example Farm',farmCounty:'Uasin Gishu',farmTown:'Eldoret',farm_location:'Hill Road'},id),{id,name:'Example Farm',county:'Uasin Gishu',town:'Eldoret',location:'Hill Road',resumeOnly:true});
  assert.equal(farmDraftFromMetadata({name:'Personal Name',dairiq_signup_intent:'farmer'},id),null);
+ assert.deepEqual(farmDraftFromMetadata({dairiq_farm_setup:{name:'Legacy farm',county:'Uasin Gishu'}},id),{id,name:'Legacy farm',county:'Uasin Gishu',town:'',resumeOnly:true});
  const partial={id,name:'Saved farm',county:'',town:'',resumeOnly:true};
  assert.deepEqual(farmDraftFromMetadata({dairiq_farm_setup:partial,farmName:'Old name'},id),partial);
 });
