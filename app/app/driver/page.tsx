@@ -9,6 +9,7 @@ import { supabase } from '@/lib/supabase';
 import { driverRespondToAssignment,updateDriverProfile,formatMoney,type DriverQueueItem } from '@/lib/marketplace';
 import { useDriverData,clearDriverCache } from '@/components/driver/use-driver-data';
 import { useDriverLocation } from '@/components/driver/use-driver-location';
+import Link from 'next/link';
 import { LogoMark } from '@/components/brand/logo';
 import { DriverPendingTour } from '@/components/driver/pending-tour';
 import { DriverRegistration } from '@/components/driver/registration';
@@ -110,6 +111,7 @@ export default function DriverPortalPage(){
     <ol className="mb-5 grid grid-cols-3 gap-2 text-center text-xs sm:text-sm" aria-label={language==='sw'?'Hatua za usajili':'Registration steps'}>
       {(language==='sw'?['Akaunti','Taarifa za dereva','Uthibitishaji']:['Account','Driver details','Verification']).map((label,i)=><li key={label} aria-current={i===1?'step':undefined} className={'rounded-xl border px-2 py-3 '+(i===1?'border-primary bg-primary/10 font-semibold text-primary':'text-muted-foreground')}>{i+1}. {label}</li>)}
     </ol>
+    <div className="mb-3 flex justify-end"><Link className="text-sm font-semibold text-primary underline" href="/app/resume-onboarding">{language==='sw'?'Chagua aina nyingine ya akaunti':'Choose a different account type'}</Link></div>
     <div hidden={profileView==='account'}><DriverRegistration load={load} online={online}/></div>
     {profileView==='account'&&<div className="mx-auto max-w-2xl space-y-4"><h1 className="font-display text-xl font-bold">{t('mp.drv.ui.accountSettings')}</h1><AccountSecuritySettings driverStyle onSignOut={recover}/></div>}
   </main>
