@@ -5,11 +5,13 @@ import { LogoMark } from '@/components/brand/logo';
 import { Button } from '@/components/ui/button';
 import { LanguageSwitcher } from '@/components/app/language-switcher';
 import { SupportChatWidget } from '@/components/support/support-chat-widget';
+import { useFarm } from '@/lib/farm-context';
 import { useAuth } from '@/lib/auth-context';
 import { usePreferences } from '@/lib/preferences-context';
 
 export function OnboardingShell({ role, approved=false, children }: {role:'supplier'|'veterinarian'|'farmer'; approved?:boolean; children:React.ReactNode}) {
- const { signOut }=useAuth(); const { language,t }=usePreferences(); const pathname=usePathname(); const sw=language==='sw';
+ const { signOut }=useAuth(); const {farm,farms,isOrgOwner,isSupplier,isVeterinarian,hasDriverProfile,isPlatformAdmin}=useFarm();
+ const canChooseRole=!farm&&!farms.length&&!isOrgOwner&&!isSupplier&&!isVeterinarian&&!hasDriverProfile&&!isPlatformAdmin; const { language,t }=usePreferences(); const pathname=usePathname(); const sw=language==='sw';
  const root=role==='supplier'?'/app/supplier':role==='veterinarian'?'/app/vet':'/app/farm-onboarding';
  const title=role==='supplier'?(sw?'Kuwa msambazaji':'Become a supplier'):role==='veterinarian'?(sw?'Kuwa daktari wa mifugo':'Become a veterinarian'):(sw?'Sanidi shamba lako':'Set up your farm');
  return <div className="min-h-screen bg-background"><header className="sticky top-0 z-30 border-b bg-card/95 backdrop-blur-md">
@@ -19,6 +21,7 @@ export function OnboardingShell({ role, approved=false, children }: {role:'suppl
     {role!=='farmer'&&<><Button asChild variant={pathname===root+'/onboarding'?'default':'outline'} className="min-h-touch rounded-full"><Link href={root+'/onboarding'}>{sw?'Ombi':'Application'}</Link></Button>
     <Button asChild variant={pathname===root+'/settings'?'default':'outline'} className="min-h-touch rounded-full"><Link href={root+'/settings'}>{sw?'Mipangilio':'Settings'}</Link></Button>
     {approved&&<Button asChild variant="ghost" className="min-h-touch rounded-full"><Link href={root}>{sw?'Dashibodi':'Workspace'}</Link></Button>}</>}
+    {canChooseRole&&<Button asChild variant="ghost" className="min-h-touch rounded-full"><Link href="/app/resume-onboarding">{sw?'Badilisha aina ya akaunti':'Change account type'}</Link></Button>}
     <LanguageSwitcher/><Button variant="ghost" className="min-h-touch rounded-full" onClick={()=>void signOut().then(()=>window.location.assign('/signin?intent='+role))}>{t('shell.signOut')}</Button>
    </nav>
   </div></header><main className="mx-auto max-w-5xl px-4 py-5 sm:px-6">{children}</main><SupportChatWidget/></div>;

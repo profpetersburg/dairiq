@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   Loader2, AlertTriangle, Check, Upload, FileText, Trash2, Building2, User,
@@ -18,6 +18,7 @@ import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth-context';
 import { usePreferences } from '@/lib/preferences-context';
+import { supplierResumeStep } from '@/lib/signup-journey';
 import { useFarm } from '@/lib/farm-context';
 import { PartnerPendingGuide } from '@/components/app/partner-pending-guide';
 import { useSupplier } from '@/lib/use-supplier';
@@ -108,6 +109,7 @@ export default function SupplierOnboardingPage() {
   const { refreshFarms } = useFarm();
 
   const [step, setStep] = useState(0);
+  const resumeKey = useRef<string|null>(null);
   const [details, setDetails] = useState<DetailsForm>(EMPTY_DETAILS);
   const [payout, setPayout] = useState<PayoutForm>(EMPTY_PAYOUT);
   const [documents, setDocuments] = useState<KycDocument[]>([]);
@@ -143,15 +145,25 @@ export default function SupplierOnboardingPage() {
 
   useEffect(() => {
     if (!supplier) return;
+    let alive=true;
+    const key=supplier.id+':'+supplier.status;
     Promise.all([fetchKycDocuments(supplier.id), fetchPayoutAccounts(supplier.id)])
       .then(([docs, accts]) => {
-        setDocuments(docs);
-        setAccounts(accts);
+        if(!alive)return;
+        setDocuments(docs);setAccounts(accts);
+        if(resumeKey.current!==key){
+          resumeKey.current=key;
+          const detailsSaved=Boolean(supplier.legal_name?.trim()&&supplier.country?.trim()&&supplier.location_lat!=null&&supplier.location_lng!=null
+            &&(supplier.country.trim().toLowerCase()!=='kenya'||(supplier.county&&supplier.town))
+            &&(supplier.supplier_type!=='BUSINESS'||(supplier.registration_number&&supplier.tax_pin)));
+          setStep(supplierResumeStep(supplier.status,detailsSaved,docs.some(d=>d.status!=='REJECTED'),accts.some(a=>a.status!=='REJECTED')));
+        }
       })
       .catch(() => {
-        setDocuments([]);
-        setAccounts([]);
+        if(!alive)return;setDocuments([]);setAccounts([]);
+        setError('Could not load saved verification details. Refresh to continue safely.');
       });
+    return()=>{alive=false};
   }, [supplier]);
 
   useEffect(()=>{if(supplier?.status==='PENDING_VERIFICATION')setStep(3)},[supplier?.status]);
