@@ -1,8 +1,10 @@
 /** Shared, side-effect-free vet workspace rules. */
-export function vetLandingRedirect(pathname: string, vetOnly: boolean, onboardingIncomplete: boolean): string | null {
-  if (!vetOnly || pathname === '/app/verify-2fa' || pathname === '/app/vet'
-    || pathname.startsWith('/app/vet/') || pathname === '/app/settings'
-    || pathname.startsWith('/app/help') || pathname.startsWith('/app/contact')) return null;
+export function vetLandingRedirect(pathname: string, vetOnly: boolean, onboardingIncomplete: boolean, hash = ''): string | null {
+  if (!vetOnly || pathname === '/app/verify-2fa') return null;
+  if (pathname === '/app/settings' && hash === '#vet-profile') return '/app/vet/onboarding';
+  if (pathname === '/app/settings' || pathname.startsWith('/app/settings/')) return '/app/vet/settings';
+  if (pathname === '/app/vet/onboarding' || pathname === '/app/vet/settings') return null;
+  if (!onboardingIncomplete && (pathname === '/app/vet' || pathname.startsWith('/app/vet/'))) return null;
   return onboardingIncomplete ? '/app/vet/onboarding' : '/app/vet';
 }
 

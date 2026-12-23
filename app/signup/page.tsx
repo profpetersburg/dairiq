@@ -20,6 +20,8 @@ import { KENYA_COUNTIES, townsForCounty } from '@/lib/kenya-locations';
 const staffReferralsEnabled = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, '') ===
   'https://qggzkwovufvxcqyuxzla.supabase.co';
 
+import { signupDestination, type SignupIntent } from '@/lib/signup-journey';
+
 export default function SignUpPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -28,6 +30,7 @@ export default function SignUpPage() {
   const [farmTown, setFarmTown] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [confirmEmail, setConfirmEmail] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [inviteStatus, setInviteStatus] = useState<string | null>(null);
   const router = useRouter();
@@ -44,33 +47,23 @@ export default function SignUpPage() {
       ? (intentParam as 'supplier' | 'driver' | 'veterinarian')
       : null;
 
-  // Invitations take priority. Explicit driver signup never enters a farm plan screen.
-  // Other signup routes keep the existing plan and role precedence.
-  const afterSignupPath = inviteToken
-    ? '/app/dashboard'
-    : intent === 'driver'
-      ? '/app/driver'
-      : planId
-        ? `/app/settings?plan=${encodeURIComponent(planId)}${cycleParam ? `&cycle=${cycleParam}` : ''}`
-      : intent === 'supplier'
-        ? '/app/supplier/onboarding'
-        : intent === 'veterinarian'
-            ? '/app/vet/onboarding'
-            : '/app/dashboard';
+  // Store the intended workspace and farm recovery draft before email confirmation.
+  const signupRole: SignupIntent = intent ?? 'farmer';
+  const afterSignupPath = inviteToken ? '/app/dashboard' : signupDestination(signupRole);
 
   useEffect(() => {
     if (user && workspace === 'staff') {
       router.replace('/staff/login');
       return;
     }
-    if (user && workspace === 'public') {
+    if (user && workspace === 'public' && !loading) {
       if (inviteToken) {
         acceptInvitation(inviteToken);
       } else {
         router.push(afterSignupPath);
       }
     }
-  }, [user, router, inviteToken, afterSignupPath, workspace]);
+  }, [user, router, inviteToken, afterSignupPath, workspace, loading]);
 
   const acceptInvitation = async (token: string) => {
     setInviteStatus('Accepting your invitation...');
@@ -125,7 +118,7 @@ export default function SignUpPage() {
     }
 
     // Normal signup — create account + org + farm
-    if (!intent && (!farmName.trim() || !farmCounty || !farmTown)) {
+    if (!intent && (!farmName.trim() || farmName.trim().length > 200 || !farmCounty || !townsForCounty(farmCounty).includes(farmTown))) {
       setError('Please enter your farm name and select its county and town.');
       setLoading(false);
       return;
@@ -133,8 +126,13 @@ export default function SignUpPage() {
     // The code is an untrusted acquisition input, never an authorization claim.
     // Only the server's initial auth.users insert captures it; later metadata edits cannot.
     const code = staffReferralsEnabled ? referral.trim().toUpperCase() : '';
-    let signupOptions: { data: { dairiq_signup_intent?: 'driver'; dairiq_staff_referral?: { code: string; type: string } } } | undefined =
-      intent === 'driver' ? { data: { dairiq_signup_intent: 'driver' } } : undefined;
+    let signupOptions: { data: Record<string, unknown> } = { data: {
+      dairiq_signup_intent: signupRole,
+      ...(signupRole === 'farmer' ? { dairiq_farm_setup: {
+        id: crypto.randomUUID(), name: farmName.trim(), county: farmCounty, town: farmTown,
+        ...(planId ? {plan: planId} : {}), ...(cycleParam ? {cycle: cycleParam} : {}),
+      } } : {}),
+    } };
     if (code) {
       try {
         const result = await supabase.rpc('staff_validate_referral', { p_code: code });
@@ -165,47 +163,11 @@ export default function SignUpPage() {
       if (welcomeError) console.error('Welcome email could not be queued:', welcomeError);
     }
 
-    // Suppliers and drivers do not belong to a farm, so they get no organisation or
-    // farm scaffolding — their onboarding screens collect business/vehicle details.
-    if (data.user && farmName && !intent) {
-      const { data: orgData, error: orgError } = await supabase
-        .from('organisations')
-        .insert({ name: farmName.trim() + ' Organisation', owner_user_id: data.user.id })
-        .select('id')
-        .single();
-
-      if (orgError) {
-        setError('Account created but organisation setup failed. You can complete setup later.');
-        setLoading(false);
-        return;
-      }
-
-      const { error: farmError } = await supabase
-        .from('farms')
-        .insert({ name: farmName.trim(), location: farmTown, country: 'Kenya', county: farmCounty, town: farmTown, currency: 'KES', user_id: data.user.id, org_id: orgData.id });
-      if (farmError) {
-        setError('Account created but farm setup failed. You can add your farm later.');
-      }
-    }
-
-    // A vet account is only recognised as such once a veterinarian profile row
-    // exists — create the draft row up front so onboarding can collect the
-    // professional details into it.
-    if (data.user && intent === 'veterinarian') {
-      const { error: vetError } = await supabase.from('veterinarian_profiles').insert({
-        user_id: data.user.id,
-        full_name: '',
-        registration_number: '',
-        qualification: '',
-      });
-      if (vetError) {
-        setError('Account created but vet profile setup failed. Contact support to continue.');
-        setLoading(false);
-        return;
-      }
-    }
-
-    router.push(afterSignupPath);
+    // No browser writes to farm, organisation or vet profile are attempted before
+    // a real session. The authenticated onboarding route resumes using saved data.
+    setLoading(false);
+    if (!data.session) { setConfirmEmail(true); return; }
+    router.replace(afterSignupPath);
   };
 
   return (
@@ -216,6 +178,7 @@ export default function SignUpPage() {
           <Logo />
         </Link>
 
+        {confirmEmail && <Card className="mb-4 border-primary/30 bg-primary/5"><CardContent className="space-y-2 p-4"><p className="font-semibold">Check your email to confirm your account.</p><p className="text-sm">After confirming, sign in to continue. Your signup details are saved.</p><Link className="text-sm font-semibold text-primary underline" href={'/signin?intent='+signupRole}>Continue to sign-in</Link></CardContent></Card>}
         {inviteToken && (
           <Card className="mb-4 border-primary/30 bg-primary/5">
             <CardContent className="pt-4 pb-4">
@@ -281,7 +244,7 @@ export default function SignUpPage() {
           </CardHeader>
           <CardContent>
             {user && (workspace === 'error' || workspace === 'sign_in') && <p role="alert" className="mb-4 text-sm text-destructive">Could not verify your workspace. Refresh the page or sign in again.</p>}
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form onSubmit={handleSubmit} className="space-y-4" hidden={confirmEmail}>
               {staffReferralsEnabled && !inviteToken && !planId && intent !== 'driver' && referral.trim() && (
                 <div className="space-y-2">
                   <Label htmlFor="referral-account-type">Register as</Label>
@@ -431,13 +394,7 @@ export default function SignUpPage() {
             <p className="mt-6 text-center text-sm text-muted-foreground">
               Already have an account?{' '}
               <Link
-                href={
-                  inviteToken
-                    ? `/signin?invite=${inviteToken}`
-                    : intent
-                      ? `/signin?intent=${intent}`
-                      : '/signin'
-                }
+                href={inviteToken ? `/signin?invite=${inviteToken}` : `/signin?intent=${signupRole}`}
                 className="font-medium text-primary hover:underline"
               >
                 Sign in

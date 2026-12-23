@@ -168,6 +168,7 @@ export const navGroups: NavGroup[] = [
         labelKey: 'nav.supplierKyc',
         icon: BadgeCheck,
         descriptionKey: 'desc.supplierKyc',
+        supplierOnly: true,
         hideForVet: true,
       },
       {

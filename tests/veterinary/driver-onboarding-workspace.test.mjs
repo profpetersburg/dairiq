@@ -28,5 +28,5 @@ test('only submitted pending driver sees the new tour; no generic shell or job t
   assert.ok(page.indexOf('if(!driver)return')<page.indexOf('<DriverPendingTour'));
   assert.match(page,/\{verified&&<nav/);
   assert.match(profile,/\{verified&&<><section/);
-  assert.match(signup,/dairiq_signup_intent: 'driver'/);
+  assert.match(signup,/dairiq_signup_intent: signupRole/);
 });

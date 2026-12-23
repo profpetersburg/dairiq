@@ -11,6 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Logo } from '@/components/brand/logo';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth-context';
+import { signupIntent, signupDestination } from '@/lib/signup-journey';
 import { usePreferences } from '@/lib/preferences-context';
 
 export default function Verify2FAPage() {
@@ -137,7 +138,7 @@ export default function Verify2FAPage() {
       } else if (result.success) {
         sessionStorage.removeItem(`2fa_otp_sent_${userId}`);
         await refreshTwoFactorStatus();
-        router.push(searchParams.get('intent') === 'driver' ? '/app/driver' : '/app/dashboard');
+        router.push(signupDestination(signupIntent(searchParams.get('intent'))));
       } else {
         setError(t('verify2fa.verifyFailed'));
       }
@@ -176,7 +177,7 @@ export default function Verify2FAPage() {
       } else if (result.success) {
         sessionStorage.removeItem(`2fa_otp_sent_${userId}`);
         await refreshTwoFactorStatus();
-        router.push(searchParams.get('intent') === 'driver' ? '/app/driver' : '/app/dashboard');
+        router.push(signupDestination(signupIntent(searchParams.get('intent'))));
       } else {
         setRecoveryError(t('verify2fa.recoveryFailed'));
       }
