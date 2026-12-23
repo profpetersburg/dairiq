@@ -37,3 +37,32 @@ export function parseFarmSignupDraft(value: unknown): FarmSignupDraft | null {
 export function farmSignupDestination(draft: FarmSignupDraft | null) {
   return draft?.plan ? '/app/settings?plan=' + encodeURIComponent(draft.plan) + (draft.cycle ? '&cycle=' + draft.cycle : '') : '/app/dashboard';
 }
+
+// An account may be confirmed but have no persisted role row (older or interrupted signup).
+// This is a UI recovery decision only; it does not grant any workspace or permission.
+export function needsSignupRecovery(hasWorkspace: boolean, intent: SignupIntent | null, path: string) {
+  return !hasWorkspace && (!intent || path === '/app/resume-onboarding');
+}
+export function signupRoleHint(path: string): SignupIntent | null {
+  if (path === '/app/driver' || path.startsWith('/app/driver/')) return 'driver';
+  if (path === '/app/supplier' || path.startsWith('/app/supplier/')) return 'supplier';
+  if (path === '/app/vet' || path.startsWith('/app/vet/')) return 'veterinarian';
+  if (path === '/app/farm-onboarding') return 'farmer';
+  return null;
+}
+export function recoveryRedirect(path: string, needsRecovery: boolean): string | null {
+  if (!needsRecovery || path === '/app/resume-onboarding' || path === '/app/verify-2fa') return null;
+  const hinted = signupRoleHint(path);
+  return '/app/resume-onboarding' + (hinted ? '?intent=' + hinted : '');
+}
+// Resume only from durable data; any failed/unknown lookup must stay on the form.
+export function supplierResumeStep(status: string, detailsSaved: boolean, documentsSaved: boolean, payoutSaved: boolean): number {
+  if (status === 'PENDING_VERIFICATION' || status === 'APPROVED' || status === 'SUSPENDED') return 3;
+  if (status === 'REJECTED' || status === 'EXPIRED' || !detailsSaved) return 0;
+  return !documentsSaved ? 1 : !payoutSaved ? 2 : 3;
+}
+export function vetResumeStep(status: string, detailsSaved: boolean, documentsSaved: boolean): number {
+  if (status === 'PENDING' || status === 'UNDER_REVIEW' || status === 'APPROVED' || status === 'SUSPENDED' || status === 'DEACTIVATED') return 2;
+  if (status === 'REJECTED' || !detailsSaved) return 0;
+  return documentsSaved ? 2 : 1;
+}
