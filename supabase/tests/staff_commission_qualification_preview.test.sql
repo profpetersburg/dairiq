@@ -6,6 +6,7 @@ DO $fixture$
 DECLARE
   cohort_month date:=date_trunc('month',(now()-interval '2 days') AT TIME ZONE 'Africa/Nairobi')::date;
   targets jsonb; target_kind text; future_month date; report jsonb; expected_sales_count integer:=1; expected_sales_minor bigint:=200000; previous_sub uuid; previous_payment uuid:=gen_random_uuid(); other_org uuid:=gen_random_uuid(); previous_org uuid:=gen_random_uuid(); buyer3 uuid:=gen_random_uuid(); buyer4 uuid:=gen_random_uuid();
+  bank_profile uuid:=gen_random_uuid(); mpesa_profile uuid:=gen_random_uuid(); replacement uuid:=gen_random_uuid(); corrected uuid:=gen_random_uuid();
   checker uuid:=gen_random_uuid(); checker_sid uuid:=gen_random_uuid(); checker_staff uuid:=gen_random_uuid(); checker_claims jsonb; admin uuid:=gen_random_uuid(); agent uuid:=gen_random_uuid(); buyer uuid:=gen_random_uuid(); buyer2 uuid:=gen_random_uuid();
   driver_user uuid:=gen_random_uuid(); seller uuid:=gen_random_uuid(); vet_user uuid:=gen_random_uuid(); outsider uuid:=gen_random_uuid();
   admin_sid uuid:=gen_random_uuid(); agent_sid uuid:=gen_random_uuid(); staff uuid:=gen_random_uuid(); other_staff uuid:=gen_random_uuid();
@@ -338,9 +339,37 @@ BEGIN
   BEGIN PERFORM public.staff_admin_reserve_commission_payout(staff,(month_start+interval '1 month')::date,'bank',jsonb_build_object(first_earning::text,5000),attempt1,'QA future month'); RAISE EXCEPTION 'Future payout month permitted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
   BEGIN PERFORM public.staff_admin_reserve_commission_payout(staff,month_start,'bank',jsonb_build_object(first_earning::text,0),attempt1,'QA zero'); RAISE EXCEPTION 'Zero allocation permitted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
   BEGIN PERFORM public.staff_admin_reserve_commission_payout(staff,month_start,'bank',jsonb_build_object(first_earning::text,1.5),attempt1,'QA fractional'); RAISE EXCEPTION 'Fractional allocation permitted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  -- Approved, encrypted payout profiles precede any new active-staff reservation.
+  IF has_table_privilege('authenticated','staff_acquisition.payout_profile_versions','SELECT')
+    OR has_function_privilege('anon','public.staff_reveal_payout_destination(uuid)','EXECUTE')
+    OR has_function_privilege('authenticated','staff_acquisition.payout_profile_metadata(uuid)','EXECUTE')
+  THEN RAISE EXCEPTION 'Unsafe profile privileges'; END IF;
+  BEGIN PERFORM public.staff_admin_reserve_commission_payout(staff,month_start,'bank',jsonb_build_object(first_earning::text,5000),attempt1,'QA no destination');
+    RAISE EXCEPTION 'Active staff payout without approved destination'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  PERFORM set_config('request.jwt.claims',agent_claims::text,true);
+  BEGIN PERFORM public.staff_submit_payout_profile(gen_random_uuid(),'mpesa',0,'QA Beneficiary',NULL,'123',false,true); RAISE EXCEPTION 'Invalid phone accepted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  PERFORM public.staff_submit_payout_profile(bank_profile,'bank',0,'QA Beneficiary','QA Bank','0000123456',false,true);
+  PERFORM public.staff_submit_payout_profile(bank_profile,'bank',0,'QA Beneficiary','QA Bank','0000123456',false,true);
+  PERFORM public.staff_submit_payout_profile(mpesa_profile,'mpesa',0,'QA Beneficiary',NULL,'0700000001',false,true);
+  out:=public.get_my_staff_payout_profiles();
+  IF jsonb_array_length(out)<>2 OR out::text LIKE '%0000123456%' OR out::text LIKE '%QA Beneficiary%' OR out::text LIKE '%vault_secret_id%'
+    OR NOT EXISTS(SELECT FROM jsonb_array_elements(out) x WHERE x->>'id'=bank_profile::text AND x->>'last4'='3456' AND x->>'status'='pending')
+  THEN RAISE EXCEPTION 'Masked own profile data incorrect'; END IF;
+  BEGIN PERFORM public.staff_reveal_pending_payout_profile(bank_profile); RAISE EXCEPTION 'Staff revealed pending profile for review'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  PERFORM set_config('request.jwt.claims',checker_claims::text,true);
+  BEGIN PERFORM public.staff_review_payout_profile(bank_profile,'approved','QA unchecked',true); RAISE EXCEPTION 'Unrevealed profile approved'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  IF public.staff_reveal_pending_payout_profile(bank_profile)->>'account'<>'0000123456' OR public.staff_reveal_pending_payout_profile(mpesa_profile)->>'account'<>'+254700000001'
+  THEN RAISE EXCEPTION 'Vault destination normalization/reveal failed'; END IF;
+  PERFORM public.staff_review_payout_profile(bank_profile,'approved','QA independently verified',true);
+  PERFORM public.staff_review_payout_profile(mpesa_profile,'approved','QA independently verified',true);
+  PERFORM set_config('request.jwt.claims',admin_claims::text,true);
   IF public.staff_admin_reserve_commission_payout(staff,month_start,'bank',jsonb_build_object(first_earning::text,5000,driver_earning::text,1000),attempt1,'QA payout')<>attempt1 OR
      public.staff_admin_reserve_commission_payout(staff,month_start,'bank',jsonb_build_object(first_earning::text,5000,driver_earning::text,1000),attempt1,'QA payout')<>attempt1
   THEN RAISE EXCEPTION 'Reservation replay failed'; END IF;
+  IF (SELECT destination_profile_id FROM staff_acquisition.payout_attempts WHERE id=attempt1) IS DISTINCT FROM bank_profile THEN RAISE EXCEPTION 'Payout destination not frozen'; END IF;
+  PERFORM set_config('request.jwt.claims',agent_claims::text,true);
+  BEGIN PERFORM public.staff_submit_payout_profile(replacement,'bank',1,'QA Changed','QA Bank','0000999999',false,true); RAISE EXCEPTION 'Open payout destination changed'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  PERFORM set_config('request.jwt.claims',admin_claims::text,true);
   BEGIN PERFORM public.staff_admin_reserve_commission_payout(staff,month_start,'bank',jsonb_build_object(first_earning::text,5001),attempt1,'QA payout'); RAISE EXCEPTION 'Changed replay permitted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
   BEGIN PERFORM public.staff_admin_reserve_commission_payout(staff,month_start,'bank',jsonb_build_object(first_earning::text,1000),attempt2,'QA concurrent'); RAISE EXCEPTION 'Second unresolved payout permitted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
   ledger:=public.staff_admin_commission_ledger(staff);
@@ -376,6 +405,8 @@ BEGIN
      OR (out->'entries'->0->>'eligible_now')::boolean THEN RAISE EXCEPTION 'Unapproved queue state incorrect: %',out; END IF;
   BEGIN PERFORM public.staff_admin_resolve_commission_payout(attempt1,'paid',payout_ref,paid_date,'QA unapproved paid',true); RAISE EXCEPTION 'Unapproved payout marked paid'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   BEGIN PERFORM public.staff_finance_authorize_commission_payout(attempt1,'QA unchecked',false); RAISE EXCEPTION 'Unattested approval permitted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN PERFORM public.staff_finance_authorize_commission_payout(attempt1,'QA no frozen reveal',true); RAISE EXCEPTION 'Payout approved without destination review'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  IF public.staff_reveal_payout_destination(attempt1)->>'account'<>'0000123456' THEN RAISE EXCEPTION 'Frozen account mismatch'; END IF;
   IF NOT public.staff_finance_authorize_commission_payout(attempt1,'QA independent review',true) OR public.staff_finance_authorize_commission_payout(attempt1,'QA independent review',true)
   THEN RAISE EXCEPTION 'Authorization replay failed'; END IF;
   out:=public.staff_finance_commission_payout_queue();
@@ -393,9 +424,21 @@ BEGIN
   THEN RAISE EXCEPTION 'Payment resolution replay failed'; END IF;
   BEGIN PERFORM public.staff_admin_resolve_commission_payout(attempt1,'failed',NULL,NULL,'QA changed outcome',true); RAISE EXCEPTION 'Paid outcome rewritten'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
   IF (public.staff_finance_commission_payout_queue()->>'total')::int<>0 THEN RAISE EXCEPTION 'Resolved attempt remains in queue'; END IF;
+  BEGIN PERFORM public.staff_reveal_payout_destination(attempt1); RAISE EXCEPTION 'Historical full account reveal permitted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  PERFORM set_config('request.jwt.claims',agent_claims::text,true);
+  PERFORM public.staff_submit_payout_profile(replacement,'bank',1,'QA Changed','QA Bank','0000999999',false,true);
+  PERFORM set_config('request.jwt.claims',checker_claims::text,true);
+  PERFORM public.staff_review_payout_profile(replacement,'rejected','QA requires correction',false);
+  PERFORM set_config('request.jwt.claims',agent_claims::text,true);
+  PERFORM public.staff_submit_payout_profile(corrected,'bank',2,'QA Corrected','QA Bank','0000888888',false,true);
+  PERFORM set_config('request.jwt.claims',checker_claims::text,true);
+  PERFORM public.staff_reveal_pending_payout_profile(corrected);
+  PERFORM public.staff_review_payout_profile(corrected,'approved','QA corrected ownership independently verified',true);
+  IF (SELECT destination_profile_id FROM staff_acquisition.payout_attempts WHERE id=attempt1) IS DISTINCT FROM bank_profile THEN RAISE EXCEPTION 'Historical destination changed'; END IF;
   PERFORM set_config('request.jwt.claims',admin_claims::text,true);
   PERFORM public.staff_admin_reserve_commission_payout(staff,month_start,'mpesa',jsonb_build_object(first_earning::text,1000),attempt2,'QA second');
   PERFORM set_config('request.jwt.claims',checker_claims::text,true);
+  PERFORM public.staff_reveal_payout_destination(attempt2);
   PERFORM public.staff_finance_authorize_commission_payout(attempt2,'QA independent second approval',true);
   BEGIN PERFORM public.staff_admin_resolve_commission_payout(attempt2,'paid',' '||lower(payout_ref)||' ',paid_date,'QA duplicate reference',true); RAISE EXCEPTION 'Duplicate payment reference permitted'; EXCEPTION WHEN unique_violation THEN NULL; END;
   IF NOT public.staff_admin_resolve_commission_payout(attempt2,'failed',NULL,NULL,'QA verified failed, no money sent',true) THEN RAISE EXCEPTION 'Failure not recorded'; END IF;
@@ -413,6 +456,7 @@ BEGIN
   BEGIN PERFORM public.staff_finance_authorize_commission_payout(attempt3,'QA changed evidence',true); RAISE EXCEPTION 'Held payout authorized'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
   IF EXISTS(SELECT FROM staff_acquisition.payout_authorizations WHERE attempt_id=attempt3) THEN RAISE EXCEPTION 'Held authorization persisted'; END IF;
   UPDATE public.marketplace_payments SET status='SUCCEEDED' WHERE id=first_market_payment;
+  PERFORM public.staff_reveal_payout_destination(attempt3);
   PERFORM public.staff_finance_authorize_commission_payout(attempt3,'QA independent third approval',true);
   PERFORM set_config('request.jwt.claims',admin_claims::text,true);
 
@@ -488,6 +532,7 @@ BEGIN
   SELECT id INTO earning2 FROM staff_acquisition.commission_earnings WHERE subject_id=org2;
   PERFORM public.staff_admin_reserve_commission_payout(staff,month_start,'bank',jsonb_build_object(earning2::text,1000),attempt4,'QA post recovery');
   PERFORM set_config('request.jwt.claims',checker_claims::text,true);
+  PERFORM public.staff_reveal_payout_destination(attempt4);
   PERFORM public.staff_finance_authorize_commission_payout(attempt4,'QA independent fourth approval',true);
   BEGIN PERFORM public.staff_admin_resolve_commission_payout(attempt4,'paid',lower(rr1),paid_date,'QA reused incoming ref',true); RAISE EXCEPTION 'Recovery reference reused for payout'; EXCEPTION WHEN unique_violation THEN NULL; END;
   PERFORM public.staff_admin_resolve_commission_payout(attempt4,'failed',NULL,NULL,'QA no transfer',true);
