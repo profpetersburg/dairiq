@@ -260,12 +260,12 @@ export function StaffCRM({admin=false,onUnauthorized}:{admin?:boolean;onUnauthor
     </div>
     {notice&&<p role="status" className="break-words rounded-lg bg-muted p-2 text-sm">{notice}</p>}
     {pipeline&&<>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+      <div data-staff-metrics className="grid gap-3">
         <button type="button" aria-pressed={dueOnly} onClick={()=>{changeFilter();setDueOnly(!dueOnly);setFilter('');setTypeFilter('');setSearch('');setSearchInput('');}}
-          className={'rounded-lg border p-3 text-left '+(dueOnly?'border-primary bg-primary/10':'')}>
+          className={'rounded-tile border bg-background p-3 text-left transition-colors motion-reduce:transition-none '+(dueOnly?'border-primary bg-primary/10':'')}>
           <p className="text-xs text-muted-foreground">Follow-ups due</p><p className="text-xl font-bold">{pipeline.summary.due}</p></button>
         {Object.entries(stages).map(([key,label])=><button type="button" key={key} aria-pressed={filter===key&&!dueOnly} onClick={()=>{changeFilter();setDueOnly(false);setFilter(filter===key?'':key as Stage);setTypeFilter('');setSearch('');setSearchInput('');}}
-          className={'rounded-lg border p-3 text-left '+(filter===key&&!dueOnly?'border-primary bg-primary/10':'')}><span className="block text-xs text-muted-foreground">{label}</span><span className="text-xl font-semibold">{pipeline.summary[key as Stage]}</span></button>)}
+          className={'rounded-tile border bg-background p-3 text-left transition-colors motion-reduce:transition-none '+(filter===key&&!dueOnly?'border-primary bg-primary/10':'')}><span className="block text-xs text-muted-foreground">{label}</span><span className="text-xl font-semibold">{pipeline.summary[key as Stage]}</span></button>)}
       </div>
       <p className="text-xs text-muted-foreground">{pipeline.summary.total} leads · {pipeline.summary.registered+pipeline.summary.qualified} registered (including qualified)</p>
     </>}
@@ -288,7 +288,7 @@ export function StaffCRM({admin=false,onUnauthorized}:{admin?:boolean;onUnauthor
       {pipeline.leads.length===0&&<p className="rounded-lg bg-muted/40 p-3 text-sm">No leads match your filters. Add a prospect or change the filters.</p>}
       {pipeline.leads.map(lead=>{
         const overdue=lead.followUpOn&&lead.followUpOn<=pipeline.today&&lead.stage!=='lost'&&lead.stage!=='qualified';
-        return <article key={lead.id} className="space-y-3 rounded-xl border p-3">
+        return <article key={lead.id} className="space-y-3 rounded-tile border bg-background p-4">
           <div className="flex flex-wrap items-start justify-between gap-2"><div className="min-w-0 flex-1"><h3 className="break-words font-semibold">{lead.name}</h3><p className="text-xs text-muted-foreground">{kinds[lead.acquisitionType]} · {lead.territory||'No territory'}</p></div>
             <span className={'rounded-full px-2 py-1 text-xs font-semibold '+(lead.stage==='qualified'?'bg-emerald-100 text-emerald-800':lead.stage==='lost'?'bg-muted text-muted-foreground':'bg-primary/10 text-primary')}>{stages[lead.stage]}</span></div>
           <div className="space-y-1 text-sm"><p className="break-all">{lead.email||'No registration email'}</p>{lead.phone&&<p>{lead.phone}</p>}<p className="text-xs text-muted-foreground">Assigned to {lead.ownerName}{lead.ownerStatus!=='active'?' ('+lead.ownerStatus+')':''}</p>

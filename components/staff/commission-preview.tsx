@@ -21,8 +21,8 @@ export function CommissionPreview({ preview, onRefresh, onCapture, busy }: { pre
       <p className="text-2xl font-semibold tabular-nums">{money(preview.estimatedMinor)}</p>
       <p className="text-xs text-muted-foreground">Estimates are not additional earnings. Check the separate ledger for approved, held or reversed amounts.</p>
     </div>
-    <div className="grid gap-2 sm:grid-cols-2">
-      {preview.types.map(t => <div key={t.type} className="rounded-lg border p-3 text-sm space-y-1">
+    <div data-staff-metrics="detail" className="grid gap-3">
+      {preview.types.map(t => <div key={t.type} data-staff-metric className="rounded-tile border p-3 text-sm space-y-1">
         <p className="font-medium">{names[t.type] || t.type}</p>
         <p className="font-semibold tabular-nums">{money(t.estimatedMinor)}</p>
         <p className="text-xs text-muted-foreground">{t.qualified} of {t.referred} referred accounts meet the threshold</p>
