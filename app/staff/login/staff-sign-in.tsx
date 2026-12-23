@@ -11,6 +11,7 @@ import { staffSessionIdentity } from '@/lib/staff-session-identity';
 import { bindStaffInvitation, invitationForSession, isExistingSignup, type BoundStaffInvitation } from '@/lib/staff-invitation-flow';
 import { AuthenticatorSetup } from '@/components/staff/authenticator-setup';
 import { FinancePayoutQueue } from '@/components/staff/commission-payouts';
+import { StaffReferralShare } from '@/components/staff/referral-share';
 import { StaffCRM } from '@/components/staff/crm';
 import { StaffTeamReport } from '@/components/staff/team-report';
 import { StaffSalesTargets } from '@/components/staff/sales-targets';
@@ -295,18 +296,7 @@ export function StaffSignIn() {
         gate.status === 'ready' ? <>
           <p>Welcome, {gate.staff.displayName}.</p>
           <p>{roleLabels[gate.staff.workspaceRole] ?? 'Staff'} · {gate.staff.staffCode}</p>
-          {gate.staff.referralCode && <section className="space-y-3 rounded-xl border p-4">
-            <h2 className="font-semibold">Your referral code</h2>
-            <code className="block break-all rounded border p-2">{gate.staff.referralCode}</code>
-            <p className="text-sm text-muted-foreground">Share this code or link with a new customer or partner. They can choose farmer, driver, veterinarian or supplier when registering.</p>
-            {(() => {
-              const url = window.location.origin + '/signup?ref=' + encodeURIComponent(gate.staff.referralCode ?? '');
-              return <div className="space-y-2">
-                <p className="break-all text-sm">{url}</p>
-                <Button variant="outline" disabled={busy} onClick={() => void navigator.clipboard.writeText(url).then(() => setNotice('Referral link copied.')).catch(() => setError('Copy unavailable. Select and copy the displayed link.'))}>Copy referral link</Button>
-              </div>;
-            })()}
-          </section>}
+          {gate.staff.referralCode && <StaffReferralShare key={gate.staff.referralCode} referral={gate.staff.referralCode} disabled={busy} />}
           {gate.staff.acquisitionCounts && <section className="space-y-3 rounded-xl border p-4">
             <h2 className="font-semibold">All-time referred accounts</h2>
             <div className="grid grid-cols-2 gap-3">

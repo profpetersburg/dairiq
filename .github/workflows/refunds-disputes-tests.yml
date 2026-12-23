@@ -49,7 +49,7 @@ jobs:
       - name: Staff authentication regression tests
         run: node --experimental-strip-types --test tests/staff/*.test.mjs
       - name: Staff sign-in lint
-        run: npx eslint app/staff/login app/signin/page.tsx lib/staff-session-identity.ts lib/staff-authenticator-qr.ts lib/staff-payouts.ts lib/staff-commission-statements.ts lib/staff-sales-performance.ts lib/staff-sales-targets.ts app/app/platform/staff components/staff
+        run: npx eslint app/staff/login app/signin/page.tsx lib/staff-session-identity.ts lib/staff-authenticator-qr.ts lib/staff-referral-qr.ts lib/staff-payouts.ts lib/staff-commission-statements.ts lib/staff-sales-performance.ts lib/staff-sales-targets.ts app/app/platform/staff components/staff
       - name: TypeScript typecheck
         run: npm run typecheck
       - name: ESLint on refund feature

@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { supabase } from '@/lib/supabase';
+import { buildStaffReferralLink } from '@/lib/staff-referral-qr';
+import { StaffReferralShare } from './referral-share';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -219,7 +221,7 @@ export function StaffCRM({admin=false,onUnauthorized}:{admin?:boolean;onUnauthor
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
   const [create,setCreate]=useState(false);
-  const [selected,setSelected]=useState<{id:string;mode:'edit'|'history'|'assign'}|null>(null);
+  const [selected,setSelected]=useState<{id:string;mode:'edit'|'history'|'assign'|'qr'}|null>(null);
   useEffect(()=>{
     let live=true;
     let inFlight=false;
@@ -253,9 +255,8 @@ export function StaffCRM({admin=false,onUnauthorized}:{admin?:boolean;onUnauthor
   const finish=(message:string)=>{setCreate(false);setSelected(null);setNotice(message);setRevision(n=>n+1);};
   const copyLink=async(lead:Lead)=>{
     if(!lead.referralCode)return;
-    const params=new URLSearchParams({ref:lead.referralCode});
-    if(lead.acquisitionType!=='farmer')params.set('intent',lead.acquisitionType==='vet'?'veterinarian':lead.acquisitionType);
-    const url=window.location.origin+'/signup?'+params.toString();
+    const url=buildStaffReferralLink(window.location.origin,lead.referralCode,lead.acquisitionType);
+    if(!url){setNotice('Referral link unavailable. Refresh the pipeline.');return;}
     try{await navigator.clipboard.writeText(url);setNotice('Referral link copied. The prospect must register using the recorded email for automatic tracking.');}
     catch{setNotice('Could not copy automatically. Referral link: '+url);}
   };
@@ -307,10 +308,11 @@ export function StaffCRM({admin=false,onUnauthorized}:{admin?:boolean;onUnauthor
             <Button size="sm" variant="outline" onClick={()=>{setCreate(false);setSelected({id:lead.id,mode:'edit'});}}>Update / note</Button>
             <Button size="sm" variant="outline" onClick={()=>{setCreate(false);setSelected({id:lead.id,mode:'history'});}}>History</Button>
             {pipeline.canAssign&&<Button size="sm" variant="outline" onClick={()=>{setCreate(false);setSelected({id:lead.id,mode:'assign'});}}>Reassign</Button>}
-            {lead.referralCode&&!lead.registeredAt&&lead.stage!=='lost'&&<Button size="sm" variant="outline" onClick={()=>void copyLink(lead)}>Copy signup link</Button>}
+            {lead.referralCode&&!lead.registeredAt&&lead.stage!=='lost'&&<><Button size="sm" variant="outline" onClick={()=>void copyLink(lead)}>Copy signup link</Button><Button size="sm" variant="outline" onClick={()=>{setCreate(false);setSelected({id:lead.id,mode:'qr'});}}>Signup QR</Button></>}
           </div>
           {selected?.id===lead.id&&selected.mode==='edit'&&<LeadEditor key={lead.id} admin={admin} lead={lead} canAssign={pipeline.canAssign} onDone={finish} onClose={()=>setSelected(null)}/>}
           {selected?.id===lead.id&&selected.mode==='assign'&&<ReassignLead key={lead.id} admin={admin} lead={lead} onDone={finish} onClose={()=>setSelected(null)}/>}
+          {selected?.id===lead.id&&selected.mode==='qr'&&lead.referralCode&&!lead.registeredAt&&lead.stage!=='lost'&&<div className="space-y-2"><StaffReferralShare key={lead.referralCode} referral={lead.referralCode} kind={lead.acquisitionType} compact/><p className="text-xs text-muted-foreground">{lead.email?'Ask the prospect to register using their recorded email for automatic conversion tracking.':'Record their registration email before signup if you want automatic CRM conversion tracking.'} No prospect details are encoded in this QR.</p><Button type="button" size="sm" variant="outline" onClick={()=>setSelected(null)}>Close QR</Button></div>}
           {selected?.id===lead.id&&selected.mode==='history'&&<LeadHistory key={lead.id} admin={admin} leadId={lead.id} onClose={()=>setSelected(null)}/>}
         </article>;
       })}
