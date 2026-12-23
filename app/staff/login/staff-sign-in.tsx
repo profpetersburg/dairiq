@@ -11,6 +11,7 @@ import { staffSessionIdentity } from '@/lib/staff-session-identity';
 import { bindStaffInvitation, invitationForSession, isExistingSignup, type BoundStaffInvitation } from '@/lib/staff-invitation-flow';
 import { AuthenticatorSetup } from '@/components/staff/authenticator-setup';
 import { FinancePayoutQueue } from '@/components/staff/commission-payouts';
+import { StaffTeamReport } from '@/components/staff/team-report';
 import { StaffSalesTargets } from '@/components/staff/sales-targets';
 import { StaffSalesPerformance } from '@/components/staff/sales-performance';
 import { CommissionLedger } from '@/components/staff/commission-ledger';
@@ -313,6 +314,7 @@ export function StaffSignIn() {
             </div>
             <p className="text-xs text-muted-foreground">These are referred profiles, not commercial activations or earned commissions.</p>
           </section>}
+          {['sales_manager','regional_manager'].includes(gate.staff.workspaceRole) && <StaffTeamReport key={gate.staff.staffCode} regional={gate.staff.workspaceRole === 'regional_manager'} onUnauthorized={refresh} />}
           <StaffSalesPerformance onUnauthorized={refresh} />
           <StaffSalesTargets onUnauthorized={refresh} />
           {gate.staff.workspaceRole==='finance'&&<FinancePayoutQueue onUnauthorized={refresh}/>}
