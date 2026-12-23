@@ -131,8 +131,8 @@ export function StaffSalesTargets({admin=false,onUnauthorized}:{admin?:boolean;o
         {admin&&!selected&&<p className="mt-2 text-xs text-muted-foreground">{report.summary.targetedStaff} of {report.totalStaff} staff have targets. Overall progress includes assigned targets only; remaining adds each individual target gap, so surplus in one category cannot cancel another shortfall.</p>}
         {(!admin||selected)&&report.summary.configured===0&&<p className="mt-1 text-xs text-muted-foreground">No targets have been assigned for this month.</p>}
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        {report.categories.map(c=><article key={c.acquisitionType} className="min-w-0 space-y-3 rounded-lg border bg-background p-3">
+      <div data-staff-metrics="detail" className="grid gap-3">
+        {report.categories.map(c=><article key={c.acquisitionType} data-staff-metric className="min-w-0 space-y-3 rounded-tile border bg-background p-3">
           <h3 className="font-semibold">{labels[c.acquisitionType]}</h3>
           <TargetProgress totals={c} label={labels[c.acquisitionType]+' target achievement'}/>
           {admin&&!selected?<p className="text-xs text-muted-foreground">{c.configured} staff with an assigned {labels[c.acquisitionType].toLowerCase()} target</p>:

@@ -24,6 +24,9 @@ import { StaffSalesPerformance } from '@/components/staff/sales-performance';
 import { CommissionLedger } from '@/components/staff/commission-ledger';
 import { CommissionPreview, type StaffCommissionPreview } from '@/components/staff/commission-preview';
 import { StaffSectionNavigation } from '@/components/staff/section-navigation';
+import { StaffPortalBanner, StaffAuthHeading, StaffWorkspaceLayout } from '@/components/staff/workspace-shell';
+import styles from '@/components/staff/workspace-shell.module.css';
+import { Clock3, LogOut } from 'lucide-react';
 import { staffWorkspaceSections, type StaffSection } from '@/lib/staff-workspace-sections';
 
 type Gate =
@@ -38,20 +41,19 @@ const roleLabels: Record<string, string> = {
   finance: 'Finance', operations: 'Operations', support: 'Support', super_admin: 'Super Admin',
 };
 
-function StaffWorkspace({ staff, busy, refresh, signOut }: {
-  staff: Extract<Gate, { status: 'ready' }>['staff']; busy: boolean; refresh: () => Promise<void>; signOut: () => void;
+function StaffWorkspace({ staff, expiresAt, busy, refresh, signOut }: {
+  staff: Extract<Gate, { status: 'ready' }>['staff']; expiresAt: string; busy: boolean; refresh: () => Promise<void>; signOut: () => void;
 }) {
   const sections = staffWorkspaceSections(staff.workspaceRole, Boolean(staff.referralCode || staff.acquisitionCounts));
   const [selection, setSelection] = useState<StaffSection>(() => sections[0].id);
   const active = sections.some(section => section.id === selection) ? selection : sections[0].id;
   return <>
-    <header className="flex flex-wrap items-start justify-between gap-3">
-      <div><p className="text-lg font-semibold">Welcome, {staff.displayName}</p>
-        <p className="text-sm text-muted-foreground">{roleLabels[staff.workspaceRole] ?? 'Staff'} · {staff.staffCode}</p></div>
-      <Button variant="outline" disabled={busy} onClick={signOut}>Sign out</Button>
-    </header>
-    <StaffSectionNavigation sections={sections} active={active} onChange={setSelection} disabled={busy} />
-    <div className="min-w-0 space-y-4">
+    <StaffPortalBanner title={'Welcome, '+staff.displayName} subtitle={roleLabels[staff.workspaceRole] ?? 'Staff'} label="Staff portal"
+      actions={<Button variant="outline" className="border-white/30 bg-white/10 text-white hover:bg-white/20 hover:text-white" disabled={busy} onClick={signOut}><LogOut className="mr-2 h-4 w-4" aria-hidden="true"/>Sign out</Button>}
+      meta={<><span className="rounded-full bg-white/10 px-3 py-1 text-xs font-medium">Staff ID {staff.staffCode}</span>
+        {Number.isFinite(Date.parse(expiresAt)) && <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs"><Clock3 className="h-3.5 w-3.5" aria-hidden="true"/>Session until {new Date(expiresAt).toLocaleString('en-KE',{timeZone:'Africa/Nairobi',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hour12:false})} EAT</span>}</>} />
+    <StaffWorkspaceLayout label={sections.find(section=>section.id===active)?.label || 'Staff workspace'}
+      navigation={<StaffSectionNavigation sections={sections} active={active} onChange={setSelection} disabled={busy} />}>
       {active === 'operations' && staff.workspaceRole === 'operations' && <StaffOperationsWorkspace onUnauthorized={refresh} />}
       {active === 'support' && staff.workspaceRole === 'support' && <StaffSupportWorkspace onUnauthorized={refresh} />}
       {active === 'finance' && staff.workspaceRole === 'finance' && <><StaffPayoutProfileReview onUnauthorized={refresh}/><FinancePayoutQueue onUnauthorized={refresh}/></>}
@@ -63,9 +65,9 @@ function StaffWorkspace({ staff, busy, refresh, signOut }: {
         {staff.referralCode && <StaffReferralShare key={staff.referralCode} referral={staff.referralCode} disabled={busy} />}
         {staff.acquisitionCounts && <section className="space-y-2 rounded-xl border p-4">
           <h2 className="font-semibold">Lifetime referrals</h2>
-          <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <dl data-staff-metrics="detail" className="grid gap-3">
             {Object.entries({farmer:'Farm organisations',driver:'Drivers',vet:'Veterinarians',supplier:'Suppliers'}).map(([kind,label]) =>
-              <div key={kind} className="rounded-lg border p-3"><dt className="text-sm text-muted-foreground">{label}</dt><dd className="text-xl font-semibold">{staff.acquisitionCounts?.[kind] ?? 0}</dd></div>)}
+              <div key={kind} data-staff-metric className="rounded-xl border p-3"><dt className="text-sm text-muted-foreground">{label}</dt><dd className="text-xl font-semibold">{staff.acquisitionCounts?.[kind] ?? 0}</dd></div>)}
           </dl>
           <p className="text-xs text-muted-foreground">All attributed profiles, not qualified acquisitions or payable earnings.</p>
         </section>}
@@ -78,7 +80,7 @@ function StaffWorkspace({ staff, busy, refresh, signOut }: {
         </details>
       </>}
       {active === 'account' && <><StaffPayoutProfiles onUnauthorized={refresh}/><StaffPasskeySettings staffCode={staff.staffCode} disabled={busy}/></>}
-    </div>
+    </StaffWorkspaceLayout>
   </>;
 }
 
@@ -356,12 +358,12 @@ export function StaffSignIn() {
   });
 
   return (
-    <main className={'mx-auto flex min-h-[85dvh] flex-col gap-5 px-4 py-6 sm:px-6 '+(gate.status === 'ready' ? 'max-w-6xl' : 'max-w-md justify-center py-10')}>
-      <h1 className="text-3xl font-semibold">DairiQ Staff</h1>
-      {gate.status !== 'ready' && <p className="text-sm text-muted-foreground">Staff access is by invitation from the DairiQ Super Admin only.</p>}
+    <main className={'mx-auto w-full px-3 py-5 sm:px-6 sm:py-8 '+(gate.status === 'ready' ? 'max-w-shell space-y-5' : 'flex min-h-[85dvh] flex-col items-center justify-center')}>
+      <div className={gate.status === 'ready' ? 'w-full space-y-5' : styles.authCard+' space-y-5'}>
+      {gate.status !== 'ready' && <StaffAuthHeading />}
       {!isStaging ? <p>Staff sign-in is not available here.</p> : loading ? <p role="status">Checking staff access…</p> :
-        gate.status === 'ready' ? <StaffWorkspace key={gate.staff.staffCode+':'+gate.staff.workspaceRole} staff={gate.staff} busy={busy} refresh={refresh} signOut={() => void signOut()} /> : gate.status === 'not_authorized' ? <>
-          <h2 className="font-semibold">Accept your staff invitation</h2>
+        gate.status === 'ready' ? <StaffWorkspace key={gate.staff.staffCode+':'+gate.staff.workspaceRole} staff={gate.staff} expiresAt={gate.expiresAt} busy={busy} refresh={refresh} signOut={() => void signOut()} /> : gate.status === 'not_authorized' ? <>
+          <h2 className="font-display text-xl font-bold tracking-tight">Accept your staff invitation</h2>
           <p>Enter the code from your invitation email. If you have not received an invitation, contact your DairiQ administrator.</p>
           <form className="space-y-3" onSubmit={claimInvitation}>
             <Label htmlFor="accept-invitation">Invitation code</Label>
@@ -373,7 +375,7 @@ export function StaffSignIn() {
           <p>Your daily staff session expired. Sign out and sign back in to continue.</p>
           <Button disabled={busy} onClick={() => void signOut()}>Sign out</Button>
         </> : gate.status === 'mfa_required' ? <>
-          <h2 className="font-semibold">Verify your identity</h2>
+          <h2 className="font-display text-xl font-bold tracking-tight">Verify your identity</h2>
           <p>Use an authenticator app to complete staff access. If you’re new, set it up by scanning the QR code or entering the setup key.</p>
           {factorLoading ? <p role="status">Checking your authenticator…</p> : factorLookupFailed ? <Button variant="outline" disabled={busy} onClick={() => setFactorRefresh((value) => value + 1)}>Check authenticator again</Button> : !factorId ?
             <Button disabled={busy} onClick={() => void setup()}>Set up authenticator</Button> :
@@ -385,7 +387,7 @@ export function StaffSignIn() {
             </form>}
           <Button variant="outline" disabled={busy} onClick={() => void signOut()}>Sign out</Button>
         </> : <form className="space-y-4" onSubmit={resetting ? requestReset : signIn}>
-          <h2 className="font-semibold">{resetting ? 'Reset your password' : creating ? 'Create my account' : 'Sign in with existing account'}</h2>
+          <h2 className="font-display text-xl font-bold tracking-tight">{resetting ? 'Reset your password' : creating ? 'Create my account' : 'Sign in with existing account'}</h2>
           <p className="text-sm text-muted-foreground">{resetting ? 'Enter your invited work email.' : creating ? 'Use the exact work email and invitation code in your email. Only create an account if you are new to DairiQ.' : 'Already have a DairiQ account? Sign in with your invited work email. New to DairiQ? Choose Create my account below.'}</p>
           <div className="space-y-2"><Label htmlFor="staff-email">Work email</Label><Input id="staff-email" type="email" autoComplete="username" required value={email} onChange={(event) => { setEmail(event.target.value); setInviteCode(''); }} /></div>
           {!resetting && <div className="space-y-2"><Label htmlFor="staff-password">Password</Label><Input id="staff-password" type="password" autoComplete={creating ? "new-password" : "current-password"} minLength={creating ? 12 : undefined} required value={password} onChange={(event) => setPassword(event.target.value)} /></div>}
@@ -395,9 +397,10 @@ export function StaffSignIn() {
           <Button type="button" variant="outline" disabled={busy} className="w-full" onClick={() => { if (resetting) { setResetting(false); setCreating(false); } else setCreating(!creating); setPassword(''); setNotice(''); setError(''); }}>{resetting || creating ? 'Sign in with existing account' : 'Create my account'}</Button>
           {!creating && !resetting && <button type="button" className="text-sm underline" disabled={busy} onClick={() => { setResetting(true); setPassword(''); setNotice(''); setError(''); }}>Forgot password?</button>}
         </form>}
-      {notice && <p role="status" className="text-sm">{notice}</p>}
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      {gate.status !== 'ready' && <Link href="/signin" className="text-sm underline">Back to regular sign-in</Link>}
+      {notice && <p role="status" className="rounded-xl border bg-secondary p-3 text-sm">{notice}</p>}
+      {error && <p role="alert" className="rounded-xl border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
+      {gate.status !== 'ready' && <Link href="/signin" className="block text-center text-sm font-medium text-primary underline-offset-4 hover:underline">Back to regular sign-in</Link>}
+      </div>
     </main>
   );
 }

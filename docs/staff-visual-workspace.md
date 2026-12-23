@@ -1,0 +1,6 @@
+# Responsive staff workspace visual system
+- Uses existing DairiQ green, gold, neutral and dark-mode tokens plus the existing logo. Compact sign-in card, branded staff and admin header with real role/staff ID and verified session cutoff, icon navigation and consistent panels.
+- Navigation is a single DOM control set. At 830px of available workspace width it becomes a sticky desktop sidebar, including when the admin app shell already has navigation; narrower screens keep a wrapping touch-friendly grid. The main content spans remaining width (up to the existing 90rem shell). No fixed mobile overlays or duplicate navigation.
+- All metric grids use available content width; financial values wrap, mobile form controls are 16px and touch targets at least 44px. The ledger highlights only available-to-allocate, not estimates. Directory status badges and responsive invite fields retain all actions.
+- No changes to authentication, staff role routing, session duration, commission calculation, RPCs, payouts, referral codes or database. Previous single-active-module behavior retained. Passkeys still staging-only.
+- Verify at 320/390/768/1024/1440px including desktop admin sidebar, dark mode, keyboard focus, all role workspaces, invitation/MFA, and switching modules after publishing both branches. No real payment or notification tests.

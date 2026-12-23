@@ -1,0 +1,34 @@
+/* Scoped to staff pages; no effects on other portals. */
+.area { container: staff-area / inline-size; min-width: 0; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 1rem; }
+.rail { min-width: 0; border: 1px solid hsl(var(--border)); border-radius: var(--radius-panel); background: hsl(var(--card)); padding: .75rem; box-shadow: var(--elevation-1); }
+.navigation { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.25rem), 1fr)); gap: .375rem; }
+.content { min-width: 0; display: grid; gap: 1rem; align-content: start; }
+.content > :where(section, form, details), .content > div > :where(section, form, details) {
+  min-width: 0; border-radius: var(--radius-panel); padding: clamp(.875rem, 2.2cqi, 1.5rem); background: hsl(var(--card)); box-shadow: var(--elevation-2);
+}
+.content :where(h2) { font-family: var(--font-sora); font-size: clamp(1.05rem, 1rem + .35cqi, 1.35rem); letter-spacing: -.025em; line-height: 1.35; }
+.content :where(article) { min-width: 0; }
+.content :where(input:not([type="checkbox"]):not([type="radio"]), select, textarea) { max-width: 100%; min-width: 0; min-height: 2.75rem; }
+.content :where(p, dd, dt, h2, h3, h4, code) { overflow-wrap: anywhere; }
+.content [data-staff-metrics] { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: .75rem; }
+.content [data-staff-metrics="detail"] { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+.content [data-staff-metric] { min-width: 0; padding: .875rem; border-radius: var(--radius-tile); background: hsl(var(--background)); }
+.content [data-staff-metric="featured"] { background: hsl(var(--brand-600)); color: white; border-color: transparent; }
+.content [data-staff-metric="featured"] :where(p) { color: white; }
+.content [data-staff-metric="featured"] :where(p:first-child) { color: hsl(var(--brand-100)); }
+.authCard { width: min(100%, 29rem); background: hsl(var(--card)); border: 1px solid hsl(var(--border)); border-radius: var(--radius-panel); box-shadow: var(--elevation-3); padding: clamp(1rem, 4vw, 2rem); }
+.authCard :where(input:not([type="checkbox"]), select) { min-height: 2.75rem; max-width: 100%; }
+.authCard :where(button) { min-height: 2.75rem; }
+@container staff-area (min-width: 830px) {
+  .layout { grid-template-columns: 13.75rem minmax(0, 1fr); gap: 1.25rem; }
+  .rail { position: sticky; top: 1rem; }
+  .layout[data-admin="true"] .rail { top: 5rem; }
+  .navigation { grid-template-columns: minmax(0, 1fr); }
+  .content [data-staff-metrics] { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
+  .content [data-staff-metrics="detail"] { grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
+}
+@media (max-width: 639px) {
+  .content :where(button) { min-height: 2.75rem; }
+  .content :where(input:not([type="checkbox"]):not([type="radio"]), select, textarea), .authCard :where(input:not([type="checkbox"]), select) { font-size: 1rem; }
+}
