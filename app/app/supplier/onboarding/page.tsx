@@ -18,6 +18,8 @@ import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth-context';
 import { usePreferences } from '@/lib/preferences-context';
+import { useFarm } from '@/lib/farm-context';
+import { PartnerPendingGuide } from '@/components/app/partner-pending-guide';
 import { useSupplier } from '@/lib/use-supplier';
 import {
   KYC_DOCUMENT_TYPES, fetchKycDocuments, fetchPayoutAccounts, kycDocumentUrl,
@@ -103,6 +105,7 @@ export default function SupplierOnboardingPage() {
   const { t } = usePreferences();
   const { user } = useAuth();
   const { supplier, loading: supplierLoading, reload, setSupplier } = useSupplier();
+  const { refreshFarms } = useFarm();
 
   const [step, setStep] = useState(0);
   const [details, setDetails] = useState<DetailsForm>(EMPTY_DETAILS);
@@ -150,6 +153,8 @@ export default function SupplierOnboardingPage() {
         setAccounts([]);
       });
   }, [supplier]);
+
+  useEffect(()=>{if(supplier?.status==='PENDING_VERIFICATION')setStep(3)},[supplier?.status]);
 
   const defaultAccount = useMemo(
     () => accounts.find((a) => a.is_default) ?? accounts[0] ?? null,
@@ -215,6 +220,7 @@ export default function SupplierOnboardingPage() {
       return false;
     }
     await reload();
+    await refreshFarms();
     toast.success(t('mp.onb.detailsSaved'));
     return true;
   };
@@ -361,6 +367,7 @@ export default function SupplierOnboardingPage() {
       .eq('id', supplier.id)
       .maybeSingle();
     if (fresh.data) setSupplier(fresh.data as typeof supplier);
+    await refreshFarms();
     setSubmitting(false);
     toast.success(t('mp.onb.submitted'));
   };
@@ -381,6 +388,7 @@ export default function SupplierOnboardingPage() {
   ];
 
   const isSubmitted = supplier && supplier.status !== 'DRAFT';
+  const canSubmit = !supplier || ['DRAFT','REJECTED','EXPIRED'].includes(supplier.status);
   const missing: string[] = [];
   if (!supplier?.legal_name) missing.push(t('mp.onb.stepBusiness'));
   if (supplier?.location_lat == null || supplier?.location_lng == null) missing.push('Supplier pickup location');
@@ -394,6 +402,7 @@ export default function SupplierOnboardingPage() {
         <p className="mt-0.5 text-sm text-muted-foreground">{t('mp.onb.subtitle')}</p>
       </div>
 
+      {supplier?.status==='PENDING_VERIFICATION'&&<PartnerPendingGuide role="supplier" id={supplier.id} status={supplier.status}/>}
       {isSubmitted && (
         <Card className="border-border">
           <CardContent className="flex flex-wrap items-center gap-3 p-4">
@@ -403,9 +412,7 @@ export default function SupplierOnboardingPage() {
             <p className="flex-1 text-sm text-muted-foreground">
               {supplier.status_reason || t('mp.onb.submittedBody')}
             </p>
-            <Button asChild size="sm" variant="outline">
-              <Link href="/app/supplier">{t('nav.supplierPortal')}</Link>
-            </Button>
+            {supplier.status==='APPROVED'?<Button asChild size="sm" variant="outline"><Link href="/app/supplier">{t('nav.supplierPortal')}</Link></Button>:<Button size="sm" variant="outline" onClick={()=>void reload().then(()=>refreshFarms())}>Check verification status</Button>}
           </CardContent>
         </Card>
       )}
@@ -1019,7 +1026,7 @@ export default function SupplierOnboardingPage() {
               </div>
             )}
 
-            {!isSubmitted && (
+            {canSubmit && (
               <div className="flex justify-between border-t border-border pt-4">
                 <Button variant="ghost" onClick={() => setStep(2)}>
                   <ArrowLeft className="mr-1.5 h-4 w-4" />

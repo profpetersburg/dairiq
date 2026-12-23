@@ -584,7 +584,7 @@ export default function SettingsPage() {
         </CardHeader>
         <CardContent className="space-y-4">
           <LanguageSwitcher variant="full" />
-          <div className="flex items-center justify-between gap-4 border-t border-border pt-4">
+          {(isFarmMember||isPlatformAdmin)&&<div className="flex items-center justify-between gap-4 border-t border-border pt-4">
             <div className="min-w-0">
               <p className="text-sm font-medium">{t('prefs.tour')}</p>
               <p className="text-sm text-muted-foreground">{t('prefs.tourHint')}</p>
@@ -593,7 +593,7 @@ export default function SettingsPage() {
               <Sparkles className="h-4 w-4 mr-1.5" />
               {t('prefs.restartTour')}
             </Button>
-          </div>
+          </div>}
         </CardContent>
       </Card>
 

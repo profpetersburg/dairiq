@@ -1,12 +1,13 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { usePathname } from 'next/navigation';
+import { useEffect } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { usePreferences } from '@/lib/preferences-context';
 import { SupplierContext, useSupplier, useSupplierRecord } from '@/lib/use-supplier';
 import { SupplierOrdersContext, useSupplierOrders } from '@/components/supplier/use-supplier-data';
-import { PortalError, PortalLoading, PortalOffline, PortalOnboarding } from '@/components/supplier/portal-state';
+import { PortalError, PortalLoading, PortalOffline } from '@/components/supplier/portal-state';
 import { OrderDecision } from '@/components/supplier/order-decision';
 import { Button } from '@/components/ui/button';
 import { supplierView } from '@/components/supplier/portal-workflow';
@@ -27,13 +28,18 @@ function OrdersProvider({ children }: { children: ReactNode }) {
 function SupplierWorkspace({ children }: { children: ReactNode }) {
   const record = useSupplierRecord();
   const pathname = usePathname();
+  const router = useRouter();
   const { signOut } = useAuth();
   const { t } = usePreferences();
   const recover = async () => {
     try { await timeout(signOut(), 4000); }
     finally { window.location.assign('/signin'); }
   };
-  const view = supplierView(record.state, Boolean(record.supplier), pathname === '/app/supplier/onboarding');
+  const applicantRoute = pathname === '/app/supplier/onboarding' || pathname === '/app/supplier/settings';
+  const approved = record.supplier?.status === 'APPROVED';
+  const view = supplierView(record.state, Boolean(record.supplier), applicantRoute);
+  const redirect = (view === 'onboarding' || (view === 'workspace' && !approved && !applicantRoute));
+  useEffect(()=>{if(redirect)router.replace('/app/supplier/onboarding')},[redirect,router]);
   if (view === 'loading') return <PortalLoading />;
   if (view === 'expired') return (
     <section role="alert" className="mx-auto max-w-lg space-y-4 rounded-[20px] border border-border bg-card p-6">
@@ -43,11 +49,11 @@ function SupplierWorkspace({ children }: { children: ReactNode }) {
     </section>
   );
   if (view === 'failed') return <PortalError retry={record.reload} />;
-  if (view === 'onboarding') return <PortalOnboarding />;
+  if (redirect) return <PortalLoading />;
   return (
     <SupplierContext.Provider value={record}>
       {record.failed && <div className="mb-4"><PortalError retry={record.reload} stale /></div>}
-      <OrdersProvider>{children}</OrdersProvider>
+      {approved && !applicantRoute ? <OrdersProvider>{children}</OrdersProvider> : children}
     </SupplierContext.Provider>
   );
 }

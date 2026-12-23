@@ -53,14 +53,12 @@ export default function VetWorkspacePage() {
     setLoading(true);
     setFailed(false);
     try {
-      const [p, farmList, adminResult] = await Promise.all([
-        fetchMyVetProfile(),
-        fetchMyVetFarms(vetUserId),
-        supabase.rpc('is_platform_super_admin'),
-      ]);
+      const [p, adminResult] = await Promise.all([fetchMyVetProfile(), supabase.rpc('is_platform_super_admin')]);
       setProfile(p);
-      setFarms(farmList);
       setIsPlatformAdmin(Boolean(adminResult.data));
+      if (!adminResult.data && p?.verification_status !== 'APPROVED') { setLoading(false); return; }
+      const farmList = await fetchMyVetFarms(vetUserId);
+      setFarms(farmList);
       const accepted = farmList.filter((f) => f.status === 'ACCEPTED').map((f) => f.farm_id);
       const [consults, reqs, appts, herd, healthRecords] = await Promise.all([
         fetchVetConsultations(accepted),
@@ -113,16 +111,16 @@ export default function VetWorkspacePage() {
     );
   }
 
-  if (profile && profile.verification_status !== 'APPROVED' && !isPlatformAdmin) {
+  if (!isPlatformAdmin && profile?.verification_status !== 'APPROVED') {
     return (
       <div className="flex flex-col items-center justify-center py-20 text-center">
         <ShieldCheck className="mb-4 h-12 w-12 text-gold-500" />
-        <p className="font-medium">{t(`vet.status.${profile.verification_status}`)}</p>
+        <p className="font-medium">{profile ? t(`vet.status.${profile.verification_status}`) : t('vet.onb.title')}</p>
         <p className="mt-2 max-w-md text-sm text-muted-foreground">
-          {profile.rejection_reason || t('vet.onb.submittedBody')}
+          {profile?.rejection_reason || t('vet.onb.submittedBody')}
         </p>
         <Button asChild className="mt-4" variant="outline">
-          <Link href="/app/settings#vet-profile">Open profile & verification settings</Link>
+          <Link href="/app/vet/onboarding">Open profile & verification settings</Link>
         </Button>
       </div>
     );

@@ -14,6 +14,8 @@ import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth-context';
 import { useAccountWorkspace } from '@/lib/use-account-workspace';
 
+import { signupIntent, signupDestination } from '@/lib/signup-journey';
+
 export default function SignInPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -26,7 +28,8 @@ export default function SignInPage() {
   const searchParams = useSearchParams();
   const { user, twoFactorChecked, twoFactorRequired } = useAuth();
   const inviteToken = searchParams.get('invite');
-  const driverIntent = !inviteToken && searchParams.get('intent') === 'driver';
+  const selectedIntent = inviteToken ? null : signupIntent(searchParams.get('intent'));
+  const driverIntent = selectedIntent === 'driver';
   const workspace = useAccountWorkspace(user?.id, user?.email);
 
   useEffect(() => {
@@ -42,16 +45,16 @@ export default function SignInPage() {
     }
     if (user && twoFactorChecked && !signingOut && workspace === 'public') {
       if (twoFactorRequired) {
-        router.push(`/app/verify-2fa?uid=${user.id}${driverIntent ? '&intent=driver' : ''}`);
+        router.push(`/app/verify-2fa?uid=${user.id}${selectedIntent ? '&intent='+selectedIntent : ''}`);
       } else {
         if (inviteToken) {
           acceptInvitation(inviteToken);
         } else {
-          router.push(driverIntent ? '/app/driver' : '/app/dashboard');
+          router.push(signupDestination(selectedIntent));
         }
       }
     }
-  }, [user, twoFactorChecked, twoFactorRequired, router, inviteToken, workspace, driverIntent]);
+  }, [user, twoFactorChecked, twoFactorRequired, router, inviteToken, workspace, selectedIntent]);
 
   const acceptInvitation = async (token: string) => {
     setInviteStatus('Accepting your invitation...');
@@ -117,7 +120,7 @@ export default function SignInPage() {
 
         <Card variant="elevated">
           <CardHeader className="text-center">
-            <CardTitle className="text-2xl">{driverIntent ? 'Driver sign-in' : 'Welcome back'}</CardTitle>
+            <CardTitle className="text-2xl">{driverIntent ? 'Driver sign-in' : selectedIntent === 'supplier' ? 'Supplier sign-in' : selectedIntent === 'veterinarian' ? 'Veterinarian sign-in' : 'Welcome back'}</CardTitle>
             <CardDescription>{driverIntent ? 'Continue your driver application or open your driver workspace' : 'Sign in to your DairiQ account'}</CardDescription>
           </CardHeader>
           <CardContent>
@@ -193,7 +196,7 @@ export default function SignInPage() {
 
             <p className="mt-6 text-center text-sm text-muted-foreground">
               Don&apos;t have an account?{' '}
-              <Link href={inviteToken ? `/signup?invite=${inviteToken}` : driverIntent ? '/signup?intent=driver' : '/signup'} className="font-medium text-primary hover:underline">
+              <Link href={inviteToken ? `/signup?invite=${inviteToken}` : selectedIntent ? '/signup?intent='+selectedIntent : '/signup'} className="font-medium text-primary hover:underline">
                 Sign up free
               </Link>
             </p>

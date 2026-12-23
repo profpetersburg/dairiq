@@ -68,7 +68,7 @@ export default function DashboardPage() {
         description={t('dashboard.noFarmBody')}
         action={
           <Button asChild>
-            <Link href="/app/settings">{t('dashboard.createFarm')}</Link>
+            <Link href="/app/farm-onboarding">{t('dashboard.createFarm')}</Link>
           </Button>
         }
         className="mx-auto mt-16 max-w-lg py-16"

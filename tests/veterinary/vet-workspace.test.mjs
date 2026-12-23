@@ -18,9 +18,9 @@ test('vet-only landing routes correctly without changing farmer or MFA routing',
   assert.equal(vetLandingRedirect('/app/dashboard', true, false), '/app/vet');
   assert.equal(vetLandingRedirect('/app/dashboard', true, true), '/app/vet/onboarding');
   assert.equal(vetLandingRedirect('/app/dashboard', false, false), null);
-  for (const path of ['/app/vet', '/app/vet/onboarding', '/app/settings', '/app/verify-2fa']) {
-    assert.equal(vetLandingRedirect(path, true, true), null);
-  }
+  for (const path of ['/app/vet/onboarding', '/app/vet/settings', '/app/verify-2fa']) assert.equal(vetLandingRedirect(path, true, true), null);
+  for (const path of ['/app/vet', '/app/vet/invoices', '/app/vet/treatments']) assert.equal(vetLandingRedirect(path, true, true), '/app/vet/onboarding');
+  assert.equal(vetLandingRedirect('/app/settings', true, true), '/app/vet/settings');
 });
 
 test('app shell stops rendering the farmer page while a vet redirect is pending', async () => {
