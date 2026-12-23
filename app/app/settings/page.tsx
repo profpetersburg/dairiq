@@ -18,6 +18,7 @@ import {
 import { usePaymentProviders, providerEnabled, PAYMENT_METHODS_UNAVAILABLE, PAYMENT_PROVIDER_DISABLED } from '@/lib/use-payment-providers';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth-context';
+import { FarmDetailsEditor } from '@/components/app/farm-details-editor';
 import { useFarm } from '@/lib/farm-context';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -584,7 +585,7 @@ export default function SettingsPage() {
         </CardHeader>
         <CardContent className="space-y-4">
           <LanguageSwitcher variant="full" />
-          <div className="flex items-center justify-between gap-4 border-t border-border pt-4">
+          {(isFarmMember||isPlatformAdmin)&&<div className="flex items-center justify-between gap-4 border-t border-border pt-4">
             <div className="min-w-0">
               <p className="text-sm font-medium">{t('prefs.tour')}</p>
               <p className="text-sm text-muted-foreground">{t('prefs.tourHint')}</p>
@@ -593,7 +594,7 @@ export default function SettingsPage() {
               <Sparkles className="h-4 w-4 mr-1.5" />
               {t('prefs.restartTour')}
             </Button>
-          </div>
+          </div>}
         </CardContent>
       </Card>
 
@@ -697,7 +698,7 @@ export default function SettingsPage() {
                 >
                   <div>
                     <p className="font-medium">{f.name}</p>
-                    <p className="text-xs text-muted-foreground">{f.location || f.country} · {f.currency}</p>
+                    <p className="text-xs text-muted-foreground">{[f.town || f.location, f.county, f.country].filter(Boolean).filter((value,index,all)=>all.indexOf(value)===index).join(', ')} · {f.currency}</p>
                   </div>
                   {farm?.id === f.id && <Badge variant="default">{t('settings.farms.active')}</Badge>}
                 </div>
@@ -705,7 +706,9 @@ export default function SettingsPage() {
             </div>
           )}
 
-          <form onSubmit={handleAddFarm} className="space-y-3 pt-3 border-t border-border">
+          {farm&&isAdmin&&<FarmDetailsEditor key={farm.id} farm={farm}/>}
+          <details open={farms.length===0} className="rounded-xl border p-3"><summary className="cursor-pointer text-sm font-semibold">{t('settings.farms.addFarm')}</summary>
+          <form onSubmit={handleAddFarm} className="space-y-3 pt-3">
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-2">
                 <Label htmlFor="farmName">{t('settings.label.farmName')}</Label>
@@ -756,7 +759,7 @@ export default function SettingsPage() {
               {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4 mr-1.5" />}
               {t('settings.farms.addFarm')}
             </Button>
-          </form>
+          </form></details>
         </CardContent>
       </Card>
 

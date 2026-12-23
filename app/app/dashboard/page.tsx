@@ -38,7 +38,7 @@ function greetingKey(hour: number) {
 
 export default function DashboardPage() {
   const { language, t } = usePreferences();
-  const { farm, canAccessFinance, subscription, isSupplier, isDriver } = useFarm();
+  const { farm, isAdmin, canAccessFinance, subscription, isSupplier, isDriver } = useFarm();
   const { data, refresh } = useDashboardData();
   const [milkOpen, setMilkOpen] = useState(false);
   const [greetingKeyState, setGreetingKeyState] = useState('dashboard.welcomeBack');
@@ -68,7 +68,7 @@ export default function DashboardPage() {
         description={t('dashboard.noFarmBody')}
         action={
           <Button asChild>
-            <Link href="/app/settings">{t('dashboard.createFarm')}</Link>
+            <Link href="/app/farm-onboarding">{t('dashboard.createFarm')}</Link>
           </Button>
         }
         className="mx-auto mt-16 max-w-lg py-16"
@@ -163,6 +163,8 @@ export default function DashboardPage() {
               <p className="mt-2 break-words font-display text-2xl font-bold tracking-tight sm:text-3xl lg:text-4xl">
                 {farm.name}
               </p>
+              <p className="mt-1 text-sm text-primary-foreground/80 break-words">{[farm.town || farm.location, farm.county, farm.country].filter(Boolean).filter((value,index,all)=>all.indexOf(value)===index).join(', ')}</p>
+              {isAdmin&&farm.country?.toLowerCase()==='kenya'&&(!farm.county||!farm.town)&&<Link href="/app/settings#farm-details" className="mt-2 inline-block text-sm font-semibold underline text-white">Complete farm details</Link>}
             </div>
             <div className="ml-auto shrink-0">
               <WeatherWidget location={farm.location} country={farm.country} language={language} />

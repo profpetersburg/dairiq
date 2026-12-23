@@ -1,6 +1,9 @@
 'use client';
 
 import { driverLandingRedirect, isDedicatedDriverWorkspace } from '@/lib/driver-workspace';
+import { signupIntent, standalonePartner, partnerLandingRedirect, farmerLandingRedirect } from '@/lib/signup-journey';
+import { OnboardingShell } from '@/components/app/onboarding-shell';
+import { FarmerWelcome } from '@/components/app/farmer-welcome';
 import { vetLandingRedirect } from '@/lib/vet-workspace';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
@@ -34,7 +37,6 @@ import { usePreferences } from '@/lib/preferences-context';
 import { SyncStatusBar } from '@/components/offline/sync-status-bar';
 import { InstallButton } from '@/components/offline/install-prompt';
 import { navGroups, isNavItemVisible } from '@/lib/app-nav';
-import { canEditVetProfile } from '@/lib/vet';
 import { cn } from '@/lib/utils';
 import { DriverJobRequestListener } from '@/components/driver/driver-job-request-listener';
 import { BuyerDeliveryCodeListener } from '@/components/app/buyer-delivery-code-listener';
@@ -74,7 +76,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const accountWorkspace = useAccountWorkspace(user?.id, user?.email);
   const {
     farm, farms, setFarm, refreshFarms, loading: farmLoading, workspaceError, role, isAdmin, canAccessFinance,
-    isPlatformAdmin, isSuperAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, hasDriverProfile, driverVerified, isVeterinarian, vetVerificationStatus, activeSupportSession, endSupportSession, subscription, subscriptionAccessRestricted,
+    isPlatformAdmin, isSuperAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, supplierStatus, isDriver, hasDriverProfile, driverVerified, isVeterinarian, vetVerificationStatus, activeSupportSession, endSupportSession, subscription, subscriptionAccessRestricted,
   } = useFarm();
   const { isOnline } = useOffline();
   const { t, startTour, notificationSoundEnabled, setNotificationSoundEnabled } = usePreferences();
@@ -140,20 +142,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [sidebarOpen]);
 
   const isFarmMember = farms.length > 0 || !!farm;
+  const intent = signupIntent(user?.user_metadata?.dairiq_signup_intent);
   const deliveryNotifications = useBuyerDeliveryNotifications(accountWorkspace === 'public' && isFarmMember && !loading && !farmLoading && twoFactorChecked && (!twoFactorRequired || twoFactorVerified) && (!subscriptionAccessRestricted || isPlatformAdmin || isSupplier || isDriver) ? user?.id : undefined);
   const isDriverOnlyAccount = isDedicatedDriverWorkspace({
     activeDriver: isDriver, hasDriverProfile,
-    driverIntent: user?.user_metadata?.dairiq_signup_intent === 'driver',
-    driverPath: pathname === '/app/driver' || pathname.startsWith('/app/driver/'),
+    driverIntent: intent === 'driver',
+    driverPath: (!intent || intent === 'driver') && (pathname === '/app/driver' || pathname.startsWith('/app/driver/')),
     hasOtherWorkspace: isFarmMember || isSupplier || isVeterinarian || isOrgOwner,
     isPlatformAdmin: isPlatformAdmin || isMarketplaceAdmin || isSuperAdmin,
   });
-  // A veterinarian-only account has no other workspace: no farm membership,
-  // supplier or driver profile, or admin role. It may only reach the vet
-  // portal, vet onboarding, and its own settings.
-  const isVeterinarianOnlyAccount =
-    isVeterinarian && !isFarmMember && !isSupplier && !isDriver && !isPlatformAdmin && !isMarketplaceAdmin;
-  const vetOnboardingIncomplete = canEditVetProfile(vetVerificationStatus ?? undefined);
+  const standaloneAdmin = isPlatformAdmin || isMarketplaceAdmin || isSuperAdmin;
+  const isSupplierOnlyAccount = standalonePartner({profile:isSupplier,intent,role:'supplier',path:pathname,
+    hasOtherWorkspace:isFarmMember||isOrgOwner||isVeterinarian||hasDriverProfile||isDriverOnlyAccount,admin:standaloneAdmin});
+  const isVeterinarianOnlyAccount = standalonePartner({profile:isVeterinarian,intent,role:'veterinarian',path:pathname,
+    hasOtherWorkspace:isFarmMember||isOrgOwner||isSupplier||hasDriverProfile||isDriverOnlyAccount,admin:standaloneAdmin});
+  const vetOnboardingIncomplete = vetVerificationStatus !== 'APPROVED';
+  const supplierOnboardingIncomplete = supplierStatus !== 'APPROVED';
+  const needsFarmSetup = !isFarmMember && !isSupplier && !isVeterinarian && !hasDriverProfile && !standaloneAdmin
+    && !isDriverOnlyAccount && !isSupplierOnlyAccount && !isVeterinarianOnlyAccount && intent === 'farmer';
 
   const access = useMemo(
     () => ({ isAdmin, canAccessFinance, isPlatformAdmin, isSuperAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, isFarmMember, isVeterinarian }),
@@ -167,9 +173,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             ...group,
             items: group.items.filter((item) => item.href === '/app/driver' || item.href === '/app/settings'),
           }))
-        : navGroups.map((group) => ({ ...group, items: group.items.filter((item) => isNavItemVisible(item, access)) }))
+        : isSupplierOnlyAccount || isVeterinarianOnlyAccount
+          ? navGroups.map(group=>({...group,items:group.items.filter(item=> {
+            const root=isSupplierOnlyAccount?'/app/supplier':'/app/vet';
+            return (item.href===root||item.href.startsWith(root+'/')||item.href==='/app/settings')&&isNavItemVisible(item,access);
+          })}))
+          : navGroups.map((group) => ({ ...group, items: group.items.filter((item) => isNavItemVisible(item, access)) }))
       ).filter((group) => group.items.length > 0),
-    [access, isDriverOnlyAccount]
+    [access, isDriverOnlyAccount, isSupplierOnlyAccount, isVeterinarianOnlyAccount]
   );
 
   // A small, role-aware set of high-frequency destinations. Everything else
@@ -239,15 +250,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!loading && !user) {
-      router.push(pathname === '/app/driver' || pathname.startsWith('/app/driver/') ? '/signin?intent=driver' : '/signin');
+      router.push(pathname.startsWith('/app/driver') ? '/signin?intent=driver' : pathname.startsWith('/app/supplier') ? '/signin?intent=supplier' : pathname.startsWith('/app/vet') ? '/signin?intent=veterinarian' : pathname === '/app/farm-onboarding' ? '/signin?intent=farmer' : '/signin');
     }
   }, [loading, user, router, pathname]);
 
   useEffect(() => {
     if (!loading && user && accountWorkspace === 'public' && twoFactorRequired && !twoFactorVerified) {
-      router.push(`/app/verify-2fa?uid=${user.id}${isDriverOnlyAccount ? '&intent=driver' : ''}`);
+      router.push(`/app/verify-2fa?uid=${user.id}${isDriverOnlyAccount ? '&intent=driver' : isSupplierOnlyAccount ? '&intent=supplier' : isVeterinarianOnlyAccount ? '&intent=veterinarian' : needsFarmSetup ? '&intent=farmer' : ''}`);
     }
-  }, [loading, user, twoFactorRequired, twoFactorVerified, router, accountWorkspace, isDriverOnlyAccount]);
+  }, [loading, user, twoFactorRequired, twoFactorVerified, router, accountWorkspace, isDriverOnlyAccount, isSupplierOnlyAccount, isVeterinarianOnlyAccount, needsFarmSetup]);
 
   useEffect(() => {
     if (user && accountWorkspace === 'staff') router.replace('/staff/login');
@@ -277,11 +288,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // lets the farmer dashboard briefly render for a vet-only account.
   const vetRedirect = accountWorkspace === 'public' && user && !loading && !farmLoading && !workspaceError && twoFactorChecked
     && (!twoFactorRequired || twoFactorVerified)
-    ? vetLandingRedirect(pathname, isVeterinarianOnlyAccount, vetOnboardingIncomplete)
+    ? vetLandingRedirect(pathname, isVeterinarianOnlyAccount, vetOnboardingIncomplete, typeof window === 'undefined' ? '' : window.location.hash)
     : null;
   useEffect(() => {
     if (vetRedirect) router.replace(vetRedirect);
   }, [vetRedirect, router]);
+
+  const otherRedirect = accountWorkspace === 'public' && user && !loading && !farmLoading && !workspaceError && twoFactorChecked && (!twoFactorRequired || twoFactorVerified)
+    ? partnerLandingRedirect(pathname,'/app/supplier',isSupplierOnlyAccount,!supplierOnboardingIncomplete,typeof window==='undefined'?'':window.location.hash)
+      || farmerLandingRedirect(pathname,needsFarmSetup) : null;
+  useEffect(()=>{if(otherRedirect)router.replace(otherRedirect)},[otherRedirect,router]);
 
   if (user && (accountWorkspace === 'loading' || accountWorkspace === 'staff')) {
     return (
@@ -307,6 +323,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   if (driverRedirect) return <div className="flex min-h-screen items-center justify-center bg-background" role="status"><Loader2 className="h-6 w-6 animate-spin text-primary" aria-label={t('shell.loading')}/></div>;
 
+  if (otherRedirect) return <div role="status" className="flex min-h-screen items-center justify-center"><Loader2 className="h-6 w-6 animate-spin text-primary" aria-label={t('shell.loading')}/></div>;
   if (!user) return null;
 
   if (accountWorkspace !== 'public') {
@@ -380,6 +397,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     </div>;
   }
 
+  if (pathname === '/app/farm-onboarding' && (!isSupplier && !isVeterinarian && !hasDriverProfile && !isPlatformAdmin)) {
+    return <OnboardingShell role="farmer"><Toaster richColors position="top-center"/>{children}</OnboardingShell>;
+  }
+  if (isSupplierOnlyAccount && (supplierOnboardingIncomplete || pathname === '/app/supplier/settings' || pathname === '/app/supplier/onboarding')) {
+    return <OnboardingShell role="supplier" approved={!supplierOnboardingIncomplete}><Toaster richColors position="top-center"/>{children}</OnboardingShell>;
+  }
+  if (isVeterinarianOnlyAccount && (vetOnboardingIncomplete || pathname === '/app/vet/settings' || pathname === '/app/vet/onboarding')) {
+    return <OnboardingShell role="veterinarian" approved={!vetOnboardingIncomplete}><Toaster richColors position="top-center"/>{children}</OnboardingShell>;
+  }
   const roleBadge = role ? roleBadgeConfig[role] : null;
 
   const farmSwitcher = (onSelect?: () => void) => (
@@ -557,13 +583,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen bg-[hsl(var(--background))]">
       <a href="#main-content" className="sr-only z-[100] rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground focus:not-sr-only focus:fixed focus:left-4 focus:top-4">Skip to content</a>
-      {!isDriverOnlyAccount && <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />}
+      {!isDriverOnlyAccount && !isSupplierOnlyAccount && !isVeterinarianOnlyAccount && <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />}
       <Toaster richColors position="top-center" />
       <DriverJobRequestListener enabled={driverVerified} soundEnabled={notificationSoundEnabled} />
       {isFarmMember && <BuyerDeliveryCodeListener key={user.id} userId={user.id} notifications={deliveryNotifications.items} markRead={deliveryNotifications.markRead} />}
       <BuyerRefundActionListener enabled={isFarmMember && !isSupplier && !isDriver && !isPlatformAdmin} userId={user.id} />
       <SupplierOrderNotificationListener enabled={isSupplier} userId={user.id} soundEnabled={notificationSoundEnabled} />
-      <GuidedTour />
+      {isFarmMember && !isPlatformAdmin && !isSupplierOnlyAccount && !isVeterinarianOnlyAccount && <FarmerWelcome />}
+      {isPlatformAdmin && <GuidedTour />}
 
       <aside className="fixed inset-y-0 left-0 hidden w-[17rem] flex-col border-r border-border/80 bg-card lg:flex">
         <div className="flex h-[4.5rem] items-center border-b border-border/80 px-6">
@@ -651,7 +678,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-            {!isDriverOnlyAccount && <CommandPaletteTrigger onOpen={() => setPaletteOpen(true)} />}
+            {!isDriverOnlyAccount && !isSupplierOnlyAccount && !isVeterinarianOnlyAccount && <CommandPaletteTrigger onOpen={() => setPaletteOpen(true)} />}
             {!isDriverOnlyAccount && (
               <button
                 onClick={() => setPaletteOpen(true)}
@@ -714,10 +741,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <KeyRound className="mr-2 h-4 w-4" />
                   {t('shell.changePassword')}
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={startTour}>
+                {(isFarmMember||isPlatformAdmin)&&!isSupplierOnlyAccount&&!isVeterinarianOnlyAccount&&<DropdownMenuItem onClick={startTour}>
                   <Compass className="mr-2 h-4 w-4" />
                   {t('tour.take')}
-                </DropdownMenuItem>
+                </DropdownMenuItem>}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => signOut().then(() => router.push('/'))}>
                   <LogOut className="mr-2 h-4 w-4" />
