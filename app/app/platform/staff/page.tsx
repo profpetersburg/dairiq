@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { AuthenticatorSetup } from '@/components/staff/authenticator-setup';
+import { StaffTeamAssignment } from '@/components/staff/team-assignment';
 import { StaffSalesTargets } from '@/components/staff/sales-targets';
 import { StaffSalesPerformance } from '@/components/staff/sales-performance';
 import { CommissionLedger } from '@/components/staff/commission-ledger';
@@ -25,7 +26,7 @@ const roles = {
 const employment = { permanent: 'Permanent', contract: 'Contract', commission_only: 'Commission only' };
 type Staff = {
   id: string; staff_code: string; display_name: string; email: string | null;
-  workspace_role: string; employment_type: string; territory: string | null;
+  workspace_role: string; employment_type: string; territory: string | null; manager_id: string | null;
   status: string; invitation_email_status?: 'pending' | 'accepted' | 'failed' | 'unknown' | null; invitation_email_attempt_at?: string | null; invitation_expires_at?: string | null; invitation_retrievable?: boolean; referral_code: string | null; revoked_at: string | null; deactivated_at: string | null;
 };
 type Directory = { cutoff: string; total: number; staff: Staff[] };
@@ -56,6 +57,7 @@ function StaffAdminDirectory() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [editingTeam, setEditingTeam] = useState<string | null>(null);
   const [replaceStaff, setReplaceStaff] = useState<Staff | null>(null);
   const [confirmStaff, setConfirmStaff] = useState<Staff | null>(null);
   const [review, setReview] = useState<{ staff: Staff; preview: StaffCommissionPreview } | null>(null);
@@ -74,6 +76,7 @@ function StaffAdminDirectory() {
     setCutoffDraft('');
     setConfirmStaff(null);
     setReplaceStaff(null);
+    setEditingTeam(null);
     setReview(null);
     setFactorId('');
     setSetupKey('');
@@ -356,6 +359,8 @@ function StaffAdminDirectory() {
             <p className="font-medium break-words">{s.display_name} <span className="text-xs text-muted-foreground">· {s.status}</span></p>
             <p className="text-sm break-words">{s.email || 'Auth identity removed'} · {roles[s.workspace_role as keyof typeof roles] || s.workspace_role}</p>
             <p className="text-xs text-muted-foreground break-all">{s.staff_code} · {s.territory || 'No territory'} · {employment[s.employment_type as keyof typeof employment] || s.employment_type}</p>
+            {['sales_agent','sales_manager','regional_manager'].includes(s.workspace_role) && <p className="text-xs text-muted-foreground">Reports to: {s.manager_id ? data.staff.find(manager => manager.id === s.manager_id)?.display_name || 'Assigned manager' : 'Unassigned'}</p>}
+            {editingTeam === s.id && <StaffTeamAssignment key={s.id} staffId={s.id} staffName={s.display_name} onCancel={() => setEditingTeam(null)} onSaved={async () => { setEditingTeam(null); await refresh(); setMessage('Reporting line saved.'); }} />}
             {s.status === 'invited' && s.invitation_expires_at && <p className="text-xs">{Date.parse(s.invitation_expires_at) <= Date.now() ? 'Invitation expired; cancel and reissue' : 'Invited · awaiting activation'}</p>}
             {s.status === 'invited' && <p className="text-xs text-muted-foreground">Email: {s.invitation_email_status === 'accepted' ? 'Accepted for delivery' : s.invitation_email_status === 'failed' ? 'Send failed' : s.invitation_email_status === 'pending' || s.invitation_email_status === 'unknown' ? 'Delivery unconfirmed' : 'Not requested'}{s.invitation_email_attempt_at ? ' · ' + new Date(s.invitation_email_attempt_at).toLocaleString('en-KE', {timeZone:'Africa/Nairobi'}) + ' EAT' : ''}</p>}
             {s.referral_code && <p className="text-xs break-all">Referral: {s.referral_code}{s.revoked_at ? ' (disabled)' : ' (active)'}</p>}
@@ -377,13 +382,14 @@ function StaffAdminDirectory() {
           <div className="flex flex-wrap gap-2">
             {s.status === 'invited' && s.invitation_expires_at && Date.parse(s.invitation_expires_at) > Date.now() && <Button size="sm" variant="outline" disabled={busy} onClick={() => revealInvitation(s)}>{s.invitation_retrievable ? 'View invitation code' : 'Replace legacy code'}</Button>}
             {s.status === 'invited' && s.invitation_retrievable && s.invitation_expires_at && Date.parse(s.invitation_expires_at) > Date.now() && <Button size="sm" variant="outline" disabled={busy} onClick={() => resendInvitation(s)}>{s.invitation_email_attempt_at ? 'Resend invitation email' : 'Send invitation email'}</Button>}
+            {s.status !== 'deactivated' && ['sales_agent','sales_manager','regional_manager'].includes(s.workspace_role) && <Button size="sm" variant="outline" disabled={busy} onClick={() => setEditingTeam(s.id)}>Reporting line</Button>}
             {s.status !== 'invited' && <Button size="sm" variant="outline" disabled={busy} onClick={() => openReview(s)}>Commissions</Button>}
             {s.status !== 'deactivated' && <Button size="sm" variant="outline" disabled={busy} onClick={() => setConfirmStaff(s)}>{s.status === 'invited' ? 'Cancel invitation' : 'Deactivate'}</Button>}
           </div>
         </article>)}
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" disabled={busy || offset === 0} onClick={() => { setInvitation(null); setReplaceStaff(null); setOffset(n => Math.max(0,n-pageSize)); }}>Previous</Button>
-          <Button variant="outline" size="sm" disabled={busy || offset+pageSize >= data.total} onClick={() => { setInvitation(null); setReplaceStaff(null); setOffset(n => n+pageSize); }}>Next</Button>
+          <Button variant="outline" size="sm" disabled={busy || offset === 0} onClick={() => { setInvitation(null); setReplaceStaff(null); setEditingTeam(null); setOffset(n => Math.max(0,n-pageSize)); }}>Previous</Button>
+          <Button variant="outline" size="sm" disabled={busy || offset+pageSize >= data.total} onClick={() => { setInvitation(null); setReplaceStaff(null); setEditingTeam(null); setOffset(n => n+pageSize); }}>Next</Button>
         </div>
       </section>
       {review && <div className="space-y-3">
