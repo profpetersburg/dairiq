@@ -66,3 +66,18 @@ export function vetResumeStep(status: string, detailsSaved: boolean, documentsSa
   if (status === 'REJECTED' || !detailsSaved) return 0;
   return documentsSaved ? 2 : 1;
 }
+
+// Older referral signups captured the exact selected account type before the explicit
+// onboarding hint was introduced. Use it only to resume navigation; this does not
+// grant a role or change the immutable server-side referral/commission record.
+export function signupIntentFromMetadata(metadata: unknown): SignupIntent | null {
+  if (!metadata || typeof metadata !== 'object') return null;
+  const record = metadata as Record<string, unknown>;
+  const explicit = signupIntent(record.dairiq_signup_intent);
+  if (explicit) return explicit;
+  const referral = record.dairiq_staff_referral;
+  if (!referral || typeof referral !== 'object') return null;
+  const captured = referral as Record<string, unknown>;
+  if (typeof captured.code !== 'string' || !captured.code.trim()) return null;
+  return captured.type === 'vet' ? 'veterinarian' : signupIntent(captured.type);
+}
