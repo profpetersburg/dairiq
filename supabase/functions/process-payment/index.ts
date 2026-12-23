@@ -242,9 +242,7 @@ Deno.serve(async (req: Request) => {
     }
 
     // Obtain Daraja OAuth token
-    const authUrl = mpesaEnv === "production"
-      ? "https://api.safaricom.co.ke/oauth/v1/generate?grant_type=client_credentials"
-      : "https://sandbox.safaricom.co.ke/oauth/v1/generate?grant_type=client_credentials";
+    const authUrl = "https://sandbox.safaricom.co.ke/oauth/v1/generate?grant_type=client_credentials";
     const auth = btoa(`${mpesaConsumerKey}:${mpesaConsumerSecret}`);
 
     console.log("[process-payment] Fetching Daraja OAuth token for payment", payment.id);
@@ -277,9 +275,7 @@ Deno.serve(async (req: Request) => {
     const password = btoa(`${mpesaShortcode}${mpesaPasskey}${timestamp}`);
 
     // STK Push request
-    const stkUrl = mpesaEnv === "production"
-      ? "https://api.safaricom.co.ke/mpesa/stkpush/v1/processrequest"
-      : "https://sandbox.safaricom.co.ke/mpesa/stkpush/v1/processrequest";
+    const stkUrl = "https://sandbox.safaricom.co.ke/mpesa/stkpush/v1/processrequest";
 
     const callbackUrl = buildMpesaCallbackUrl(
       Deno.env.get("SUPABASE_URL")!,
