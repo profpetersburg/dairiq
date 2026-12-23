@@ -22,7 +22,7 @@ export function OnboardingShell({ role, approved=false, children }: {role:'suppl
     <Button asChild variant={pathname===root+'/settings'?'default':'outline'} className="min-h-touch rounded-full"><Link href={root+'/settings'}>{sw?'Mipangilio':'Settings'}</Link></Button>
     {approved&&<Button asChild variant="ghost" className="min-h-touch rounded-full"><Link href={root}>{sw?'Dashibodi':'Workspace'}</Link></Button>}</>}
     {canChooseRole&&<Button asChild variant="ghost" className="min-h-touch rounded-full"><Link href="/app/resume-onboarding">{sw?'Badilisha aina ya akaunti':'Change account type'}</Link></Button>}
-    <LanguageSwitcher/><Button variant="ghost" className="min-h-touch rounded-full" onClick={()=>void signOut().then(()=>window.location.assign('/signin?intent='+role))}>{t('shell.signOut')}</Button>
+    <LanguageSwitcher/>{role!=='farmer'&&<Button variant="ghost" className="min-h-touch rounded-full" onClick={()=>void signOut().then(()=>window.location.assign('/signin?intent='+role))}>{t('shell.signOut')}</Button>}
    </nav>
   </div></header><main className="mx-auto max-w-5xl px-4 py-5 sm:px-6">{children}</main><SupportChatWidget/></div>;
 }

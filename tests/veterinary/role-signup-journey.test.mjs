@@ -38,7 +38,7 @@ test('farmer draft persists exact county and town, stable retry id and optional 
  assert.match(signup,/dairiq_farm_setup:/);
  assert.doesNotMatch(signup,/\.from\('organisations'\)\s*\.insert/);
  assert.match(signup,/if \(!data.session\) \{ setConfirmEmail\(true\)/);
- assert.match(page,/id:id.current,name:name.trim\(\),county,town,location:town/);
+ assert.match(page,/id:submitted.id,name:submitted.name,county:submitted.county,town:submitted.town,location:submitted.location\|\|submitted.town/);
  assert.match(page,/dairiq_farm_setup:null/);
  assert.match(supplier,/approved && !applicantRoute \? <OrdersProvider>/);
  assert.match(shell,/isFarmMember && !isPlatformAdmin[\s\S]*?<FarmerWelcome/);
