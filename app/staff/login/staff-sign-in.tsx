@@ -10,6 +10,7 @@ import { supabase } from '@/lib/supabase';
 import { staffSessionIdentity } from '@/lib/staff-session-identity';
 import { bindStaffInvitation, invitationForSession, isExistingSignup, type BoundStaffInvitation } from '@/lib/staff-invitation-flow';
 import { AuthenticatorSetup } from '@/components/staff/authenticator-setup';
+import { StaffPayoutProfiles, StaffPayoutProfileReview } from '@/components/staff/payout-profiles';
 import { FinancePayoutQueue } from '@/components/staff/commission-payouts';
 import { StaffReferralShare } from '@/components/staff/referral-share';
 import { StaffOperationsWorkspace } from '@/components/staff/operations-workspace';
@@ -313,7 +314,8 @@ export function StaffSignIn() {
           {['sales_agent','sales_manager','regional_manager'].includes(gate.staff.workspaceRole) && <StaffCRM key={gate.staff.staffCode} onUnauthorized={refresh} />}
           <StaffSalesPerformance onUnauthorized={refresh} />
           <StaffSalesTargets onUnauthorized={refresh} />
-          {gate.staff.workspaceRole==='finance'&&<FinancePayoutQueue onUnauthorized={refresh}/>}
+          <StaffPayoutProfiles key={'destination:'+gate.staff.staffCode} onUnauthorized={refresh}/>
+          {gate.staff.workspaceRole==='finance'&&<><StaffPayoutProfileReview onUnauthorized={refresh}/><FinancePayoutQueue onUnauthorized={refresh}/></>}
           <CommissionLedger snapshotCount={gate.staff.commissionPreview?.snapshotCount} onUnauthorized={refresh} />
           {gate.staff.commissionPreview ? <CommissionPreview preview={gate.staff.commissionPreview} onRefresh={() => void refresh()} busy={busy} /> : <p className="text-sm text-muted-foreground">Commission preview unavailable. <button className="underline" onClick={() => void refresh()}>Retry</button></p>}
           <Button variant="outline" disabled={busy} onClick={() => void signOut()}>Sign out</Button>
