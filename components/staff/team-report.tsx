@@ -99,11 +99,11 @@ export function StaffTeamReport({ regional, onUnauthorized }: { regional: boolea
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     {report && <>
       <div className="grid grid-cols-2 gap-2">
-        <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Assigned staff</p><p className="text-xl font-semibold">{report.totalStaff}</p></div>
-        <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Qualified acquisitions</p><p className="text-xl font-semibold">{report.summary.qualified}</p></div>
+        <div className="col-span-2 rounded-lg border p-3"><p className="text-xs text-muted-foreground">Assigned staff</p><p className="text-xl font-semibold">{report.totalStaff}</p></div>
+        
         <div className="col-span-2 rounded-lg border p-3"><p className="text-xs text-muted-foreground">Verified first subscription sales in payment month</p>
           <p className="break-words text-lg font-semibold">{formatPerformanceKes(report.summary.firstSalesMinor)}</p><p className="text-xs text-muted-foreground">{report.summary.firstSales} first sales</p></div>
-        <div className="col-span-2 rounded-lg border p-3"><p className="mb-2 text-sm font-semibold">Target achievement</p><Progress metrics={report.summary} /></div>
+        <div className="col-span-2 rounded-lg border p-3"><p className="mb-2 text-sm font-semibold">Acquisition & target achievement</p><Progress metrics={report.summary} /></div>
       </div>
       <div className="space-y-2">
         <h3 className="text-sm font-semibold">Acquisition by category</h3>

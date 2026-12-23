@@ -21,6 +21,8 @@ import { StaffPayoutProfileReview } from '@/components/staff/payout-profiles';
 import { CommissionLedger } from '@/components/staff/commission-ledger';
 import { CommissionRuleEditor } from '@/components/staff/commission-rule-editor';
 import { CommissionPreview, type StaffCommissionPreview } from '@/components/staff/commission-preview';
+import { StaffSectionNavigation } from '@/components/staff/section-navigation';
+import { adminStaffSections, type AdminStaffSection } from '@/lib/staff-workspace-sections';
 
 const staging = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, '') ===
   'https://qggzkwovufvxcqyuxzla.supabase.co';
@@ -50,6 +52,7 @@ export default function StaffAdminPage() {
 
 function StaffAdminDirectory() {
   const [data, setData] = useState<Directory | null>(null);
+  const [section, setSection] = useState<AdminStaffSection>('directory');
   const [gate, setGate] = useState<'loading' | 'mfa' | 'ready' | 'denied'>('loading');
   const [offset, setOffset] = useState(0);
   const [form, setForm] = useState(emptyForm);
@@ -76,6 +79,7 @@ function StaffAdminDirectory() {
     ++epoch.current;
     ++serial.current;
     setData(null);
+    setSection('directory');
     setGate('loading');
     setForm(emptyForm);
     setInvitation(null);
@@ -261,7 +265,7 @@ function StaffAdminDirectory() {
   });
 
   const openReview = (staff: Staff) => void act(async valid => {
-    setReview(null);
+    setInvitation(null); setReplaceStaff(null); setEditingTeam(null); setReferralShareId(null); setConfirmStaff(null);
     const result = await supabase.rpc('staff_admin_commission_preview', { p_staff_id: staff.id });
     if (!valid()) return;
     if (result.error || !result.data) { if (result.error?.code === '42501') await refresh(); throw new Error('Preview failed'); }
@@ -311,7 +315,7 @@ function StaffAdminDirectory() {
     <div className="space-y-2">
       <Button asChild variant="ghost" size="sm"><Link href="/app/platform">Back to platform administration</Link></Button>
       <h1 className="font-display text-2xl font-bold">Staff management</h1>
-      <p className="text-sm text-muted-foreground">Manage staff access, referral codes and session controls.</p>
+      <p className="text-sm text-muted-foreground">Manage staff access, sales, commissions and service workspaces.</p>
     </div>
     {error && <p role="alert" className="rounded-lg border border-destructive p-3 text-sm text-destructive">{error}</p>}
     {message && <p role="status" className="rounded-lg border p-3 text-sm">{message}</p>}
@@ -332,12 +336,24 @@ function StaffAdminDirectory() {
         </form>}
     </div>}
     {gate === 'ready' && data && <>
-      <StaffOperationsWorkspace admin onUnauthorized={refresh} />
-      <StaffSupportEscalations onUnauthorized={refresh} />
-      <StaffCRM admin onUnauthorized={refresh} />
-      <StaffSalesPerformance admin onUnauthorized={refresh} />
-      <StaffSalesTargets admin onUnauthorized={refresh} />
-      <div className="grid gap-4 md:grid-cols-2">
+      <StaffSectionNavigation sections={adminStaffSections} active={section} disabled={busy} onChange={next => {
+        if (next === section) return;
+        setInvitation(null); setReplaceStaff(null); setEditingTeam(null); setReferralShareId(null); setReview(null); setConfirmStaff(null);
+        setSection(next);
+      }} />
+      {section === 'operations' && <StaffOperationsWorkspace admin onUnauthorized={refresh} />}
+      {section === 'support' && <StaffSupportEscalations onUnauthorized={refresh} />}
+      {section === 'crm' && <StaffCRM admin onUnauthorized={refresh} />}
+      {section === 'performance' && <StaffSalesPerformance admin onUnauthorized={refresh} />}
+      {section === 'targets' && <StaffSalesTargets admin onUnauthorized={refresh} />}
+      {section === 'rules' && <CommissionRuleEditor onUnauthorized={refresh} onChanged={() => setReview(null)} />}
+      {section === 'directory' && <>
+      {review ? <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">{review.staff.display_name} · {review.staff.staff_code}</h2><Button variant="ghost" disabled={busy} onClick={() => setReview(null)}>Back to staff directory</Button></div>
+        <CommissionPreview preview={review.preview} onRefresh={() => openReview(review.staff)} onCapture={captureReview} busy={busy} />
+        <StaffPayoutProfileReview key={'destination:'+review.staff.id} staffId={review.staff.id} onUnauthorized={refresh} />
+        <CommissionLedger key={review.staff.id} staffId={review.staff.id} snapshotCount={review.preview.snapshotCount} onUnauthorized={refresh} />
+      </div> : <>
         <form className="space-y-3 rounded-xl border bg-card p-4" onSubmit={event => { event.preventDefault(); if (form.name.trim() && form.email.trim()) invite(); }}>
           <h2 className="font-semibold">Add staff member</h2>
           <p className="text-sm text-muted-foreground">Invite every staff member, including people who already have a DairiQ account. Access starts only after they accept and verify their authenticator.</p>
@@ -349,22 +365,13 @@ function StaffAdminDirectory() {
           <div className="flex flex-wrap gap-2"><Button disabled={busy || !form.name.trim() || !form.email.trim()} type="submit">Create &amp; send invitation</Button></div>
 
         </form>
-        <form className="space-y-3 self-start rounded-xl border bg-card p-4" onSubmit={changeCutoff}>
-          <h2 className="font-semibold">Daily session expiry</h2>
-          <p className="text-sm text-muted-foreground">Current cut-off: {data.cutoff?.slice(0,5)} East Africa Time. Changing the cut-off applies to staff workspace sessions.</p>
-          <Label htmlFor="staff-cutoff">New cut-off (EAT)</Label>
-          <Input id="staff-cutoff" type="time" required value={cutoffDraft || data.cutoff?.slice(0,5) || '21:00'} onChange={e => setCutoffDraft(e.target.value)}/>
-          <Button disabled={busy || !cutoffDraft} type="submit">Save cut-off</Button>
-        </form>
-      </div>
-      <CommissionRuleEditor onUnauthorized={refresh} onChanged={() => setReview(null)} />
       <section className="space-y-3 rounded-xl border bg-card p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-semibold">Staff directory ({data.total})</h2>
           <Button variant="outline" size="sm" disabled={busy} onClick={() => void refresh()}>Refresh</Button>
         </div>
         {!data.staff.length && <p className="text-sm text-muted-foreground">No staff records on this page.</p>}
-        {data.staff.map(s => <article key={s.id} className="flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between">
+        {data.staff.map(s => <article key={s.id} className="flex flex-col gap-3 rounded-lg border p-3">
           <div className="min-w-0 space-y-1">
             <p className="font-medium break-words">{s.display_name} <span className="text-xs text-muted-foreground">· {s.status}</span></p>
             <p className="text-sm break-words">{s.email || 'Auth identity removed'} · {roles[s.workspace_role as keyof typeof roles] || s.workspace_role}</p>
@@ -404,17 +411,20 @@ function StaffAdminDirectory() {
           <Button variant="outline" size="sm" disabled={busy || offset+pageSize >= data.total} onClick={() => { setInvitation(null); setReplaceStaff(null); setEditingTeam(null); setReferralShareId(null); setOffset(n => n+pageSize); }}>Next</Button>
         </div>
       </section>
-      {review && <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">{review.staff.display_name} · {review.staff.staff_code}</h2><Button variant="ghost" disabled={busy} onClick={() => setReview(null)}>Close</Button></div>
-        <CommissionPreview preview={review.preview} onRefresh={() => openReview(review.staff)} onCapture={captureReview} busy={busy} />
-        <StaffPayoutProfileReview key={'destination:'+review.staff.id} staffId={review.staff.id} onUnauthorized={refresh} />
-        <CommissionLedger key={review.staff.id} staffId={review.staff.id} snapshotCount={review.preview.snapshotCount} onUnauthorized={refresh} />
-      </div>}
       {confirmStaff && <section role="alertdialog" aria-label="Confirm staff deactivation" className="space-y-3 rounded-xl border border-destructive p-4">
         <h2 className="font-semibold">{confirmStaff.status === 'invited' ? 'Cancel invitation for' : 'Deactivate'} {confirmStaff.display_name}?</h2>
         <p className="text-sm">Staff workspace access and new referrals will be disabled immediately. Historical records are retained. Reactivation is not supported in this release.</p>
         <div className="flex gap-2"><Button variant="destructive" disabled={busy} onClick={deactivate}>Confirm deactivation</Button><Button variant="outline" disabled={busy} onClick={() => setConfirmStaff(null)}>Cancel</Button></div>
       </section>}
+      </>}
+      </>}
+      {section === 'settings' && <form className="space-y-3 self-start rounded-xl border bg-card p-4" onSubmit={changeCutoff}>
+          <h2 className="font-semibold">Daily session expiry</h2>
+          <p className="text-sm text-muted-foreground">Current cut-off: {data.cutoff?.slice(0,5)} East Africa Time. Changing the cut-off applies to staff workspace sessions.</p>
+          <Label htmlFor="staff-cutoff">New cut-off (EAT)</Label>
+          <Input id="staff-cutoff" type="time" required value={cutoffDraft || data.cutoff?.slice(0,5) || '21:00'} onChange={e => setCutoffDraft(e.target.value)}/>
+          <Button disabled={busy || !cutoffDraft} type="submit">Save cut-off</Button>
+        </form>}
     </>}
   </div>;
 }
