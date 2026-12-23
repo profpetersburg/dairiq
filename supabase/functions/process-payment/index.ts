@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.58.0";
 import { recoverSubscriptionSwitch, checking } from "../_shared/paystack-switch-recovery.ts";
 import { collectionProviderBlock } from "../_shared/payment-provider-controls.ts";
+import { buildMpesaCallbackUrl } from "../_shared/mpesa-callback-url.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -28,7 +29,10 @@ async function sendSms(phone: string, message: string, reference: string) {
     const smsUrl = `${Deno.env.get("SUPABASE_URL")}/functions/v1/send-sms`;
     await fetch(smsUrl, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
+      },
       body: JSON.stringify({ phone_number: phone, message, reference }),
     });
   } catch (e) {
@@ -265,8 +269,11 @@ Deno.serve(async (req: Request) => {
       ? "https://api.safaricom.co.ke/mpesa/stkpush/v1/processrequest"
       : "https://sandbox.safaricom.co.ke/mpesa/stkpush/v1/processrequest";
 
-    const callbackUrl = Deno.env.get("MPESA_CALLBACK_URL") ||
-      `${Deno.env.get("SUPABASE_URL")}/functions/v1/mpesa-callback`;
+    const callbackUrl = buildMpesaCallbackUrl(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("MPESA_CALLBACK_SECRET"),
+      Deno.env.get("MPESA_CALLBACK_URL"),
+    );
 
     // Re-read after OAuth and immediately before sending the new STK. A
     // concurrent Paystack callback may have settled the previous attempt.
