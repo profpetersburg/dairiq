@@ -153,7 +153,7 @@ export default function SupplierOnboardingPage() {
         setDocuments(docs);setAccounts(accts);
         if(resumeKey.current!==key){
           resumeKey.current=key;
-          const detailsSaved=Boolean(supplier.legal_name?.trim()&&supplier.country?.trim()&&supplier.location_lat!=null&&supplier.location_lng!=null
+          const detailsSaved=Boolean(supplier.legal_name?.trim()&&supplier.contact_person?.trim()&&supplier.contact_phone?.trim()&&supplier.country?.trim()&&supplier.location_lat!=null&&supplier.location_lng!=null
             &&(supplier.country.trim().toLowerCase()!=='kenya'||(supplier.county&&supplier.town))
             &&(supplier.supplier_type!=='BUSINESS'||(supplier.registration_number&&supplier.tax_pin)));
           setStep(supplierResumeStep(supplier.status,detailsSaved,docs.some(d=>d.status!=='REJECTED'),accts.some(a=>a.status!=='REJECTED')));
