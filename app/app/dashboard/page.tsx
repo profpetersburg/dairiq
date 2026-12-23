@@ -163,6 +163,7 @@ export default function DashboardPage() {
               <p className="mt-2 break-words font-display text-2xl font-bold tracking-tight sm:text-3xl lg:text-4xl">
                 {farm.name}
               </p>
+              <p className="mt-1 text-sm text-primary-foreground/80 break-words">{[farm.town || farm.location, farm.county, farm.country].filter(Boolean).filter((value,index,all)=>all.indexOf(value)===index).join(', ')}</p>
             </div>
             <div className="ml-auto shrink-0">
               <WeatherWidget location={farm.location} country={farm.country} language={language} />
