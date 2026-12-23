@@ -265,7 +265,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [activeSupportSession, router]);
 
   // Resolve the driver journey before mounting any legacy workspace or its tour.
-  const driverRedirect = accountWorkspace === 'public' && user && !loading && !farmLoading && !workspaceError && twoFactorChecked
+  const driverRedirect = accountWorkspace === 'public' && user && !loading && !(farmLoading || workspaceError || !isDriverOnlyAccount) && twoFactorChecked
     && (!twoFactorRequired || twoFactorVerified)
     ? driverLandingRedirect(pathname, isDriverOnlyAccount, typeof window === 'undefined' ? '' : window.location.hash)
     : null;
