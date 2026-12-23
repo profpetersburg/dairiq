@@ -10,6 +10,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { AuthenticatorSetup } from '@/components/staff/authenticator-setup';
+import { StaffSalesTargets } from '@/components/staff/sales-targets';
+import { StaffSalesPerformance } from '@/components/staff/sales-performance';
 import { CommissionLedger } from '@/components/staff/commission-ledger';
 import { CommissionRuleEditor } from '@/components/staff/commission-rule-editor';
 import { CommissionPreview, type StaffCommissionPreview } from '@/components/staff/commission-preview';
@@ -319,6 +321,8 @@ function StaffAdminDirectory() {
         </form>}
     </div>}
     {gate === 'ready' && data && <>
+      <StaffSalesPerformance admin onUnauthorized={refresh} />
+      <StaffSalesTargets admin onUnauthorized={refresh} />
       <div className="grid gap-4 md:grid-cols-2">
         <form className="space-y-3 rounded-xl border bg-card p-4" onSubmit={event => { event.preventDefault(); if (form.name.trim() && form.email.trim()) invite(); }}>
           <h2 className="font-semibold">Add staff member</h2>
