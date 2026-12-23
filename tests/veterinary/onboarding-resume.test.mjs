@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 const src=p=>readFile(new URL('../../'+p,import.meta.url),'utf8');
 const ts=(await import('typescript')).default;
 const {outputText}=ts.transpileModule(await src('lib/signup-journey.ts'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}});
-const {needsSignupRecovery,recoveryRedirect,supplierResumeStep,vetResumeStep}=await import('data:text/javascript;base64,'+Buffer.from(outputText).toString('base64'));
+const {needsSignupRecovery,recoveryRedirect,supplierResumeStep,vetResumeStep,signupIntentFromMetadata,signupDestination}=await import('data:text/javascript;base64,'+Buffer.from(outputText).toString('base64'));
 test('legacy confirmed role-free users can recover from any last route without guessing a role',()=>{
  assert.equal(needsSignupRecovery(false,null,'/app/dashboard'),true);
  assert.equal(recoveryRedirect('/app/dashboard',true),'/app/resume-onboarding');
@@ -34,4 +34,27 @@ test('recovery uses authenticated user metadata only and guards before general w
  assert.match(shell,/accountWorkspace === 'public' && user && !loading && !farmLoading && !workspaceError && twoFactorChecked/);
  assert.match(page,/supabase.auth.updateUser\(\{data:\{dairiq_signup_intent:choice\}\}\)/);
  assert.doesNotMatch(page,/\.from\(|\.rpc\(|signUp\(/);
+});
+
+test('legacy referral signup resumes the original role without a chooser',()=>{
+ for(const [type,expected,path] of [
+    ['driver','driver','/app/driver'],
+    ['farmer','farmer','/app/farm-onboarding'],
+    ['supplier','supplier','/app/supplier/onboarding'],
+    ['vet','veterinarian','/app/vet/onboarding'],
+    ['veterinarian','veterinarian','/app/vet/onboarding']
+ ]){
+  const role=signupIntentFromMetadata({dairiq_staff_referral:{code:'TEST-CODE',type}});
+  assert.equal(role,expected);assert.equal(needsSignupRecovery(false,role,'/app/dashboard'),false);assert.equal(signupDestination(role),path);
+ }
+ assert.equal(signupIntentFromMetadata({dairiq_signup_intent:'supplier',dairiq_staff_referral:{type:'driver',code:'TEST'}}),'supplier');
+ assert.equal(signupIntentFromMetadata({dairiq_staff_referral:{type:'any',code:'TEST'}}),null);
+ assert.equal(signupIntentFromMetadata({dairiq_staff_referral:{type:'admin',code:'TEST'}}),null);
+ assert.equal(signupIntentFromMetadata({dairiq_staff_referral:{type:'driver'}}),null);
+ assert.equal(signupIntentFromMetadata(null),null);
+});
+test('the application shell resolves both explicit and referral onboarding hints before routing',async()=>{
+ const shell=await src('app/app/app-shell.tsx');
+ assert.match(shell,/const intent = signupIntentFromMetadata\(user\?\.user_metadata\)/);
+ assert.ok(shell.indexOf('const intent = signupIntentFromMetadata')<shell.indexOf('const needsResume = needsSignupRecovery'));
 });

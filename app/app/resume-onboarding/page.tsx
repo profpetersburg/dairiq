@@ -9,7 +9,7 @@ import { SupportChatWidget } from '@/components/support/support-chat-widget';
 import { useAuth } from '@/lib/auth-context';
 import { useFarm } from '@/lib/farm-context';
 import { usePreferences } from '@/lib/preferences-context';
-import { signupIntent,signupDestination,type SignupIntent } from '@/lib/signup-journey';
+import { signupIntent,signupIntentFromMetadata,signupDestination,type SignupIntent } from '@/lib/signup-journey';
 import { supabase } from '@/lib/supabase';
 
 const roles=[
@@ -27,7 +27,7 @@ export default function ResumeOnboarding(){
    if(loading||workspaceError)return;
    if(actualWorkspace){router.replace(isPlatformAdmin||isMarketplaceAdmin?'/app/platform':hasDriverProfile?'/app/driver':isSupplier?'/app/supplier':isVeterinarian?'/app/vet':'/app/dashboard');return;}
    const hinted=signupIntent(new URLSearchParams(window.location.search).get('intent'));
-   setChoice(hinted??signupIntent(user?.user_metadata?.dairiq_signup_intent));
+   setChoice(signupIntentFromMetadata(user?.user_metadata)??hinted);
  },[loading,workspaceError,actualWorkspace,user?.id,isPlatformAdmin,isMarketplaceAdmin,hasDriverProfile,isSupplier,isVeterinarian,router]); // eslint-disable-line react-hooks/exhaustive-deps
  const resume=async()=>{
    if(!choice||!user||loading||workspaceError||actualWorkspace||lock.current)return;

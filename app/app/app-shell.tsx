@@ -1,7 +1,7 @@
 'use client';
 
 import { driverLandingRedirect, isDedicatedDriverWorkspace } from '@/lib/driver-workspace';
-import { signupIntent, standalonePartner, partnerLandingRedirect, farmerLandingRedirect, needsSignupRecovery, recoveryRedirect } from '@/lib/signup-journey';
+import { signupIntentFromMetadata, standalonePartner, partnerLandingRedirect, farmerLandingRedirect, needsSignupRecovery, recoveryRedirect } from '@/lib/signup-journey';
 import { OnboardingShell } from '@/components/app/onboarding-shell';
 import { FarmerWelcome } from '@/components/app/farmer-welcome';
 import { vetLandingRedirect } from '@/lib/vet-workspace';
@@ -142,7 +142,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [sidebarOpen]);
 
   const isFarmMember = farms.length > 0 || !!farm;
-  const intent = signupIntent(user?.user_metadata?.dairiq_signup_intent);
+  const intent = signupIntentFromMetadata(user?.user_metadata);
   const hasActualWorkspace = isFarmMember || isOrgOwner || isSupplier || isVeterinarian || hasDriverProfile || isPlatformAdmin || isMarketplaceAdmin || isSuperAdmin;
   const needsResume = needsSignupRecovery(hasActualWorkspace,intent,pathname);
   const routeIntent = needsResume ? null : intent;
