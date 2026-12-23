@@ -26,13 +26,48 @@ export function pendingPartnerTour(role: 'supplier' | 'veterinarian', status: st
 export function farmerLandingRedirect(path: string, needsFarm: boolean): string | null {
   return needsFarm && path !== '/app/farm-onboarding' && path !== '/app/verify-2fa' ? '/app/farm-onboarding' : null;
 }
-export type FarmSignupDraft = { id: string; name: string; county: string; town: string; plan?: string; cycle?: string };
+export type FarmSignupDraft = { id: string; name: string; county: string; town: string; location?: string; plan?: string; cycle?: string; resumeOnly?: boolean; savedAt?: string };
+const uuidV4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export function parseFarmSignupDraft(value: unknown): FarmSignupDraft | null {
   if (!value || typeof value !== 'object') return null;
   const x = value as Record<string, unknown>;
-  if (typeof x.id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(x.id)
-    || typeof x.name !== 'string' || !x.name.trim() || x.name.length > 200 || typeof x.county !== 'string' || typeof x.town !== 'string') return null;
-  return { id: x.id, name: x.name.trim(), county: x.county, town: x.town, ...(typeof x.plan === 'string' && /^[0-9a-f-]{36}$/i.test(x.plan) ? {plan:x.plan}:{}), ...(x.cycle==='annual'||x.cycle==='monthly' ? {cycle:x.cycle}:{}) };
+  if (typeof x.id !== 'string' || !uuidV4.test(x.id)
+    || typeof x.name !== 'string' || x.name.length > 200 || typeof x.county !== 'string' || typeof x.town !== 'string'
+    || x.county.length > 120 || x.town.length > 120) return null;
+  return { id: x.id, name: x.name.trim(), county: x.county, town: x.town,
+    ...(typeof x.location === 'string' && x.location.length <= 250 ? { location:x.location.trim() } : {}),
+    ...(typeof x.plan === 'string' && /^[0-9a-f-]{36}$/i.test(x.plan) ? {plan:x.plan}:{}),
+    ...(x.cycle==='annual'||x.cycle==='monthly' ? {cycle:x.cycle}:{}),
+    ...(typeof x.resumeOnly==='boolean' ? {resumeOnly:x.resumeOnly}:{}),
+    ...(typeof x.savedAt==='string' && Number.isFinite(Date.parse(x.savedAt)) ? {savedAt:x.savedAt}:{}) };
+}
+// Original full signup drafts can complete automatically. Partial recovery drafts
+// are deliberately reviewable and explicit submission is required, even when full.
+export function farmDraftFromMetadata(metadata: unknown, id: string): FarmSignupDraft | null {
+  if (!metadata || typeof metadata !== 'object') return null;
+  const original=metadata as Record<string,unknown>;
+  const nested=original.dairiq_farm_setup && typeof original.dairiq_farm_setup==='object' ? original.dairiq_farm_setup as Record<string,unknown> : {};
+  const x:Record<string,unknown>={...original, ...(typeof nested.name==='string'?{farm_name:nested.name}:{}), ...(typeof nested.county==='string'?{farm_county:nested.county}:{}), ...(typeof nested.town==='string'?{farm_town:nested.town}:{}), ...(typeof nested.location==='string'?{farm_location:nested.location}:{})};
+  const existing=parseFarmSignupDraft(original.dairiq_farm_setup);
+  if(existing)return existing;
+  if(!uuidV4.test(id))return null;
+  const field=(keys:string[],max:number)=>{for(const key of keys){const v=x[key];if(typeof v==='string'&&v.trim()&&v.trim().length<=max)return v.trim()}return ''};
+  const name=field(['farm_name','farmName'],200),county=field(['farm_county','farmCounty','county'],120),town=field(['farm_town','farmTown','town'],120),location=field(['farm_location','farmLocation','location'],250);
+  if(!name&&!county&&!town&&!location)return null;
+  return {id,name,county,town,...(location?{location}:{}),resumeOnly:true};
+}
+export function preferFarmDraft(remote:FarmSignupDraft|null,local:FarmSignupDraft|null):FarmSignupDraft|null {
+  if(!local)return remote;
+  if(!remote)return local;
+  if(local.id!==remote.id)return remote;
+  return Date.parse(local.savedAt??'')>(Date.parse(remote.savedAt??'')||0)?local:remote;
+}
+export function farmDraftFingerprint(draft:FarmSignupDraft|null):string {
+  if(!draft)return '';
+  return JSON.stringify([draft.id,draft.name,draft.county,draft.town,draft.location??'',draft.plan??'',draft.cycle??'',draft.resumeOnly===true]);
+}
+export function shouldAutoFinishFarmDraft(draft:FarmSignupDraft|null,valid:boolean):boolean {
+  return Boolean(draft&&draft.resumeOnly!==true&&valid);
 }
 export function farmSignupDestination(draft: FarmSignupDraft | null) {
   return draft?.plan ? '/app/settings?plan=' + encodeURIComponent(draft.plan) + (draft.cycle ? '&cycle=' + draft.cycle : '') : '/app/dashboard';
