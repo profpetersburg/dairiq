@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.58.0";
 import { recoverSubscriptionSwitch, checking } from "../_shared/paystack-switch-recovery.ts";
 import { collectionProviderBlock } from "../_shared/payment-provider-controls.ts";
+import { buildMpesaCallbackUrl } from "../_shared/mpesa-callback-url.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -241,9 +242,7 @@ Deno.serve(async (req: Request) => {
     }
 
     // Obtain Daraja OAuth token
-    const authUrl = mpesaEnv === "production"
-      ? "https://api.safaricom.co.ke/oauth/v1/generate?grant_type=client_credentials"
-      : "https://sandbox.safaricom.co.ke/oauth/v1/generate?grant_type=client_credentials";
+    const authUrl = "https://sandbox.safaricom.co.ke/oauth/v1/generate?grant_type=client_credentials";
     const auth = btoa(`${mpesaConsumerKey}:${mpesaConsumerSecret}`);
 
     console.log("[process-payment] Fetching Daraja OAuth token for payment", payment.id);
@@ -276,15 +275,12 @@ Deno.serve(async (req: Request) => {
     const password = btoa(`${mpesaShortcode}${mpesaPasskey}${timestamp}`);
 
     // STK Push request
-    const stkUrl = mpesaEnv === "production"
-      ? "https://api.safaricom.co.ke/mpesa/stkpush/v1/processrequest"
-      : "https://sandbox.safaricom.co.ke/mpesa/stkpush/v1/processrequest";
+    const stkUrl = "https://sandbox.safaricom.co.ke/mpesa/stkpush/v1/processrequest";
 
-    const callbackBase = `${Deno.env.get("SUPABASE_URL")}/functions/v1/mpesa-callback`;
-    const callbackSecret = Deno.env.get("MPESA_CALLBACK_SECRET");
-    const callback = new URL(callbackBase);
-    if (callbackSecret) callback.searchParams.set("token", callbackSecret);
-    const callbackUrl = callback.toString();
+    const callbackUrl = buildMpesaCallbackUrl(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("MPESA_CALLBACK_SECRET"),
+    );
 
     // Re-read after OAuth and immediately before sending the new STK. A
     // concurrent Paystack callback may have settled the previous attempt.
