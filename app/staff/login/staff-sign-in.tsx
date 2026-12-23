@@ -12,6 +12,8 @@ import { bindStaffInvitation, invitationForSession, isExistingSignup, type Bound
 import { AuthenticatorSetup } from '@/components/staff/authenticator-setup';
 import { FinancePayoutQueue } from '@/components/staff/commission-payouts';
 import { StaffReferralShare } from '@/components/staff/referral-share';
+import { StaffOperationsWorkspace } from '@/components/staff/operations-workspace';
+import { StaffSupportWorkspace } from '@/components/staff/support-workspace';
 import { StaffCRM } from '@/components/staff/crm';
 import { StaffTeamReport } from '@/components/staff/team-report';
 import { StaffSalesTargets } from '@/components/staff/sales-targets';
@@ -296,6 +298,8 @@ export function StaffSignIn() {
         gate.status === 'ready' ? <>
           <p>Welcome, {gate.staff.displayName}.</p>
           <p>{roleLabels[gate.staff.workspaceRole] ?? 'Staff'} · {gate.staff.staffCode}</p>
+          {gate.staff.workspaceRole==='operations'&&<StaffOperationsWorkspace key={gate.staff.staffCode} onUnauthorized={refresh} />}
+          {gate.staff.workspaceRole==='support'&&<StaffSupportWorkspace key={gate.staff.staffCode} onUnauthorized={refresh} />}
           {gate.staff.referralCode && <StaffReferralShare key={gate.staff.referralCode} referral={gate.staff.referralCode} disabled={busy} />}
           {gate.staff.acquisitionCounts && <section className="space-y-3 rounded-xl border p-4">
             <h2 className="font-semibold">All-time referred accounts</h2>
