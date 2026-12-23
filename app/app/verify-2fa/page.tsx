@@ -137,7 +137,7 @@ export default function Verify2FAPage() {
       } else if (result.success) {
         sessionStorage.removeItem(`2fa_otp_sent_${userId}`);
         await refreshTwoFactorStatus();
-        router.push('/app/dashboard');
+        router.push(searchParams.get('intent') === 'driver' ? '/app/driver' : '/app/dashboard');
       } else {
         setError(t('verify2fa.verifyFailed'));
       }
@@ -176,7 +176,7 @@ export default function Verify2FAPage() {
       } else if (result.success) {
         sessionStorage.removeItem(`2fa_otp_sent_${userId}`);
         await refreshTwoFactorStatus();
-        router.push('/app/dashboard');
+        router.push(searchParams.get('intent') === 'driver' ? '/app/driver' : '/app/dashboard');
       } else {
         setRecoveryError(t('verify2fa.recoveryFailed'));
       }

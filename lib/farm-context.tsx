@@ -70,6 +70,8 @@ type FarmContextType = {
   isOrgOwner: boolean;
   isSupplier: boolean;
   isDriver: boolean;
+  hasDriverProfile: boolean;
+  driverVerified: boolean;
   isVeterinarian: boolean;
   vetVerificationStatus: VetVerificationStatus | null;
   subscription: SubscriptionStatus;
@@ -102,6 +104,8 @@ const FarmContext = createContext<FarmContextType>({
   isOrgOwner: false,
   isSupplier: false,
   isDriver: false,
+  hasDriverProfile: false,
+  driverVerified: false,
   isVeterinarian: false,
   vetVerificationStatus: null,
   subscription: null,
@@ -126,6 +130,8 @@ export function FarmProvider({ children }: { children: ReactNode }) {
   const [isOrgOwner, setIsOrgOwner] = useState(false);
   const [isSupplier, setIsSupplier] = useState(false);
   const [isDriver, setIsDriver] = useState(false);
+  const [hasDriverProfile, setHasDriverProfile] = useState(false);
+  const [driverVerified, setDriverVerified] = useState(false);
   const [isVeterinarian, setIsVeterinarian] = useState(false);
   const [vetVerificationStatus, setVetVerificationStatus] = useState<VetVerificationStatus | null>(null);
   const [hasMarketplaceAdmin, setHasMarketplaceAdmin] = useState(false);
@@ -151,6 +157,8 @@ export function FarmProvider({ children }: { children: ReactNode }) {
       setIsOrgOwner(false);
       setIsSupplier(false);
       setIsDriver(false);
+      setHasDriverProfile(false);
+      setDriverVerified(false);
       setIsVeterinarian(false);
       setVetVerificationStatus(null);
       setHasMarketplaceAdmin(false);
@@ -217,6 +225,8 @@ export function FarmProvider({ children }: { children: ReactNode }) {
       .select('id, verification_status, is_active')
       .eq('user_id', user.id)
       .maybeSingle());
+    setHasDriverProfile(Boolean(driverRow));
+    setDriverVerified(Boolean(driverRow && driverRow.is_active && driverRow.verification_status === 'VERIFIED'));
     setIsDriver(
       Boolean(driverRow) && driverRow!.verification_status !== 'REJECTED' && driverRow!.is_active !== false
     );
@@ -442,7 +452,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
       role, isAdmin, isOwner, canAccessFinance, canManageUsers,
       platformRole, isPlatformAdmin, isSuperAdmin, isSystemAdmin,
       isMarketplaceAdmin, isInsuranceAdmin, canManagePlatformUsers,
-      organisation, isOrgOwner, isSupplier, isDriver, isVeterinarian, vetVerificationStatus,
+      organisation, isOrgOwner, isSupplier, isDriver, hasDriverProfile, driverVerified, isVeterinarian, vetVerificationStatus,
       subscription, subscriptionAccessRestricted, activeSupportSession, endSupportSession,
     }}>
       {children}
