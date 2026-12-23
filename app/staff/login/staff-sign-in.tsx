@@ -8,6 +8,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { supabase } from '@/lib/supabase';
 import { staffSessionIdentity } from '@/lib/staff-session-identity';
+import { canUseStaffPasskeys, signInWithStaffPasskey, passkeyFailureMessage } from '@/lib/staff-passkeys';
+import { StaffPasskeySettings } from '@/components/staff/passkey-settings';
 import { bindStaffInvitation, invitationForSession, isExistingSignup, type BoundStaffInvitation } from '@/lib/staff-invitation-flow';
 import { AuthenticatorSetup } from '@/components/staff/authenticator-setup';
 import { StaffPayoutProfiles, StaffPayoutProfileReview } from '@/components/staff/payout-profiles';
@@ -38,6 +40,8 @@ export function StaffSignIn() {
   const [gate, setGate] = useState<Gate>({ status: 'sign_in' });
   const [loading, setLoading] = useState(isStaging);
   const [busy, setBusy] = useState(false);
+  const [passkeyAvailable,setPasskeyAvailable] = useState(false);
+  const passkeyAbort = useRef<AbortController|null>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -57,6 +61,7 @@ export function StaffSignIn() {
   const busyRef = useRef(false);
   const currentIdentity = useRef<string | null>(null);
   const identityRevision = useRef(0);
+  useEffect(()=>{setPasskeyAvailable(canUseStaffPasskeys());return()=>passkeyAbort.current?.abort();},[]);
 
   const clearFactor = useCallback(() => {
     setFactorId('');
@@ -230,6 +235,19 @@ export function StaffSignIn() {
     });
   };
 
+  const passkeySignIn=()=>run(async()=>{
+    if(!passkeyAvailable||gate.status!=='sign_in'||creating||resetting||currentIdentity.current!==null)return;
+    passkeyAbort.current?.abort();const controller=new AbortController();passkeyAbort.current=controller;
+    setNotice('');setError('');
+    try{
+      await signInWithStaffPasskey(controller.signal,()=>currentIdentity.current===null&&!controller.signal.aborted);
+      setPassword('');pendingCode.current=null;
+      setNotice('Passkey verified. Complete the authenticator challenge if prompted.');
+      await refresh();
+    }catch(e){setError(passkeyFailureMessage(e));}
+    finally{if(passkeyAbort.current===controller)passkeyAbort.current=null;}
+  });
+
   const requestReset = (event: FormEvent) => {
     event.preventDefault();
     void run(async () => {
@@ -315,6 +333,7 @@ export function StaffSignIn() {
           <StaffSalesPerformance onUnauthorized={refresh} />
           <StaffSalesTargets onUnauthorized={refresh} />
           <StaffPayoutProfiles key={'destination:'+gate.staff.staffCode} onUnauthorized={refresh}/>
+          <StaffPasskeySettings key={'passkey:'+gate.staff.staffCode} staffCode={gate.staff.staffCode} disabled={busy}/>
           {gate.staff.workspaceRole==='finance'&&<><StaffPayoutProfileReview onUnauthorized={refresh}/><FinancePayoutQueue onUnauthorized={refresh}/></>}
           <CommissionLedger snapshotCount={gate.staff.commissionPreview?.snapshotCount} onUnauthorized={refresh} />
           {gate.staff.commissionPreview ? <CommissionPreview preview={gate.staff.commissionPreview} onRefresh={() => void refresh()} busy={busy} /> : <p className="text-sm text-muted-foreground">Commission preview unavailable. <button className="underline" onClick={() => void refresh()}>Retry</button></p>}
@@ -350,6 +369,7 @@ export function StaffSignIn() {
           {!resetting && <div className="space-y-2"><Label htmlFor="staff-password">Password</Label><Input id="staff-password" type="password" autoComplete={creating ? "new-password" : "current-password"} minLength={creating ? 12 : undefined} required value={password} onChange={(event) => setPassword(event.target.value)} /></div>}
           {!resetting && creating && <div className="space-y-2"><Label htmlFor="signup-invitation">Invitation code</Label><Input id="signup-invitation" required autoComplete="off" spellCheck={false} maxLength={64} value={inviteCode} onChange={event => setInviteCode(event.target.value)} /><p className="text-xs text-muted-foreground">Use at least 12 characters for your password.</p></div>}
           <Button disabled={busy} className="w-full">{resetting ? 'Send reset link' : creating ? 'Create my account' : 'Sign in with existing account'}</Button>
+          {passkeyAvailable&&gate.status==='sign_in'&&!creating&&!resetting&&<Button type="button" className="w-full" variant="outline" disabled={busy} onClick={()=>void passkeySignIn()}>Sign in with passkey</Button>}
           <Button type="button" variant="outline" disabled={busy} className="w-full" onClick={() => { if (resetting) { setResetting(false); setCreating(false); } else setCreating(!creating); setPassword(''); setNotice(''); setError(''); }}>{resetting || creating ? 'Sign in with existing account' : 'Create my account'}</Button>
           {!creating && !resetting && <button type="button" className="text-sm underline" disabled={busy} onClick={() => { setResetting(true); setPassword(''); setNotice(''); setError(''); }}>Forgot password?</button>}
         </form>}
