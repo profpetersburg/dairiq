@@ -32,3 +32,6 @@
   .content :where(button) { min-height: 2.75rem; }
   .content :where(input:not([type="checkbox"]):not([type="radio"]), select, textarea), .authCard :where(input:not([type="checkbox"]), select) { font-size: 1rem; }
 }
+
+/* Explicit touch size: Tailwind's min-height spacing scale is not universal. */
+.navigation button { min-height: 2.75rem; }
