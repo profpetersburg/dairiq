@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { AuthenticatorSetup } from '@/components/staff/authenticator-setup';
+import { StaffReferralShare } from '@/components/staff/referral-share';
 import { StaffCRM } from '@/components/staff/crm';
 import { StaffTeamAssignment } from '@/components/staff/team-assignment';
 import { StaffSalesTargets } from '@/components/staff/sales-targets';
@@ -58,6 +59,7 @@ function StaffAdminDirectory() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [referralShareId, setReferralShareId] = useState<string | null>(null);
   const [editingTeam, setEditingTeam] = useState<string | null>(null);
   const [replaceStaff, setReplaceStaff] = useState<Staff | null>(null);
   const [confirmStaff, setConfirmStaff] = useState<Staff | null>(null);
@@ -78,6 +80,7 @@ function StaffAdminDirectory() {
     setConfirmStaff(null);
     setReplaceStaff(null);
     setEditingTeam(null);
+    setReferralShareId(null);
     setReview(null);
     setFactorId('');
     setSetupKey('');
@@ -366,6 +369,7 @@ function StaffAdminDirectory() {
             {s.status === 'invited' && s.invitation_expires_at && <p className="text-xs">{Date.parse(s.invitation_expires_at) <= Date.now() ? 'Invitation expired; cancel and reissue' : 'Invited · awaiting activation'}</p>}
             {s.status === 'invited' && <p className="text-xs text-muted-foreground">Email: {s.invitation_email_status === 'accepted' ? 'Accepted for delivery' : s.invitation_email_status === 'failed' ? 'Send failed' : s.invitation_email_status === 'pending' || s.invitation_email_status === 'unknown' ? 'Delivery unconfirmed' : 'Not requested'}{s.invitation_email_attempt_at ? ' · ' + new Date(s.invitation_email_attempt_at).toLocaleString('en-KE', {timeZone:'Africa/Nairobi'}) + ' EAT' : ''}</p>}
             {s.referral_code && <p className="text-xs break-all">Referral: {s.referral_code}{s.revoked_at ? ' (disabled)' : ' (active)'}</p>}
+            {s.status==='active' && s.referral_code && !s.revoked_at && referralShareId===s.id && <StaffReferralShare key={s.referral_code} referral={s.referral_code} compact disabled={busy} />}
         {invitation?.staffId === s.id && <section role="region" aria-label="Invitation code" className="space-y-2 rounded-lg border p-3 text-sm">
           <p className="font-medium">Invitation code for {invitation.email}</p>
           <p>Share privately with the staff member. They can open <Link className="underline" href="/staff/login">Staff sign-in</Link> to sign in with an existing account or create a new account, accept the invitation and verify their authenticator. An email is requested when an invitation is created. You can resend from the directory without changing the code or expiry.</p>
@@ -385,13 +389,14 @@ function StaffAdminDirectory() {
             {s.status === 'invited' && s.invitation_expires_at && Date.parse(s.invitation_expires_at) > Date.now() && <Button size="sm" variant="outline" disabled={busy} onClick={() => revealInvitation(s)}>{s.invitation_retrievable ? 'View invitation code' : 'Replace legacy code'}</Button>}
             {s.status === 'invited' && s.invitation_retrievable && s.invitation_expires_at && Date.parse(s.invitation_expires_at) > Date.now() && <Button size="sm" variant="outline" disabled={busy} onClick={() => resendInvitation(s)}>{s.invitation_email_attempt_at ? 'Resend invitation email' : 'Send invitation email'}</Button>}
             {s.status !== 'deactivated' && ['sales_agent','sales_manager','regional_manager'].includes(s.workspace_role) && <Button size="sm" variant="outline" disabled={busy} onClick={() => setEditingTeam(s.id)}>Reporting line</Button>}
+            {s.status==='active' && s.referral_code && !s.revoked_at && <Button size="sm" variant="outline" disabled={busy} onClick={() => setReferralShareId(current=>current===s.id?null:s.id)}>{referralShareId===s.id?'Hide QR':'Referral QR'}</Button>}
             {s.status !== 'invited' && <Button size="sm" variant="outline" disabled={busy} onClick={() => openReview(s)}>Commissions</Button>}
             {s.status !== 'deactivated' && <Button size="sm" variant="outline" disabled={busy} onClick={() => setConfirmStaff(s)}>{s.status === 'invited' ? 'Cancel invitation' : 'Deactivate'}</Button>}
           </div>
         </article>)}
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" disabled={busy || offset === 0} onClick={() => { setInvitation(null); setReplaceStaff(null); setEditingTeam(null); setOffset(n => Math.max(0,n-pageSize)); }}>Previous</Button>
-          <Button variant="outline" size="sm" disabled={busy || offset+pageSize >= data.total} onClick={() => { setInvitation(null); setReplaceStaff(null); setEditingTeam(null); setOffset(n => n+pageSize); }}>Next</Button>
+          <Button variant="outline" size="sm" disabled={busy || offset === 0} onClick={() => { setInvitation(null); setReplaceStaff(null); setEditingTeam(null); setReferralShareId(null); setOffset(n => Math.max(0,n-pageSize)); }}>Previous</Button>
+          <Button variant="outline" size="sm" disabled={busy || offset+pageSize >= data.total} onClick={() => { setInvitation(null); setReplaceStaff(null); setEditingTeam(null); setReferralShareId(null); setOffset(n => n+pageSize); }}>Next</Button>
         </div>
       </section>
       {review && <div className="space-y-3">
