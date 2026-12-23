@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Activity, Beef, Droplets, HeartPulse, Wallet, Baby, Receipt } from 'lucide-react';
+import { Activity, Beef, Droplets, HeartPulse, Wallet, Receipt } from 'lucide-react';
 import type { DashboardData } from '@/lib/use-dashboard-data';
 type FarmTelemetryPanelProps = {
   data: DashboardData;
@@ -9,6 +9,20 @@ type FarmTelemetryPanelProps = {
   canAccessFinance: boolean;
   language: string;
 };
+
+// A young bovine: broad ears, rounded forehead and muzzle, without adult horns.
+function CalfIcon(props: React.SVGProps<SVGSVGElement>) {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"
+      fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"
+      {...props}>
+      <path d="M7 7C5 4 2 4 2 6c0 3 2 5 5 4m10-3c2-3 5-3 5-1 0 3-2 5-5 4" />
+      <path d="M7 7c1-2 2.8-3 5-3s4 1 5 3l1 7c0 2.8-2.7 6-6 6s-6-3.2-6-6l1-7Z" />
+      <path d="M8 13c0-1 1.8-2 4-2s4 1 4 2v2c0 1.3-1.8 2-4 2s-4-.7-4-2v-2Z" />
+      <path d="M9 8.5h.01m5.99 0h.01M10 14h.01m3.99 0h.01" strokeWidth={2.2} />
+    </svg>
+  );
+}
 
 const copy = {
   en: {
@@ -95,7 +109,7 @@ export function FarmTelemetryPanel({ data, currency, canAccessFinance, language 
       label: words.pregnant,
       value: String(data.pregnantCount),
       note: words.animals,
-      icon: Baby,
+      icon: CalfIcon,
       tone: 'text-amber-700 bg-amber-50',
     },
     {
