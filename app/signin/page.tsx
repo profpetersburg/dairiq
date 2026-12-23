@@ -26,6 +26,7 @@ export default function SignInPage() {
   const searchParams = useSearchParams();
   const { user, twoFactorChecked, twoFactorRequired } = useAuth();
   const inviteToken = searchParams.get('invite');
+  const driverIntent = !inviteToken && searchParams.get('intent') === 'driver';
   const workspace = useAccountWorkspace(user?.id, user?.email);
 
   useEffect(() => {
@@ -41,16 +42,16 @@ export default function SignInPage() {
     }
     if (user && twoFactorChecked && !signingOut && workspace === 'public') {
       if (twoFactorRequired) {
-        router.push(`/app/verify-2fa?uid=${user.id}`);
+        router.push(`/app/verify-2fa?uid=${user.id}${driverIntent ? '&intent=driver' : ''}`);
       } else {
         if (inviteToken) {
           acceptInvitation(inviteToken);
         } else {
-          router.push('/app/dashboard');
+          router.push(driverIntent ? '/app/driver' : '/app/dashboard');
         }
       }
     }
-  }, [user, twoFactorChecked, twoFactorRequired, router, inviteToken, workspace]);
+  }, [user, twoFactorChecked, twoFactorRequired, router, inviteToken, workspace, driverIntent]);
 
   const acceptInvitation = async (token: string) => {
     setInviteStatus('Accepting your invitation...');
@@ -116,8 +117,8 @@ export default function SignInPage() {
 
         <Card variant="elevated">
           <CardHeader className="text-center">
-            <CardTitle className="text-2xl">Welcome back</CardTitle>
-            <CardDescription>Sign in to your DairiQ account</CardDescription>
+            <CardTitle className="text-2xl">{driverIntent ? 'Driver sign-in' : 'Welcome back'}</CardTitle>
+            <CardDescription>{driverIntent ? 'Continue your driver application or open your driver workspace' : 'Sign in to your DairiQ account'}</CardDescription>
           </CardHeader>
           <CardContent>
             {user && (workspace === 'error' || workspace === 'sign_in') && <p role="alert" className="mb-4 text-sm text-destructive">Could not verify your workspace. Refresh the page or sign in again.</p>}
@@ -192,7 +193,7 @@ export default function SignInPage() {
 
             <p className="mt-6 text-center text-sm text-muted-foreground">
               Don&apos;t have an account?{' '}
-              <Link href={inviteToken ? `/signup?invite=${inviteToken}` : '/signup'} className="font-medium text-primary hover:underline">
+              <Link href={inviteToken ? `/signup?invite=${inviteToken}` : driverIntent ? '/signup?intent=driver' : '/signup'} className="font-medium text-primary hover:underline">
                 Sign up free
               </Link>
             </p>

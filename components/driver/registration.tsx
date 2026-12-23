@@ -114,8 +114,9 @@ export function DriverRegistration({ load, online }: { load: () => Promise<void>
   };
 
   return (
-      <div className="mx-auto max-w-2xl space-y-5">
-        <div>
+      <div className="mx-auto max-w-4xl space-y-5">
+        <div className="rounded-2xl border bg-card p-5 shadow-sm">
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-primary">2 / 3</p>
           <h1 className="flex items-center gap-2 font-display text-2xl font-bold">
             <Bike className="h-6 w-6 text-primary" />
             {t('mp.drv.registerTitle')}
