@@ -11,6 +11,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { AuthenticatorSetup } from '@/components/staff/authenticator-setup';
 import { StaffReferralShare } from '@/components/staff/referral-share';
+import { StaffOperationsWorkspace } from '@/components/staff/operations-workspace';
+import { StaffSupportEscalations } from '@/components/staff/support-workspace';
 import { StaffCRM } from '@/components/staff/crm';
 import { StaffTeamAssignment } from '@/components/staff/team-assignment';
 import { StaffSalesTargets } from '@/components/staff/sales-targets';
@@ -329,6 +331,8 @@ function StaffAdminDirectory() {
         </form>}
     </div>}
     {gate === 'ready' && data && <>
+      <StaffOperationsWorkspace admin onUnauthorized={refresh} />
+      <StaffSupportEscalations onUnauthorized={refresh} />
       <StaffCRM admin onUnauthorized={refresh} />
       <StaffSalesPerformance admin onUnauthorized={refresh} />
       <StaffSalesTargets admin onUnauthorized={refresh} />
