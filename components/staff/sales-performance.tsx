@@ -19,9 +19,9 @@ const activity = { farmer:'verified first subscription', driver:'verified comple
 const pageSize=25;
 
 function Metric({label,value,detail}:{label:string;value:string|number;detail?:string}){
-  return <div className="min-w-0 space-y-1 rounded-lg border bg-background p-3">
+  return <div data-staff-metric className="min-w-0 space-y-1 rounded-tile border bg-background p-3">
     <p className="text-xs font-medium text-muted-foreground">{label}</p>
-    <p className="break-words text-xl font-semibold tabular-nums">{value}</p>
+    <p className="break-words font-display text-2xl font-bold tracking-tight tabular-nums">{value}</p>
     {detail&&<p className="text-xs text-muted-foreground">{detail}</p>}
   </div>;
 }
@@ -85,7 +85,7 @@ export function StaffSalesPerformance({admin=false,onUnauthorized}:{admin?:boole
       <div className="space-y-2">
         <h3 className="font-medium">Referral conversion</h3>
         <p className="text-xs text-muted-foreground">Accounts attributed during this month, assessed against today’s qualification rules and verified activity. Past months can change as accounts qualify or activity is refunded.</p>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div data-staff-metrics className="grid gap-3">
           <Metric label="New referrals" value={report.summary.referred}/>
           <Metric label="Currently qualified" value={report.summary.qualified}/>
           <Metric label="Conversion" value={performanceConversion(report.summary.qualified,report.summary.referred)}/>
@@ -93,10 +93,10 @@ export function StaffSalesPerformance({admin=false,onUnauthorized}:{admin?:boole
         </div>
         {report.summary.unconfigured>0&&<p role="alert" className="text-xs text-muted-foreground">{report.summary.unconfigured} referrals have no current qualification rule; conversion includes all referrals.</p>}
         {report.summary.referred===0&&<p className="text-sm text-muted-foreground">No referrals were attributed in this month.</p>}
-        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+        <div data-staff-metrics="detail" className="grid gap-3">
           {report.categories.map(c=>{
             const rate=c.referred?Math.min(100,Math.max(0,100*c.qualified/c.referred)):0;
-            return <div key={c.acquisitionType} className="min-w-0 space-y-2 rounded-lg border bg-background p-3">
+            return <div key={c.acquisitionType} data-staff-metric className="min-w-0 space-y-2 rounded-tile border bg-background p-3">
               <div className="flex items-center justify-between gap-2"><h4 className="text-sm font-semibold">{labels[c.acquisitionType]}</h4><span className="text-xs font-medium tabular-nums">{performanceConversion(c.qualified,c.referred)}</span></div>
               <p className="text-sm tabular-nums"><span className="font-semibold">{c.qualified}</span> of {c.referred} qualified</p>
               <div className="h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label={labels[c.acquisitionType]+' conversion'} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(rate)}>
@@ -114,7 +114,7 @@ export function StaffSalesPerformance({admin=false,onUnauthorized}:{admin?:boole
       <div className="space-y-2">
         <h3 className="font-medium">First subscription sales this month</h3>
         <p className="text-xs text-muted-foreground">Currently verified first farmer subscription payments dated in this month, even when the farmer was referred earlier. Renewals and refunded first payments are excluded.</p>
-        <div className="grid grid-cols-2 gap-2">
+        <div data-staff-metrics className="grid gap-3">
           <Metric label="New paying farms" value={report.summary.firstSalesCount}/>
           <Metric label="Gross first subscription sales" value={formatPerformanceKes(report.summary.firstSalesMinor)}/>
         </div>
@@ -122,7 +122,7 @@ export function StaffSalesPerformance({admin=false,onUnauthorized}:{admin?:boole
       <div className="space-y-2">
         <h3 className="font-medium">Commission activity this month</h3>
         <p className="text-xs text-muted-foreground">Ledger movements dated within the selected month, including older referrals. Approved is gross before reversals; paid and recovered are separately confirmed external transactions. For outstanding balances and holds, use the commission ledger.</p>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div data-staff-metrics className="grid gap-3">
           <Metric label="Gross approved" value={formatPerformanceKes(report.summary.earnedMinor)}/>
           <Metric label="Reversed" value={formatPerformanceKes(report.summary.reversedMinor)}/>
           <Metric label="Confirmed paid" value={formatPerformanceKes(report.summary.paidMinor)}/>

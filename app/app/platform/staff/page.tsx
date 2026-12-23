@@ -22,6 +22,8 @@ import { CommissionLedger } from '@/components/staff/commission-ledger';
 import { CommissionRuleEditor } from '@/components/staff/commission-rule-editor';
 import { CommissionPreview, type StaffCommissionPreview } from '@/components/staff/commission-preview';
 import { StaffSectionNavigation } from '@/components/staff/section-navigation';
+import { StaffPortalBanner, StaffWorkspaceLayout } from '@/components/staff/workspace-shell';
+import { ArrowLeft, UserPlus } from 'lucide-react';
 import { adminStaffSections, type AdminStaffSection } from '@/lib/staff-workspace-sections';
 
 const staffEnabled = ['https://qggzkwovufvxcqyuxzla.supabase.co', 'https://jnfnoaiacssshqjvzuag.supabase.co'].includes(process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, '') ?? '');
@@ -310,12 +312,9 @@ function StaffAdminDirectory() {
     });
   };
 
-  return <div className="mx-auto max-w-6xl space-y-5">
-    <div className="space-y-2">
-      <Button asChild variant="ghost" size="sm"><Link href="/app/platform">Back to platform administration</Link></Button>
-      <h1 className="font-display text-2xl font-bold">Staff management</h1>
-      <p className="text-sm text-muted-foreground">Manage staff access, sales, commissions and service workspaces.</p>
-    </div>
+  return <div className="mx-auto w-full max-w-shell space-y-5">
+    <StaffPortalBanner title="Staff management" subtitle="Manage staff access, sales, commissions and service workspaces." label="Super Admin"
+      actions={<Button asChild variant="outline" className="min-h-touch border-white/30 bg-white/10 text-white hover:bg-white/20 hover:text-white"><Link href="/app/platform"><ArrowLeft aria-hidden="true" className="mr-2 h-4 w-4"/>Platform administration</Link></Button>} />
     {error && <p role="alert" className="rounded-lg border border-destructive p-3 text-sm text-destructive">{error}</p>}
     {message && <p role="status" className="rounded-lg border p-3 text-sm">{message}</p>}
     {gate === 'loading' && <p role="status">Checking administrator access…</p>}
@@ -335,11 +334,12 @@ function StaffAdminDirectory() {
         </form>}
     </div>}
     {gate === 'ready' && data && <>
-      <StaffSectionNavigation sections={adminStaffSections} active={section} disabled={busy} onChange={next => {
+      <StaffWorkspaceLayout admin label={adminStaffSections.find(item=>item.id===section)?.label || 'Staff management'}
+        navigation={<StaffSectionNavigation sections={adminStaffSections} active={section} disabled={busy} onChange={next => {
         if (next === section) return;
         setInvitation(null); setReplaceStaff(null); setEditingTeam(null); setReferralShareId(null); setReview(null); setConfirmStaff(null);
         setSection(next);
-      }} />
+      }} />}>
       {section === 'operations' && <StaffOperationsWorkspace admin onUnauthorized={refresh} />}
       {section === 'support' && <StaffSupportEscalations onUnauthorized={refresh} />}
       {section === 'crm' && <StaffCRM admin onUnauthorized={refresh} />}
@@ -354,14 +354,16 @@ function StaffAdminDirectory() {
         <CommissionLedger key={review.staff.id} staffId={review.staff.id} snapshotCount={review.preview.snapshotCount} onUnauthorized={refresh} />
       </div> : <>
         <form className="space-y-3 rounded-xl border bg-card p-4" onSubmit={event => { event.preventDefault(); if (form.name.trim() && form.email.trim()) invite(); }}>
-          <h2 className="font-semibold">Add staff member</h2>
+          <h2 className="flex items-center gap-2 font-semibold"><UserPlus aria-hidden="true" className="h-5 w-5 text-primary"/>Add staff member</h2>
           <p className="text-sm text-muted-foreground">Invite every staff member, including people who already have a DairiQ account. Access starts only after they accept and verify their authenticator.</p>
+          <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1"><Label htmlFor="staff-name">Full name</Label><Input id="staff-name" maxLength={150} required value={form.name} onChange={e => setForm(f => ({...f,name:e.target.value}))}/></div>
           <div className="space-y-1"><Label htmlFor="staff-email">Work email</Label><Input id="staff-email" type="email" maxLength={254} required value={form.email} onChange={e => setForm(f => ({...f,email:e.target.value}))}/></div>
           <div className="space-y-1"><Label htmlFor="staff-role">Staff role</Label><select id="staff-role" className="w-full rounded-md border bg-background p-2 text-sm" value={form.role} onChange={e => setForm(f => ({...f,role:e.target.value}))}>{Object.entries(roles).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></div>
           <div className="space-y-1"><Label htmlFor="staff-employment">Employment type</Label><select id="staff-employment" className="w-full rounded-md border bg-background p-2 text-sm" value={form.employment} onChange={e => setForm(f => ({...f,employment:e.target.value}))}>{Object.entries(employment).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></div>
           <div className="space-y-1"><Label htmlFor="staff-territory">Territory (optional)</Label><Input id="staff-territory" maxLength={150} value={form.territory} onChange={e => setForm(f => ({...f,territory:e.target.value}))}/></div>
-          <div className="flex flex-wrap gap-2"><Button disabled={busy || !form.name.trim() || !form.email.trim()} type="submit">Create &amp; send invitation</Button></div>
+          </div>
+          <div className="flex flex-wrap gap-2"><Button className="w-full sm:w-auto" disabled={busy || !form.name.trim() || !form.email.trim()} type="submit"><UserPlus aria-hidden="true" className="mr-2 h-4 w-4"/>Create &amp; send invitation</Button></div>
 
         </form>
       <section className="space-y-3 rounded-xl border bg-card p-4">
@@ -370,9 +372,13 @@ function StaffAdminDirectory() {
           <Button variant="outline" size="sm" disabled={busy} onClick={() => void refresh()}>Refresh</Button>
         </div>
         {!data.staff.length && <p className="text-sm text-muted-foreground">No staff records on this page.</p>}
-        {data.staff.map(s => <article key={s.id} className="flex flex-col gap-3 rounded-lg border p-3">
+        {data.staff.map(s => <article key={s.id} className="flex min-w-0 flex-col gap-3 rounded-tile border bg-background p-4">
           <div className="min-w-0 space-y-1">
-            <p className="font-medium break-words">{s.display_name} <span className="text-xs text-muted-foreground">· {s.status}</span></p>
+            <div className="flex flex-wrap items-center gap-2">
+              <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-secondary font-display text-sm font-bold text-secondary-foreground">{s.display_name.trim().split(/\s+/).slice(0,2).map(part=>part[0]).join('').toUpperCase() || 'DQ'}</span>
+              <p className="min-w-0 flex-1 break-words font-semibold">{s.display_name}</p>
+              <span className={'rounded-full border px-2.5 py-1 text-xs font-semibold capitalize '+(s.status==='active'?'border-primary/30 bg-primary/10 text-primary':s.status==='invited'?'border-warning/60 bg-warning/15 text-foreground':'bg-muted text-muted-foreground')}>{s.status}</span>
+            </div>
             <p className="text-sm break-words">{s.email || 'Auth identity removed'} · {roles[s.workspace_role as keyof typeof roles] || s.workspace_role}</p>
             <p className="text-xs text-muted-foreground break-all">{s.staff_code} · {s.territory || 'No territory'} · {employment[s.employment_type as keyof typeof employment] || s.employment_type}</p>
             {['sales_agent','sales_manager','regional_manager'].includes(s.workspace_role) && <p className="text-xs text-muted-foreground">Reports to: {s.manager_id ? data.staff.find(manager => manager.id === s.manager_id)?.display_name || 'Assigned manager' : 'Unassigned'}</p>}
@@ -396,7 +402,7 @@ function StaffAdminDirectory() {
         </section>}
 
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2 border-t pt-3">
             {s.status === 'invited' && s.invitation_expires_at && Date.parse(s.invitation_expires_at) > Date.now() && <Button size="sm" variant="outline" disabled={busy} onClick={() => revealInvitation(s)}>{s.invitation_retrievable ? 'View invitation code' : 'Replace legacy code'}</Button>}
             {s.status === 'invited' && s.invitation_retrievable && s.invitation_expires_at && Date.parse(s.invitation_expires_at) > Date.now() && <Button size="sm" variant="outline" disabled={busy} onClick={() => resendInvitation(s)}>{s.invitation_email_attempt_at ? 'Resend invitation email' : 'Send invitation email'}</Button>}
             {s.status !== 'deactivated' && ['sales_agent','sales_manager','regional_manager'].includes(s.workspace_role) && <Button size="sm" variant="outline" disabled={busy} onClick={() => setEditingTeam(s.id)}>Reporting line</Button>}
@@ -424,6 +430,7 @@ function StaffAdminDirectory() {
           <Input id="staff-cutoff" type="time" required value={cutoffDraft || data.cutoff?.slice(0,5) || '21:00'} onChange={e => setCutoffDraft(e.target.value)}/>
           <Button disabled={busy || !cutoffDraft} type="submit">Save cut-off</Button>
         </form>}
+      </StaffWorkspaceLayout>
     </>}
   </div>;
 }

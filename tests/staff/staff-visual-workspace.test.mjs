@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+const read=path=>readFileSync(new URL('../../'+path,import.meta.url),'utf8');
+test('one responsive navigation set, content-width desktop rail and accessible mobile controls',()=>{
+  const css=read('components/staff/workspace-shell.module.css');
+  const nav=read('components/staff/section-navigation.tsx');
+  const shell=read('components/staff/workspace-shell.tsx');
+  assert.match(css,/container: staff-area \/ inline-size/);
+  assert.match(css,/@container staff-area \(min-width: 830px\)/);
+  assert.match(css,/grid-template-columns: 13\.75rem minmax\(0, 1fr\)/);
+  assert.match(css,/position: sticky/);
+  assert.match(css,/\.navigation button \{ min-height: 2\.75rem; \}/);
+  assert.match(css,/font-size: 1rem/);
+  assert.equal((nav.match(/<nav\b/g)||[]).length,1);
+  assert.equal((nav.match(/sections\.map\(/g)||[]).length,1);
+  assert.match(nav,/aria-pressed=\{selected\}/);
+  assert.match(nav,/aria-controls="staff-active-workspace"/);
+  assert.match(shell,/id="staff-active-workspace"/);
+  assert.match(shell,/LogoMark/);
+});
+test('both entry points share the workspace frame without moving the access gates',()=>{
+  const staff=read('app/staff/login/staff-sign-in.tsx');
+  const admin=read('app/app/platform/staff/page.tsx');
+  assert.match(staff,/gate\.status === 'ready' \? <StaffWorkspace/);
+  assert.match(staff,/expiresAt=\{gate\.expiresAt\}/);
+  assert.match(staff,/timeZone:'Africa\/Nairobi'/);
+  assert.match(staff,/<StaffWorkspaceLayout/);
+  assert.match(admin,/gate === 'ready' && data && <>\s*<StaffWorkspaceLayout admin/);
+  assert.match(admin,/onSubmit=\{event => \{ event\.preventDefault\(\); if \(form\.name\.trim\(\) && form\.email\.trim\(\)\) invite\(\); \}\}/);
+  assert.match(admin,/onClick=\{\(\) => resendInvitation\(s\)\}/);
+});

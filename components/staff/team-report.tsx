@@ -98,17 +98,17 @@ export function StaffTeamReport({ regional, onUnauthorized }: { regional: boolea
     {loading && <p role="status" className="text-sm text-muted-foreground">Loading team report…</p>}
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     {report && <>
-      <div className="grid grid-cols-2 gap-2">
-        <div className="col-span-2 rounded-lg border p-3"><p className="text-xs text-muted-foreground">Assigned staff</p><p className="text-xl font-semibold">{report.totalStaff}</p></div>
+      <div data-staff-metrics="detail" className="grid gap-3">
+        <div data-staff-metric className="rounded-tile border p-3"><p className="text-xs text-muted-foreground">Assigned staff</p><p className="text-xl font-semibold">{report.totalStaff}</p></div>
         
-        <div className="col-span-2 rounded-lg border p-3"><p className="text-xs text-muted-foreground">Verified first subscription sales in payment month</p>
+        <div data-staff-metric className="rounded-tile border p-3"><p className="text-xs text-muted-foreground">Verified first subscription sales in payment month</p>
           <p className="break-words text-lg font-semibold">{formatPerformanceKes(report.summary.firstSalesMinor)}</p><p className="text-xs text-muted-foreground">{report.summary.firstSales} first sales</p></div>
-        <div className="col-span-2 rounded-lg border p-3"><p className="mb-2 text-sm font-semibold">Acquisition & target achievement</p><Progress metrics={report.summary} /></div>
+        <div data-staff-metric className="rounded-tile border p-3"><p className="mb-2 text-sm font-semibold">Acquisition & target achievement</p><Progress metrics={report.summary} /></div>
       </div>
       <div className="space-y-2">
         <h3 className="text-sm font-semibold">Acquisition by category</h3>
-        <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2">
-          {report.categories.map(category => <div className="space-y-2 rounded-lg border p-2" key={category.acquisitionType}>
+        <div data-staff-metrics="detail" className="grid gap-3">
+          {report.categories.map(category => <div data-staff-metric className="space-y-2 rounded-tile border p-3" key={category.acquisitionType}>
             <p className="text-sm font-medium">{labels[category.acquisitionType] || category.acquisitionType}</p><Progress metrics={category} />
           </div>)}
         </div>
