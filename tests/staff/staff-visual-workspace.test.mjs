@@ -10,7 +10,7 @@ test('one responsive navigation set, content-width desktop rail and accessible m
   assert.match(css,/@container staff-area \(min-width: 830px\)/);
   assert.match(css,/grid-template-columns: 13\.75rem minmax\(0, 1fr\)/);
   assert.match(css,/position: sticky/);
-  assert.match(css,/min-height: 2\.75rem/);
+  assert.match(css,/\.navigation button \{ min-height: 2\.75rem; \}/);
   assert.match(css,/font-size: 1rem/);
   assert.equal((nav.match(/<nav\b/g)||[]).length,1);
   assert.equal((nav.match(/sections\.map\(/g)||[]).length,1);

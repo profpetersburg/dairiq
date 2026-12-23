@@ -48,7 +48,7 @@ function StaffWorkspace({ staff, expiresAt, busy, refresh, signOut }: {
   const active = sections.some(section => section.id === selection) ? selection : sections[0].id;
   return <>
     <StaffPortalBanner title={'Welcome, '+staff.displayName} subtitle={roleLabels[staff.workspaceRole] ?? 'Staff'} label="Staff portal"
-      actions={<Button variant="outline" className="border-white/30 bg-white/10 text-white hover:bg-white/20 hover:text-white" disabled={busy} onClick={signOut}><LogOut className="mr-2 h-4 w-4" aria-hidden="true"/>Sign out</Button>}
+      actions={<Button variant="outline" className="min-h-touch border-white/30 bg-white/10 text-white hover:bg-white/20 hover:text-white" disabled={busy} onClick={signOut}><LogOut className="mr-2 h-4 w-4" aria-hidden="true"/>Sign out</Button>}
       meta={<><span className="rounded-full bg-white/10 px-3 py-1 text-xs font-medium">Staff ID {staff.staffCode}</span>
         {Number.isFinite(Date.parse(expiresAt)) && <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs"><Clock3 className="h-3.5 w-3.5" aria-hidden="true"/>Session until {new Date(expiresAt).toLocaleString('en-KE',{timeZone:'Africa/Nairobi',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hour12:false})} EAT</span>}</>} />
     <StaffWorkspaceLayout label={sections.find(section=>section.id===active)?.label || 'Staff workspace'}

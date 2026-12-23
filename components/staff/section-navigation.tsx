@@ -19,7 +19,7 @@ export function StaffSectionNavigation<T extends string>({ sections, active, onC
       const selected = active === section.id;
       return <button key={section.id} type="button" aria-pressed={selected} aria-controls="staff-active-workspace" disabled={disabled}
         onClick={() => onChange(section.id)}
-        className={'group flex min-h-11 min-w-0 items-center gap-2 rounded-xl px-2.5 py-2.5 text-left text-sm font-medium transition-colors motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50 ' +
+        className={'group flex min-h-touch min-w-0 items-center gap-2 rounded-xl px-2.5 py-2.5 text-left text-sm font-medium transition-colors motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50 ' +
           (selected ? 'bg-primary text-primary-foreground shadow-hairline' : 'text-muted-foreground hover:bg-muted hover:text-foreground')}>
         <Icon aria-hidden="true" className="h-[18px] w-[18px] shrink-0"/>
         <span className="min-w-0 flex-1 break-words leading-tight">{section.label}</span>
