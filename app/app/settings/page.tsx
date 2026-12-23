@@ -697,7 +697,7 @@ export default function SettingsPage() {
                 >
                   <div>
                     <p className="font-medium">{f.name}</p>
-                    <p className="text-xs text-muted-foreground">{f.location || f.country} · {f.currency}</p>
+                    <p className="text-xs text-muted-foreground">{[f.town || f.location, f.county, f.country].filter(Boolean).filter((value,index,all)=>all.indexOf(value)===index).join(', ')} · {f.currency}</p>
                   </div>
                   {farm?.id === f.id && <Badge variant="default">{t('settings.farms.active')}</Badge>}
                 </div>
