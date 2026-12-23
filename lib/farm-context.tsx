@@ -69,6 +69,7 @@ type FarmContextType = {
   organisation: Organisation | null;
   isOrgOwner: boolean;
   isSupplier: boolean;
+  supplierStatus: string | null;
   isDriver: boolean;
   hasDriverProfile: boolean;
   driverVerified: boolean;
@@ -103,6 +104,7 @@ const FarmContext = createContext<FarmContextType>({
   organisation: null,
   isOrgOwner: false,
   isSupplier: false,
+  supplierStatus: null,
   isDriver: false,
   hasDriverProfile: false,
   driverVerified: false,
@@ -129,6 +131,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
   const [organisation, setOrganisation] = useState<Organisation | null>(null);
   const [isOrgOwner, setIsOrgOwner] = useState(false);
   const [isSupplier, setIsSupplier] = useState(false);
+  const [supplierStatus, setSupplierStatus] = useState<string | null>(null);
   const [isDriver, setIsDriver] = useState(false);
   const [hasDriverProfile, setHasDriverProfile] = useState(false);
   const [driverVerified, setDriverVerified] = useState(false);
@@ -156,6 +159,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
       setOrganisation(null);
       setIsOrgOwner(false);
       setIsSupplier(false);
+      setSupplierStatus(null);
       setIsDriver(false);
       setHasDriverProfile(false);
       setDriverVerified(false);
@@ -198,10 +202,11 @@ export function FarmProvider({ children }: { children: ReactNode }) {
 
     const supplierRow = checked(await supabase
       .from('suppliers')
-      .select('id')
+      .select('id, status')
       .eq('user_id', user.id)
       .maybeSingle());
     setIsSupplier(Boolean(supplierRow));
+    setSupplierStatus(supplierRow?.status ?? null);
 
     // A vet workspace is only for users with a veterinarian profile on file —
     // farm membership alone never grants it.
@@ -452,7 +457,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
       role, isAdmin, isOwner, canAccessFinance, canManageUsers,
       platformRole, isPlatformAdmin, isSuperAdmin, isSystemAdmin,
       isMarketplaceAdmin, isInsuranceAdmin, canManagePlatformUsers,
-      organisation, isOrgOwner, isSupplier, isDriver, hasDriverProfile, driverVerified, isVeterinarian, vetVerificationStatus,
+      organisation, isOrgOwner, isSupplier, supplierStatus, isDriver, hasDriverProfile, driverVerified, isVeterinarian, vetVerificationStatus,
       subscription, subscriptionAccessRestricted, activeSupportSession, endSupportSession,
     }}>
       {children}

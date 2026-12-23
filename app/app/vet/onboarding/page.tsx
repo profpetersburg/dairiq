@@ -17,6 +17,8 @@ import {
 } from '@/components/ui/select';
 import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
+import { useFarm } from '@/lib/farm-context';
+import { PartnerPendingGuide } from '@/components/app/partner-pending-guide';
 import { useAuth } from '@/lib/auth-context';
 import { usePreferences } from '@/lib/preferences-context';
 import {
@@ -77,6 +79,7 @@ const STEPS = [
 export default function VetOnboardingPage() {
   const { t } = usePreferences();
   const { user } = useAuth();
+  const { refreshFarms } = useFarm();
 
   const [step, setStep] = useState(0);
   const [profile, setProfile] = useState<VetProfile | null>(null);
@@ -95,6 +98,7 @@ export default function VetOnboardingPage() {
       try {
         const p = await fetchMyVetProfile();
         setProfile(p);
+        if (p?.verification_status === 'PENDING' || p?.verification_status === 'UNDER_REVIEW') setStep(2);
         if (p) {
           setForm({
             full_name: p.full_name ?? '',
@@ -155,6 +159,7 @@ export default function VetOnboardingPage() {
         services_offered: form.services,
       });
       setProfile(saved);
+      await refreshFarms();
       toast.success(t('vet.onb.detailsSaved'));
       return true;
     } catch {
@@ -221,6 +226,8 @@ export default function VetOnboardingPage() {
     try {
       const updated = await submitVetApplication(user.id);
       setProfile(updated);
+      setStep(2);
+      await refreshFarms();
       toast.success(t('vet.onb.submitted'));
     } catch (e) {
       setError(e instanceof Error && e.message ? e.message : t('vet.onb.submitFailed'));
@@ -251,6 +258,7 @@ export default function VetOnboardingPage() {
         <p className="mt-0.5 text-sm text-muted-foreground">{t('vet.onb.subtitle')}</p>
       </div>
 
+      {profile&&(profile.verification_status==='PENDING'||profile.verification_status==='UNDER_REVIEW')&&<PartnerPendingGuide role="veterinarian" id={profile.id} status={profile.verification_status}/>}
       {isSubmitted && (
         <Card className="border-border">
           <CardContent className="flex flex-wrap items-center gap-3 p-4">
@@ -266,6 +274,7 @@ export default function VetOnboardingPage() {
                     ? profile.rejection_reason || t('vet.onb.deactivatedBody')
                     : t('vet.onb.submittedBody')}
             </p>
+            {profile.verification_status==='APPROVED'?<Button asChild variant="outline"><Link href="/app/vet">Open vet workspace</Link></Button>:<Button variant="outline" onClick={()=>void fetchMyVetProfile().then(async p=>{setProfile(p);await refreshFarms()}).catch(()=>setError(t('vet.onb.loadFailed')))}>Check verification status</Button>}
           </CardContent>
         </Card>
       )}
