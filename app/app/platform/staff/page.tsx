@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { AuthenticatorSetup } from '@/components/staff/authenticator-setup';
+import { StaffCRM } from '@/components/staff/crm';
 import { StaffTeamAssignment } from '@/components/staff/team-assignment';
 import { StaffSalesTargets } from '@/components/staff/sales-targets';
 import { StaffSalesPerformance } from '@/components/staff/sales-performance';
@@ -325,6 +326,7 @@ function StaffAdminDirectory() {
         </form>}
     </div>}
     {gate === 'ready' && data && <>
+      <StaffCRM admin onUnauthorized={refresh} />
       <StaffSalesPerformance admin onUnauthorized={refresh} />
       <StaffSalesTargets admin onUnauthorized={refresh} />
       <div className="grid gap-4 md:grid-cols-2">
