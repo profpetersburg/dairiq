@@ -315,7 +315,7 @@ function StaffAdminDirectory() {
 
   return <div className="mx-auto w-full max-w-shell space-y-5">
     <StaffPortalBanner title="Staff management" subtitle="Manage staff access, sales, commissions and service workspaces." label="Super Admin"
-      actions={<Button asChild variant="outline" className="border-white/30 bg-white/10 text-white hover:bg-white/20 hover:text-white"><Link href="/app/platform"><ArrowLeft aria-hidden="true" className="mr-2 h-4 w-4"/>Platform administration</Link></Button>} />
+      actions={<Button asChild variant="outline" className="min-h-touch border-white/30 bg-white/10 text-white hover:bg-white/20 hover:text-white"><Link href="/app/platform"><ArrowLeft aria-hidden="true" className="mr-2 h-4 w-4"/>Platform administration</Link></Button>} />
     {error && <p role="alert" className="rounded-lg border border-destructive p-3 text-sm text-destructive">{error}</p>}
     {message && <p role="status" className="rounded-lg border p-3 text-sm">{message}</p>}
     {gate === 'loading' && <p role="status">Checking administrator access…</p>}
