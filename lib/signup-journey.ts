@@ -47,7 +47,7 @@ export function farmDraftFromMetadata(metadata: unknown, id: string): FarmSignup
   if (!metadata || typeof metadata !== 'object') return null;
   const original=metadata as Record<string,unknown>;
   const nested=original.dairiq_farm_setup && typeof original.dairiq_farm_setup==='object' ? original.dairiq_farm_setup as Record<string,unknown> : {};
-  const x={...original, ...(typeof nested.name==='string'?{farm_name:nested.name}:{}), ...(typeof nested.county==='string'?{farm_county:nested.county}:{}), ...(typeof nested.town==='string'?{farm_town:nested.town}:{}), ...(typeof nested.location==='string'?{farm_location:nested.location}:{})};
+  const x:Record<string,unknown>={...original, ...(typeof nested.name==='string'?{farm_name:nested.name}:{}), ...(typeof nested.county==='string'?{farm_county:nested.county}:{}), ...(typeof nested.town==='string'?{farm_town:nested.town}:{}), ...(typeof nested.location==='string'?{farm_location:nested.location}:{})};
   const existing=parseFarmSignupDraft(original.dairiq_farm_setup);
   if(existing)return existing;
   if(!uuidV4.test(id))return null;
