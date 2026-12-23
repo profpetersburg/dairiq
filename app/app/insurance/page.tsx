@@ -25,6 +25,9 @@ import { ProductionPostIssuanceCases } from '@/components/insurance/production-p
 
 type View = 'list' | 'disclosure' | 'new' | 'edit-draft' | 'detail';
 
+const INSURANCE_POLL_INTERVAL_MS = 12 * 60 * 60 * 1000;
+const INSURANCE_POLL_ERROR_INTERVAL_MS = INSURANCE_POLL_INTERVAL_MS;
+
 const INSURANCE_PARTNER_DISCLOSURE_VERSION = '2026-12-14-v1';
 type PartnerDisclosureAcknowledgement = { version: string; acceptedAt: string; userId: string | null };
 
@@ -271,6 +274,8 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cancelledRef = useRef(false);
+  const pollInFlightRef = useRef(false);
+  const reschedulePollRef = useRef<(delay: number | null) => void>(() => {});
 
   const loadDetail = useCallback(async () => {
     setLoading(true);
@@ -287,73 +292,122 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
 
   useEffect(() => { loadDetail(); }, [loadDetail]);
 
-  // Automatic polling: while underwriting (SUBMITTED with carrier request sent,
-  // or UNDERWRITING), poll the Modela order periodically. Stop when a quote
-  // becomes available, is declined, or the order reaches a terminal state.
-  const doPoll = useCallback(async () => {
-    if (!app.modela_order_id || cancelledRef.current) return;
+  // At most one automatic quote check per twelve hours, only while underwriting
+  // and the detail page is visible. Manual checks remain available.
+  const autoPollEnabled = !!app.modela_order_id &&
+    (app.status === 'SUBMITTED' || app.status === 'UNDERWRITING');
+
+  const doPoll = useCallback(async (manual = false): Promise<number | null> => {
+    if (!app.modela_order_id || cancelledRef.current || pollInFlightRef.current) return null;
+    pollInFlightRef.current = true;
     setPolling(true);
     try {
       const result = await pollOrder(app.id);
-      if (cancelledRef.current) return;
+      if (cancelledRef.current) return null;
       setLastPolledAt(new Date());
       setStatusMessage(result.status_message || null);
       await loadDetail();
-      if (cancelledRef.current) return;
+      if (cancelledRef.current) return null;
 
-      // Determine if we should continue polling
-      const shouldContinue =
-        !result.quote_available &&
-        result.application_status !== 'QUOTATION_AVAILABLE' &&
-        result.application_status !== 'REJECTED' &&
-        result.application_status !== 'CANCELLED' &&
-        result.application_status !== 'EXPIRED' &&
-        result.application_status !== 'ACTIVE' &&
-        result.application_status !== 'POLICY_ISSUED' &&
+      // Only pending underwriting orders can schedule another automatic check.
+      const shouldContinue = !result.quote_available &&
+        (result.application_status === 'SUBMITTED' || result.application_status === 'UNDERWRITING') &&
         (result.carrier_request_status === 'queued' || result.carrier_request_status === 'sent');
 
-      if (shouldContinue && result.poll_interval_ms > 0 && !cancelledRef.current) {
-        pollTimerRef.current = setTimeout(() => { doPoll(); }, result.poll_interval_ms);
-      } else {
-        setPolling(false);
-      }
+      return shouldContinue && result.poll_interval_ms > 0
+        ? Math.max(INSURANCE_POLL_INTERVAL_MS, result.poll_interval_ms)
+        : null;
     } catch (err) {
-      if (cancelledRef.current) return;
-      pollTimerRef.current = setTimeout(() => { doPoll(); }, 60000);
+      if (!cancelledRef.current && manual) {
+        toast.error((err as Error).message);
+      }
+      return INSURANCE_POLL_ERROR_INTERVAL_MS;
+    } finally {
+      pollInFlightRef.current = false;
+      if (!cancelledRef.current) setPolling(false);
     }
   }, [app.id, app.modela_order_id, loadDetail]);
 
-  // Start polling automatically when the application is in underwriting.
-  // Cleans up on unmount or navigation: cancels the cancelled flag so
-  // in-flight fetches and scheduled retries stop, and clears the timer.
   useEffect(() => {
     cancelledRef.current = false;
-    const isUnderwriting =
-      app.modela_order_id &&
-      (app.status === 'SUBMITTED' || app.status === 'UNDERWRITING');
+    return () => { cancelledRef.current = true; };
+  }, []);
 
-    if (isUnderwriting && !polling && !pollTimerRef.current) {
-      doPoll();
-    }
-
-    return () => {
-      cancelledRef.current = true;
-      if (pollTimerRef.current) {
+  useEffect(() => {
+    if (!autoPollEnabled) return;
+    let active = true;
+    // Persist the automatic-check deadline across reloads, navigation and tabs
+    // for this application. A storage restriction falls back to the page timer.
+    const storageKey = `dairiq:insurance-quote-next-check:${app.id}`;
+    const readDue = (): number | null => {
+      try {
+        const saved = window.localStorage.getItem(storageKey);
+        const due = saved === null ? NaN : Number(saved);
+        return Number.isFinite(due) && due > 0 ? due : null;
+      } catch {
+        return null;
+      }
+    };
+    const rememberDue = (due: number) => {
+      try { window.localStorage.setItem(storageKey, String(due)); } catch { /* private browsing */ }
+    };
+    const savedDue = readDue();
+    let nextDue: number | null = savedDue ?? Date.now() + INSURANCE_POLL_INTERVAL_MS;
+    if (savedDue === null) rememberDue(nextDue);
+    const clearTimer = () => {
+      if (pollTimerRef.current !== null) {
         clearTimeout(pollTimerRef.current);
         pollTimerRef.current = null;
       }
     };
-  }, [app.status, app.modela_order_id, polling, doPoll]);
+    const scheduleAtDeadline = () => {
+      clearTimer();
+      if (!active || nextDue === null || document.visibilityState !== 'visible') return;
+      nextDue = Math.max(nextDue, readDue() ?? 0);
+      pollTimerRef.current = setTimeout(async () => {
+        pollTimerRef.current = null;
+        if (!active || document.visibilityState !== 'visible') return;
+        // Respect a check reserved by another tab, even if this timer was older.
+        const sharedDue = readDue();
+        if (sharedDue !== null && sharedDue > Date.now()) {
+          nextDue = sharedDue;
+          scheduleAtDeadline();
+          return;
+        }
+        // A manual request already in flight will reset the timer itself.
+        if (pollInFlightRef.current) return;
+        // Reserve the next slot before requesting, including when it fails or the page closes.
+        rememberDue(Date.now() + INSURANCE_POLL_INTERVAL_MS);
+        const next = await doPoll();
+        if (active) schedule(next);
+      }, Math.max(0, nextDue - Date.now()));
+    };
+    const schedule = (delay: number | null) => {
+      nextDue = delay === null ? null : Date.now() + delay;
+      if (nextDue !== null) rememberDue(nextDue);
+      scheduleAtDeadline();
+    };
+    const onVisibility = () => {
+      clearTimer();
+      if (document.visibilityState === 'visible' && !pollInFlightRef.current) scheduleAtDeadline();
+    };
+
+    reschedulePollRef.current = schedule;
+    document.addEventListener('visibilitychange', onVisibility);
+    scheduleAtDeadline();
+    return () => {
+      active = false;
+      clearTimer();
+      reschedulePollRef.current = () => {};
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [app.id, autoPollEnabled, doPoll]);
 
   const handleRequestQuote = async () => {
     setActionLoading('quote');
     try {
       await requestQuote(app.id);
       await loadDetail();
-      // Start polling after requesting a quote — tracked so cleanup cancels it
-      if (!cancelledRef.current) {
-        pollTimerRef.current = setTimeout(() => { doPoll(); }, 2000);
-      }
       toast.success(t('insurance.quoteRequested'));
     } catch (err) {
       toast.error((err as Error).message);
@@ -378,11 +432,11 @@ function DetailView({ application, farmName, onBack }: { application: InsuranceA
   const handleManualPoll = async () => {
     setActionLoading('status');
     try {
-      await doPoll();
-    } catch (err) {
-      toast.error((err as Error).message);
+      const nextDelay = await doPoll(true);
+      reschedulePollRef.current(nextDelay);
+    } finally {
+      setActionLoading('');
     }
-    setActionLoading('');
   };
 
   if (loading) {

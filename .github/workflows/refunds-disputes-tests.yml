@@ -39,7 +39,7 @@ jobs:
       - name: Marketplace notification worker typecheck
         run: deno check supabase/functions/marketplace-notifications/index.ts
       - name: Global payment provider Edge Function typecheck
-        run: deno check supabase/functions/_shared/payment-provider-controls.ts supabase/functions/_shared/paystack-switch-recovery.ts supabase/functions/paystack-verify/index.ts
+        run: deno check supabase/functions/_shared/payment-provider-controls.ts supabase/functions/_shared/paystack-switch-recovery.ts supabase/functions/paystack-verify/index.ts supabase/functions/process-payment/index.ts
       - name: Collection handover contract tests
         run: node --test tests/collection/*.test.mjs
       - name: Marketplace notification worker typecheck
