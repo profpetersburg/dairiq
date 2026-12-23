@@ -1,7 +1,7 @@
 'use client';
 
 import { driverLandingRedirect, isDedicatedDriverWorkspace } from '@/lib/driver-workspace';
-import { signupIntent, standalonePartner, partnerLandingRedirect, farmerLandingRedirect } from '@/lib/signup-journey';
+import { signupIntent, standalonePartner, partnerLandingRedirect, farmerLandingRedirect, needsSignupRecovery, recoveryRedirect } from '@/lib/signup-journey';
 import { OnboardingShell } from '@/components/app/onboarding-shell';
 import { FarmerWelcome } from '@/components/app/farmer-welcome';
 import { vetLandingRedirect } from '@/lib/vet-workspace';
@@ -143,23 +143,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const isFarmMember = farms.length > 0 || !!farm;
   const intent = signupIntent(user?.user_metadata?.dairiq_signup_intent);
+  const hasActualWorkspace = isFarmMember || isOrgOwner || isSupplier || isVeterinarian || hasDriverProfile || isPlatformAdmin || isMarketplaceAdmin || isSuperAdmin;
+  const needsResume = needsSignupRecovery(hasActualWorkspace,intent,pathname);
+  const routeIntent = needsResume ? null : intent;
   const deliveryNotifications = useBuyerDeliveryNotifications(accountWorkspace === 'public' && isFarmMember && !loading && !farmLoading && twoFactorChecked && (!twoFactorRequired || twoFactorVerified) && (!subscriptionAccessRestricted || isPlatformAdmin || isSupplier || isDriver) ? user?.id : undefined);
   const isDriverOnlyAccount = isDedicatedDriverWorkspace({
     activeDriver: isDriver, hasDriverProfile,
-    driverIntent: intent === 'driver',
-    driverPath: (!intent || intent === 'driver') && (pathname === '/app/driver' || pathname.startsWith('/app/driver/')),
+    driverIntent: routeIntent === 'driver',
+    driverPath: !needsResume && (!routeIntent || routeIntent === 'driver') && (pathname === '/app/driver' || pathname.startsWith('/app/driver/')),
     hasOtherWorkspace: isFarmMember || isSupplier || isVeterinarian || isOrgOwner,
     isPlatformAdmin: isPlatformAdmin || isMarketplaceAdmin || isSuperAdmin,
   });
   const standaloneAdmin = isPlatformAdmin || isMarketplaceAdmin || isSuperAdmin;
-  const isSupplierOnlyAccount = standalonePartner({profile:isSupplier,intent,role:'supplier',path:pathname,
+  const isSupplierOnlyAccount = standalonePartner({profile:isSupplier,intent:routeIntent,role:'supplier',path:needsResume?'':pathname,
     hasOtherWorkspace:isFarmMember||isOrgOwner||isVeterinarian||hasDriverProfile||isDriverOnlyAccount,admin:standaloneAdmin});
-  const isVeterinarianOnlyAccount = standalonePartner({profile:isVeterinarian,intent,role:'veterinarian',path:pathname,
+  const isVeterinarianOnlyAccount = standalonePartner({profile:isVeterinarian,intent:routeIntent,role:'veterinarian',path:needsResume?'':pathname,
     hasOtherWorkspace:isFarmMember||isOrgOwner||isSupplier||hasDriverProfile||isDriverOnlyAccount,admin:standaloneAdmin});
   const vetOnboardingIncomplete = vetVerificationStatus !== 'APPROVED';
   const supplierOnboardingIncomplete = supplierStatus !== 'APPROVED';
   const needsFarmSetup = !isFarmMember && !isSupplier && !isVeterinarian && !hasDriverProfile && !standaloneAdmin
-    && !isDriverOnlyAccount && !isSupplierOnlyAccount && !isVeterinarianOnlyAccount && intent === 'farmer';
+    && !isDriverOnlyAccount && !isSupplierOnlyAccount && !isVeterinarianOnlyAccount && routeIntent === 'farmer';
 
   const access = useMemo(
     () => ({ isAdmin, canAccessFinance, isPlatformAdmin, isSuperAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, isFarmMember, isVeterinarian }),
@@ -295,7 +298,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [vetRedirect, router]);
 
   const otherRedirect = accountWorkspace === 'public' && user && !loading && !farmLoading && !workspaceError && twoFactorChecked && (!twoFactorRequired || twoFactorVerified)
-    ? partnerLandingRedirect(pathname,'/app/supplier',isSupplierOnlyAccount,!supplierOnboardingIncomplete,typeof window==='undefined'?'':window.location.hash)
+    ? recoveryRedirect(pathname,needsResume) || partnerLandingRedirect(pathname,'/app/supplier',isSupplierOnlyAccount,!supplierOnboardingIncomplete,typeof window==='undefined'?'':window.location.hash)
       || farmerLandingRedirect(pathname,needsFarmSetup) : null;
   useEffect(()=>{if(otherRedirect)router.replace(otherRedirect)},[otherRedirect,router]);
 
@@ -397,6 +400,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     </div>;
   }
 
+  if (pathname === '/app/resume-onboarding' && !hasActualWorkspace) return <>{children}</>;
   if (pathname === '/app/farm-onboarding' && (!isSupplier && !isVeterinarian && !hasDriverProfile && !isPlatformAdmin)) {
     return <OnboardingShell role="farmer"><Toaster richColors position="top-center"/>{children}</OnboardingShell>;
   }

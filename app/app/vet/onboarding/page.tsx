@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   Loader2, AlertTriangle, Check, Upload, FileText, Trash2, User, MapPin, Award,
@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/select';
 import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
+import { vetResumeStep } from '@/lib/signup-journey';
 import { useFarm } from '@/lib/farm-context';
 import { PartnerPendingGuide } from '@/components/app/partner-pending-guide';
 import { useAuth } from '@/lib/auth-context';
@@ -82,6 +83,7 @@ export default function VetOnboardingPage() {
   const { refreshFarms } = useFarm();
 
   const [step, setStep] = useState(0);
+  const resumeKey=useRef<string|null>(null);
   const [profile, setProfile] = useState<VetProfile | null>(null);
   const [documents, setDocuments] = useState<VetDocument[]>([]);
   const [form, setForm] = useState<ProfileForm>(EMPTY_FORM);
@@ -119,7 +121,10 @@ export default function VetOnboardingPage() {
             areas: p.areas_of_practice ?? [],
             services: p.services_offered ?? [],
           });
-          setDocuments(await fetchVetDocuments(p.id));
+          const docs=await fetchVetDocuments(p.id);
+          setDocuments(docs);
+          const key=p.id+':'+p.verification_status;
+          if(resumeKey.current!==key){resumeKey.current=key;setStep(vetResumeStep(p.verification_status,Boolean(p.full_name?.trim()&&p.registration_number?.trim()&&p.qualification?.trim()&&p.county?.trim()),docs.some(d=>d.status!=='REJECTED')));}
         }
       } catch {
         setError(t('vet.onb.loadFailed'));
