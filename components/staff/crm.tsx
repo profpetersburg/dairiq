@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { supabase } from '@/lib/supabase';
-import { buildStaffReferralLink } from '@/lib/staff-referral-qr';
 import { StaffReferralShare } from './referral-share';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -253,13 +252,6 @@ export function StaffCRM({admin=false,onUnauthorized}:{admin?:boolean;onUnauthor
     return()=>{live=false;window.clearInterval(timer);window.removeEventListener('focus',onVisible);document.removeEventListener('visibilitychange',onVisible);};
   },[admin,filter,typeFilter,dueOnly,search,offset,revision,onUnauthorized]);
   const finish=(message:string)=>{setCreate(false);setSelected(null);setNotice(message);setRevision(n=>n+1);};
-  const copyLink=async(lead:Lead)=>{
-    if(!lead.referralCode)return;
-    const url=buildStaffReferralLink(window.location.origin,lead.referralCode,lead.acquisitionType);
-    if(!url){setNotice('Referral link unavailable. Refresh the pipeline.');return;}
-    try{await navigator.clipboard.writeText(url);setNotice('Referral link copied. The prospect must register using the recorded email for automatic tracking.');}
-    catch{setNotice('Could not copy automatically. Referral link: '+url);}
-  };
   const changeFilter=()=>{setOffset(0);setSelected(null);setCreate(false);};
   return <section className="space-y-4 rounded-xl border p-4" aria-label="CRM and lead management">
     <div className="flex flex-wrap items-start justify-between gap-2">
@@ -275,7 +267,7 @@ export function StaffCRM({admin=false,onUnauthorized}:{admin?:boolean;onUnauthor
         {Object.entries(stages).map(([key,label])=><button type="button" key={key} aria-pressed={filter===key&&!dueOnly} onClick={()=>{changeFilter();setDueOnly(false);setFilter(filter===key?'':key as Stage);setTypeFilter('');setSearch('');setSearchInput('');}}
           className={'rounded-lg border p-3 text-left '+(filter===key&&!dueOnly?'border-primary bg-primary/10':'')}><span className="block text-xs text-muted-foreground">{label}</span><span className="text-xl font-semibold">{pipeline.summary[key as Stage]}</span></button>)}
       </div>
-      <p className="text-xs text-muted-foreground">{pipeline.summary.total} leads · {pipeline.summary.registered+pipeline.summary.qualified} registered · {pipeline.summary.qualified} commercially qualified</p>
+      <p className="text-xs text-muted-foreground">{pipeline.summary.total} leads · {pipeline.summary.registered+pipeline.summary.qualified} registered (including qualified)</p>
     </>}
     {create&&pipeline&&<LeadEditor admin={admin} canAssign={pipeline.canAssign} onDone={finish} onClose={()=>setCreate(false)}/>}
     <div className="space-y-2">
@@ -284,10 +276,10 @@ export function StaffCRM({admin=false,onUnauthorized}:{admin?:boolean;onUnauthor
         <Button size="sm" variant="outline" onClick={()=>{changeFilter();setSearch(searchInput.trim());setRevision(n=>n+1);}}>Search</Button>
       </div>
       <div className="grid grid-cols-2 gap-2">
-        <select aria-label="Filter stage" className={selectClass} value={filter} onChange={e=>{changeFilter();setFilter(e.target.value as Stage|'');}}><option value="">All stages</option>{Object.entries(stages).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select>
+        <Button size="sm" variant="outline" aria-pressed={!filter&&!dueOnly} onClick={()=>{changeFilter();setFilter('');setDueOnly(false);}}>All stages</Button>
         <select aria-label="Filter acquisition type" className={selectClass} value={typeFilter} onChange={e=>{changeFilter();setTypeFilter(e.target.value as Kind|'');}}><option value="">All types</option>{Object.entries(kinds).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select>
       </div>
-      <div className="flex items-center justify-between gap-2"><label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={dueOnly} onChange={e=>{changeFilter();setDueOnly(e.target.checked);}}/>Follow-ups due only</label>
+      <div className="flex items-center justify-between gap-2"><span className="text-xs text-muted-foreground">{dueOnly?'Follow-ups due':filter?stages[filter]:'All stages'}</span>
         <Button size="sm" variant="outline" disabled={loading} onClick={()=>{setSelected(null);setCreate(false);setRevision(n=>n+1);}}>Refresh</Button></div>
     </div>
     {loading&&<p role="status" className="text-sm text-muted-foreground">Loading leads…</p>}
@@ -308,11 +300,11 @@ export function StaffCRM({admin=false,onUnauthorized}:{admin?:boolean;onUnauthor
             <Button size="sm" variant="outline" onClick={()=>{setCreate(false);setSelected({id:lead.id,mode:'edit'});}}>Update / note</Button>
             <Button size="sm" variant="outline" onClick={()=>{setCreate(false);setSelected({id:lead.id,mode:'history'});}}>History</Button>
             {pipeline.canAssign&&<Button size="sm" variant="outline" onClick={()=>{setCreate(false);setSelected({id:lead.id,mode:'assign'});}}>Reassign</Button>}
-            {lead.referralCode&&!lead.registeredAt&&lead.stage!=='lost'&&<><Button size="sm" variant="outline" onClick={()=>void copyLink(lead)}>Copy signup link</Button><Button size="sm" variant="outline" onClick={()=>{setCreate(false);setSelected({id:lead.id,mode:'qr'});}}>Signup QR</Button></>}
+            {lead.referralCode&&!lead.registeredAt&&lead.stage!=='lost'&&<Button size="sm" variant="outline" onClick={()=>{setCreate(false);setSelected(old=>old?.id===lead.id&&old.mode==='qr'?null:{id:lead.id,mode:'qr'});}}>{selected?.id===lead.id&&selected.mode==='qr'?'Hide signup link & QR':'Signup link & QR'}</Button>}
           </div>
           {selected?.id===lead.id&&selected.mode==='edit'&&<LeadEditor key={lead.id} admin={admin} lead={lead} canAssign={pipeline.canAssign} onDone={finish} onClose={()=>setSelected(null)}/>}
           {selected?.id===lead.id&&selected.mode==='assign'&&<ReassignLead key={lead.id} admin={admin} lead={lead} onDone={finish} onClose={()=>setSelected(null)}/>}
-          {selected?.id===lead.id&&selected.mode==='qr'&&lead.referralCode&&!lead.registeredAt&&lead.stage!=='lost'&&<div className="space-y-2"><StaffReferralShare key={lead.referralCode} referral={lead.referralCode} kind={lead.acquisitionType} compact/><p className="text-xs text-muted-foreground">{lead.email?'Ask the prospect to register using their recorded email for automatic conversion tracking.':'Record their registration email before signup if you want automatic CRM conversion tracking.'} No prospect details are encoded in this QR.</p><Button type="button" size="sm" variant="outline" onClick={()=>setSelected(null)}>Close QR</Button></div>}
+          {selected?.id===lead.id&&selected.mode==='qr'&&lead.referralCode&&!lead.registeredAt&&lead.stage!=='lost'&&<div className="space-y-2"><StaffReferralShare key={lead.referralCode} referral={lead.referralCode} kind={lead.acquisitionType} compact/><p className="text-xs text-muted-foreground">{lead.email?'Ask the prospect to register using their recorded email for automatic conversion tracking.':'Record their registration email before signup if you want automatic CRM conversion tracking.'} No prospect details are encoded in this QR.</p></div>}
           {selected?.id===lead.id&&selected.mode==='history'&&<LeadHistory key={lead.id} admin={admin} leadId={lead.id} onClose={()=>setSelected(null)}/>}
         </article>;
       })}
