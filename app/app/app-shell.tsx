@@ -1,5 +1,6 @@
 'use client';
 
+import { driverLandingRedirect, isDedicatedDriverWorkspace } from '@/lib/driver-workspace';
 import { vetLandingRedirect } from '@/lib/vet-workspace';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
@@ -73,7 +74,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const accountWorkspace = useAccountWorkspace(user?.id, user?.email);
   const {
     farm, farms, setFarm, refreshFarms, loading: farmLoading, workspaceError, role, isAdmin, canAccessFinance,
-    isPlatformAdmin, isSuperAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, isVeterinarian, vetVerificationStatus, activeSupportSession, endSupportSession, subscription, subscriptionAccessRestricted,
+    isPlatformAdmin, isSuperAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, hasDriverProfile, driverVerified, isVeterinarian, vetVerificationStatus, activeSupportSession, endSupportSession, subscription, subscriptionAccessRestricted,
   } = useFarm();
   const { isOnline } = useOffline();
   const { t, startTour, notificationSoundEnabled, setNotificationSoundEnabled } = usePreferences();
@@ -140,7 +141,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const isFarmMember = farms.length > 0 || !!farm;
   const deliveryNotifications = useBuyerDeliveryNotifications(accountWorkspace === 'public' && isFarmMember && !loading && !farmLoading && twoFactorChecked && (!twoFactorRequired || twoFactorVerified) && (!subscriptionAccessRestricted || isPlatformAdmin || isSupplier || isDriver) ? user?.id : undefined);
-  const isDriverOnlyAccount = isDriver && !isPlatformAdmin && !isMarketplaceAdmin && !isSuperAdmin;
+  const isDriverOnlyAccount = isDedicatedDriverWorkspace({
+    activeDriver: isDriver, hasDriverProfile,
+    driverIntent: user?.user_metadata?.dairiq_signup_intent === 'driver',
+    driverPath: pathname === '/app/driver' || pathname.startsWith('/app/driver/'),
+    hasOtherWorkspace: isFarmMember || isSupplier || isVeterinarian || isOrgOwner,
+    isPlatformAdmin: isPlatformAdmin || isMarketplaceAdmin || isSuperAdmin,
+  });
   // A veterinarian-only account has no other workspace: no farm membership,
   // supplier or driver profile, or admin role. It may only reach the vet
   // portal, vet onboarding, and its own settings.
@@ -232,15 +239,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!loading && !user) {
-      router.push('/signin');
+      router.push(pathname === '/app/driver' || pathname.startsWith('/app/driver/') ? '/signin?intent=driver' : '/signin');
     }
-  }, [loading, user, router]);
+  }, [loading, user, router, pathname]);
 
   useEffect(() => {
     if (!loading && user && accountWorkspace === 'public' && twoFactorRequired && !twoFactorVerified) {
-      router.push(`/app/verify-2fa?uid=${user.id}`);
+      router.push(`/app/verify-2fa?uid=${user.id}${isDriverOnlyAccount ? '&intent=driver' : ''}`);
     }
-  }, [loading, user, twoFactorRequired, twoFactorVerified, router, accountWorkspace]);
+  }, [loading, user, twoFactorRequired, twoFactorVerified, router, accountWorkspace, isDriverOnlyAccount]);
 
   useEffect(() => {
     if (user && accountWorkspace === 'staff') router.replace('/staff/login');
@@ -257,18 +264,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => clearTimeout(timer);
   }, [activeSupportSession, router]);
 
-  // Driver-only accounts are restricted to their delivery portal and settings.
+  // Resolve the driver journey before mounting any legacy workspace or its tour.
+  const driverRedirect = accountWorkspace === 'public' && user && !loading && !farmLoading && !workspaceError && twoFactorChecked
+    && (!twoFactorRequired || twoFactorVerified)
+    ? driverLandingRedirect(pathname, isDriverOnlyAccount, typeof window === 'undefined' ? '' : window.location.hash)
+    : null;
   useEffect(() => {
-    if (accountWorkspace !== 'public' || farmLoading || workspaceError || !isDriverOnlyAccount || (twoFactorRequired && !twoFactorVerified)) return;
-    if (pathname === '/app/driver' || pathname === '/app/verify-2fa') return;
-    if (pathname === '/app/settings/driver-profile' || pathname === '/app/driver/verification' || (pathname === '/app/settings' && window.location.hash === '#driver-profile')) {
-      router.replace('/app/driver?view=verification');
-      return;
-    }
-    if (pathname === '/app/settings') { router.replace('/app/driver?view=account'); return; }
-    if (pathname.startsWith('/app/settings/')) return;
-    router.replace('/app/driver');
-  }, [isDriverOnlyAccount, pathname, router, twoFactorRequired, twoFactorVerified, farmLoading, workspaceError, accountWorkspace]);
+    if (driverRedirect) router.replace(driverRedirect);
+  }, [driverRedirect, router]);
 
   // Resolve the role before mounting the destination's children; an effect alone
   // lets the farmer dashboard briefly render for a vet-only account.
@@ -301,6 +304,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
     );
   }
+
+  if (driverRedirect) return <div className="flex min-h-screen items-center justify-center bg-background" role="status"><Loader2 className="h-6 w-6 animate-spin text-primary" aria-label={t('shell.loading')}/></div>;
 
   if (!user) return null;
 
@@ -370,7 +375,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (isDriverOnlyAccount && pathname === '/app/driver') {
     return <div className="min-h-screen bg-background">
       <Toaster richColors position="top-center" />
-      <DriverJobRequestListener enabled={isDriver} soundEnabled={notificationSoundEnabled} />
+      <DriverJobRequestListener enabled={driverVerified} soundEnabled={notificationSoundEnabled} />
       {children}
     </div>;
   }
@@ -554,7 +559,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <a href="#main-content" className="sr-only z-[100] rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground focus:not-sr-only focus:fixed focus:left-4 focus:top-4">Skip to content</a>
       {!isDriverOnlyAccount && <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />}
       <Toaster richColors position="top-center" />
-      <DriverJobRequestListener enabled={isDriver} soundEnabled={notificationSoundEnabled} />
+      <DriverJobRequestListener enabled={driverVerified} soundEnabled={notificationSoundEnabled} />
       {isFarmMember && <BuyerDeliveryCodeListener key={user.id} userId={user.id} notifications={deliveryNotifications.items} markRead={deliveryNotifications.markRead} />}
       <BuyerRefundActionListener enabled={isFarmMember && !isSupplier && !isDriver && !isPlatformAdmin} userId={user.id} />
       <SupplierOrderNotificationListener enabled={isSupplier} userId={user.id} soundEnabled={notificationSoundEnabled} />
