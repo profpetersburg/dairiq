@@ -43,17 +43,17 @@ export default function SignUpPage() {
       ? (intentParam as 'supplier' | 'driver' | 'veterinarian')
       : null;
 
-  // Where a new account lands. An invitation wins over a plan, which wins over the
-  // role the person picked on the join page.
+  // Invitations take priority. Explicit driver signup never enters a farm plan screen.
+  // Other signup routes keep the existing plan and role precedence.
   const afterSignupPath = inviteToken
     ? '/app/dashboard'
-    : planId
-      ? `/app/settings?plan=${encodeURIComponent(planId)}${cycleParam ? `&cycle=${cycleParam}` : ''}`
+    : intent === 'driver'
+      ? '/app/driver'
+      : planId
+        ? `/app/settings?plan=${encodeURIComponent(planId)}${cycleParam ? `&cycle=${cycleParam}` : ''}`
       : intent === 'supplier'
         ? '/app/supplier/onboarding'
-        : intent === 'driver'
-          ? '/app/driver'
-          : intent === 'veterinarian'
+        : intent === 'veterinarian'
             ? '/app/vet/onboarding'
             : '/app/dashboard';
 
@@ -132,7 +132,8 @@ export default function SignUpPage() {
     // The code is an untrusted acquisition input, never an authorization claim.
     // Only the server's initial auth.users insert captures it; later metadata edits cannot.
     const code = staffReferralsEnabled ? referral.trim().toUpperCase() : '';
-    let signupOptions: { data: { dairiq_staff_referral: { code: string; type: string } } } | undefined;
+    let signupOptions: { data: { dairiq_signup_intent?: 'driver'; dairiq_staff_referral?: { code: string; type: string } } } | undefined =
+      intent === 'driver' ? { data: { dairiq_signup_intent: 'driver' } } : undefined;
     if (code) {
       try {
         const result = await supabase.rpc('staff_validate_referral', { p_code: code });
@@ -146,7 +147,7 @@ export default function SignUpPage() {
         setLoading(false);
         return;
       }
-      signupOptions = { data: { dairiq_staff_referral: { code, type: intent === 'veterinarian' ? 'vet' : intent ?? 'farmer' } } };
+      signupOptions = { data: { ...signupOptions?.data, dairiq_staff_referral: { code, type: intent === 'veterinarian' ? 'vet' : intent ?? 'farmer' } } };
     }
     const { data, error } = await supabase.auth.signUp({ email, password, ...(signupOptions ? { options: signupOptions } : {}) });
     if (error) {
@@ -246,7 +247,7 @@ export default function SignUpPage() {
                   ? 'Create your account first. Next you will add your business details for verification.'
                   : intent === 'veterinarian'
                     ? 'Create your account first. Next you will fill in your professional details for verification.'
-                    : 'Create your account first. Next you will fill in your vehicle and licence details.'}
+                    : 'Create your account, complete your driver and vehicle details, then wait for verification.'}
               </span>
             </CardContent>
           </Card>
@@ -260,7 +261,7 @@ export default function SignUpPage() {
                 : intent === 'supplier'
                   ? 'Start selling'
                   : intent === 'driver'
-                    ? 'Start delivering'
+                    ? 'Become a driver'
                     : intent === 'veterinarian'
                       ? 'Join as a veterinarian'
                       : 'Start free'}
@@ -271,7 +272,7 @@ export default function SignUpPage() {
                 : intent === 'supplier'
                   ? 'Create your account, then complete business onboarding'
                   : intent === 'driver'
-                    ? 'Create your account, then register your vehicle'
+                    ? 'Step 1 of 3 · Create your account'
                     : intent === 'veterinarian'
                       ? 'Create your account, then complete your professional profile'
                       : 'Create your account and set up your farm'}
@@ -280,7 +281,7 @@ export default function SignUpPage() {
           <CardContent>
             {user && (workspace === 'error' || workspace === 'sign_in') && <p role="alert" className="mb-4 text-sm text-destructive">Could not verify your workspace. Refresh the page or sign in again.</p>}
             <form onSubmit={handleSubmit} className="space-y-4">
-              {staffReferralsEnabled && !inviteToken && !planId && referral.trim() && (
+              {staffReferralsEnabled && !inviteToken && !planId && intent !== 'driver' && referral.trim() && (
                 <div className="space-y-2">
                   <Label htmlFor="referral-account-type">Register as</Label>
                   <Select value={intent ?? 'farmer'} disabled={loading} onValueChange={value => {
