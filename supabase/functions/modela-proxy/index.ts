@@ -1174,7 +1174,7 @@ Deno.serve(async (req: Request) => {
         status_message: orderData.status_message || null,
         quote_available: quoteAvailable,
         quote: syncedQuote || null,
-        poll_interval_ms: quoteAvailable ? 0 : 300000,
+        poll_interval_ms: quoteAvailable ? 0 : (["SUBMITTED", "UNDERWRITING"].includes(syncedApp?.status || "SUBMITTED") ? 43200000 : 300000),
       });
     }
 
