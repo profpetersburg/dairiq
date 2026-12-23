@@ -18,6 +18,7 @@ import {
 import { usePaymentProviders, providerEnabled, PAYMENT_METHODS_UNAVAILABLE, PAYMENT_PROVIDER_DISABLED } from '@/lib/use-payment-providers';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth-context';
+import { FarmDetailsEditor } from '@/components/app/farm-details-editor';
 import { useFarm } from '@/lib/farm-context';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -705,7 +706,9 @@ export default function SettingsPage() {
             </div>
           )}
 
-          <form onSubmit={handleAddFarm} className="space-y-3 pt-3 border-t border-border">
+          {farm&&isAdmin&&<FarmDetailsEditor key={farm.id} farm={farm}/>}
+          <details open={farms.length===0} className="rounded-xl border p-3"><summary className="cursor-pointer text-sm font-semibold">{t('settings.farms.addFarm')}</summary>
+          <form onSubmit={handleAddFarm} className="space-y-3 pt-3">
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-2">
                 <Label htmlFor="farmName">{t('settings.label.farmName')}</Label>
@@ -756,7 +759,7 @@ export default function SettingsPage() {
               {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4 mr-1.5" />}
               {t('settings.farms.addFarm')}
             </Button>
-          </form>
+          </form></details>
         </CardContent>
       </Card>
 
