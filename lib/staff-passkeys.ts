@@ -1,15 +1,25 @@
 import { supabase } from '@/lib/supabase';
 import { staffSessionIdentity } from '@/lib/staff-session-identity';
-import { staffPasskeyEnabled,staffPasskeyWorkspaceEligible,verifiedStaffPasskeyManagement } from '@/lib/staff-passkey-policy';
+import { staffPasskeyEnabled,staffMobileDevice,staffPasskeyWorkspaceEligible,verifiedStaffPasskeyManagement } from '@/lib/staff-passkey-policy';
 import type { GoTrueClient, PasskeyListItem } from 'staff-passkey-auth';
 
 const project=process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/,'')??'';
 const anonKey=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY??'';
 export type StaffPasskeyItem=Pick<PasskeyListItem,'id'|'friendly_name'|'created_at'|'last_used_at'>;
 
-export function canUseStaffPasskeys() {
+export function canManageStaffPasskeys() {
   return typeof window!=='undefined'&&staffPasskeyEnabled(project,process.env.NEXT_PUBLIC_STAFF_PASSKEYS_ENABLED,
-    window.location.origin,window.isSecureContext,typeof window.PublicKeyCredential!=='undefined'&&!!navigator.credentials)&&Boolean(anonKey);
+    window.location.origin,window.isSecureContext,true)&&Boolean(anonKey);
+}
+export function canUseStaffPasskeys() {
+  if(!canManageStaffPasskeys()||typeof window.PublicKeyCredential==='undefined'||!navigator.credentials)return false;
+  const nav=navigator as Navigator & {userAgentData?:{mobile?:boolean}};
+  return staffMobileDevice(nav.userAgent,nav.platform,nav.maxTouchPoints,nav.userAgentData?.mobile===true);
+}
+export async function mobileStaffPasskeyAvailable():Promise<boolean>{
+  if(!canUseStaffPasskeys())return false;
+  try{return await window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()}
+  catch{return false}
 }
 
 export class StaffPasskeyFailure extends Error {
@@ -18,7 +28,7 @@ export class StaffPasskeyFailure extends Error {
 
 export function passkeyFailureMessage(error:unknown):string {
   switch(error instanceof StaffPasskeyFailure?error.reason:'failed'){
-    case 'unavailable':return 'Passkey is not available for this staging environment. Use your password and authenticator.';
+    case 'unavailable':return 'Mobile passkey sign-in is not available here. Use your password and authenticator.';
     case 'not_staff':return 'That passkey does not belong to an active staff account. Use your invited work account.';
     case 'session_changed':return 'Your session changed. Sign in again with your password and authenticator before retrying.';
     case 'cancelled':return 'Passkey action cancelled. You can continue with your password and authenticator.';
@@ -27,7 +37,7 @@ export function passkeyFailureMessage(error:unknown):string {
 }
 
 async function isolatedAuth():Promise<GoTrueClient>{
-  if(!canUseStaffPasskeys())throw new StaffPasskeyFailure('unavailable');
+  if(!canManageStaffPasskeys())throw new StaffPasskeyFailure('unavailable');
   const {GoTrueClient}=await import('staff-passkey-auth');
   // A separate, memory-only SDK avoids upgrading or reconfiguring the shared legacy auth client.
   return new GoTrueClient({url:project+'/auth/v1',headers:{apikey:anonKey,Authorization:'Bearer '+anonKey},
@@ -44,6 +54,7 @@ async function staffRpcWithToken(name:'get_my_account_workspace'|'get_my_staff_w
 }
 
 export async function signInWithStaffPasskey(signal:AbortSignal,stillHere:()=>boolean):Promise<void>{
+  if(!await mobileStaffPasskeyAvailable())throw new StaffPasskeyFailure('unavailable');
   const prior=await supabase.auth.getSession();
   if(prior.error||prior.data.session||!stillHere())throw new StaffPasskeyFailure('session_changed');
   const client=await isolatedAuth();
@@ -106,6 +117,7 @@ export async function listMyStaffPasskeys(staffCode:string):Promise<StaffPasskey
   });
 }
 export async function registerMyStaffPasskey(staffCode:string,signal:AbortSignal):Promise<void>{
+  if(!await mobileStaffPasskeyAvailable())throw new StaffPasskeyFailure('unavailable');
   return ownVerifiedClient(staffCode,async client=>{
     const r=await client.registerPasskey({options:{signal}});
     if(signal.aborted)throw new StaffPasskeyFailure('cancelled');
