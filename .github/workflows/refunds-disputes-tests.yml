@@ -48,6 +48,8 @@ jobs:
         run: npx eslint components/marketplace/collection-confirmation.tsx
       - name: Staff invitation email Edge Function typecheck
         run: deno check supabase/functions/send-staff-invite/index.ts
+      - name: Platform verification Edge Function typecheck
+        run: deno check supabase/functions/auth-2fa/index.ts
       - name: Staff authentication regression tests
         run: node --experimental-strip-types --test tests/staff/*.test.mjs
       - name: Staff sign-in lint

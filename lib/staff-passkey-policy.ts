@@ -17,3 +17,10 @@ export function verifiedStaffPasskeyManagement(workspace:unknown,expectedStaffCo
   const data=workspace as {status?:unknown;staff?:{staffCode?:unknown}};
   return data.status==='ready'&&data.staff?.staffCode===expectedStaffCode;
 }
+
+// Mobile is a UX constraint, not an authorization proof. Browser/device detection
+// may be spoofed; server-issued assurance and staff role remain authoritative.
+export function staffMobileDevice(userAgent:string,platform:string,touchPoints:number,mobileHint=false):boolean {
+  return mobileHint || /Android|iPhone|iPad|iPod/i.test(userAgent)
+    || (/Mac/i.test(platform)&&touchPoints>1);
+}

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { staffPasskeyEnabled,staffPasskeyStageProject,staffPasskeyStageOrigin,staffPasskeyWorkspaceEligible,verifiedStaffPasskeyManagement } from '../../lib/staff-passkey-policy.ts';
+import { staffPasskeyEnabled,staffPasskeyStageProject,staffPasskeyStageOrigin,staffPasskeyWorkspaceEligible,verifiedStaffPasskeyManagement,staffMobileDevice } from '../../lib/staff-passkey-policy.ts';
 import { readFileSync } from 'node:fs';
 
 test('experimental passkey UI is opt-in only on the exact staging project, relying party and supported secure browser',()=>{
@@ -31,4 +31,27 @@ test('passkey pilot uses isolated SDK and existing global Auth/session gate, not
   assert.match(ui,/await signInWithStaffPasskey/);
   assert.match(ui,/Complete the authenticator challenge if prompted/);
   assert.match(ui,/gate\.status === 'mfa_required'/);
+});
+
+test('passkey setup and passwordless sign-in are mobile only; tablet desktop UA supported',()=>{
+ assert.equal(staffMobileDevice('Mozilla iPhone','iPhone',5),true);
+ assert.equal(staffMobileDevice('Mozilla Android','Linux',5),true);
+ assert.equal(staffMobileDevice('Mozilla Macintosh','MacIntel',5),true);
+ assert.equal(staffMobileDevice('Mozilla Macintosh','MacIntel',0),false);
+ assert.equal(staffMobileDevice('Mozilla Windows','Win32',10),false);
+ assert.equal(staffMobileDevice('Mozilla Linux','Linux',0),false);
+});
+test('optional mobile setup appears only inside verified staff workspace and revocation remains in Account',()=>{
+ const code=readFileSync(new URL('../../lib/staff-passkeys.ts',import.meta.url),'utf8');
+ const ui=readFileSync(new URL('../../app/staff/login/staff-sign-in.tsx',import.meta.url),'utf8');
+ const setup=readFileSync(new URL('../../components/staff/mobile-passkey-setup.tsx',import.meta.url),'utf8');
+ const settings=readFileSync(new URL('../../components/staff/passkey-settings.tsx',import.meta.url),'utf8');
+ assert.match(code,/isUserVerifyingPlatformAuthenticatorAvailable/);
+ assert.match(code,/if\(!await mobileStaffPasskeyAvailable\(\)\)throw/);
+ assert.match(ui,/StaffMobilePasskeySetup key=\{staff.staffCode\}/);
+ assert.match(ui,/gate.status === 'ready' \? <StaffWorkspace/);
+ assert.match(setup,/existing.length===0/);
+ assert.match(setup,/Not now/);
+ assert.match(settings,/deleteMyStaffPasskey/);
+ assert.match(settings,/Mobile biometric sign-in/);
 });

@@ -2,10 +2,11 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { canUseStaffPasskeys,listMyStaffPasskeys,registerMyStaffPasskey,deleteMyStaffPasskey,passkeyFailureMessage,type StaffPasskeyItem } from '@/lib/staff-passkeys';
+import { canManageStaffPasskeys,mobileStaffPasskeyAvailable,listMyStaffPasskeys,registerMyStaffPasskey,deleteMyStaffPasskey,passkeyFailureMessage,type StaffPasskeyItem } from '@/lib/staff-passkeys';
 
 export function StaffPasskeySettings({staffCode,disabled=false}:{staffCode:string;disabled?:boolean}){
   const [available,setAvailable]=useState(false);
+  const [mobileAvailable,setMobileAvailable]=useState(false);
   const [open,setOpen]=useState(false);
   const [items,setItems]=useState<StaffPasskeyItem[]|null>(null);
   const [busy,setBusy]=useState(false);
@@ -15,7 +16,7 @@ export function StaffPasskeySettings({staffCode,disabled=false}:{staffCode:strin
   const running=useRef(false);
   const live=useRef(true);
   const controller=useRef<AbortController|null>(null);
-  useEffect(()=>{live.current=true;setAvailable(canUseStaffPasskeys());return()=>{live.current=false;controller.current?.abort();};},[]);
+  useEffect(()=>{live.current=true;setAvailable(canManageStaffPasskeys());void mobileStaffPasskeyAvailable().then(v=>{if(live.current)setMobileAvailable(v)});return()=>{live.current=false;controller.current?.abort();};},[]);
 
   const run=async(action:()=>Promise<void>)=>{
     if(running.current)return;running.current=true;setBusy(true);setError('');setNotice('');
@@ -24,8 +25,9 @@ export function StaffPasskeySettings({staffCode,disabled=false}:{staffCode:strin
   };
   const load=async()=>{const result=await listMyStaffPasskeys(staffCode);if(live.current)setItems(result);};
   const register=()=>run(async()=>{
+    if(!mobileAvailable)return;
     controller.current?.abort();const active=new AbortController();controller.current=active;
-    try{await registerMyStaffPasskey(staffCode,active.signal);if(live.current){setNotice('Passkey registered. Your authenticator remains required for staff access.');await load();}}
+    try{await registerMyStaffPasskey(staffCode,active.signal);if(live.current){setNotice('Mobile sign-in enabled. Your authenticator remains available and may still be required for staff access.');await load();}}
     finally{if(controller.current===active)controller.current=null;}
   });
   const remove=(id:string)=>run(async()=>{
@@ -33,11 +35,11 @@ export function StaffPasskeySettings({staffCode,disabled=false}:{staffCode:strin
     if(live.current){setConfirmDelete(null);setNotice('Passkey removed. Password and authenticator sign-in remain available.');await load();}
   });
   if(!available)return null;
-  return <section className="space-y-3 rounded-xl border p-4" aria-label="Optional staff passkeys">
-    <h2 className="font-semibold">Passkeys (optional staging pilot)</h2>
-    <p className="text-xs text-muted-foreground">Use your device’s Face ID, fingerprint, PIN, or security key to replace entering a password. Staff workspace access still requires the existing verified MFA/session gate. Some passkeys sync through your password manager.</p>
-    {!open?<Button type="button" size="sm" variant="outline" disabled={disabled||busy} onClick={()=>{setOpen(true);void run(load);}}>Manage passkeys</Button>:<>
-      <div className="flex flex-wrap gap-2"><Button type="button" size="sm" disabled={disabled||busy} onClick={()=>void register()}>Register a passkey</Button>
+  return <section className="space-y-3 rounded-xl border p-4" aria-label="Mobile biometric sign-in">
+    <h2 className="font-semibold">Mobile biometric sign-in</h2>
+    <p className="text-xs text-muted-foreground">On a compatible phone or tablet, use Face ID, fingerprint or device unlock instead of typing your password. Your authenticator and verified staff session are still required. You can remove a registered passkey from any supported signed-in device. Some passkeys sync through your password manager.</p>
+    {!open?<Button type="button" size="sm" variant="outline" disabled={disabled||busy} onClick={()=>{setOpen(true);void run(load);}}>Manage mobile sign-in</Button>:<>
+      <div className="flex flex-wrap gap-2">{mobileAvailable?<Button type="button" size="sm" disabled={disabled||busy} onClick={()=>void register()}>Enable on this phone</Button>:<p className="text-xs text-muted-foreground">Open DairiQ on your compatible mobile device to add a passkey.</p>}
         <Button type="button" size="sm" variant="outline" disabled={disabled||busy} onClick={()=>void run(load)}>Refresh</Button>
         <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={()=>{setOpen(false);setItems(null);setConfirmDelete(null);}}>Close</Button></div>
       {busy&&<p role="status" className="text-xs">Working with your device…</p>}
