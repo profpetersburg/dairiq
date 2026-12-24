@@ -14,12 +14,27 @@ import { useAuth } from '@/lib/auth-context';
 import { signupIntent, signupDestination } from '@/lib/signup-journey';
 import { usePreferences } from '@/lib/preferences-context';
 
+type SentLoginChallenge={id:string;channel:string;sentAt:number};
+const otpRequests=new Map<string,Promise<{success?:boolean;challengeId?:string;channel?:string;message?:string;error?:string}>>();
+function actualSessionId(token?:string):string|null{
+  try{const payload=JSON.parse(atob((token??'').split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));
+    return typeof payload.session_id==='string'&&payload.session_id?payload.session_id:null;
+  }catch{return null}
+}
+function loginCacheKey(userId:string,sessionId:string){return 'dairiq-2fa-challenge:'+userId+':'+sessionId}
+function readLoginChallenge(key:string):SentLoginChallenge|null{
+  try{const c=JSON.parse(sessionStorage.getItem(key)??'null');
+    return c&&typeof c.id==='string'&&typeof c.channel==='string'&&Number.isFinite(c.sentAt)&&Date.now()-c.sentAt>=0&&Date.now()-c.sentAt<9*60*1000?c:null;
+  }catch{return null}
+}
 export default function Verify2FAPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { t } = usePreferences();
-  const { refreshTwoFactorStatus } = useAuth();
+  const { refreshTwoFactorStatus,session:authSession } = useAuth();
   const userId = searchParams.get('uid') || '';
+  const authSessionId=authSession&&authSession.user.id===userId?actualSessionId(authSession.access_token):null;
+  const cacheKey=authSessionId?loginCacheKey(userId,authSessionId):null;
   const method = searchParams.get('method') || 'email';
 
   const [otp, setOtp] = useState('');
@@ -41,28 +56,22 @@ export default function Verify2FAPage() {
     const { data: { session } } = await supabase.auth.getSession();
     if (!session) return 'unknown';
     try {
-      const payload = JSON.parse(atob(session.access_token.split('.')[1]));
+      const payload = JSON.parse(atob(session.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));
       return payload.jti || payload.session_id || payload.sub || 'unknown';
     } catch {
       return 'unknown';
     }
   };
 
-  // Send OTP on mount — guarded against double-firing across remounts.
-  // Uses sessionStorage so a redirect-loop remount (e.g. from token refresh
-  // changing jti) does not trigger a duplicate OTP send.
-  useEffect(() => {
-    const otpSentKey = `2fa_otp_sent_${userId}`;
-    if (userId && !sessionStorage.getItem(otpSentKey)) {
-      sessionStorage.setItem(otpSentKey, '1');
-      sendOtp('login');
-    }
-    return () => {
-      // Clean up the flag when the user successfully verifies and navigates away.
-      // We don't clean up on every unmount (that would re-enable sends on remount).
-    };
+  // Wait for the real signed-in session; restore only a successfully sent
+  // challenge for that exact session, not a generic "sent" flag.
+  useEffect(()=>{
+    if(!cacheKey||!userId)return;
+    const prior=readLoginChallenge(cacheKey);
+    if(prior){setChallengeId(prior.id);setCurrentMethod(prior.channel);setResendSeconds(Math.max(0,60-Math.floor((Date.now()-prior.sentAt)/1000)));return;}
+    void sendOtp('login');
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId]);
+  },[cacheKey,userId]);
 
   // Resend countdown
   useEffect(() => {
@@ -74,39 +83,37 @@ export default function Verify2FAPage() {
   }, [resendSeconds]);
 
   const sendOtp = async (purpose: string, channel?: string) => {
-    setSending(true);
-    setError('');
-    setMessage('');
-
+    setSending(true);setError('');setMessage('');
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      const response = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL || ''}/functions/v1/auth-2fa`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${session?.access_token || ''}`,
-          'apikey': process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '',
-        },
-        body: JSON.stringify({
-          action: 'request_otp',
-          userId,
-          channel: channel || currentMethod,
-          purpose,
-        }),
-      });
-      const result = await response.json();
-      if (result.error) {
-        setError(result.error);
-      } else {
-        setChallengeId(result.challengeId);
-        setCurrentMethod(result.channel || channel || currentMethod);
-        setMessage(result.message || t('verify2fa.codeSentVia', { channel: result.channel || channel || '' }));
-        setResendSeconds(60);
+      const {data:{session}}=await supabase.auth.getSession();
+      const id=actualSessionId(session?.access_token);
+      if(!session||session.user.id!==userId||!id)throw new Error('Your sign-in session is not ready. Sign in again or retry.');
+      const key=loginCacheKey(userId,id);
+      let request=otpRequests.get(key);
+      if(!request){
+        request=(async()=>{
+          const response=await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL || ''}/functions/v1/auth-2fa`,{
+            method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token,'apikey':process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY||''},
+            body:JSON.stringify({action:'request_otp',userId,channel:channel||currentMethod,purpose}),
+          });
+          const result=await response.json();
+          if(!response.ok||!result?.success||!result?.challengeId)throw new Error(result?.error||'Verification code could not be sent.');
+          return result;
+        })();
+        otpRequests.set(key,request);
+        void request.finally(()=>{if(otpRequests.get(key)===request)otpRequests.delete(key)}).catch(()=>undefined);
       }
-    } catch (e: any) {
-      setError(e.message || t('verify2fa.sendFailed'));
-    }
-    setSending(false);
+      const result=await request;
+      const latest=await supabase.auth.getSession();
+      if(latest.data.session?.user.id!==userId||actualSessionId(latest.data.session?.access_token)!==id)return;
+      const sent={id:result.challengeId!,channel:result.channel||channel||currentMethod,sentAt:Date.now()};
+      try{sessionStorage.setItem(key,JSON.stringify(sent))}catch{}
+      setChallengeId(sent.id);setCurrentMethod(sent.channel);
+      setMessage(result.message||t('verify2fa.codeSentVia',{channel:sent.channel}));setResendSeconds(60);
+    }catch(e:any){
+      if(cacheKey)try{sessionStorage.removeItem(cacheKey)}catch{}
+      setChallengeId(null);setError(e.message||t('verify2fa.sendFailed'));setResendSeconds(0);
+    }finally{setSending(false)}
   };
 
   const handleVerify = async (e: React.FormEvent) => {
@@ -136,7 +143,7 @@ export default function Verify2FAPage() {
       if (result.error) {
         setError(result.error);
       } else if (result.success) {
-        sessionStorage.removeItem(`2fa_otp_sent_${userId}`);
+        if(cacheKey)try{sessionStorage.removeItem(cacheKey)}catch{}
         await refreshTwoFactorStatus();
         router.push(signupDestination(signupIntent(searchParams.get('intent'))));
       } else {
@@ -175,7 +182,7 @@ export default function Verify2FAPage() {
       if (result.error) {
         setRecoveryError(result.error);
       } else if (result.success) {
-        sessionStorage.removeItem(`2fa_otp_sent_${userId}`);
+        if(cacheKey)try{sessionStorage.removeItem(cacheKey)}catch{}
         await refreshTwoFactorStatus();
         router.push(signupDestination(signupIntent(searchParams.get('intent'))));
       } else {
@@ -333,7 +340,7 @@ export default function Verify2FAPage() {
             onClick={async () => {
               // Navigate immediately: supabase.auth.signOut() can hang on a slow
               // connection, and waiting for it made this button appear dead.
-              try { sessionStorage.setItem('dairiq-signing-out', '1'); } catch {}
+              try { if(cacheKey)sessionStorage.removeItem(cacheKey);sessionStorage.setItem('dairiq-signing-out', '1'); } catch {}
               router.push('/signin');
               try { await supabase.auth.signOut(); } catch {}
               try { sessionStorage.removeItem('dairiq-signing-out'); } catch {}

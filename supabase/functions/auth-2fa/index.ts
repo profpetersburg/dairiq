@@ -49,7 +49,7 @@ async function sendSms(phone: string, message: string) {
     const result = await response.json();
     return result?.sent === true;
   } catch (e) {
-    console.error("[auth-2fa] SMS send failed:", e.message);
+    console.error("[auth-2fa] SMS send failed:", e instanceof Error ? e.message : "Unknown error");
     return false;
   }
 }
@@ -113,7 +113,7 @@ async function sendOtpEmail(email: string, otp: string) {
     });
     return response.ok;
   } catch (e) {
-    console.error("[auth-2fa] Email send failed:", e.message);
+    console.error("[auth-2fa] Email send failed:", e instanceof Error ? e.message : "Unknown error");
     return false;
   }
 }
@@ -175,6 +175,31 @@ function extractSessionId(jwt: string): string {
   }
 }
 
+// ============ Platform Super Admin OTP session binding ============
+// Never trust the request's user ID, destination or session ID as verification evidence.
+const SESSION_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+type AdminLogin = {userId:string;sessionId:string;legacyKey:string;expiresAt:string;confirmedEmail:string;confirmedPhone:string};
+async function platformSuperAdmin(supabase:any,userId:string):Promise<boolean> {
+  const {data,error}=await supabase.from("platform_users").select("platform_role").eq("user_id",userId).eq("platform_role","SUPER_ADMIN").maybeSingle();
+  if(error)throw new Error("Cannot verify platform role");
+  return data?.platform_role==="SUPER_ADMIN";
+}
+async function verifiedAdminLogin(supabase:any,header:string|null,expectedUser:string):Promise<AdminLogin|null> {
+  if(!header?.startsWith("Bearer "))return null;
+  const token=header.slice(7);
+  const {data,error}=await supabase.auth.getUser(token);
+  if(error||!data.user||data.user.id!==expectedUser||!data.user.email_confirmed_at)return null;
+  try{
+    const payload=JSON.parse(atob(token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));
+    if(payload.sub!==data.user.id||payload.role!=="authenticated"||payload.is_anonymous===true||
+      typeof payload.session_id!=="string"||!SESSION_UUID.test(payload.session_id)||
+      typeof payload.exp!=="number"||payload.exp<=Date.now()/1000)return null;
+    const legacyKey=typeof payload.jti==="string"&&payload.jti ? payload.jti : payload.session_id;
+    return {userId:data.user.id,sessionId:payload.session_id,legacyKey,expiresAt:new Date(payload.exp*1000).toISOString(),confirmedEmail:data.user.email||"",confirmedPhone:data.user.phone_confirmed_at?data.user.phone||"":""};
+  }catch{return null}
+}
+function platformError(message:string,status=403){return new Response(JSON.stringify({error:message}),{status,headers:{...corsHeaders,"Content-Type":"application/json"}})}
+
 // ============ Get client IP ============
 function getClientIp(req: Request): string {
   const forwarded = req.headers.get("x-forwarded-for");
@@ -211,6 +236,11 @@ Deno.serve(async (req: Request) => {
           status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
+
+      // Super Admin login challenges must originate from their actual authenticated session.
+      const adminLogin=purpose==="login"&&await platformSuperAdmin(supabase,userId);
+      const adminIdentity=adminLogin?await verifiedAdminLogin(supabase,authHeader,userId):null;
+      if(adminLogin&&!adminIdentity)return platformError("Sign in again before requesting your administrator code.",401);
 
       // Rate limit check
       const rateLimit = await checkRateLimit(supabase, userId, ip);
@@ -302,6 +332,17 @@ Deno.serve(async (req: Request) => {
         }
       }
 
+      // A Super Admin proof only uses an Auth-provider-confirmed destination.
+      // The editable 2FA settings may express channel preference, never proof of
+      // ownership of an arbitrary email or phone; request destinations are ignored.
+      if(adminIdentity){
+        const {data:adminSettings,error:adminSettingsError}=await supabase.from("user_2fa_settings").select("two_factor_enabled,two_factor_method,two_factor_phone").eq("user_id",adminIdentity.userId).maybeSingle();
+        if(adminSettingsError)return platformError("Could not check your administrator verification settings.",503);
+        if(adminSettings?.two_factor_enabled&&adminSettings.two_factor_method==="sms"&&adminIdentity.confirmedPhone&&adminSettings.two_factor_phone===adminIdentity.confirmedPhone){
+          otpChannel="sms";destination=adminIdentity.confirmedPhone;
+        }else{otpChannel="email";destination=adminIdentity.confirmedEmail}
+      }
+
       if (!destination) {
         return new Response(JSON.stringify({ error: "No delivery destination available" }), {
           status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -341,6 +382,14 @@ Deno.serve(async (req: Request) => {
         });
       }
 
+      // Bind the challenge before sending the OTP. No unbound admin OTP may become staff access.
+      if(adminIdentity){
+        const bound=await supabase.rpc("staff_admin_bind_platform_challenge",{p_challenge:challenge.id,p_actor:adminIdentity.userId,p_session:adminIdentity.sessionId});
+        if(bound.error||bound.data!==true){
+          await supabase.from("two_factor_challenges").delete().eq("id",challenge.id);
+          return platformError("Could not bind your administrator verification. Sign in again and retry.",503);
+        }
+      }
       // Record rate limit
       await recordRateLimit(supabase, userId, ip);
 
@@ -394,6 +443,30 @@ Deno.serve(async (req: Request) => {
         return new Response(JSON.stringify({ error: "Invalid or expired verification challenge" }), {
           status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
+      }
+
+      // Super Admin login is verified atomically against the server-bound challenge.
+      // This branch never issues a proof from the legacy client-selected session ID.
+      if(challenge.purpose==="login"&&await platformSuperAdmin(supabase,challenge.user_id)){
+        const admin=await verifiedAdminLogin(supabase,authHeader,challenge.user_id);
+        if(!admin||sessionId!==admin.legacyKey)return platformError("Sign in again and request a new administrator code.",401);
+        const otpHash=await hashOtp(supabase,otp);
+        const verified=await supabase.rpc("staff_admin_verify_platform_challenge",{
+          p_challenge:challengeId,p_actor:admin.userId,p_session:admin.sessionId,p_otp_hash:otpHash,
+          p_token_expires:admin.expiresAt,p_legacy_session_key:admin.legacyKey,p_ip:ip,p_agent:userAgent,
+        });
+        if(verified.error)return platformError("Could not verify your administrator session. Please retry.",503);
+        if(verified.data?.ok!==true){
+          if(verified.data?.reason==="invalid"){
+            await auditLog(supabase,admin.userId,"OTP_VERIFICATION_FAILED",ip,userAgent,{challengeId});
+            return new Response(JSON.stringify({error:"That code is invalid.",remainingAttempts:verified.data.remainingAttempts}),{status:400,headers:{...corsHeaders,"Content-Type":"application/json"}});
+          }
+          if(verified.data?.reason==="too_many")return platformError("Too many attempts. Please request a new code.",429);
+          return platformError("That code is expired, already used or from another session. Please request a new code.",400);
+        }
+        await auditLog(supabase,admin.userId,"OTP_VERIFIED",ip,userAgent,{challengeId,purpose:"login"});
+        await auditLog(supabase,admin.userId,"2FA_LOGIN_SUCCESS",ip,userAgent,{});
+        return new Response(JSON.stringify({success:true,purpose:"login",message:"Verification successful."}),{headers:{...corsHeaders,"Content-Type":"application/json"}});
       }
 
       // Check if already verified (single-use)
@@ -988,7 +1061,7 @@ Deno.serve(async (req: Request) => {
       status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (err) {
-    console.error("[auth-2fa] Error:", err.message);
+    console.error("[auth-2fa] Error:", err instanceof Error ? err.message : "Unknown error");
     return new Response(JSON.stringify({ error: "An unexpected error occurred" }), {
       status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });

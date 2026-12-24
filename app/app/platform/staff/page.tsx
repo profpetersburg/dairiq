@@ -320,13 +320,14 @@ function StaffAdminDirectory() {
     {message && <p role="status" className="rounded-lg border p-3 text-sm">{message}</p>}
     {gate === 'loading' && <p role="status">Checking administrator access…</p>}
     {gate === 'denied' && <div className="rounded-xl border p-4 space-y-3">
-      <p>A verified Super Admin session with authenticator MFA is required.</p>
+      <p>A verified platform Super Admin session or authenticator verification is required.</p>
       <Button variant="outline" disabled={busy} onClick={() => void refresh()}>Check access again</Button>
     </div>}
     {gate === 'mfa' && <div className="max-w-lg space-y-4 rounded-xl border p-4">
       <h2 className="font-semibold">Verify administrator access</h2>
-      <p className="text-sm text-muted-foreground">Use your authenticator app before opening staff records.</p>
-      {!factorId ? <Button disabled={busy} onClick={enroll}>Set up authenticator</Button> :
+      <p className="text-sm text-muted-foreground">Your current session has not been verified for Staff Management. Sign in again through the regular DairiQ platform to reuse its verification, or complete the authenticator fallback below.</p>
+      <Button variant="outline" disabled={busy} onClick={()=>void act(async()=>{const result=await supabase.auth.signOut({scope:'local'});if(result.error)throw result.error;window.location.assign('/signin')})}>Verify via platform sign-in</Button>
+      {!factorId ? <Button disabled={busy} onClick={enroll}>Set up authenticator fallback</Button> :
         <form className="space-y-3" onSubmit={verify}>
           {setupKey && <AuthenticatorSetup setupKey={setupKey} qrCode={qrCode} />}
           <Label htmlFor="admin-mfa-code">Authenticator code</Label>
