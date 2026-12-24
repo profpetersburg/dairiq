@@ -178,7 +178,7 @@ function extractSessionId(jwt: string): string {
 // ============ Platform Super Admin OTP session binding ============
 // Never trust the request's user ID, destination or session ID as verification evidence.
 const SESSION_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-type AdminLogin = {userId:string;sessionId:string;legacyKey:string;expiresAt:string;confirmedEmail:string};
+type AdminLogin = {userId:string;sessionId:string;legacyKey:string;expiresAt:string;confirmedEmail:string;confirmedPhone:string};
 async function platformSuperAdmin(supabase:any,userId:string):Promise<boolean> {
   const {data,error}=await supabase.from("platform_users").select("platform_role").eq("user_id",userId).eq("platform_role","SUPER_ADMIN").maybeSingle();
   if(error)throw new Error("Cannot verify platform role");
@@ -195,7 +195,7 @@ async function verifiedAdminLogin(supabase:any,header:string|null,expectedUser:s
       typeof payload.session_id!=="string"||!SESSION_UUID.test(payload.session_id)||
       typeof payload.exp!=="number"||payload.exp<=Date.now()/1000)return null;
     const legacyKey=typeof payload.jti==="string"&&payload.jti ? payload.jti : payload.session_id;
-    return {userId:data.user.id,sessionId:payload.session_id,legacyKey,expiresAt:new Date(payload.exp*1000).toISOString(),confirmedEmail:data.user.email||""};
+    return {userId:data.user.id,sessionId:payload.session_id,legacyKey,expiresAt:new Date(payload.exp*1000).toISOString(),confirmedEmail:data.user.email||"",confirmedPhone:data.user.phone_confirmed_at?data.user.phone||"":""};
   }catch{return null}
 }
 function platformError(message:string,status=403){return new Response(JSON.stringify({error:message}),{status,headers:{...corsHeaders,"Content-Type":"application/json"}})}
@@ -332,15 +332,14 @@ Deno.serve(async (req: Request) => {
         }
       }
 
-      // A Super Admin code goes only to the confirmed account email or a previously
-      // verified configured destination. Client-supplied destinations are never used.
+      // A Super Admin proof only uses an Auth-provider-confirmed destination.
+      // The editable 2FA settings may express channel preference, never proof of
+      // ownership of an arbitrary email or phone; request destinations are ignored.
       if(adminIdentity){
-        const {data:adminSettings,error:adminSettingsError}=await supabase.from("user_2fa_settings").select("two_factor_enabled,two_factor_method,two_factor_phone,two_factor_phone_verified,two_factor_email,two_factor_email_verified").eq("user_id",adminIdentity.userId).maybeSingle();
+        const {data:adminSettings,error:adminSettingsError}=await supabase.from("user_2fa_settings").select("two_factor_enabled,two_factor_method,two_factor_phone").eq("user_id",adminIdentity.userId).maybeSingle();
         if(adminSettingsError)return platformError("Could not check your administrator verification settings.",503);
-        if(adminSettings?.two_factor_enabled&&adminSettings.two_factor_method==="sms"&&adminSettings.two_factor_phone_verified&&adminSettings.two_factor_phone){
-          otpChannel="sms";destination=adminSettings.two_factor_phone;
-        }else if(adminSettings?.two_factor_enabled&&adminSettings.two_factor_method==="email"&&adminSettings.two_factor_email_verified&&adminSettings.two_factor_email){
-          otpChannel="email";destination=adminSettings.two_factor_email;
+        if(adminSettings?.two_factor_enabled&&adminSettings.two_factor_method==="sms"&&adminIdentity.confirmedPhone&&adminSettings.two_factor_phone===adminIdentity.confirmedPhone){
+          otpChannel="sms";destination=adminIdentity.confirmedPhone;
         }else{otpChannel="email";destination=adminIdentity.confirmedEmail}
       }
 

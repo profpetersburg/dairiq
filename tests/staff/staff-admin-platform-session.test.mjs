@@ -19,7 +19,8 @@ test('administrator OTP request and verification bind the trusted bearer and use
  assert.match(edge,/staff_admin_bind_platform_challenge/);
  assert.match(edge,/p_session:admin.sessionId/);
  assert.match(edge,/destination=adminIdentity.confirmedEmail/);
- assert.match(edge,/adminSettings.two_factor_phone_verified/);
+ assert.match(edge,/adminSettings.two_factor_phone===adminIdentity.confirmedPhone/);
+ assert.match(edge,/data.user.phone_confirmed_at/);
  const page=read('app/app/verify-2fa/page.tsx');
  assert.match(page,/authSessionId/);assert.match(page,/readLoginChallenge\(cacheKey\)/);assert.match(page,/result\?\.success\|\|!result\?\.challengeId/);
 });
