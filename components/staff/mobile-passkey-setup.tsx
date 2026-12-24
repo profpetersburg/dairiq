@@ -38,7 +38,7 @@ export function StaffMobilePasskeySetup({staffCode,disabled=false}:{staffCode:st
   return <Dialog open={open} onOpenChange={value=>{if(!value&&!busy)dismiss()}}>
     <DialogContent className="max-h-[85vh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl">
       <DialogHeader><DialogTitle className="flex items-center gap-2"><Fingerprint className="h-5 w-5 text-primary" aria-hidden/>Set up mobile sign-in</DialogTitle>
-        <DialogDescription>Your staff account is verified. Optionally use your phone's Face ID, fingerprint or device unlock instead of typing your password next time.</DialogDescription></DialogHeader>
+        <DialogDescription>Your staff account is verified. Optionally use your phone’s Face ID, fingerprint or device unlock instead of typing your password next time.</DialogDescription></DialogHeader>
       <div className="flex items-start gap-3 rounded-xl border bg-muted/30 p-3 text-sm"><ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden/><p>Your phone handles biometric verification. DairiQ never receives your face or fingerprint. Authenticator verification may still be required.</p></div>
       <p className="text-sm text-muted-foreground">You can enable or remove mobile sign-in later under Account settings. This step is optional.</p>
       {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
