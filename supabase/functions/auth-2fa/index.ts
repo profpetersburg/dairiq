@@ -49,7 +49,7 @@ async function sendSms(phone: string, message: string) {
     const result = await response.json();
     return result?.sent === true;
   } catch (e) {
-    console.error("[auth-2fa] SMS send failed:", e.message);
+    console.error("[auth-2fa] SMS send failed:", e instanceof Error ? e.message : "Unknown error");
     return false;
   }
 }
@@ -113,7 +113,7 @@ async function sendOtpEmail(email: string, otp: string) {
     });
     return response.ok;
   } catch (e) {
-    console.error("[auth-2fa] Email send failed:", e.message);
+    console.error("[auth-2fa] Email send failed:", e instanceof Error ? e.message : "Unknown error");
     return false;
   }
 }
@@ -1062,7 +1062,7 @@ Deno.serve(async (req: Request) => {
       status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (err) {
-    console.error("[auth-2fa] Error:", err.message);
+    console.error("[auth-2fa] Error:", err instanceof Error ? err.message : "Unknown error");
     return new Response(JSON.stringify({ error: "An unexpected error occurred" }), {
       status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
