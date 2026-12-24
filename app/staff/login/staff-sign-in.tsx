@@ -8,7 +8,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { supabase } from '@/lib/supabase';
 import { staffSessionIdentity } from '@/lib/staff-session-identity';
-import { canUseStaffPasskeys, signInWithStaffPasskey, passkeyFailureMessage } from '@/lib/staff-passkeys';
+import { mobileStaffPasskeyAvailable, signInWithStaffPasskey, passkeyFailureMessage } from '@/lib/staff-passkeys';
+import { StaffMobilePasskeySetup } from '@/components/staff/mobile-passkey-setup';
 import { StaffPasskeySettings } from '@/components/staff/passkey-settings';
 import { bindStaffInvitation, invitationForSession, isExistingSignup, type BoundStaffInvitation } from '@/lib/staff-invitation-flow';
 import { AuthenticatorSetup } from '@/components/staff/authenticator-setup';
@@ -47,6 +48,7 @@ function StaffWorkspace({ staff, expiresAt, busy, refresh, signOut }: {
   const [selection, setSelection] = useState<StaffSection>(() => sections[0].id);
   const active = sections.some(section => section.id === selection) ? selection : sections[0].id;
   return <>
+    <StaffMobilePasskeySetup key={staff.staffCode} staffCode={staff.staffCode} disabled={busy}/>
     <StaffPortalBanner title={'Welcome, '+staff.displayName} subtitle={roleLabels[staff.workspaceRole] ?? 'Staff'} label="Staff portal"
       actions={<Button variant="outline" className="min-h-touch border-white/30 bg-white/10 text-white hover:bg-white/20 hover:text-white" disabled={busy} onClick={signOut}><LogOut className="mr-2 h-4 w-4" aria-hidden="true"/>Sign out</Button>}
       meta={<><span className="rounded-full bg-white/10 px-3 py-1 text-xs font-medium">Staff ID {staff.staffCode}</span>
@@ -108,7 +110,7 @@ export function StaffSignIn() {
   const busyRef = useRef(false);
   const currentIdentity = useRef<string | null>(null);
   const identityRevision = useRef(0);
-  useEffect(()=>{setPasskeyAvailable(canUseStaffPasskeys());return()=>passkeyAbort.current?.abort();},[]);
+  useEffect(()=>{let active=true;void mobileStaffPasskeyAvailable().then(v=>{if(active)setPasskeyAvailable(v)});return()=>{active=false;passkeyAbort.current?.abort()};},[]);
 
   const clearFactor = useCallback(() => {
     setFactorId('');
@@ -392,7 +394,7 @@ export function StaffSignIn() {
           {!resetting && <div className="space-y-2"><Label htmlFor="staff-password">Password</Label><Input id="staff-password" type="password" autoComplete={creating ? "new-password" : "current-password"} minLength={creating ? 12 : undefined} required value={password} onChange={(event) => setPassword(event.target.value)} /></div>}
           {!resetting && creating && <div className="space-y-2"><Label htmlFor="signup-invitation">Invitation code</Label><Input id="signup-invitation" required autoComplete="off" spellCheck={false} maxLength={64} value={inviteCode} onChange={event => setInviteCode(event.target.value)} /><p className="text-xs text-muted-foreground">Use at least 12 characters for your password.</p></div>}
           <Button disabled={busy} className="w-full">{resetting ? 'Send reset link' : creating ? 'Create my account' : 'Sign in with existing account'}</Button>
-          {passkeyAvailable&&gate.status==='sign_in'&&!creating&&!resetting&&<Button type="button" className="w-full" variant="outline" disabled={busy} onClick={()=>void passkeySignIn()}>Sign in with passkey</Button>}
+          {passkeyAvailable&&gate.status==='sign_in'&&!creating&&!resetting&&<Button type="button" className="w-full" variant="outline" disabled={busy} onClick={()=>void passkeySignIn()}>Sign in with Face ID / fingerprint</Button>}
           <Button type="button" variant="outline" disabled={busy} className="w-full" onClick={() => { if (resetting) { setResetting(false); setCreating(false); } else setCreating(!creating); setPassword(''); setNotice(''); setError(''); }}>{resetting || creating ? 'Sign in with existing account' : 'Create my account'}</Button>
           {!creating && !resetting && <button type="button" className="text-sm underline" disabled={busy} onClick={() => { setResetting(true); setPassword(''); setNotice(''); setError(''); }}>Forgot password?</button>}
         </form>}

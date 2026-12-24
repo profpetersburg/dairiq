@@ -1,0 +1,44 @@
+BEGIN;
+SELECT plan(1);
+do $$
+declare a uuid:='7aa9cd2e-82c0-4661-92f0-466bf548af69'; b uuid:='23d17bdc-1461-47b7-9917-6beb938ac695'; s1 uuid:='d8ffdcf5-3b5a-44d1-969a-7aa18fdfe635'; s2 uuid:='73d9b42f-e96a-42cb-a017-ddc99943c12e'; s3 uuid:='0d4978dc-62bb-4721-b869-268a492e4c81'; c1 uuid:='e6951340-baf7-4c80-9dac-4c3b95a3af4a'; c2 uuid:='a9cf9967-0282-4c40-9824-f83ccce4326d'; res jsonb;
+begin
+ insert into auth.users(id,email,aud,role,email_confirmed_at,raw_user_meta_data,raw_app_meta_data,created_at,updated_at)
+ values(a,'synthetic-superadmin@example.invalid','authenticated','authenticated',now(),'{}','{}',now(),now()),(b,'synthetic-farmer@example.invalid','authenticated','authenticated',now(),'{}','{}',now(),now());
+ insert into public.platform_users(user_id,platform_role,two_factor_required) values(a,'SUPER_ADMIN',true);
+ insert into auth.sessions(id,user_id,created_at,updated_at,aal) values(s1,a,now()-interval '1 minute',now(),'aal1'),(s2,a,now()-interval '1 minute',now(),'aal1'),(s3,b,now()-interval '1 minute',now(),'aal1');
+ insert into public.two_factor_challenges(id,user_id,channel,otp_hash,expires_at,attempts,max_attempts,purpose) values(c1,a,'email','correct',now()+interval '10 minutes',0,5,'login'),(c2,a,'email','correct',now()+interval '10 minutes',0,5,'login');
+ perform set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',a,'session_id',s1,'aal','aal1')::text,true);
+ perform set_config('request.jwt.claim.sub',a::text,true);
+ begin perform staff_acquisition.require_staff_admin();raise exception 'bare password incorrectly admitted';exception when insufficient_privilege then null;end;
+ if has_function_privilege('authenticated','public.staff_admin_bind_platform_challenge(uuid,uuid,uuid)','EXECUTE') then raise exception 'authenticated bind permission';end if;
+ if has_function_privilege('anon','public.staff_admin_verify_platform_challenge(uuid,uuid,uuid,text,timestamptz,text,text,text)','EXECUTE') then raise exception 'anon verify permission';end if;
+ perform set_config('request.jwt.claims','{"role":"service_role"}',true);
+ if public.staff_admin_bind_platform_challenge(c1,b,s3) then raise exception 'non-admin bound';end if;
+ if public.staff_admin_bind_platform_challenge(c1,a,s3) then raise exception 'wrong user session bound';end if;
+ if not public.staff_admin_bind_platform_challenge(c1,a,s1) then raise exception 'valid binding failed';end if;
+ res:=public.staff_admin_verify_platform_challenge(c1,a,s2,'correct',now()+interval '30 minutes','test-s2','127.0.0.1','fixture');
+ if res->>'ok'='true' then raise exception 'challenge accepted from different session';end if;
+ res:=public.staff_admin_verify_platform_challenge(c2,a,s1,'correct',now()+interval '30 minutes','test-s1','127.0.0.1','fixture');
+ if res->>'ok'='true' then raise exception 'legacy unbound challenge accepted';end if;
+ res:=public.staff_admin_verify_platform_challenge(c1,a,s1,'incorrect',now()+interval '30 minutes','test-s1','127.0.0.1','fixture');
+ if res->>'reason'<>'invalid' or (res->>'remainingAttempts')::int<>4 then raise exception 'incorrect code not rejected';end if;
+ res:=public.staff_admin_verify_platform_challenge(c1,a,s1,'correct',now()+interval '30 minutes','test-s1','127.0.0.1','fixture');
+ if res->>'ok'<>'true' then raise exception 'verified OTP rejected: %',res;end if;
+ res:=public.staff_admin_verify_platform_challenge(c1,a,s1,'correct',now()+interval '30 minutes','test-s1','127.0.0.1','fixture');
+ if res->>'reason'<>'used' then raise exception 'challenge replay accepted';end if;
+ perform set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',a,'session_id',s1,'aal','aal1')::text,true);perform set_config('request.jwt.claim.sub',a::text,true);
+ if staff_acquisition.require_staff_admin()<>a then raise exception 'verified platform session denied';end if;
+ if not (public.staff_admin_directory(1,0) ? 'staff') then raise exception 'real directory RPC did not reuse platform verification';end if;
+ perform set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',a,'session_id',s2,'aal','aal1')::text,true);
+ begin perform staff_acquisition.require_staff_admin();raise exception 'different session inherited proof';exception when insufficient_privilege then null;end;
+ perform set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',a,'session_id',s1,'aal','aal1')::text,true);
+ delete from public.two_factor_session_verifications where user_id=a and session_id='test-s1';
+ begin perform staff_acquisition.require_staff_admin();raise exception 'revoked verification admitted';exception when insufficient_privilege then null;end;
+ update auth.sessions set aal='aal2' where id=s2;
+ perform set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',a,'session_id',s2,'aal','aal2')::text,true);
+ if staff_acquisition.require_staff_admin()<>a then raise exception 'native AAL2 fallback denied';end if;
+end $$;
+SELECT pass('Verified platform session accesses staff directory; unverified, wrong-session, replayed and revoked proofs fail; AAL2 preserved');
+SELECT * FROM finish();
+ROLLBACK;
