@@ -32,6 +32,7 @@ function AssistantAnswer({answer,language,onDraft,opening}:{answer:Answer;langua
  return <article className="min-w-0 flex-1 max-w-3xl rounded-2xl border border-border/70 bg-card p-4 sm:p-5 shadow-sm">
    <div className="mb-2 flex flex-wrap items-center gap-2">
      <span className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2 py-1 text-[11px] font-medium text-brand-800"><Sparkles className="h-3 w-3" aria-hidden/>{answer.mode==='language_model'?t('AI-assisted routing','AI imesaidia'):t('Farm record analysis','Uchambuzi wa rekodi')}</span>
+     {answer.degraded&&<span className="rounded-full bg-amber-50 px-2 py-1 text-[11px] text-amber-800">{t('Language service unavailable · built-in mode','Huduma ya lugha haipatikani · hali ya ndani')}</span>}
      {answer.period&&<span className="text-xs text-muted-foreground">{answer.period}</span>}
    </div>
    <h2 className="font-display text-lg font-semibold text-foreground">{answer.title}</h2>
