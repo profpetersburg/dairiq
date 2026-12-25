@@ -8,7 +8,7 @@ export type Plan = {intent:Intent;period:Period;animal?:string;category?:string;
 export type Metric = {label:string;value:string};
 export type Source = {label:string;href:string};
 export type MilkDraft = {animalId:string;animalLabel:string;date:string;session:'Morning'|'Afternoon'|'Evening';litres:number};
-export type Answer = {title:string;summary:string;metrics:Metric[];items:string[];sources:Source[];period?:string;caveat?:string;draft?:MilkDraft;context?:Plan;mode?:'language_model'|'local';remaining?:number|null};
+export type Answer = {title:string;summary:string;metrics:Metric[];items:string[];sources:Source[];period?:string;caveat?:string;draft?:MilkDraft;context?:Plan;mode?:'language_model'|'local';degraded?:boolean;remaining?:number|null};
 export const tr=(lang:Language,en:string,sw:string)=>lang==='sw'?sw:en;
 const field=(x:unknown,n=80)=>typeof x==='string'?x.trim().slice(0,n):'';
 const norm=(s:string)=>s.toLowerCase().normalize('NFKC').trim();
