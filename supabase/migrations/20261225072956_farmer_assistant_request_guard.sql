@@ -15,6 +15,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path TO ''
 AS $$
 DECLARE
   actor uuid := auth.uid();
+  sid text := auth.jwt()->>'session_id';
   org uuid;
   farm_role text;
   window_at timestamptz := date_trunc('minute',now());
@@ -23,7 +24,17 @@ DECLARE
 BEGIN
   IF actor IS NULL OR auth.jwt()->>'role' IS DISTINCT FROM 'authenticated'
     OR coalesce(auth.jwt()->>'is_anonymous','false') <> 'false'
+    OR sid IS NULL OR sid !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
   THEN RETURN jsonb_build_object('allowed',false,'reason','authentication_required'); END IF;
+  -- Check the actual Auth session so a revoked or foreign session cannot
+  -- continue reading data merely because an old access token has not expired.
+  IF NOT EXISTS (
+    SELECT 1 FROM auth.sessions s JOIN auth.users u ON u.id=s.user_id
+    WHERE s.id=sid::uuid AND s.user_id=actor
+      AND (s.not_after IS NULL OR s.not_after>now())
+      AND u.deleted_at IS NULL AND NOT coalesce(u.is_anonymous,false)
+      AND (u.banned_until IS NULL OR u.banned_until<=now())
+  ) THEN RETURN jsonb_build_object('allowed',false,'reason','authentication_required'); END IF;
   -- Explicit membership/legacy owner check; a platform support session is not
   -- permission to send a customer's farm questions to an AI service.
   SELECT f.org_id, CASE WHEN f.user_id=actor THEN 'FARM_OWNER' ELSE fm.role END

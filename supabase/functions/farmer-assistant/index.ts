@@ -36,7 +36,7 @@ Deno.serve(async req=>{
   // Authoritative, metered guard. Derives org and roles from the authenticated user, not the body.
   const {data:guard,error:guardError}=await db.rpc('reserve_farmer_assistant_request',{p_farm_id:body.farmId});
   if(guardError)return json({error:'authorization_or_quota_unavailable'},503);
-  if(!guard?.allowed)return json({error:typeof guard?.reason==='string'?guard.reason:'not_allowed'},guard?.reason==='rate_limit'?429:403);
+  if(!guard?.allowed)return json({error:typeof guard?.reason==='string'?guard.reason:'not_allowed'},guard?.reason==='rate_limit'?429:guard?.reason==='authentication_required'?401:403);
   const {data:farm,error:farmError}=await db.from('farms').select('id,timezone,currency').eq('id',body.farmId).maybeSingle();
   if(farmError||!farm)return json({error:'farm_not_available'},403);
   const previous=parsePlan(body.context,lang);
