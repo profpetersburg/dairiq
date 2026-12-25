@@ -87,3 +87,14 @@ test('edge authentication, server metering, no service key or arbitrary tools; s
  assert.match(ui,/key=\{user\.id\+': '\.trim\(\)\+farm\.id\}|key=\{user\.id\+':'\+farm\.id\}/);
  assert.match(ui,/initialDraft=\{draft\}/);
 });
+
+test('health summary retains 90-day recorded diagnosis patterns, withdrawal and overdue review',async()=>{
+ const db=dbOf({animals:[animal],health_events:[row('h',{animal_id:'a',status:'Active',event_type:'Clinical review',animals:{tag:'A104',name:'Daisy'}})],animal_withdrawal_periods:[row('w',{animal_id:'a',withdrawal_type:'MILK',starts_on:'2026-12-23',ends_on:'2026-12-26',animals:{tag:'A104'}})],animal_health_followups:[row('f',{animal_id:'a',status:'PENDING',due_date:'2026-12-24',followup_type:'REVIEW',animals:{tag:'A104'}})],animal_diagnoses:[row('d1',{animal_id:'a',diagnosis:'Recorded mastitis',diagnosed_at:'2026-12-23T08:00:00Z',animals:{tag:'A104'}}),row('d2',{animal_id:'a',diagnosis:'Recorded mastitis',diagnosed_at:'2026-12-24T08:00:00Z',animals:{tag:'A104'}})]});
+ const r=await answer(db,'farm-a',farm,make('health','last90'),true,true,now);
+ assert.equal(r.metrics.find(m=>m.label==='Recorded diagnoses').value,'2');
+ assert.equal(r.metrics.find(m=>m.label==='Repeated diagnosis records').value,'1');
+ assert.equal(r.metrics.find(m=>m.label==='Animals in withdrawal').value,'1');
+ assert.equal(r.metrics.find(m=>m.label==='Overdue vet follow-ups').value,'1');
+ assert.match(r.caveat,/not a veterinary diagnosis/);
+ assert.match(r.caveat,/Review repeated cases, overdue follow-ups and withdrawal restrictions with your appointed veterinarian/);
+});
