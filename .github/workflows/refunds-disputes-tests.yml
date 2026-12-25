@@ -48,6 +48,12 @@ jobs:
         run: deno check supabase/functions/auth-2fa/index.ts
       - name: Veterinary M-Pesa callback regression
         run: node --test tests/veterinary/mpesa-invoice.test.mjs
+      - name: Farmer assistant deterministic and security checks
+        run: node --experimental-strip-types --test tests/farmer-assistant/*.test.mjs
+      - name: Farmer assistant Edge Function typecheck
+        run: deno check supabase/functions/farmer-assistant/index.ts
+      - name: Farmer assistant UI lint
+        run: npx eslint app/app/ai/page.tsx components/app/add-milk-dialog.tsx
       - name: Staff authentication regression tests
         run: node --experimental-strip-types --test tests/staff/*.test.mjs
       - name: Staff sign-in lint
