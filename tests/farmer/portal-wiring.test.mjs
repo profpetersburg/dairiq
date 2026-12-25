@@ -11,7 +11,7 @@ test('dashboard uses the existing form directly, and refreshes after save', () =
   assert.match(dashboard, /<AddMilkDialog[^\n]+onAdded=\{\(\) => \{ setMilkOpen\(false\); void refresh\(\);/);
   assert.match(milk, /<AddMilkDialog/);
   assert.match(form, /validateMilk\(\{ farmId, animalId, date, session, litres, timezone \}\)/);
-  assert.match(form, /useState\(\(\) => farmDateKey\(new Date\(\), timezone\)\)/);
+  assert.match(form, /useState\(\(\) => initialDraft\?\.date \|\| farmDateKey\(new Date\(\), timezone\)\)/);
   assert.ok(dashboard.indexOf('dashboard.alertsAttention') < dashboard.indexOf('<FarmPerformanceScore'));
   assert.ok(dashboard.indexOf('dashboard.feedStock') < dashboard.indexOf('<FarmPerformanceScore'));
 });
