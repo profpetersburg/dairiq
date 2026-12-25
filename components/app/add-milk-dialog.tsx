@@ -15,12 +15,14 @@ import { toast } from 'sonner';
 
 export type MilkAnimal = { id: string; tag: string; name: string; today_milk: number; avg_milk: number; status: string };
 
-export function AddMilkDialog({ farmId, animals, timezone, onAdded }: { farmId: string; animals: MilkAnimal[]; timezone?: string | null; onAdded: () => void }) {
+export type InitialMilkDraft = { animalId: string; date: string; session: 'Morning' | 'Afternoon' | 'Evening'; litres: number };
+
+export function AddMilkDialog({ farmId, animals, timezone, onAdded, initialDraft }: { farmId: string; animals: MilkAnimal[]; timezone?: string | null; onAdded: () => void; initialDraft?: InitialMilkDraft }) {
   const { t } = usePreferences();
-  const [animalId, setAnimalId] = useState('');
-  const [date, setDate] = useState(() => farmDateKey(new Date(), timezone));
-  const [session, setSession] = useState('Morning');
-  const [litres, setLitres] = useState('');
+  const [animalId, setAnimalId] = useState(() => initialDraft && animals.some(a=>a.id===initialDraft.animalId && ['Lactating','Sick'].includes(a.status)) ? initialDraft.animalId : '');
+  const [date, setDate] = useState(() => initialDraft?.date || farmDateKey(new Date(), timezone));
+  const [session, setSession] = useState<string>(initialDraft?.session || 'Morning');
+  const [litres, setLitres] = useState(initialDraft && Number.isFinite(initialDraft.litres) && initialDraft.litres>0 ? String(initialDraft.litres) : '');
   const [notes, setNotes] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
