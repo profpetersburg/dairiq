@@ -98,3 +98,18 @@ test('health summary retains 90-day recorded diagnosis patterns, withdrawal and 
  assert.match(r.caveat,/not a veterinary diagnosis/);
  assert.match(r.caveat,/Review repeated cases, overdue follow-ups and withdrawal restrictions with your appointed veterinarian/);
 });
+
+
+test('AI feature controls require confirmed availability in the navigation and the direct page',()=>{
+ const ui=readFileSync(new URL('../../app/app/ai/page.tsx',import.meta.url),'utf8');
+ const shell=readFileSync(new URL('../../app/app/app-shell.tsx',import.meta.url),'utf8');
+ const hook=readFileSync(new URL('../../lib/feature-availability.ts',import.meta.url),'utf8');
+ const guard=readFileSync(new URL('../../supabase/migrations/20261225072956_farmer_assistant_request_guard.sql',import.meta.url),'utf8');
+ assert.match(ui,/useFeatureAvailability\('ai_assistant', true\)/);
+ assert.match(shell,/useFeatureAvailability\('ai_assistant', true\)/);
+ assert.match(ui,/if\(!available\)return <EmptyState/);
+ assert.match(hook,/useState\(!requireConfirmed\)/);
+ assert.match(hook,/if \(error\) \{ if \(requireConfirmed\) setAvailable\(false\)/);
+ assert.match(hook,/data\?\.availability === 'enabled' \|\| \(!requireConfirmed && !data\)/);
+ assert.match(guard,/public\.consume_org_entitlement\(org,'ai_assistant',1\)/);
+});

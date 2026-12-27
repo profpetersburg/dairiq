@@ -1,10 +1,14 @@
 'use client';
+import { useFeatureAvailability } from '@/lib/feature-availability';
 
 import { useEffect, useState } from 'react';
+import { weatherSearchInput, chooseWeatherPlace } from '@/lib/farm-weather';
 import { Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSnow, Sun, Moon, CloudMoon, Wind, Droplets, RefreshCw } from 'lucide-react';
 
 type WeatherWidgetProps = {
   location: string;
+  town?: string | null;
+  county?: string | null;
   country: string;
   language?: string;
 };
@@ -58,14 +62,21 @@ const conditionText = (code: number, swahili: boolean, isDay: boolean) => {
   return value[swahili ? 1 : 0];
 };
 
-export function WeatherWidget({ location, country, language = 'en' }: WeatherWidgetProps) {
+export function WeatherWidget(props: WeatherWidgetProps) {
+  const available = useFeatureAvailability('farm_weather');
+  return available ? <WeatherContent {...props} /> : null;
+}
+function WeatherContent({ location, town, county, country, language = 'en' }: WeatherWidgetProps) {
   const [weather, setWeather] = useState<WeatherState | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const swahili = language === 'sw';
+  const hasLocation = Boolean(weatherSearchInput({ location, town, county, country }));
 
   useEffect(() => {
-    if (!location?.trim()) {
+    const input = weatherSearchInput({ location, town, county, country });
+    if (!input) {
+      setWeather(null);
       setLoading(false);
       setFailed(true);
       return;
@@ -79,12 +90,11 @@ export function WeatherWidget({ location, country, language = 'en' }: WeatherWid
         setLoading(true);
         setFailed(false);
         const geoUrl = new URL('https://geocoding-api.open-meteo.com/v1/search');
-        geoUrl.search = new URLSearchParams({ name: location.split(',')[0].trim(), count: '10', language: 'en', format: 'json' }).toString();
+        geoUrl.search = new URLSearchParams({ name: input.town, count: '50', language: 'en', format: 'json', ...(input.kenya ? { countryCode: 'KE' } : {}) }).toString();
         const geoResponse = await fetch(geoUrl.toString(), { signal: controller.signal });
         if (!geoResponse.ok) throw new Error('Location lookup failed');
         const geoData = await geoResponse.json();
-        const matches = geoData.results || [];
-        const place = matches.find((item: { country?: string }) => country && item.country?.toLowerCase() === country.toLowerCase()) || matches[0];
+        const place = chooseWeatherPlace(Array.isArray(geoData.results) ? geoData.results : [], input);
         if (!place) throw new Error('Farm location not found');
 
         const forecastUrl = new URL('https://api.open-meteo.com/v1/forecast');
@@ -128,7 +138,7 @@ export function WeatherWidget({ location, country, language = 'en' }: WeatherWid
       controller.abort();
       window.clearInterval(refresh);
     };
-  }, [location, country, swahili]);
+  }, [location, town, county, country, swahili]);
 
   if (loading) {
     return (
@@ -143,7 +153,7 @@ export function WeatherWidget({ location, country, language = 'en' }: WeatherWid
     return (
       <div className="flex items-center gap-2 rounded-xl bg-white/10 px-2 py-2 text-white/75">
         <Cloud className="h-4 w-4" />
-        <span className="text-xs">{swahili ? 'Hali ya hewa haipatikani' : 'Weather unavailable'}</span>
+        <span className="text-xs">{!hasLocation ? (swahili ? 'Weka mji wa shamba' : 'Set farm town for weather') : (swahili ? 'Hali ya hewa haipatikani' : 'Weather unavailable')}</span>
       </div>
     );
   }

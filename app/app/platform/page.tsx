@@ -496,6 +496,7 @@ export default function PlatformAdminPage() {
                 ['plans', 'Subscription plans'],
                 ['payments', 'Payments'],
               ].map(([tab, label]) => <Button key={tab} size="sm" variant="outline" className="justify-start" onClick={() => setActiveTab(tab)}>{label}</Button>)}
+              {isSuperAdmin && <Button size="sm" variant="outline" className="justify-start" asChild><Link href="/app/platform/feature-management">Feature Management</Link></Button>}
             </div>
           </details>
           <details className="group rounded-xl border border-border bg-background">
