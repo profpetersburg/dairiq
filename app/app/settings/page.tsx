@@ -45,7 +45,6 @@ export default function SettingsPage() {
   const [vetProfileLoading, setVetProfileLoading] = useState(false);
   const [vetProfileError, setVetProfileError] = useState('');
   const [farmName, setFarmName] = useState('');
-  const [location, setLocation] = useState('');
   const [country, setCountry] = useState('Kenya');
   const [county, setCounty] = useState('');
   const [town, setTown] = useState('');
@@ -314,8 +313,8 @@ export default function SettingsPage() {
   const handleAddFarm = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!farmName.trim() || !user) return;
-    if (country.trim().toLowerCase() === 'kenya' && (!county || !town)) {
-      setError('Please select a county and town for the farm.');
+    if (!country.trim() || !town.trim() || (country.trim().toLowerCase() === 'kenya' && (!KENYA_COUNTIES.includes(county) || !townsForCounty(county).includes(town)))) {
+      setError('Please select the country and town, and county for a Kenyan farm.');
       return;
     }
     setLoading(true);
@@ -325,15 +324,15 @@ export default function SettingsPage() {
       .from('farms')
       .insert({
         name: farmName.trim(),
-        location: location.trim() || town,
-        country,
-        county: county || null,
-        town: town || null,
+        location: town.trim(),
+        country: country.trim(),
+        county: country.trim().toLowerCase() === 'kenya' ? county : null,
+        town: town.trim(),
         currency,
         user_id: user.id,
         org_id: orgId,
       })
-      .select('id, name, location, country, currency, org_id')
+      .select('id, name, location, country, currency, county, town, org_id, timezone')
       .single();
 
     if (error) {
@@ -341,7 +340,6 @@ export default function SettingsPage() {
       setLoading(false);
     } else {
       setFarmName('');
-      setLocation('');
       setCounty('');
       setTown('');
       await refreshFarms();
@@ -740,10 +738,12 @@ export default function SettingsPage() {
                   </div>
                 </>
               )}
-              <div className="space-y-2">
-                <Label htmlFor="location">Additional location details (optional)</Label>
-                <Input id="location" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Village, ward or farm area" />
-              </div>
+              {country.trim().toLowerCase() !== 'kenya' && (
+                <div className="space-y-2">
+                  <Label htmlFor="farm-town">Town / city</Label>
+                  <Input id="farm-town" value={town} onChange={(e) => setTown(e.target.value)} maxLength={120} required />
+                </div>
+              )}
               <div className="space-y-2">
                 <Label htmlFor="currency">{t('settings.label.currency')}</Label>
                 <Select value={currency} onValueChange={setCurrency}>

@@ -13,7 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select,SelectContent,SelectItem,SelectTrigger,SelectValue } from '@/components/ui/select';
 
-type Fields={name:string;county:string;town:string;location:string};
+type Fields={name:string;county:string;town:string};
 function readLocalDraft(key:string){try{return parseFarmSignupDraft(sessionStorage.getItem(key)?JSON.parse(sessionStorage.getItem(key)!):null)}catch{return null}}
 function cacheDraft(key:string,draft:FarmSignupDraft){try{sessionStorage.setItem(key,JSON.stringify(draft))}catch{}}
 function clearLocalDraft(key:string){try{sessionStorage.removeItem(key)}catch{}}
@@ -31,7 +31,7 @@ export default function FarmOnboarding(){
  const draft=initial.draft;
  const initialCounty=KENYA_COUNTIES.find(v=>v.toLowerCase()===draft?.county.toLowerCase())??'';
  const initialTown=townsForCounty(initialCounty).find(v=>v.toLowerCase()===draft?.town.toLowerCase())??'';
- const [fields,setFields]=useState<Fields>({name:draft?.name??'',county:initialCounty,town:initialTown,location:draft?.location??[draft?.county&&!initialCounty?draft.county:'',draft?.town&&!initialTown?draft.town:''].filter(Boolean).join(', ')});
+ const [fields,setFields]=useState<Fields>({name:draft?.name??'',county:initialCounty,town:initialTown});
  const fieldsRef=useRef(fields),id=useRef(draft?.id??'');
  const attempted=useRef(false),locked=useRef(false),dirty=useRef(Boolean(draft&&farmDraftFingerprint(draft)!==farmDraftFingerprint(initial.remote)));
  const lastSaved=useRef(farmDraftFingerprint(initial.remote)),queue=useRef<Promise<void>>(Promise.resolve()),timer=useRef<ReturnType<typeof setTimeout>|null>(null);
@@ -43,7 +43,7 @@ export default function FarmOnboarding(){
  const snapshot=(resumeOnly:boolean):FarmSignupDraft=>{
    if(!id.current)id.current=crypto.randomUUID();
    const f=fieldsRef.current;
-   return {id:id.current,name:f.name.trim(),county:f.county,town:f.town,location:f.location.trim(),...(draft?.plan?{plan:draft.plan}:{}),...(draft?.cycle?{cycle:draft.cycle}:{}),resumeOnly,savedAt:new Date().toISOString()};
+   return {id:id.current,name:f.name.trim(),county:f.county,town:f.town,...(draft?.location?{location:draft.location}:{}),...(draft?.plan?{plan:draft.plan}:{}),...(draft?.cycle?{cycle:draft.cycle}:{}),resumeOnly,savedAt:new Date().toISOString()};
  };
  const persist=async(value:FarmSignupDraft)=>{
    if(!user)throw new Error('Not signed in');
@@ -129,7 +129,6 @@ export default function FarmOnboarding(){
     <div className="space-y-2"><Label htmlFor="farm-name">{sw?'Jina la shamba':'Farm name'}</Label><Input id="farm-name" value={fields.name} maxLength={200} onChange={e=>update({name:e.target.value})} disabled={busy} required/></div>
     <div className="space-y-2"><Label htmlFor="farm-county">{sw?'Kaunti':'County'}</Label><Select value={fields.county} disabled={busy} onValueChange={v=>update({county:v,town:''})}><SelectTrigger id="farm-county"><SelectValue placeholder={sw?'Chagua kaunti':'Select county'}/></SelectTrigger><SelectContent>{KENYA_COUNTIES.map(v=><SelectItem key={v} value={v}>{v}</SelectItem>)}</SelectContent></Select></div>
     <div className="space-y-2"><Label htmlFor="farm-town">{sw?'Mji':'Town'}</Label><Select value={fields.town} disabled={busy||!fields.county} onValueChange={v=>update({town:v})}><SelectTrigger id="farm-town"><SelectValue placeholder={sw?'Chagua mji':'Select town'}/></SelectTrigger><SelectContent>{townsForCounty(fields.county).map(v=><SelectItem key={v} value={v}>{v}</SelectItem>)}</SelectContent></Select></div>
-    <div className="space-y-2"><Label htmlFor="farm-location">{sw?'Maelezo zaidi ya eneo (si lazima)':'Additional location (optional)'}</Label><Input id="farm-location" value={fields.location} maxLength={250} disabled={busy} onChange={e=>update({location:e.target.value})}/></div>
     {saveStatus!=='idle'&&<p role="status" className="text-sm text-muted-foreground">{saveStatus==='saved'?(sw?'Rasimu imehifadhiwa':'Draft saved on your account'):saveStatus==='saving'?(sw?'Inahifadhi rasimu…':'Saving draft…'):(sw?'Mabadiliko hayajahifadhiwa bado':'Changes not saved yet')}</p>}
     {error&&<p role="alert" className="rounded-xl border border-destructive/30 p-3 text-sm text-destructive">{error}</p>}
     <Button className="min-h-touch w-full rounded-full" type="submit" disabled={busy||!valid}>{busy&&<Loader2 className="mr-2 h-4 w-4 animate-spin"/>}{busy?(sw?'Inahifadhi…':'Saving…'):(sw?'Fungua shamba langu':'Open my farm')}</Button>
