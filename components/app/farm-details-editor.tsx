@@ -13,15 +13,16 @@ import { toast } from 'sonner';
 export function FarmDetailsEditor({farm}:{farm:Farm}){
  const {refreshFarms,isAdmin}=useFarm();const {language}=usePreferences();const sw=language==='sw';
  const [open,setOpen]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
- const [name,setName]=useState(farm.name),[county,setCounty]=useState(farm.county??''),[town,setTown]=useState(farm.town??'');
- const [location,setLocation]=useState(farm.location===farm.town?'':farm.location??'');
  const kenya=farm.country?.trim().toLowerCase()==='kenya';
+ const [name,setName]=useState(farm.name),[county,setCounty]=useState(farm.county??''),[town,setTown]=useState(farm.town||(kenya?'':farm.location)||'');
  const missing=kenya&&(!farm.county||!farm.town);
- const valid=!!name.trim()&&name.trim().length<=200&&(!kenya||(KENYA_COUNTIES.includes(county)&&townsForCounty(county).includes(town)));
+ const valid=!!name.trim()&&name.trim().length<=200&&!!town.trim()&&town.trim().length<=120&&(!kenya||(KENYA_COUNTIES.includes(county)&&townsForCounty(county).includes(town)));
  if(!isAdmin)return null;
  const save=async(e:React.FormEvent)=>{e.preventDefault();if(!valid||busy)return;setBusy(true);setError('');
  try{
-  const {data,error}=await supabase.from('farms').update({name:name.trim(),...(kenya?{county,town,location:location.trim()||town}:{location:location.trim()})}).eq('id',farm.id).select('id').single();
+  // Keep legacy free-text details intact; only update a compatibility value that was blank or mirrored the town.
+  const mirrorTown=!farm.location?.trim()||farm.location===farm.town||(!kenya&&!farm.town);
+  const {data,error}=await supabase.from('farms').update({name:name.trim(),town:town.trim(),...(kenya?{county}:{}),...(mirrorTown?{location:town.trim()}:{} )}).eq('id',farm.id).select('id').single();
   if(error||!data)throw error??new Error('No farm updated');
   await refreshFarms();setOpen(false);toast.success(sw?'Taarifa zimehifadhiwa':'Farm details saved');
  }catch{setError(sw?'Imeshindikana kuhifadhi taarifa.':'Could not save farm details. Try again.')}finally{setBusy(false)}};
@@ -30,7 +31,7 @@ export function FarmDetailsEditor({farm}:{farm:Farm}){
   {open&&<form className="grid gap-3 sm:grid-cols-2" onSubmit={save}>
    <div className="space-y-2 sm:col-span-2"><Label htmlFor="edit-farm-name">{sw?'Jina la shamba':'Farm name'}</Label><Input id="edit-farm-name" value={name} onChange={e=>setName(e.target.value)} maxLength={200} required/></div>
    {kenya&&<><div className="space-y-2"><Label htmlFor="edit-farm-county">{sw?'Kaunti':'County'}</Label><Select value={county} onValueChange={v=>{setCounty(v);setTown('')}}><SelectTrigger id="edit-farm-county"><SelectValue placeholder="Select county"/></SelectTrigger><SelectContent>{KENYA_COUNTIES.map(v=><SelectItem key={v} value={v}>{v}</SelectItem>)}</SelectContent></Select></div><div className="space-y-2"><Label htmlFor="edit-farm-town">{sw?'Mji':'Town'}</Label><Select value={town} disabled={!county} onValueChange={setTown}><SelectTrigger id="edit-farm-town"><SelectValue placeholder="Select town"/></SelectTrigger><SelectContent>{townsForCounty(county).map(v=><SelectItem key={v} value={v}>{v}</SelectItem>)}</SelectContent></Select></div></>}
-   <div className="space-y-2 sm:col-span-2"><Label htmlFor="edit-farm-location">{sw?'Mahali zaidi (si lazima)':'Additional location details (optional)'}</Label><Input id="edit-farm-location" value={location} onChange={e=>setLocation(e.target.value)}/></div>
+   {!kenya&&<div className="space-y-2 sm:col-span-2"><Label htmlFor="edit-farm-town">{sw?'Mji':'Town / city'}</Label><Input id="edit-farm-town" value={town} onChange={e=>setTown(e.target.value)} maxLength={120} required/></div>}
    {error&&<p role="alert" className="text-sm text-destructive sm:col-span-2">{error}</p>}
    <Button type="submit" className="min-h-touch rounded-full sm:col-span-2" disabled={!valid||busy}>{busy?(sw?'Inahifadhi…':'Saving…'):(sw?'Hifadhi taarifa':'Save farm details')}</Button>
   </form>}
