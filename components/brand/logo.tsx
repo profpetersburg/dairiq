@@ -1,4 +1,5 @@
 import { cn } from '@/lib/utils';
+import { ChristmasHat } from './christmas-hat';
 
 interface LogoProps {
   className?: string;
@@ -15,7 +16,7 @@ export function LogoMark({ className }: { className?: string }) {
         className
       )}
     >
-      <span className="font-display leading-none">Q</span>
+      <span className="relative inline-flex font-display leading-none">Q<ChristmasHat /></span>
       <span className="pointer-events-none absolute inset-0 rounded-xl bg-gradient-to-br from-white/25 via-transparent to-black/10" />
     </div>
   );
