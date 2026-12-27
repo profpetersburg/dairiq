@@ -9,6 +9,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { AddMilkDialog, type MilkAnimal } from '@/components/app/add-milk-dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { supabase } from '@/lib/supabase';
+import { useFeatureAvailability } from '@/lib/feature-availability';
 import { useFarm, type Farm } from '@/lib/farm-context';
 import { useAuth } from '@/lib/auth-context';
 import { usePreferences } from '@/lib/preferences-context';
@@ -128,6 +129,8 @@ function AssistantWorkspace({farm,language,canAccessFinance}:{farm:Farm;language
 }
 export default function AIPage(){
  const {farm,loading,canAccessFinance}=useFarm();const {user}=useAuth();const {language}=usePreferences();
+ const available=useFeatureAvailability('ai_assistant');
+ if(!available)return <EmptyState icon={Bot} title={local(language,'Farm assistant temporarily unavailable','Msaidizi wa shamba hapatikani kwa sasa')} bordered={false} className="py-20"/>;
  if(loading)return <div className="flex min-h-48 items-center justify-center"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground"/></div>;
  if(!farm||!user)return <EmptyState icon={MessageCircle} title={local(language,'Select a farm to use your assistant','Chagua shamba kutumia msaidizi')} bordered={false} className="py-20"/>;
  return <AssistantWorkspace key={user.id+':'+farm.id} farm={farm} language={language} canAccessFinance={canAccessFinance}/>;
