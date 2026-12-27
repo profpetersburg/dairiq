@@ -1,4 +1,5 @@
 'use client';
+import { useFeatureAvailability } from '@/lib/feature-availability';
 
 import { useEffect, useState } from 'react';
 import { weatherSearchInput, chooseWeatherPlace } from '@/lib/farm-weather';
@@ -61,7 +62,11 @@ const conditionText = (code: number, swahili: boolean, isDay: boolean) => {
   return value[swahili ? 1 : 0];
 };
 
-export function WeatherWidget({ location, town, county, country, language = 'en' }: WeatherWidgetProps) {
+export function WeatherWidget(props: WeatherWidgetProps) {
+  const available = useFeatureAvailability('farm_weather');
+  return available ? <WeatherContent {...props} /> : null;
+}
+function WeatherContent({ location, town, county, country, language = 'en' }: WeatherWidgetProps) {
   const [weather, setWeather] = useState<WeatherState | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);

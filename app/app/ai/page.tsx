@@ -1,4 +1,5 @@
 'use client';
+import { useFeatureAvailability } from '@/lib/feature-availability';
 
 import { useState, useRef, useEffect } from 'react';
 import { Bot, Send, Sparkles, Loader2, Lock } from 'lucide-react';
@@ -25,6 +26,7 @@ const quickQuestionKeys: Record<string, string> = {
 export default function AIPage() {
   const { t } = usePreferences();
   const { farm } = useFarm();
+  const aiAvailable = useFeatureAvailability('ai_assistant');
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
@@ -45,6 +47,7 @@ export default function AIPage() {
     }
   }, [messages, loading]);
 
+  if (!aiAvailable) return <EmptyState icon={Bot} title="AI Assistant is temporarily unavailable" bordered={false} />;
   if (!farm) {
     return (
       <EmptyState icon={Bot} title={t('ai.noFarm')} bordered={false} className="py-20" />
@@ -61,7 +64,7 @@ export default function AIPage() {
 
   const handleSend = async (text?: string) => {
     const q = text || input;
-    if (!q.trim() || loading) return;
+    if (!aiAvailable || !q.trim() || loading) return;
     setMessages((prev) => [...prev, { role: 'user', text: q }]);
     setInput('');
     setLoading(true);
