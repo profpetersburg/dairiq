@@ -11,6 +11,7 @@ import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { usePaymentProviders, providerEnabled, PAYMENT_METHODS_UNAVAILABLE } from '@/lib/use-payment-providers';
 import { supabase } from '@/lib/supabase';
+import { useFeatureAvailability } from '@/lib/feature-availability';
 import { useFarm } from '@/lib/farm-context';
 import { usePreferences } from '@/lib/preferences-context';
 import { toast } from 'sonner';
@@ -34,6 +35,7 @@ type PartnerDisclosureAcknowledgement = { version: string; acceptedAt: string; u
 export default function InsurancePage() {
   const { t } = usePreferences();
   const { farm } = useFarm();
+  const newApplicationsAvailable = useFeatureAvailability('insurance');
   const [view, setView] = useState<View>('list');
   const [applications, setApplications] = useState<InsuranceApplication[]>([]);
   const [loading, setLoading] = useState(true);
@@ -43,6 +45,7 @@ export default function InsurancePage() {
   const [disclosureAcknowledgement, setDisclosureAcknowledgement] = useState<PartnerDisclosureAcknowledgement | null>(null);
 
   const beginNewApplication = () => {
+    if (!newApplicationsAvailable) return;
     setPendingDraft(null);
     setDisclosureAccepted(false);
     setDisclosureAcknowledgement(null);
@@ -57,7 +60,7 @@ export default function InsurancePage() {
   };
 
   const continueAfterDisclosure = () => {
-    if (!disclosureAccepted) return;
+    if (!disclosureAccepted || (!pendingDraft && !newApplicationsAvailable)) return;
     setDisclosureAcknowledgement({
       version: INSURANCE_PARTNER_DISCLOSURE_VERSION,
       acceptedAt: new Date().toISOString(),
@@ -95,6 +98,10 @@ export default function InsurancePage() {
         <p className="text-muted-foreground">{t('shell.loading')}</p>
       </div>
     );
+  }
+
+  if (!newApplicationsAvailable && (view === 'new' || (view === 'disclosure' && !pendingDraft))) {
+    return <Card><CardContent className="pt-6 space-y-3"><p>New insurance applications are temporarily unavailable. Existing applications and policies remain accessible.</p><Button onClick={() => setView('list')}>Back to insurance</Button></CardContent></Card>;
   }
 
   if (view === 'disclosure') {
@@ -175,12 +182,13 @@ export default function InsurancePage() {
           <h1 className="font-display text-2xl font-bold">{t('insurance.title')}</h1>
           <p className="text-sm text-muted-foreground mt-0.5">{t('insurance.subtitle')}</p>
         </div>
-        <Button onClick={beginNewApplication}>
+        {newApplicationsAvailable && <Button onClick={beginNewApplication}>
           <Plus className="h-4 w-4 mr-1.5" />
           {t('insurance.newApplication')}
-        </Button>
+        </Button>}
       </div>
 
+      {!newApplicationsAvailable && <p role="status" className="text-sm text-muted-foreground">New insurance applications are temporarily unavailable. Existing applications and policies remain accessible.</p>}
       {loading ? (
         <div className="space-y-2">
           {[...Array(3)].map((_, i) => <div key={i} className="h-20 rounded-lg bg-muted animate-pulse" />)}
@@ -190,10 +198,10 @@ export default function InsurancePage() {
           <CardContent className="flex flex-col items-center justify-center py-16 text-center">
             <Umbrella className="h-10 w-10 text-muted-foreground mb-3" />
             <p className="text-muted-foreground">{t('insurance.noApplications')}</p>
-            <Button className="mt-4" onClick={beginNewApplication}>
+            {newApplicationsAvailable && <Button className="mt-4" onClick={beginNewApplication}>
               <Plus className="h-4 w-4 mr-1.5" />
               {t('insurance.startApplication')}
-            </Button>
+            </Button>}
           </CardContent>
         </Card>
       ) : (
