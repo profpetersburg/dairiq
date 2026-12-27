@@ -37,6 +37,7 @@ import { usePreferences } from '@/lib/preferences-context';
 import { SyncStatusBar } from '@/components/offline/sync-status-bar';
 import { InstallButton } from '@/components/offline/install-prompt';
 import { navGroups, isNavItemVisible } from '@/lib/app-nav';
+import { useFeatureAvailability } from '@/lib/feature-availability';
 import { cn } from '@/lib/utils';
 import { DriverJobRequestListener } from '@/components/driver/driver-job-request-listener';
 import { BuyerDeliveryCodeListener } from '@/components/app/buyer-delivery-code-listener';
@@ -82,6 +83,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { t, startTour, notificationSoundEnabled, setNotificationSoundEnabled } = usePreferences();
   const router = useRouter();
   const pathname = usePathname();
+  const aiAvailable = useFeatureAvailability('ai_assistant');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [platformMenuOpen, setPlatformMenuOpen] = useState(pathname.startsWith('/app/platform'));
@@ -182,8 +184,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             return (item.href===root||item.href.startsWith(root+'/')||item.href==='/app/settings')&&isNavItemVisible(item,access);
           })}))
           : navGroups.map((group) => ({ ...group, items: group.items.filter((item) => isNavItemVisible(item, access)) }))
-      ).filter((group) => group.items.length > 0),
-    [access, isDriverOnlyAccount, isSupplierOnlyAccount, isVeterinarianOnlyAccount]
+      ).map(group => ({...group, items: group.items.filter(item => aiAvailable || item.href !== '/app/ai')})).filter((group) => group.items.length > 0),
+    [access, isDriverOnlyAccount, isSupplierOnlyAccount, isVeterinarianOnlyAccount, aiAvailable]
   );
 
   // A small, role-aware set of high-frequency destinations. Everything else
