@@ -6,6 +6,9 @@ on:
       - 'app/app/platform/feature-management/**'
       - 'app/app/platform/page.tsx'
       - 'lib/feature-availability*'
+      - 'app/app/ai/**'
+      - 'app/app/app-shell.tsx'
+      - 'supabase/functions/farmer-assistant/**'
       - 'tests/features/**'
       - '.github/workflows/feature-management-staging.yml'
   pull_request:
@@ -14,6 +17,9 @@ on:
       - 'app/app/platform/feature-management/**'
       - 'app/app/platform/page.tsx'
       - 'lib/feature-availability*'
+      - 'app/app/ai/**'
+      - 'app/app/app-shell.tsx'
+      - 'supabase/functions/farmer-assistant/**'
       - 'tests/features/**'
       - '.github/workflows/feature-management-staging.yml'
   workflow_dispatch:
@@ -35,5 +41,5 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
-      - run: npx eslint app/app/platform/feature-management/page.tsx
+      - run: npx eslint app/app/platform/feature-management/page.tsx lib/feature-availability.ts app/app/ai/page.tsx app/app/app-shell.tsx
       - run: npm run build
