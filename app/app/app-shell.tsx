@@ -83,7 +83,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { t, startTour, notificationSoundEnabled, setNotificationSoundEnabled } = usePreferences();
   const router = useRouter();
   const pathname = usePathname();
-  const aiAvailable = useFeatureAvailability('ai_assistant');
+  const aiAvailable = useFeatureAvailability('ai_assistant', true);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [platformMenuOpen, setPlatformMenuOpen] = useState(pathname.startsWith('/app/platform'));

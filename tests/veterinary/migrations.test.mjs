@@ -121,13 +121,16 @@ test('veterinary commercial schema snapshots configurable pricing and protects m
 
 
 test('AI veterinary summary is evidence-led and includes clinical safeguards', async () => {
-  const source = await readFile(new URL('../../app/app/ai/page.tsx', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../../supabase/functions/farmer-assistant/analysis.ts', import.meta.url), 'utf8');
+  const core = await readFile(new URL('../../supabase/functions/farmer-assistant/core.ts', import.meta.url), 'utf8');
+  const ui = await readFile(new URL('../../app/app/ai/page.tsx', import.meta.url), 'utf8');
   assert.match(source, /animal_diagnoses/);
   assert.match(source, /animal_withdrawal_periods/);
   assert.match(source, /animal_health_followups/);
-  assert.match(source, /last 90 days/);
+  assert.match(core, /make\('health','last90'\)/);
   assert.match(source, /not a veterinary diagnosis/i);
   assert.match(source, /Review repeated cases, overdue follow-ups and withdrawal restrictions with your appointed veterinarian/i);
+  assert.match(ui, /functions\.invoke\('farmer-assistant'/);
 });
 
 
