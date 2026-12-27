@@ -1,0 +1,39 @@
+name: Feature management staging checks
+on:
+  push:
+    branches: [staging]
+    paths:
+      - 'app/app/platform/feature-management/**'
+      - 'app/app/platform/page.tsx'
+      - 'lib/feature-availability*'
+      - 'tests/features/**'
+      - '.github/workflows/feature-management-staging.yml'
+  pull_request:
+    branches: [staging]
+    paths:
+      - 'app/app/platform/feature-management/**'
+      - 'app/app/platform/page.tsx'
+      - 'lib/feature-availability*'
+      - 'tests/features/**'
+      - '.github/workflows/feature-management-staging.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-not-a-real-key
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npx eslint app/app/platform/feature-management/page.tsx
+      - run: npm run build
