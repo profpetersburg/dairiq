@@ -7,7 +7,19 @@
     },
     "auth-2fa": {
       "hasChanged": false,
-      "hash": "75b169761b9b7430ba1b0139c138e11d9aa64cc5f1a373ac6d582863a6d5b568"
+      "hash": "083201d03598cf95d05ab166272e6e23a346cdfff73c3e3aa3e45022c7908960"
+    },
+    "careers-notifications": {
+      "hasChanged": false,
+      "hash": "1ee678d361d618f7547f766156e6597e0d0f36d146ce1ddadfc6f30ad4c95ae6"
+    },
+    "farmer-assistant": {
+      "hasChanged": false,
+      "hash": "d213639329420ce00c29f383e3e801d8919fcc4b625b8f261e32f5c4ba1f40f2"
+    },
+    "marketplace-location-search": {
+      "hasChanged": false,
+      "hash": "d9d7668736d8909f28b2f318e318105edcb252932a0b8805114eca853ea8ffad"
     },
     "marketplace-mpesa-callback": {
       "hasChanged": false,
@@ -15,43 +27,75 @@
     },
     "marketplace-notifications": {
       "hasChanged": false,
-      "hash": "6d5ded7cbbe18c6237f4063b32372b07db684031e68268db6dc496de18f8022b"
+      "hash": "44067e7cf2c72c70d3e491fcdf69bc8a91c132c4b3b9b32372ab37acbbce7922"
     },
     "marketplace-payment": {
       "hasChanged": false,
-      "hash": "d0977637d18af8f2231950666b978f0e75756b33b60be95d5aef754831e1f881"
+      "hash": "436dedc984e7069bcdbe372a6a971a303d6dc04e5917eda843d3f1d6ee75e16d768fbfcfd4301b3a4c4f26050e0cb99abb0292f91572ce592d46dc31ab30beac"
     },
     "marketplace-paystack": {
       "hasChanged": false,
-      "hash": "9aaefd61d776f395a0f5a0c82295abb04f4ac552274caef3e4bf20f59a56819e"
+      "hash": "f70c2a8e1a77380cb130fecd792eff0ac6a1ea34c6313e53fc4d90eec2d880ff768fbfcfd4301b3a4c4f26050e0cb99abb0292f91572ce592d46dc31ab30beac"
+    },
+    "marketplace-paystack-mpesa": {
+      "hasChanged": false,
+      "hash": "6fbdb7090e9ebbfaa52fdbb886a2e19bc72e2663b7125c5d605cccf33d18ad67768fbfcfd4301b3a4c4f26050e0cb99abb0292f91572ce592d46dc31ab30beac"
+    },
+    "marketplace-paystack-setup": {
+      "hasChanged": false,
+      "hash": "81ae894533aea317459817390f498e0d020420502198b64259f0d2e5ed135878768fbfcfd4301b3a4c4f26050e0cb99abb0292f91572ce592d46dc31ab30beac"
+    },
+    "marketplace-push": {
+      "hasChanged": false,
+      "hash": "f8b0f8f0cdaa26095905e5a90fe8b1b631107d655130113a3f50218de7291929"
+    },
+    "marketplace-refund": {
+      "hasChanged": false,
+      "hash": "d0cf430f892ed393d15d195ff0fddd15ed48362a1c3de6d8682dac369127b280"
+    },
+    "marketplace-route-quote": {
+      "hasChanged": false,
+      "hash": "d5053b719e1fcba314afdf85d9c7a412925f49001421bbfab9c348377a74a4df"
+    },
+    "modela-post-issuance-live": {
+      "hasChanged": false,
+      "hash": "a0a646665a835ce0dd73289825097e43c0aed96582e403212a61c1a918bec275"
     },
     "modela-proxy": {
       "hasChanged": false,
-      "hash": "d20fa178e2d3a82fecba2a2cc7c4e2c868b1a2c357f05caf1b001af220f2ffff"
+      "hash": "901347605dde59acc8cbb2b3da7e716c8d4d1029fd783a94227b9a80e712f490768fbfcfd4301b3a4c4f26050e0cb99abb0292f91572ce592d46dc31ab30beac"
     },
     "modela-webhook": {
       "hasChanged": false,
-      "hash": "ffddf33eda5f5b0828308d584d4c61b32e123bc8022cfa3803a27ef06f014d13"
+      "hash": "bd316e457c0342f225bc6485f3be868389085fd1756c6091243617067d9f15c3"
+    },
+    "modela-webhook-v2": {
+      "hasChanged": false,
+      "hash": "837cacf70037cbbf0ea159a8b84822255d5db0f17ea1bfe62b70ad0ef9d23951"
     },
     "mpesa-callback": {
       "hasChanged": false,
-      "hash": "4d11bc8999c89e5820c3c1eda32ba70a692ce2f118fd5fce78a5ac567f7b7cf5"
+      "hash": "8e93f1723a024b9b13d5150e9d8a0bf97cefde88224ee447b4939434d60cefc5"
     },
     "paystack-checkout": {
       "hasChanged": false,
-      "hash": "86428aa3a10c98e0004114c7a75c5f6fdabc692688ee2de04faf13ecf19af2be"
+      "hash": "d68505c7225d6c798478efcb207a0698d1136e16e5aa60873d515802627a86a7768fbfcfd4301b3a4c4f26050e0cb99abb0292f91572ce592d46dc31ab30beac"
     },
     "paystack-verify": {
       "hasChanged": false,
-      "hash": "283942dadab82a75051c4646024878cd803a6c364e2a41c9014ae5f67516e835"
+      "hash": "38bc080aab3e20fc15baeb68b67a5d1c2bbb133f7e42251c90ec8114020a8a2b768fbfcfd4301b3a4c4f26050e0cb99abb0292f91572ce592d46dc31ab30beac"
     },
     "paystack-webhook": {
       "hasChanged": false,
-      "hash": "8820cdcbe8005268ae84d496783dc4bb2e69b4d729c4c10773c963fb9779c95e"
+      "hash": "b0223f5ddb54ad90354fb5cd85680d6ad5f8119a93ae35bedc9f2f544333758b768fbfcfd4301b3a4c4f26050e0cb99abb0292f91572ce592d46dc31ab30beac"
+    },
+    "platform-account-admin": {
+      "hasChanged": false,
+      "hash": "614574bd46c9826a55bd81bdb1a45548b7fc507ffa1ec4ee7ffd50ca0872d6db"
     },
     "process-payment": {
       "hasChanged": false,
-      "hash": "5db857c95b0239de7f788bc0ae5ae291852c662f079abfa7b4d3717941de7d9e"
+      "hash": "b9ddfda038a435f1105f8951dc1b07b2ae232e0fcdc2ee45bc9fcbc980728bc1768fbfcfd4301b3a4c4f26050e0cb99abb0292f91572ce592d46dc31ab30beac"
     },
     "send-alert-email": {
       "hasChanged": false,
@@ -77,17 +121,49 @@
       "hasChanged": false,
       "hash": "5f3667bef261d44a3a0bd2b7f8a3ec4b097009d9f71b7f7b752151393e17df17"
     },
+    "send-staff-invite": {
+      "hasChanged": false,
+      "hash": "24c2995b97afe101afd4f28f42e0bbd4755c13026b919fd4ec5e2a7c59d65e55"
+    },
+    "send-welcome-email": {
+      "hasChanged": false,
+      "hash": "1f15555596cf23625ed19fb7e723520e2b63fcfda55845704cfc46dcabae703b"
+    },
+    "subscription-notifications": {
+      "hasChanged": false,
+      "hash": "d5978374c3fc7c09d88a9b1de618ff10d26f1e0f16d2e44afddec2139118367c"
+    },
     "support-agent": {
       "hasChanged": false,
-      "hash": "0a3290060fca279b9927a7b24fb3975c0323a6f2187afcd87efb6fad028fd462"
+      "hash": "7ae2b5875f220439caea171cc94fa0c77e11e2c1a99346fe6395d666074ccbad"
     },
     "sync": {
       "hasChanged": false,
       "hash": "29a2e30eed86eb28bbc1b733660542badd852fbf6b9a40caa2ca1c41807c5182"
     },
-    "subscription-notifications": {
+    "vet-create-invoice": {
       "hasChanged": false,
-      "hash": "d3684ea23a2baed2febe802f8396025b35da0282e6a86e94c76493b9da8cba5c"
+      "hash": "e1ab9ede342d896d863139547ed9af359ea67fb490e9fedb8597a3f25d8e3f9f"
+    },
+    "vet-mpesa-checkout": {
+      "hasChanged": false,
+      "hash": "4f1bc48a7ef146a1d89a6736a452f6601e51ffe6b110599e8c85342e0ad3c3e5768fbfcfd4301b3a4c4f26050e0cb99abb0292f91572ce592d46dc31ab30beac"
+    },
+    "vet-payment-reconcile": {
+      "hasChanged": false,
+      "hash": "5c6dfb57df59acaf34bb62ca475a2cb72ffbd6d5e138ec3ef07cf9b78ec1d28c"
+    },
+    "vet-payouts": {
+      "hasChanged": false,
+      "hash": "6a478ec881442c45dcb6b50c67af1515b33108433db5e53f2e3c88f306010b85"
+    },
+    "vet-paystack-checkout": {
+      "hasChanged": false,
+      "hash": "31441924176c19e4ba6e012b1db7004a38527223600f07dbc416442e7e5bed1d768fbfcfd4301b3a4c4f26050e0cb99abb0292f91572ce592d46dc31ab30beac"
+    },
+    "vet-subscription-checkout": {
+      "hasChanged": false,
+      "hash": "015adff7e31493c98210961b4b22fd8cb3f5e8f073a8bed4041d90abd46a9190768fbfcfd4301b3a4c4f26050e0cb99abb0292f91572ce592d46dc31ab30beac"
     }
   }
 }

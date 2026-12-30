@@ -285,7 +285,15 @@ export default function PlatformAdminPage() {
 
   const handleSuspendOrg = async (orgId: string, currentStatus: string) => {
     const newStatus = currentStatus === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
-    await supabase.from('organisations').update({ status: newStatus }).eq('id', orgId);
+    const { error: statusError } = await supabase.rpc('set_organisation_status', {
+      p_org_id: orgId,
+      p_status: newStatus,
+    });
+    if (statusError) {
+      console.error('[platform] organisation status change failed', { code: statusError.code ?? 'UNKNOWN' });
+      toast.error(t('platform.toast.orgStatusFailed', 'Could not update this organisation.'));
+      return;
+    }
     await supabase.from('platform_audit_log').insert({
       user_id: user?.id,
       action: newStatus === 'SUSPENDED' ? 'ORG_SUSPENDED' : 'ORG_REACTIVATED',

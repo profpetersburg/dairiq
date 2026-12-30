@@ -111,3 +111,21 @@ verify_jwt = true
 
 [functions.farmer-assistant]
 verify_jwt = true
+
+[functions.marketplace-location-search]
+verify_jwt = true
+
+[functions.marketplace-refund]
+verify_jwt = true
+
+[functions.marketplace-route-quote]
+verify_jwt = true
+
+[functions.vet-create-invoice]
+verify_jwt = true
+
+[functions.vet-payment-reconcile]
+verify_jwt = true
+
+[functions.vet-payouts]
+verify_jwt = true

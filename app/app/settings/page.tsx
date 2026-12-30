@@ -336,7 +336,8 @@ export default function SettingsPage() {
       .single();
 
     if (error) {
-      setError(error.message);
+      console.error('[settings] farm creation failed', { code: error.code ?? 'UNKNOWN' });
+      setError('We could not save this farm. Check the details and try again.');
       setLoading(false);
     } else {
       setFarmName('');

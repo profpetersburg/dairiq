@@ -71,7 +71,8 @@ export default function SignUpPage() {
 
     if (rpcError) {
       setInviteStatus(null);
-      setError('Failed to accept invitation: ' + rpcError.message);
+      console.error('[signup] invitation acceptance failed', { code: rpcError.code ?? 'UNKNOWN' });
+      setError('We could not accept this invitation. Ask the farm owner to send a new invite link.');
       return;
     }
 
@@ -102,7 +103,8 @@ export default function SignUpPage() {
       // Invitation flow — sign up without creating a new farm
       const { data, error } = await supabase.auth.signUp({ email, password });
       if (error) {
-        setError(error.message);
+        console.error('[signup] invited signup failed', { code: error.status ?? 'UNKNOWN' });
+        setError('We could not create your account with these details. Check your email address and password, then try again.');
         setLoading(false);
         return;
       }
@@ -149,7 +151,8 @@ export default function SignUpPage() {
     }
     const { data, error } = await supabase.auth.signUp({ email, password, ...(signupOptions ? { options: signupOptions } : {}) });
     if (error) {
-      setError(error.message);
+      console.error('[signup] signup failed', { code: error.status ?? 'UNKNOWN' });
+      setError('We could not create your account with these details. Check your email address and password, then try again.');
       setLoading(false);
       return;
     }

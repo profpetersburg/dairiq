@@ -62,8 +62,9 @@ export default function SignInPage() {
       .rpc('accept_farm_invitation', { p_token: token });
 
     if (rpcError) {
+      console.error('[signin] invitation acceptance failed', { code: rpcError.code ?? 'UNKNOWN' });
       setInviteStatus(null);
-      setError('Failed to accept invitation: ' + rpcError.message);
+      setError('We could not accept this invitation. Ask the farm owner to send a new invite.');
       return;
     }
 
@@ -83,7 +84,8 @@ export default function SignInPage() {
     setLoading(true);
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) {
-      setError(error.message);
+      console.error('[signin] sign-in failed', { code: error.status ?? 'UNKNOWN' });
+      setError('That email and password combination did not work. Please try again.');
       setLoading(false);
     } else {
       setLoading(false);

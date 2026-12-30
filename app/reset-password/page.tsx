@@ -33,7 +33,8 @@ export default function ResetPasswordPage() {
         type: 'recovery',
       }).then(({ error: verifyError }) => {
         if (verifyError) {
-          setTokenError(verifyError.message);
+          console.error('[reset-password] recovery link verification failed', { code: verifyError.status ?? 'UNKNOWN' });
+          setTokenError('This password reset link is no longer valid. Request a new one.');
           setVerifying(false);
           return;
         }
@@ -62,7 +63,8 @@ export default function ResetPasswordPage() {
     setLoading(true);
     const { error: updateError } = await supabase.auth.updateUser({ password });
     if (updateError) {
-      setError(updateError.message);
+      console.error('[reset-password] password update failed', { code: updateError.status ?? 'UNKNOWN' });
+      setError('We could not update your password. Request a new reset link and try again.');
       setLoading(false);
       return;
     }

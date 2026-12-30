@@ -28,9 +28,17 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    // Optional: verify a shared secret header
+    // The shared secret is mandatory: this endpoint settles payments, so it must
+    // fail closed when it is not configured rather than accept anonymous callbacks.
     const callbackSecret = Deno.env.get("MPESA_CALLBACK_SECRET");
-    if (callbackSecret) {
+    if (!callbackSecret) {
+      console.error("[mpesa-callback] MPESA_CALLBACK_SECRET is not configured — refusing callback");
+      return new Response(
+        JSON.stringify({ error: "Callback verification is not configured" }),
+        { status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+    {
       const providedSecret = req.headers.get("X-MPesa-Callback-Secret") ||
         new URL(req.url).searchParams.get("token");
       if (providedSecret !== callbackSecret) {
