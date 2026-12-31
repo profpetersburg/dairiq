@@ -2,7 +2,7 @@
 -- Runs against the disposable local Supabase database only.
 BEGIN;
 SET LOCAL search_path = public, extensions;
-SELECT plan(7);
+SELECT plan(16);
 
 INSERT INTO auth.users (
   id, instance_id, aud, role, email, encrypted_password,
@@ -32,9 +32,16 @@ ON CONFLICT (farm_id,veterinarian_user_id,relationship_type) DO NOTHING;
 INSERT INTO public.animals (id,farm_id,tag,name)
 VALUES ('53000000-0000-4000-8000-000000000001','52000000-0000-4000-8000-000000000001','SEC-001','Withdrawal Test Cow')
 ON CONFLICT (id) DO NOTHING;
+INSERT INTO public.animals (id,farm_id,tag,name)
+VALUES ('53000000-0000-4000-8000-000000000002','52000000-0000-4000-8000-000000000002','SEC-002','Unconnected Test Cow')
+ON CONFLICT (id) DO NOTHING;
 INSERT INTO public.animal_withdrawal_periods (farm_id,animal_id,withdrawal_type,starts_on,ends_on,source_type,notes)
 VALUES ('52000000-0000-4000-8000-000000000001','53000000-0000-4000-8000-000000000001','MILK',current_date,current_date + 3,'TREATMENT','Security test fixture');
 SET LOCAL session_replication_role = origin;
+
+-- Scheduling grants must remain column-scoped and anonymous insert must be denied.
+SELECT is(has_table_privilege('authenticated','public.vet_consultations','INSERT'),false,'no blanket consultation insertion grant');
+SELECT is(has_any_column_privilege('anon','public.vet_consultations','INSERT'),false,'anonymous role cannot insert consultations');
 
 -- Farm owner cannot forge prescriptions or withdrawal periods directly.
 SELECT set_config('request.jwt.claim.sub','51000000-0000-4000-8000-000000000001',true);
@@ -52,6 +59,11 @@ SELECT throws_ok(
     VALUES ('52000000-0000-4000-8000-000000000001','53000000-0000-4000-8000-000000000001',current_date,'Morning',5)$$,
   '23514', NULL, 'milk cannot be recorded during an active withdrawal period'
 );
+SELECT throws_ok(
+  $INSERT INTO public.vet_consultations (farm_id,veterinarian_user_id,reason)
+    VALUES ('52000000-0000-4000-8000-000000000001',auth.uid(),'Non-vet owner')$,
+  '42501', NULL, 'farm membership alone cannot create a veterinary consultation'
+);
 RESET ROLE;
 
 -- Approved veterinarian with an accepted relationship can create a consultation.
@@ -61,6 +73,31 @@ SELECT lives_ok(
   $$INSERT INTO public.vet_consultations (id,farm_id,veterinarian_user_id,scheduled_at,reason,status,created_by)
     VALUES ('54000000-0000-4000-8000-000000000001','52000000-0000-4000-8000-000000000001','51000000-0000-4000-8000-000000000002',now(),'Approved vet consultation','SCHEDULED',auth.uid())$$,
   'approved veterinarian with accepted farm relationship can create consultation'
+);
+SELECT throws_ok(
+  $INSERT INTO public.vet_consultations (farm_id,veterinarian_user_id,reason)
+    VALUES ('52000000-0000-4000-8000-000000000002',auth.uid(),'Unconnected farm')$,
+  '42501', NULL, 'approved vet cannot create an appointment for an unauthorised farm'
+);
+SELECT throws_ok(
+  $INSERT INTO public.vet_consultations (farm_id,veterinarian_user_id,reason)
+    VALUES ('52000000-0000-4000-8000-000000000001','51000000-0000-4000-8000-000000000003','Impersonated vet')$,
+  '42501', NULL, 'approved vet cannot impersonate another vet'
+);
+SELECT throws_ok(
+  $INSERT INTO public.vet_consultations (farm_id,veterinarian_user_id,animal_id,reason)
+    VALUES ('52000000-0000-4000-8000-000000000001',auth.uid(),'53000000-0000-4000-8000-000000000002','Wrong animal')$,
+  '42501', NULL, 'approved vet cannot attach an animal from another farm'
+);
+SELECT throws_ok(
+  $INSERT INTO public.vet_consultations (farm_id,veterinarian_user_id,reason,status)
+    VALUES ('52000000-0000-4000-8000-000000000001',auth.uid(),'Forged completion','COMPLETED')$,
+  '42501', NULL, 'approved vet cannot directly insert completed consultations'
+);
+SELECT throws_ok(
+  $INSERT INTO public.vet_consultations (farm_id,veterinarian_user_id,findings)
+    VALUES ('52000000-0000-4000-8000-000000000001',auth.uid(),'Direct clinical write')$,
+  '42501', NULL, 'clinical findings are not directly insertable'
 );
 RESET ROLE;
 
@@ -80,11 +117,16 @@ SET status = 'PENDING'
 WHERE farm_id = '52000000-0000-4000-8000-000000000001'
   AND veterinarian_user_id = '51000000-0000-4000-8000-000000000002';
 
--- The vet cannot reassign an existing relationship to another farm or vet.
+-- A pending vet cannot schedule, reassign or transfer the relationship.
 SELECT set_config('request.jwt.claim.sub','51000000-0000-4000-8000-000000000002',true);
 SET LOCAL ROLE authenticated;
 SELECT throws_ok(
-  $$UPDATE public.farm_veterinarians SET farm_id='52000000-0000-4000-8000-000000000099' WHERE farm_id='52000000-0000-4000-8000-000000000001' AND veterinarian_user_id=auth.uid()$$,
+  $INSERT INTO public.vet_consultations (farm_id,veterinarian_user_id,reason)
+    VALUES ('52000000-0000-4000-8000-000000000001',auth.uid(),'Pending vet')$,
+  '42501', NULL, 'pending relationship does not permit consultation creation'
+);
+SELECT throws_ok(
+  $UPDATE public.farm_veterinarians SET farm_id='52000000-0000-4000-8000-000000000099' WHERE farm_id='52000000-0000-4000-8000-000000000001' AND veterinarian_user_id=auth.uid()$$,
   '42501', NULL, 'veterinarian cannot reassign relationship to another farm'
 );
 SELECT throws_ok(
