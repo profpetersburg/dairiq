@@ -60,8 +60,8 @@ SELECT throws_ok(
   '23514', NULL, 'milk cannot be recorded during an active withdrawal period'
 );
 SELECT throws_ok(
-  $INSERT INTO public.vet_consultations (farm_id,veterinarian_user_id,reason)
-    VALUES ('52000000-0000-4000-8000-000000000001',auth.uid(),'Non-vet owner')$,
+  $$INSERT INTO public.vet_consultations (farm_id,veterinarian_user_id,reason)
+    VALUES ('52000000-0000-4000-8000-000000000001',auth.uid(),'Non-vet owner')$$,
   '42501', NULL, 'farm membership alone cannot create a veterinary consultation'
 );
 RESET ROLE;
@@ -75,28 +75,28 @@ SELECT lives_ok(
   'approved veterinarian with accepted farm relationship can create consultation'
 );
 SELECT throws_ok(
-  $INSERT INTO public.vet_consultations (farm_id,veterinarian_user_id,reason)
-    VALUES ('52000000-0000-4000-8000-000000000002',auth.uid(),'Unconnected farm')$,
+  $$INSERT INTO public.vet_consultations (farm_id,veterinarian_user_id,reason)
+    VALUES ('52000000-0000-4000-8000-000000000002',auth.uid(),'Unconnected farm')$$,
   '42501', NULL, 'approved vet cannot create an appointment for an unauthorised farm'
 );
 SELECT throws_ok(
-  $INSERT INTO public.vet_consultations (farm_id,veterinarian_user_id,reason)
-    VALUES ('52000000-0000-4000-8000-000000000001','51000000-0000-4000-8000-000000000003','Impersonated vet')$,
+  $$INSERT INTO public.vet_consultations (farm_id,veterinarian_user_id,reason)
+    VALUES ('52000000-0000-4000-8000-000000000001','51000000-0000-4000-8000-000000000003','Impersonated vet')$$,
   '42501', NULL, 'approved vet cannot impersonate another vet'
 );
 SELECT throws_ok(
-  $INSERT INTO public.vet_consultations (farm_id,veterinarian_user_id,animal_id,reason)
-    VALUES ('52000000-0000-4000-8000-000000000001',auth.uid(),'53000000-0000-4000-8000-000000000002','Wrong animal')$,
+  $$INSERT INTO public.vet_consultations (farm_id,veterinarian_user_id,animal_id,reason)
+    VALUES ('52000000-0000-4000-8000-000000000001',auth.uid(),'53000000-0000-4000-8000-000000000002','Wrong animal')$$,
   '42501', NULL, 'approved vet cannot attach an animal from another farm'
 );
 SELECT throws_ok(
-  $INSERT INTO public.vet_consultations (farm_id,veterinarian_user_id,reason,status)
-    VALUES ('52000000-0000-4000-8000-000000000001',auth.uid(),'Forged completion','COMPLETED')$,
+  $$INSERT INTO public.vet_consultations (farm_id,veterinarian_user_id,reason,status)
+    VALUES ('52000000-0000-4000-8000-000000000001',auth.uid(),'Forged completion','COMPLETED')$$,
   '42501', NULL, 'approved vet cannot directly insert completed consultations'
 );
 SELECT throws_ok(
-  $INSERT INTO public.vet_consultations (farm_id,veterinarian_user_id,findings)
-    VALUES ('52000000-0000-4000-8000-000000000001',auth.uid(),'Direct clinical write')$,
+  $$INSERT INTO public.vet_consultations (farm_id,veterinarian_user_id,findings)
+    VALUES ('52000000-0000-4000-8000-000000000001',auth.uid(),'Direct clinical write')$$,
   '42501', NULL, 'clinical findings are not directly insertable'
 );
 RESET ROLE;
@@ -121,12 +121,12 @@ WHERE farm_id = '52000000-0000-4000-8000-000000000001'
 SELECT set_config('request.jwt.claim.sub','51000000-0000-4000-8000-000000000002',true);
 SET LOCAL ROLE authenticated;
 SELECT throws_ok(
-  $INSERT INTO public.vet_consultations (farm_id,veterinarian_user_id,reason)
-    VALUES ('52000000-0000-4000-8000-000000000001',auth.uid(),'Pending vet')$,
+  $$INSERT INTO public.vet_consultations (farm_id,veterinarian_user_id,reason)
+    VALUES ('52000000-0000-4000-8000-000000000001',auth.uid(),'Pending vet')$$,
   '42501', NULL, 'pending relationship does not permit consultation creation'
 );
 SELECT throws_ok(
-  $UPDATE public.farm_veterinarians SET farm_id='52000000-0000-4000-8000-000000000099' WHERE farm_id='52000000-0000-4000-8000-000000000001' AND veterinarian_user_id=auth.uid()$$,
+  $$UPDATE public.farm_veterinarians SET farm_id='52000000-0000-4000-8000-000000000099' WHERE farm_id='52000000-0000-4000-8000-000000000001' AND veterinarian_user_id=auth.uid()$$,
   '42501', NULL, 'veterinarian cannot reassign relationship to another farm'
 );
 SELECT throws_ok(
