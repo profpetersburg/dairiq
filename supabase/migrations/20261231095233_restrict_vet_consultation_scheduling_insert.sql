@@ -7,6 +7,7 @@ GRANT INSERT (id, farm_id, veterinarian_user_id, animal_id, scheduled_at, reason
 -- Unlike the old access predicate alone, this requires an approved self-assigned
 -- veterinarian, a currently authorised farm, and an animal from that same farm.
 DROP POLICY IF EXISTS vet_consultations_insert ON public.vet_consultations;
+DROP POLICY IF EXISTS vet_consultations_insert_approved_vet ON public.vet_consultations;
 CREATE POLICY vet_consultations_insert ON public.vet_consultations
   FOR INSERT TO authenticated
   WITH CHECK (
