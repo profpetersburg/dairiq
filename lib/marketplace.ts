@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabase';
 import { mapDriverQueueContacts } from './marketplace-phone';
+import { LIVESTOCK_CATEGORIES } from './marketplace-livestock';
 
 export type SupplierStatus =
   | 'DRAFT'
@@ -319,6 +320,7 @@ export const PRODUCT_CATEGORIES = [
   'Mineral Supplements',
   'Seeds & Fodder',
   'Dairy Hygiene',
+  ...LIVESTOCK_CATEGORIES,
   'Other',
 ] as const;
 

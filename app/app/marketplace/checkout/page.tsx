@@ -25,6 +25,7 @@ import {
   formatMoney, formatQuantity, productImageUrl,
   quoteMarketplaceRoute, type MarketplaceOrder, type MarketplaceRouteQuote,
 } from '@/lib/marketplace';
+import { isLivestockUnit } from '@/lib/marketplace-livestock';
 import { cn } from '@/lib/utils';
 import { normaliseContactPhone } from '@/lib/marketplace-phone';
 import { LocationPicker } from '@/components/marketplace/location-picker';
@@ -51,7 +52,9 @@ export default function CheckoutPage() {
   const [selectedVehicleType, setSelectedVehicleType] = useState('');
   const [loadSummary, setLoadSummary] = useState<{ weightKg: number; volumeLitres: number | null } | null>(null);
   const [collectionAddress, setCollectionAddress] = useState('');
-  const [fulfilmentMethod, setFulfilmentMethod] = useState<FulfilmentMethod>('DELIVERY');
+  const [selectedFulfilment, setFulfilmentMethod] = useState<FulfilmentMethod>('DELIVERY');
+  const livestockBasket = basket?.lines.some(line => isLivestockUnit(line.unit)) ?? false;
+  const fulfilmentMethod: FulfilmentMethod = livestockBasket ? 'COLLECTION' : selectedFulfilment;
   const [routeQuote, setRouteQuote] = useState<MarketplaceRouteQuote | null>(null);
   const [routeLoading, setRouteLoading] = useState(false);
   const [routeRefresh, setRouteRefresh] = useState(0);
@@ -233,6 +236,7 @@ export default function CheckoutPage() {
     if (!basket) return;
     setError('');
     if (!checkoutRouteKnown || (amountDuePreview > 0 && !methodAllowed)) { setError(unavailableMessage); return; }
+    if (livestockBasket && !collectionAddress) { setError(t('mp.livestock.pickupMissing')); return; }
     const deliveryPhone = fulfilmentMethod === 'DELIVERY' ? normaliseContactPhone(deliveryContactPhone) : null;
     if (fulfilmentMethod === 'DELIVERY') {
       if (!address.trim()) { setError(t('mp.checkout.missingAddress')); return; }
@@ -695,9 +699,10 @@ export default function CheckoutPage() {
               <CardDescription>{basket.supplierName}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
+              {livestockBasket && <p className="rounded-tile border bg-muted p-3 text-sm">{t('mp.livestock.checkoutHint')}</p>}
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" role="radiogroup" aria-label="How would you like to receive your order?">
-                <button type="button" role="radio" aria-checked={fulfilmentMethod === 'DELIVERY'} onClick={() => setFulfilmentMethod('DELIVERY')}
-                  className={cn('rounded-tile border px-3 py-3 text-left text-sm transition-colors', fulfilmentMethod === 'DELIVERY' ? 'border-brand-300 bg-brand-50 text-brand-800' : 'border-border hover:bg-muted')}>
+                <button type="button" role="radio" disabled={livestockBasket} aria-checked={fulfilmentMethod === 'DELIVERY'} onClick={() => setFulfilmentMethod('DELIVERY')}
+                  className={cn('rounded-tile border px-3 py-3 text-left text-sm transition-colors', fulfilmentMethod === 'DELIVERY' ? 'border-brand-300 bg-brand-50 text-brand-800' : 'border-border hover:bg-muted', livestockBasket && 'cursor-not-allowed opacity-50')}>
                   <span className="block font-semibold">Deliver to me</span>
                   <span className="mt-0.5 block text-xs opacity-80">Road distance and delivery fee calculated before payment</span>
                 </button>
@@ -967,7 +972,7 @@ export default function CheckoutPage() {
               <Button
                 className="w-full"
                 onClick={handlePlaceOrder}
-                disabled={submitting || !checkoutRouteKnown || (amountDuePreview > 0 && !methodAllowed) || (fulfilmentMethod === 'DELIVERY' && (!selectedVehicle || vehicleOptionsLoading || !routeQuote))}
+                disabled={submitting || (livestockBasket && !collectionAddress) || !checkoutRouteKnown || (amountDuePreview > 0 && !methodAllowed) || (fulfilmentMethod === 'DELIVERY' && (!selectedVehicle || vehicleOptionsLoading || !routeQuote))}
               >
                 {submitting ? (
                   <>
