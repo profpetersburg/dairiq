@@ -97,7 +97,7 @@ export function SubscriptionPaymentOptions({
         <div className="space-y-2 rounded-xl border border-primary/25 bg-primary/5 p-3">
           <p className="text-sm font-medium">{t('settings.sub.checkoutReady')}</p>
           <p className="text-xs text-muted-foreground">{t('settings.sub.checkoutOpenHelp')}</p>
-          <a href={checkoutUrl} target="_self" rel="noreferrer" className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
+          <a href={checkoutUrl} target="_top" rel="noreferrer" className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
             <ShieldCheck className="h-4 w-4" aria-hidden="true" />{t('settings.sub.openCheckout')}<ArrowRight className="h-4 w-4" aria-hidden="true" />
           </a>
         </div>
