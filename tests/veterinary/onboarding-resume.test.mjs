@@ -30,7 +30,7 @@ test('draft resume chooses first incomplete persisted step; pending shows review
 test('recovery uses authenticated user metadata only and guards before general workspace',async()=>{
  const shell=await src('app/app/app-shell.tsx'),page=await src('app/app/resume-onboarding/page.tsx');
  assert.match(shell,/recoveryRedirect\(pathname,needsResume\)/);
- assert.ok(shell.indexOf('if (otherRedirect) return')<shell.indexOf('<GuidedTour />'));
+ assert.ok(shell.indexOf('if (otherRedirect) return')<shell.indexOf('<GuidedTour groups={visibleGroups} />'));
  assert.match(shell,/accountWorkspace === 'public' && user && !loading && !farmLoading && !workspaceError && twoFactorChecked/);
  assert.match(page,/supabase.auth.updateUser\(\{data:\{dairiq_signup_intent:choice\}\}\)/);
  assert.doesNotMatch(page,/\.from\(|\.rpc\(|signUp\(/);
