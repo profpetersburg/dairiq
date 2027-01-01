@@ -18,6 +18,7 @@ import {
 import { usePaymentProviders, providerEnabled, PAYMENT_METHODS_UNAVAILABLE, PAYMENT_PROVIDER_DISABLED } from '@/lib/use-payment-providers';
 import { supabase } from '@/lib/supabase';
 import { planHerdLimit, planHerdEligibility, planChangeNeedsSchedule, freeActivationError } from '@/lib/subscription-renewal';
+import { createSubscriptionVerificationGate, classifySubscriptionVerification, type CheckMode } from '@/lib/subscription-payment-recovery';
 import { useAuth } from '@/lib/auth-context';
 import { FarmDetailsEditor } from '@/components/app/farm-details-editor';
 import { useFarm } from '@/lib/farm-context';
@@ -87,9 +88,15 @@ export default function SettingsPage() {
   const [activePaymentId, setActivePaymentId] = useState<string | null>(null);
   const [paymentHistory, setPaymentHistory] = useState<any[]>([]);
   const pollRef = useRef<NodeJS.Timeout | null>(null);
-  const paystackRef = useRef<string | null>(null);
-  const paystackPaymentId = useRef<string | null>(null);
-  const paystackVerifyTimer = useRef<NodeJS.Timeout | null>(null);
+  const [paystackAttempt, setPaystackAttempt] = useState<{ id: string; reference: string; scope: string } | null>(null);
+  const [verificationBusy, setVerificationBusy] = useState(false);
+  const [recoveryLookupLoading, setRecoveryLookupLoading] = useState(true);
+  const recoveryScope = user?.id && subscriptionOrgId ? user.id + ':' + subscriptionOrgId : '';
+  const recoveryScopeRef = useRef(recoveryScope);
+  recoveryScopeRef.current = recoveryScope;
+  const attemptRef = useRef(paystackAttempt);
+  attemptRef.current = paystackAttempt;
+  const gateRef = useRef<{ key: string; gate: ReturnType<typeof createSubscriptionVerificationGate> } | null>(null);
 
 
   const [cancelLoading, setCancelLoading] = useState(false);
@@ -146,100 +153,126 @@ export default function SettingsPage() {
     setPaymentHistory(data || []);
   }, [organisation, farm, isNonSubscriberAccount]);
 
-  // Load Paystack inline script once — kept for potential future inline use
+  // Restore a pending hosted payment on a fresh session, even when a checkout
+  // was closed without a callback. Read only the current authorised org.
   useEffect(() => {
-    // Using window.open popup which supports 3D Secure bank authentication
-    // that iframes block. No inline script needed.
-  }, []);
+    if (!recoveryScope || !subscriptionOrgId || isNonSubscriberAccount) {
+      setRecoveryLookupLoading(false); return;
+    }
+    let cancelled = false;
+    setRecoveryLookupLoading(true);
+    setPaystackAttempt(null); setRecoveryChecking(false); setActivePaymentId(null);
+    setPaystackCheckoutUrl(null); setPayStatus('idle'); setPayLoading(false); setVerificationBusy(false);
+    gateRef.current = null;
+    async function discover() {
+      try {
+        const { data, error } = await supabase.from('payments')
+          .select('id,paystack_reference,plan_id,billing_cycle')
+          .eq('org_id',subscriptionOrgId).eq('provider','paystack')
+          .in('status',['PENDING','PROCESSING']).order('created_at',{ascending:false}).limit(1).maybeSingle();
+        if (cancelled || recoveryScopeRef.current !== recoveryScope || error || !data) return;
+        setRecoveryChecking(true); setPaymentMethod('card'); setPayStatus('pending');
+        setPayMessage(t('settings.sub.checkingPrevious'));
+        if (data.plan_id) setSelectedPlan(data.plan_id);
+        if (data.billing_cycle) setBillingCycle(data.billing_cycle === 'annual' ? 'annual' : 'monthly');
+        if (data.paystack_reference) {
+          setActivePaymentId(data.id);
+          setPaystackAttempt({id:data.id,reference:data.paystack_reference,scope:recoveryScope});
+        }
+      } finally { if (!cancelled && recoveryScopeRef.current === recoveryScope) setRecoveryLookupLoading(false); }
+    }
+    void discover().catch(() => {});
+    return () => { cancelled = true; };
+    // Language changes and background farm refreshes must not restart recovery.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recoveryScope, subscriptionOrgId, isNonSubscriberAccount]);
 
-  // Verify Paystack payment after popup closes
-  const verifyPaystackPayment = useCallback(async (reference: string, paymentId: string) => {
+  // Verify the exact attempt through the existing server-side reconciliation.
+  // A provider outage, ongoing response or network error stays pending.
+  const verifyPaystackPayment = useCallback(async (attempt: NonNullable<typeof paystackAttempt>, mode: CheckMode) => {
+    if (!attempt.scope || attempt.scope !== recoveryScopeRef.current) return;
+    const key = attempt.scope + ':' + attempt.reference;
+    if (gateRef.current?.key !== key) gateRef.current = {key,gate:createSubscriptionVerificationGate()};
+    const gate = gateRef.current.gate;
+    if (!gate.begin(mode)) return;
+    const stillCurrent = () => recoveryScopeRef.current === attempt.scope && attemptRef.current?.reference === attempt.reference && attemptRef.current?.scope === attempt.scope;
+    setVerificationBusy(true);
     try {
       const { data: { session } } = await supabase.auth.getSession();
+      if (!session || !stillCurrent()) return;
       const response = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL || ''}/functions/v1/paystack-verify`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${session?.access_token || ''}`,
-          'apikey': process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '',
-        },
-        body: JSON.stringify({ reference, paymentId }),
+        headers: {'Content-Type':'application/json', Authorization:`Bearer ${session.access_token}`, apikey:process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ''},
+        body: JSON.stringify({reference:attempt.reference,paymentId:attempt.id || undefined}),
       });
       const result = await response.json();
-
-      if (result.status === 'COMPLETED') {
-        setRecoveryChecking(false);
-        setPayStatus('success');
-        setPayMessage(t('settings.err.paymentSuccess'));
-        setPayLoading(false);
-        const orgId = organisation?.id || farm?.org_id;
-        if (orgId) {
-          const { data } = await supabase.from('org_subscriptions').select('*, subscription_plans!org_subscriptions_plan_id_fkey(*)').eq('org_id', orgId).maybeSingle();
-          if (data) setSubscription(data);
+      if (!stillCurrent()) return;
+      const decision = classifySubscriptionVerification(response.ok, result);
+      if (decision === 'completed' || decision === 'failed') {
+        setPaystackAttempt(null); setActivePaymentId(null); setPaystackCheckoutUrl(null);
+        setRecoveryChecking(false); setPayLoading(false);
+        setPayStatus(decision === 'completed' ? 'success' : 'failed');
+        if (decision === 'completed') {
+          setPayError(''); setPayMessage(t('settings.err.paymentSuccess'));
+          const {data} = await supabase.from('org_subscriptions').select('*, subscription_plans!org_subscriptions_plan_id_fkey(*)').eq('org_id',subscriptionOrgId).maybeSingle();
+          if (recoveryScopeRef.current === attempt.scope && data) setSubscription(data);
+          await refreshFarms();
+        } else {
+          setPayError(t('settings.err.paymentNotCompleted'));
+          setPayMessage(t('settings.sub.previousPaymentReady'));
         }
-        await refreshFarms();
-        await fetchPaymentHistory();
-      } else if (result.status === 'FAILED') {
-        setRecoveryChecking(false);
-        setPayStatus('failed');
-        setPayError(t('settings.err.paymentNotCompleted'));
-        setPayLoading(false);
         await fetchPaymentHistory();
       } else {
-        if (result.message?.includes('requires review')) {
-          setRecoveryChecking(true); setPayStatus('idle'); setPayMessage(result.message); setPayLoading(false); return;
-        }
-        // Still pending — retry in 3 seconds
-        paystackVerifyTimer.current = setTimeout(() => verifyPaystackPayment(reference, paymentId), 3000);
+        setRecoveryChecking(true); setPayStatus('pending'); setPayLoading(false);
+        setPayMessage(result?.message?.includes('requires review') ? result.message : t('settings.sub.checkingPrevious'));
       }
     } catch {
-      setRecoveryChecking(true);
-      setPayMessage('We’re checking your previous payment');
-      setPayLoading(false);
+      if (stillCurrent()) {
+        setRecoveryChecking(true); setPayStatus('pending'); setPayLoading(false);
+        setPayMessage(t('settings.sub.checkingPrevious'));
+      }
+    } finally {
+      gate.finish();
+      if (recoveryScopeRef.current === attempt.scope && gateRef.current?.gate === gate) setVerificationBusy(false);
     }
-  }, [organisation, farm, fetchPaymentHistory, refreshFarms, t]);
+  }, [subscriptionOrgId, refreshFarms, fetchPaymentHistory, t]);
 
-  // Cleanup verify timer
+  // Local timer only: the gate allows five increasingly spaced automatic
+  // verification calls, and pauses when hidden. Returning to the app can
+  // request a check immediately subject to the gate. No continuous DB polling.
   useEffect(() => {
-    return () => { if (paystackVerifyTimer.current) clearTimeout(paystackVerifyTimer.current); };
-  }, []);
+    if (!paystackAttempt || paystackAttempt.scope !== recoveryScope) return;
+    const key = paystackAttempt.scope + ':' + paystackAttempt.reference;
+    if (gateRef.current?.key !== key) gateRef.current = {key,gate:createSubscriptionVerificationGate()};
+    const tick = () => { if (document.visibilityState === 'visible') void verifyPaystackPayment(paystackAttempt, 'automatic'); };
+    const onReturn = () => { if (document.visibilityState === 'visible') void verifyPaystackPayment(paystackAttempt, 'return'); };
+    const timer = window.setInterval(tick, 5000);
+    window.addEventListener('focus',onReturn);
+    window.addEventListener('pageshow',onReturn);
+    document.addEventListener('visibilitychange',onReturn);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus',onReturn);
+      window.removeEventListener('pageshow',onReturn);
+      document.removeEventListener('visibilitychange',onReturn);
+    };
+  }, [paystackAttempt, recoveryScope, verifyPaystackPayment]);
 
-  // Handle Paystack redirect back after full-page redirect checkout
+  // A return URL is not proof of payment, including a user-cancelled checkout.
+  // Wait for discovery first so the stored attempt remains the source of truth.
   useEffect(() => {
     const paymentStatus = searchParams.get('payment');
+    if (!recoveryScope || recoveryLookupLoading || (paymentStatus !== 'success' && paymentStatus !== 'cancelled')) return;
     const reference = searchParams.get('reference');
     const pid = searchParams.get('pid');
-    if (paymentStatus === 'success' && reference) {
-      // Set up polling with the payment ID so status updates even if
-      // server-side verification is slow
+    setPaymentMethod('card'); setRecoveryChecking(true); setPayStatus('pending');
+    setPayMessage(t('settings.sub.checkingPrevious'));
+    if (reference && !attemptRef.current) {
       if (pid) setActivePaymentId(pid);
-      setPaymentMethod('card');
-      setPayStatus('pending');
-      setPayMessage(t('settings.sub.cardRedirectHint'));
-      verifyPaystackPayment(reference, pid || '');
-      router.replace('/app/settings');
-    } else if (paymentStatus === 'success') {
-      // No reference — just refresh and show success
-      setPayStatus('success');
-      setPayMessage(t('settings.err.paymentSuccess'));
-      const orgId = organisation?.id || farm?.org_id;
-      if (orgId) {
-        supabase
-          .from('org_subscriptions')
-          .select('*, subscription_plans!org_subscriptions_plan_id_fkey(*)')
-          .eq('org_id', orgId)
-          .maybeSingle()
-          .then(({ data }) => { if (data) setSubscription(data); });
-        fetchPaymentHistory();
-        refreshFarms();
-      }
-      router.replace('/app/settings');
-    } else if (paymentStatus === 'cancelled') {
-      setPayStatus('failed');
-      setPayError(t('settings.err.paymentCancelled'));
-      router.replace('/app/settings');
+      setPaystackAttempt({id:pid || '',reference,scope:recoveryScope});
     }
-  }, [searchParams, organisation, farm, fetchPaymentHistory, refreshFarms, router, t]);
+    router.replace('/app/settings');
+  }, [searchParams, recoveryScope, recoveryLookupLoading, router, t]);
 
   // Fetch subscription + plans
   useEffect(() => {
@@ -287,7 +320,7 @@ export default function SettingsPage() {
 
   // Poll for payment status
   useEffect(() => {
-    if (!activePaymentId || payStatus !== 'pending') return;
+    if (!activePaymentId || payStatus !== 'pending' || paymentMethod === 'card' || paystackAttempt) return;
     const poll = async () => {
       const { data: payment } = await supabase
         .from('payments')
@@ -317,7 +350,7 @@ export default function SettingsPage() {
     };
     pollRef.current = setInterval(poll, 3000);
     return () => { if (pollRef.current) clearInterval(pollRef.current); };
-  }, [activePaymentId, payStatus, organisation, farm, fetchPaymentHistory]);
+  }, [activePaymentId, payStatus, paymentMethod, paystackAttempt, organisation, farm, fetchPaymentHistory]);
 
   const handleAddFarm = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -371,7 +404,7 @@ export default function SettingsPage() {
     if (result.status === 'COMPLETED') {
       setRecoveryChecking(false); setPayStatus('success'); setPayError(''); setPayMessage(result.message || 'Your previous payment was confirmed. No new payment was started.');
       setActivePaymentId(null); setPaystackCheckoutUrl(null);
-      if (paystackVerifyTimer.current) clearTimeout(paystackVerifyTimer.current);
+      setPaystackAttempt(null);
       const { data } = await supabase.from('org_subscriptions').select('*, subscription_plans!org_subscriptions_plan_id_fkey(*)').eq('org_id', orgId).maybeSingle();
       if (data) setSubscription(data);
       await refreshFarms(); await fetchPaymentHistory();
@@ -384,7 +417,8 @@ export default function SettingsPage() {
   // even when the previous Paystack attempt is confirmed abandoned.
   const checkPreviousPayment = async () => {
     const orgId = organisation?.id || farm?.org_id || farms.find(f => f.org_id)?.org_id;
-    if (!orgId || payLoading) return;
+    if (!orgId || payLoading || verificationBusy || recoveryLookupLoading) return;
+    if (paystackAttempt) { await verifyPaystackPayment(paystackAttempt, 'manual'); return; }
     setPayLoading(true);
     try {
       const { data: { session } } = await supabase.auth.getSession();
@@ -396,8 +430,8 @@ export default function SettingsPage() {
       if (await applyPreviousPaymentResult(result,orgId)) return;
       if (response.ok && result.status === 'READY') {
         setRecoveryChecking(false); setPayStatus('idle'); setPayError(''); setActivePaymentId(null); setPaystackCheckoutUrl(null);
-        if (paystackVerifyTimer.current) clearTimeout(paystackVerifyTimer.current);
-        setPayMessage('Your previous payment did not complete. You can now retry with your preferred enabled payment method.');
+        setPaystackAttempt(null);
+        setPayMessage(t('settings.sub.noUnresolvedPayment'));
         await fetchPaymentHistory();
       } else {
         setRecoveryChecking(true); setPayMessage('We’re checking your previous payment');
@@ -406,16 +440,16 @@ export default function SettingsPage() {
       setRecoveryChecking(true); setPayMessage('We’re checking your previous payment');
     } finally { setPayLoading(false); }
   };
-  const previousPaymentNotice = (recoveryChecking || (!paystackEnabled && payStatus==='pending' && paymentMethod!=='mpesa')) && (
+  const previousPaymentNotice = (recoveryChecking || !!paystackAttempt || (paymentMethod === 'card' && payStatus === 'pending')) && (
     <div role="status" className="rounded-lg border border-border bg-muted/50 p-3 space-y-2">
-      <p className="text-sm font-medium">{payMessage || 'We’re checking your previous payment'}</p>
-      <p className="text-xs text-muted-foreground">Please wait for confirmation before starting another payment.</p>
-      <Button variant="outline" size="sm" disabled={payLoading} onClick={() => void checkPreviousPayment()}>{payLoading && <Loader2 className="mr-1 h-4 w-4 animate-spin"/>}Check status</Button>
+      <p className="text-sm font-medium">{payMessage || t('settings.sub.checkingPrevious')}</p>
+      <p className="text-xs text-muted-foreground">{t('settings.sub.waitBeforeRetry')}</p>
+      <div className="flex flex-wrap items-center gap-2"><Button variant="outline" size="sm" disabled={payLoading || verificationBusy || recoveryLookupLoading} onClick={() => void checkPreviousPayment()}>{(payLoading || verificationBusy) && <Loader2 className="mr-1 h-4 w-4 animate-spin"/>}{t('settings.sub.checkStatus')}</Button>{paystackEnabled && paystackCheckoutUrl && <a href={paystackCheckoutUrl} target="_blank" rel="noopener noreferrer" className="text-sm text-primary underline">{t('settings.sub.openCheckout')}</a>}</div>
     </div>
   );
 
   const handlePayment = async () => {
-    if (!selectedPlan || payLoading || payStatus === 'pending' || recoveryChecking) return;
+    if (!selectedPlan || payLoading || payStatus === 'pending' || recoveryChecking || recoveryLookupLoading || verificationBusy) return;
     const orgId = organisation?.id || farm?.org_id || farms.find((f) => f.org_id)?.org_id;
     if (!orgId) return;
     const plan = plans.find((p) => p.id === selectedPlan);
@@ -514,17 +548,17 @@ export default function SettingsPage() {
           body: JSON.stringify({ orgId, planId: selectedPlan, billingCycle, callbackUrl }),
         });
         const result = await response.json();
+        if (recoveryScopeRef.current !== recoveryScope) return;
         if (await applyPreviousPaymentResult(result, orgId)) { setPayLoading(false); return; }
         if (result.error) {
           setPayError(result.error);
           setPayStatus('failed');
           setPayLoading(false);
-        } else if (result.url) {
-          paystackRef.current = result.reference;
-          paystackPaymentId.current = result.paymentId;
-          // Set activePaymentId so the polling loop picks up the result
-          // even if the redirect-back handler doesn't fire.
+        } else if (typeof result.url === 'string' && typeof result.reference === 'string' && typeof result.paymentId === 'string') {
           setActivePaymentId(result.paymentId);
+          setPaystackAttempt({id:result.paymentId, reference:result.reference, scope:recoveryScope});
+          setRecoveryChecking(true);
+          setPayLoading(false);
 
           // Keep the link available as a manual fallback if the popup is
           // blocked by the embedding sandbox.
@@ -542,13 +576,14 @@ export default function SettingsPage() {
             setPayLoading(false);
           }
         } else {
-          setPayError(t('settings.err.cardStartFailed'));
-          setPayStatus('failed');
+          setRecoveryChecking(true); setPayStatus('pending');
+          setPayMessage(t('settings.sub.checkingPrevious'));
           setPayLoading(false);
         }
       } catch (e: any) {
-        setPayError(e.message || t('settings.err.cardFailed'));
-        setPayStatus('failed');
+        // A lost initialization response is not proof of failed collection.
+        setRecoveryChecking(true); setPayStatus('pending');
+        setPayMessage(t('settings.sub.checkingPrevious'));
         setPayLoading(false);
       }
       return;
@@ -905,6 +940,7 @@ export default function SettingsPage() {
           <CardDescription>{t('settings.sub.subtitle')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
+          {previousPaymentNotice}
           {subscription ? (
             <>
               <div className="flex items-center justify-between rounded-lg border border-border p-3">
@@ -1061,13 +1097,13 @@ export default function SettingsPage() {
                       {paidPlanSelected && !planChangeNeedsSchedule(paymentPlan, subscription.subscription_plans, subscription, billingCycle) && <SubscriptionPaymentOptions
                         method={paymentMethod} onMethodChange={setPaymentMethod}
                         mpesaEnabled={mpesaEnabled} paystackEnabled={paystackEnabled}
-                        providersLoading={providersLoading} locked={payLoading || payStatus === 'pending' || recoveryChecking}
+                        providersLoading={providersLoading} locked={payLoading || recoveryLookupLoading || verificationBusy || payStatus === 'pending' || recoveryChecking}
                         phone={phone} onPhoneChange={setPhone} phoneId="upgrade-payment-phone"
                         planName={paymentPlan.name} currency={paymentPlan.currency || 'KES'}
                         amount={Number(billingCycle === 'annual' ? paymentPlan.annual_price : paymentPlan.monthly_price)}
                         billingCycle={billingCycle} t={t}
                       />}
-                      <Button className="min-h-12 w-full rounded-xl font-semibold" disabled={planChangeLoading || payLoading || payStatus === 'pending' || recoveryChecking || !eligiblePlan(paymentPlan) || (paidPlanSelected && !planChangeNeedsSchedule(paymentPlan, subscription.subscription_plans, subscription, billingCycle) && !selectedProviderEnabled)} onClick={async () => {
+                      <Button className="min-h-12 w-full rounded-xl font-semibold" disabled={planChangeLoading || payLoading || recoveryLookupLoading || verificationBusy || payStatus === 'pending' || recoveryChecking || !eligiblePlan(paymentPlan) || (paidPlanSelected && !planChangeNeedsSchedule(paymentPlan, subscription.subscription_plans, subscription, billingCycle) && !selectedProviderEnabled)} onClick={async () => {
                         const orgId = organisation?.id || farm?.org_id || farms.find((f) => f.org_id)?.org_id;
                         const target = plans.find((p) => p.id === selectedPlan);
                         const current = subscription.subscription_plans;
@@ -1099,8 +1135,7 @@ export default function SettingsPage() {
                       </Button>
                     </>
                   )}
-                  {previousPaymentNotice}
-                  {payStatus === 'pending' && <div className="space-y-2 text-sm text-muted-foreground"><p>Payment is awaiting confirmation.</p>{paystackCheckoutUrl && <a className="underline" href={paystackCheckoutUrl} target="_blank" rel="noreferrer">Open existing checkout</a>}</div>}
+                  {payStatus === 'pending' && paymentMethod === 'mpesa' && !recoveryChecking && <div className="space-y-2 text-sm text-muted-foreground"><p>Payment is awaiting confirmation.</p>{paystackCheckoutUrl && <a className="underline" href={paystackCheckoutUrl} target="_blank" rel="noreferrer">Open existing checkout</a>}</div>}
                   {payError && <p role="alert" className="text-sm text-destructive">{payError}</p>}
                   {payMessage && <p role="status" className="text-sm text-muted-foreground">{payMessage}</p>}
                   {planChangeMessage && <p className="rounded-lg bg-success/10 px-3 py-2 text-sm text-success">{planChangeMessage}</p>}
@@ -1232,16 +1267,14 @@ export default function SettingsPage() {
                       {paidPlanSelected && <SubscriptionPaymentOptions
                         method={paymentMethod} onMethodChange={setPaymentMethod}
                         mpesaEnabled={mpesaEnabled} paystackEnabled={paystackEnabled}
-                        providersLoading={providersLoading} locked={payLoading || payStatus === 'pending' || recoveryChecking}
+                        providersLoading={providersLoading} locked={payLoading || recoveryLookupLoading || verificationBusy || payStatus === 'pending' || recoveryChecking}
                         phone={phone} onPhoneChange={setPhone} phoneId="subscription-payment-phone"
                         planName={paymentPlan.name} currency={paymentPlan.currency || 'KES'}
                         amount={Number(billingCycle === 'annual' ? paymentPlan.annual_price : paymentPlan.monthly_price)}
                         billingCycle={billingCycle} t={t}
                       />}
-
-                      {previousPaymentNotice}
                       {/* Payment status indicator */}
-                      {payStatus === 'pending' && (
+                      {payStatus === 'pending' && paymentMethod === 'mpesa' && !recoveryChecking && (
                         <div className="rounded-lg border border-warning/20 bg-warning/5 p-3">
                           <div className="flex items-center gap-3">
                             <Loader2 className="h-5 w-5 text-warning animate-spin shrink-0" />
@@ -1296,7 +1329,7 @@ export default function SettingsPage() {
                       {payStatus === 'idle' && payError && <p className="text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2">{payError}</p>}
                       {payStatus === 'idle' && payMessage && <p className="text-sm text-success bg-success/10 rounded-lg px-3 py-2">{payMessage}</p>}
 
-                      <Button onClick={handlePayment} disabled={payLoading || payStatus === 'pending' || recoveryChecking || (!selectedPlan) || !eligiblePlan(paymentPlan) || (paidPlanSelected && !selectedProviderEnabled)} className="min-h-12 w-full rounded-xl font-semibold">
+                      <Button onClick={handlePayment} disabled={payLoading || recoveryLookupLoading || verificationBusy || payStatus === 'pending' || recoveryChecking || (!selectedPlan) || !eligiblePlan(paymentPlan) || (paidPlanSelected && !selectedProviderEnabled)} className="min-h-12 w-full rounded-xl font-semibold">
                         {payLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : (
                           (() => {
                             const plan = plans.find((p) => p.id === selectedPlan);
