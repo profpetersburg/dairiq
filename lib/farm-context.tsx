@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useState, useRef, ReactNode } fro
 import { supabase } from '@/lib/supabase';
 import type { VetVerificationStatus } from '@/lib/vet';
 import { useAuth } from '@/lib/auth-context';
-import { classifyWorkspaceLookupFailure, requireWorkspaceLookup, type WorkspaceLookupFailure } from '@/lib/workspace-lookup';
+import { classifyWorkspaceLookupFailure, loadPlatformAdminAccess, requireWorkspaceLookup, type WorkspaceLookupFailure } from '@/lib/workspace-lookup';
 
 export type Farm = {
   id: string;
@@ -183,22 +183,12 @@ export function FarmProvider({ children }: { children: ReactNode }) {
       .maybeSingle());
     setPlatformRole((platformUser?.platform_role as PlatformRole) || null);
 
-    // Check admin grants (marketplace admin, insurance admin)
-    let hasMarketplaceAdmin = false;
-    let hasInsuranceAdmin = false;
-    if (platformUser) {
-      const grants = checked(await supabase
-        .from('platform_admin_grants')
-        .select('grant_type')
-        .eq('user_id', user.id)
-        .is('revoked_at', null));
-      if (grants) {
-        hasMarketplaceAdmin = grants.some((g) => g.grant_type === 'MARKETPLACE_ADMIN');
-        hasInsuranceAdmin = grants.some((g) => g.grant_type === 'INSURANCE_ADMIN');
-      }
-    }
-    setHasMarketplaceAdmin(hasMarketplaceAdmin);
-    setHasInsuranceAdmin(hasInsuranceAdmin);
+    // Consult the authenticated caller's effective permissions through the
+    // existing role-check RPCs; the private grants table is not client-readable.
+    const adminAccess = await loadPlatformAdminAccess(Boolean(platformUser), (name) => supabase.rpc(name));
+    if (request !== workspaceRequest.current) return;
+    setHasMarketplaceAdmin(adminAccess.marketplace);
+    setHasInsuranceAdmin(adminAccess.insurance);
 
     const supplierRow = checked(await supabase
       .from('suppliers')
