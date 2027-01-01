@@ -74,6 +74,7 @@ export async function reconcileSubscriptionAttempt(admin: SupabaseClient, attemp
       }
       return completed(attempt.id);
     }
+    if (data?.reconciliation_required === true) return {...checking(attempt.id),message:"Payment received but plan activation requires review. Do not pay again."};
     return checking(attempt.id);
   }
   if (evidence.kind === "terminal") {
