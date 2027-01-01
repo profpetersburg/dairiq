@@ -20,7 +20,7 @@ test('renewal and eligible paid plan changes use the same M-PESA/card labels wit
  assert.match(copy,/'settings\.sub\.card': 'M-PESA au Kadi'/);
  assert.match(copy,/'settings\.sub\.payWithCard': 'Pay with M-PESA or card'/);
  // A hosted checkout callback remains correct even when direct M-PESA is the default.
- assert.match(ui,/if \(pid\) setActivePaymentId\(pid\);\s*setPaymentMethod\('card'\);\s*setPayStatus\('pending'\)/);
+ assert.match(ui,/setPaymentMethod\('card'\); setRecoveryChecking\(true\); setPayStatus\('pending'\)/);
 });
 
 async function runCheckout({ price=1499, eligible=true, blocked=false, recovery='READY', channels=['apple_pay'] }={}) {
@@ -72,6 +72,7 @@ test('new subscription Paystack initialization only permits card and mobile mone
  assert.deepEqual(result.requests[0].channels,['card','mobile_money']);
  assert.equal(result.requests[0].amount,149900);
  assert.equal(result.requests[0].currency,'KES');
+ assert.match(result.requests[0].metadata.cancel_action,/payment=cancelled&reference=/);
  assert.equal(result.inserts.length,1);
  assert.equal(result.inserts[0].provider,'paystack');
  assert.equal(result.body.url,'https://example.invalid/checkout');

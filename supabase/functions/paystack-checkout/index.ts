@@ -190,6 +190,7 @@ Deno.serve(async (req: Request) => {
         channels: ["card", "mobile_money"],
         callback_url: `${siteUrl}/app/settings?payment=success&reference=${reference}&pid=${payment.id}`,
         metadata: {
+          cancel_action: `${siteUrl}/app/settings?payment=cancelled&reference=${reference}&pid=${payment.id}`,
           org_id: orgId,
           plan_id: planId,
           billing_cycle: billingCycle || "monthly",
