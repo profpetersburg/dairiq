@@ -9,9 +9,12 @@ const source = path => readFileSync(new URL('../../'+path, import.meta.url),'utf
 test('renewal and eligible paid plan changes use the same M-PESA/card labels with no Apple Pay', () => {
  const ui=source('app/app/settings/page.tsx');
  const copy=source('lib/i18n/pages/settings.ts');
+ const selector=source('components/account/subscription-payment-options.tsx');
  assert.doesNotMatch(ui,/apple_pay|ApplePaySession|applePayAvailable|settings\.sub\.applePay|payWithApplePay/i);
- assert.equal((ui.match(/t\('settings\.sub\.card'\)/g)||[]).length,2);
- assert.equal((ui.match(/t\(paystackEnabled \? 'settings\.sub\.mpesaDirect' : 'settings\.sub\.mpesa'\)/g)||[]).length,2);
+ assert.equal((ui.match(/<SubscriptionPaymentOptions/g)||[]).length,2);
+ assert.match(selector,/t\('settings\.sub\.card'\)/);
+ assert.match(selector,/t\(paystackEnabled \? 'settings\.sub\.mpesaDirect' : 'settings\.sub\.mpesa'\)/);
+ assert.doesNotMatch(selector,/Apple Pay|apple_pay/i);
  assert.match(ui,/paymentMethod === 'card' \? t\('settings\.sub\.payWithCard'\) : t\('settings\.sub\.payWithMpesa'\)/);
  assert.match(copy,/'settings\.sub\.card': 'M-PESA or Card'/);
  assert.match(copy,/'settings\.sub\.card': 'M-PESA au Kadi'/);
