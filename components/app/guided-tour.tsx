@@ -6,12 +6,12 @@ import { ArrowLeft, ArrowRight, Check, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { usePreferences } from '@/lib/preferences-context';
 import { useFarm } from '@/lib/farm-context';
-import { navGroups, isNavItemVisible } from '@/lib/app-nav';
+import { type NavGroup, isNavItemVisible } from '@/lib/app-nav';
 
 type TourStep = { key: string; targetId?: string; titleKey?: string; bodyKey?: string };
 type Rect = { top: number; left: number; width: number; height: number };
 
-export function GuidedTour() {
+export function GuidedTour({ groups }: { groups: NavGroup[] }) {
   const { tourOpen, completeTour, closeTour, t } = usePreferences();
   const router = useRouter();
   const pathname = usePathname();
@@ -44,7 +44,7 @@ export function GuidedTour() {
 
   const featureSteps = useMemo(() => {
     const seen = new Set<string>();
-    return navGroups.flatMap((group) => group.items)
+    return groups.flatMap((group) => group.items)
       .filter((item) => {
         if (seen.has(item.href)) return false;
         seen.add(item.href);
@@ -68,7 +68,7 @@ export function GuidedTour() {
         titleKey: item.labelKey,
         bodyKey: item.descriptionKey,
       }));
-  }, [access, isDriverOnlyAccount, isSupplierOnlyAccount, isVeterinarianOnlyAccount]);
+  }, [groups, access, isDriverOnlyAccount, isSupplierOnlyAccount, isVeterinarianOnlyAccount]);
 
   const steps = useMemo<TourStep[]>(() => [
     { key: 'welcome' },
