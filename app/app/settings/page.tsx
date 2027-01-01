@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Plus, Loader2, Settings, MapPin, Bike, Stethoscope, Shield, Users, Building2, Globe, Crown, AlertTriangle, CreditCard, Smartphone, CheckCircle2, Clock, XCircle, RefreshCw, History, ShieldCheck, Ban, Sparkles, Apple } from 'lucide-react';
+import { Plus, Loader2, Settings, MapPin, Bike, Stethoscope, Shield, Users, Building2, Globe, Crown, AlertTriangle, CreditCard, Smartphone, CheckCircle2, Clock, XCircle, RefreshCw, History, ShieldCheck, Ban, Sparkles } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -25,6 +25,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import { AccountSecuritySettings } from '@/components/account/account-security-settings';
+import { SubscriptionPaymentOptions } from '@/components/account/subscription-payment-options';
 import { LanguageSwitcher } from '@/components/app/language-switcher';
 import { usePreferences } from '@/lib/preferences-context';
 import { KENYA_COUNTIES, townsForCounty } from '@/lib/kenya-locations';
@@ -64,8 +65,7 @@ export default function SettingsPage() {
   };
   const [selectedPlan, setSelectedPlan] = useState<string>('');
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('monthly');
-  const [paymentMethod, setPaymentMethod] = useState<'mpesa' | 'card' | 'apple_pay'>('mpesa');
-  const [applePayAvailable, setApplePayAvailable] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState<'mpesa' | 'card'>('mpesa'); // 'card' selects the Paystack-hosted M-PESA/card flow.
   const [phone, setPhone] = useState('');
   const [payLoading, setPayLoading] = useState(false);
   const [payMessage, setPayMessage] = useState('');
@@ -90,15 +90,6 @@ export default function SettingsPage() {
   const paystackRef = useRef<string | null>(null);
   const paystackPaymentId = useRef<string | null>(null);
   const paystackVerifyTimer = useRef<NodeJS.Timeout | null>(null);
-
-  useEffect(() => {
-    try {
-      setApplePayAvailable(Boolean((window as any).ApplePaySession?.canMakePayments?.()));
-    } catch {
-      setApplePayAvailable(false);
-    }
-  }, []);
-
 
 
   const [cancelLoading, setCancelLoading] = useState(false);
@@ -222,6 +213,7 @@ export default function SettingsPage() {
       // Set up polling with the payment ID so status updates even if
       // server-side verification is slow
       if (pid) setActivePaymentId(pid);
+      setPaymentMethod('card');
       setPayStatus('pending');
       setPayMessage(t('settings.sub.cardRedirectHint'));
       verifyPaystackPayment(reference, pid || '');
@@ -500,7 +492,7 @@ export default function SettingsPage() {
       return;
     }
 
-    if (paymentMethod === 'card' || paymentMethod === 'apple_pay') {
+    if (paymentMethod === 'card') {
       // Full-page redirect to Paystack checkout — the only approach that
       // reliably supports 3D Secure bank authentication (which refuses to
       // load inside iframes / popup windows).
@@ -1066,16 +1058,16 @@ export default function SettingsPage() {
                         <Button size="sm" variant={billingCycle === 'monthly' ? 'default' : 'outline'} onClick={() => setBillingCycle('monthly')}>Monthly</Button>
                         <Button size="sm" variant={billingCycle === 'annual' ? 'default' : 'outline'} onClick={() => setBillingCycle('annual')}>Annual</Button>
                       </div>
-                      {paidPlanSelected && !planChangeNeedsSchedule(paymentPlan, subscription.subscription_plans, subscription, billingCycle) && <div className="space-y-2">
-                        <Label>Payment method for paid plan changes</Label>
-                        <div className="flex flex-wrap gap-2">
-                          {mpesaEnabled && <Button size="sm" disabled={payLoading || payStatus === 'pending'} variant={paymentMethod === 'mpesa' ? 'default' : 'outline'} onClick={() => setPaymentMethod('mpesa')}><Smartphone className="mr-1 h-4 w-4"/>M-Pesa</Button>}
-                          {paystackEnabled && <Button size="sm" disabled={payLoading || payStatus === 'pending'} variant={paymentMethod !== 'mpesa' ? 'default' : 'outline'} onClick={() => setPaymentMethod('card')}><CreditCard className="mr-1 h-4 w-4"/>Paystack</Button>}
-                        </div>
-                        {mpesaEnabled && paymentMethod === 'mpesa' && <><Label htmlFor="upgrade-payment-phone">M-Pesa phone</Label><Input id="upgrade-payment-phone" value={phone} onChange={e => setPhone(e.target.value)} placeholder="0712345678"/></>}
-                        {!paymentProviders && <p role="status" className="text-sm text-muted-foreground">{providersLoading ? 'Loading payment methods…' : PAYMENT_METHODS_UNAVAILABLE}</p>}
-                      </div>}
-                      <Button className="w-full" disabled={planChangeLoading || payLoading || payStatus === 'pending' || recoveryChecking || !eligiblePlan(paymentPlan)} onClick={async () => {
+                      {paidPlanSelected && !planChangeNeedsSchedule(paymentPlan, subscription.subscription_plans, subscription, billingCycle) && <SubscriptionPaymentOptions
+                        method={paymentMethod} onMethodChange={setPaymentMethod}
+                        mpesaEnabled={mpesaEnabled} paystackEnabled={paystackEnabled}
+                        providersLoading={providersLoading} locked={payLoading || payStatus === 'pending' || recoveryChecking}
+                        phone={phone} onPhoneChange={setPhone} phoneId="upgrade-payment-phone"
+                        planName={paymentPlan.name} currency={paymentPlan.currency || 'KES'}
+                        amount={Number(billingCycle === 'annual' ? paymentPlan.annual_price : paymentPlan.monthly_price)}
+                        billingCycle={billingCycle} t={t}
+                      />}
+                      <Button className="min-h-12 w-full rounded-xl font-semibold" disabled={planChangeLoading || payLoading || payStatus === 'pending' || recoveryChecking || !eligiblePlan(paymentPlan) || (paidPlanSelected && !planChangeNeedsSchedule(paymentPlan, subscription.subscription_plans, subscription, billingCycle) && !selectedProviderEnabled)} onClick={async () => {
                         const orgId = organisation?.id || farm?.org_id || farms.find((f) => f.org_id)?.org_id;
                         const target = plans.find((p) => p.id === selectedPlan);
                         const current = subscription.subscription_plans;
@@ -1237,67 +1229,15 @@ export default function SettingsPage() {
                         </div>
                       </div>
 
-                      {(() => {
-                        const plan = plans.find((p) => p.id === selectedPlan);
-                        const amount = billingCycle === 'annual' ? plan?.annual_price : plan?.monthly_price;
-                        if (amount === 0) return null;
-                        return (
-                          <>
-                            <div className="space-y-2">
-                              <Label>{t('settings.sub.paymentMethod')}</Label>
-                              <div className="flex flex-wrap gap-2">
-                                {mpesaEnabled && <Button
-                                  disabled={payLoading || payStatus === 'pending'}
-                                  size="sm"
-                                  variant={paymentMethod === 'mpesa' ? 'default' : 'outline'}
-                                  onClick={() => setPaymentMethod('mpesa')}
-                                >
-                                  <Smartphone className="h-4 w-4 mr-1.5" />{t('settings.sub.mpesa')}
-                                </Button>}
-                                {paystackEnabled && <Button
-                                  disabled={payLoading || payStatus === 'pending'}
-                                  size="sm"
-                                  variant={paymentMethod === 'card' ? 'default' : 'outline'}
-                                  onClick={() => setPaymentMethod('card')}
-                                >
-                                  <CreditCard className="h-4 w-4 mr-1.5" />{t('settings.sub.card')}
-                                </Button>}
-                                {paystackEnabled && applePayAvailable && (
-                                  <Button
-                                    size="sm"
-                                    disabled={payLoading || payStatus === 'pending'}
-                                    variant={paymentMethod === 'apple_pay' ? 'default' : 'outline'}
-                                    onClick={() => setPaymentMethod('apple_pay')}
-                                    className={paymentMethod === 'apple_pay' ? 'bg-black text-white hover:bg-black/85' : undefined}
-                                  >
-                                    <Apple className="h-4 w-4 mr-1.5" />{t('settings.sub.applePay')}
-                                  </Button>
-                                )}
-                              </div>
-                            </div>
-
-                            {!paymentProviders && <p role="status" className="text-sm text-muted-foreground">{providersLoading ? 'Loading payment methods…' : PAYMENT_METHODS_UNAVAILABLE}</p>}
-                            {mpesaEnabled && paymentMethod === 'mpesa' && (
-                              <div className="space-y-2">
-                                <Label htmlFor="phone">{t('settings.sub.mpesaPhone')}</Label>
-                                <Input
-                                  id="phone"
-                                  value={phone}
-                                  onChange={(e) => setPhone(e.target.value)}
-                                  placeholder="0712345678"
-                                />
-                              </div>
-                            )}
-
-                            <div className="rounded-lg bg-muted/50 p-3 flex items-center justify-between">
-                              <span className="text-sm text-muted-foreground">{t('settings.sub.amountDue')}</span>
-                              <span className="font-display text-lg font-bold">
-                                {plan?.currency} {amount?.toLocaleString()}
-                              </span>
-                            </div>
-                          </>
-                        );
-                      })()}
+                      {paidPlanSelected && <SubscriptionPaymentOptions
+                        method={paymentMethod} onMethodChange={setPaymentMethod}
+                        mpesaEnabled={mpesaEnabled} paystackEnabled={paystackEnabled}
+                        providersLoading={providersLoading} locked={payLoading || payStatus === 'pending' || recoveryChecking}
+                        phone={phone} onPhoneChange={setPhone} phoneId="subscription-payment-phone"
+                        planName={paymentPlan.name} currency={paymentPlan.currency || 'KES'}
+                        amount={Number(billingCycle === 'annual' ? paymentPlan.annual_price : paymentPlan.monthly_price)}
+                        billingCycle={billingCycle} t={t}
+                      />}
 
                       {previousPaymentNotice}
                       {/* Payment status indicator */}
@@ -1307,10 +1247,10 @@ export default function SettingsPage() {
                             <Loader2 className="h-5 w-5 text-warning animate-spin shrink-0" />
                             <div>
                               <p className="text-sm font-medium text-warning">
-                                {paymentMethod === 'card' || paymentMethod === 'apple_pay' ? t('settings.sub.redirectingCheckout') : t('settings.sub.waitingMpesa')}
+                                {paymentMethod === 'card' ? t('settings.sub.redirectingCheckout') : t('settings.sub.waitingMpesa')}
                               </p>
                               <p className="text-xs text-muted-foreground mt-0.5">
-                                {paymentMethod === 'card' || paymentMethod === 'apple_pay'
+                                {paymentMethod === 'card'
                                   ? t('settings.sub.cardRedirectHint')
                                   : t('settings.sub.mpesaPinHint')}
                               </p>
@@ -1356,20 +1296,20 @@ export default function SettingsPage() {
                       {payStatus === 'idle' && payError && <p className="text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2">{payError}</p>}
                       {payStatus === 'idle' && payMessage && <p className="text-sm text-success bg-success/10 rounded-lg px-3 py-2">{payMessage}</p>}
 
-                      <Button onClick={handlePayment} disabled={payLoading || payStatus === 'pending' || recoveryChecking || (!selectedPlan) || !eligiblePlan(paymentPlan) || (paidPlanSelected && !selectedProviderEnabled)} className="w-full">
+                      <Button onClick={handlePayment} disabled={payLoading || payStatus === 'pending' || recoveryChecking || (!selectedPlan) || !eligiblePlan(paymentPlan) || (paidPlanSelected && !selectedProviderEnabled)} className="min-h-12 w-full rounded-xl font-semibold">
                         {payLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : (
                           (() => {
                             const plan = plans.find((p) => p.id === selectedPlan);
                             const amount = billingCycle === 'annual' ? plan?.annual_price : plan?.monthly_price;
                             if (amount === 0) return <Plus className="h-4 w-4 mr-1.5" />;
-                            return paymentMethod === 'card' ? <CreditCard className="h-4 w-4 mr-1.5" /> : paymentMethod === 'apple_pay' ? <Apple className="h-4 w-4 mr-1.5" /> : <Smartphone className="h-4 w-4 mr-1.5" />;
+                            return paymentMethod === 'card' ? <CreditCard className="h-4 w-4 mr-1.5" /> : <Smartphone className="h-4 w-4 mr-1.5" />;
                           })()
                         )}
                         {(() => {
                           const plan = plans.find((p) => p.id === selectedPlan);
                           const amount = billingCycle === 'annual' ? plan?.annual_price : plan?.monthly_price;
                           if (amount === 0) return t(plan?.id === subscription?.plan_id ? 'settings.sub.renewFree' : 'settings.sub.activateFree');
-                          return paymentMethod === 'card' ? t('settings.sub.payWithCard') : paymentMethod === 'apple_pay' ? t('settings.sub.payWithApplePay') : t('settings.sub.payWithMpesa');
+                          return paymentMethod === 'card' ? t('settings.sub.payWithCard') : t('settings.sub.payWithMpesa');
                         })()}
                       </Button>
                     </>

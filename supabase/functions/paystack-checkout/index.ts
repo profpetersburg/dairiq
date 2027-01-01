@@ -101,7 +101,7 @@ Deno.serve(async (req: Request) => {
 
     if (verifiedAmount === 0) {
       return new Response(
-        JSON.stringify({ error: "Free plans do not require card payment" }),
+        JSON.stringify({ error: "Free plans do not require payment" }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
     }
@@ -149,7 +149,7 @@ Deno.serve(async (req: Request) => {
     if (!paystackSecret) {
       await supabase.from("payments").update({ status: "FAILED", failure_reason: "Paystack not configured", updated_at: new Date().toISOString() }).eq("id", payment.id);
       return new Response(
-        JSON.stringify({ error: "Card payments are not configured. Please contact support." }),
+        JSON.stringify({ error: "Paystack payments are not configured. Please contact support." }),
         { status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
     }
@@ -185,8 +185,9 @@ Deno.serve(async (req: Request) => {
         amount: paystackAmount,
         currency: (plan.currency || "KES").toUpperCase(),
         reference,
-        // No `channels` restriction: the hosted checkout then offers every
-        // method enabled on the Paystack account (card, M-Pesa, Airtel Money…).
+        // Only card and mobile money (M-PESA in Kenya; other enabled
+        // mobile-money networks may be available). Excludes Apple Pay.
+        channels: ["card", "mobile_money"],
         callback_url: `${siteUrl}/app/settings?payment=success&reference=${reference}&pid=${payment.id}`,
         metadata: {
           org_id: orgId,
