@@ -311,14 +311,14 @@ export default function SettingsPage() {
 
   // If a scheduled change has reached renewal, preselect that tier for the next confirmed payment.
   useEffect(() => {
-    if (paymentControlsLocked) return;
+    if (paymentControlsLocked || selectedPlan) return;
     const pendingEffectiveAt = subscription?.paid_through_at || subscription?.renews_at;
     if (!subscription?.pending_plan_id || !pendingEffectiveAt) return;
     if (new Date(pendingEffectiveAt).getTime() <= Date.now()) {
       setSelectedPlan(subscription.pending_plan_id);
       setBillingCycle(subscription.pending_billing_cycle === 'annual' ? 'annual' : 'monthly');
     }
-  }, [subscription, paymentControlsLocked]);
+  }, [subscription, paymentControlsLocked, selectedPlan]);
 
   // Preselect the plan chosen on the pricing page
   useEffect(() => {
