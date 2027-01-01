@@ -117,6 +117,9 @@ export type SupplierProduct = {
 };
 
 export type MarketplaceOrder = {
+  livestock_reserved_until?: string | null;
+  livestock_arrival_at?: string | null;
+  livestock_inspected_at?: string | null;
   delivery_contact_phone?: string | null;
   id: string;
   order_number: string;
