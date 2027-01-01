@@ -6,6 +6,9 @@ on:
       - 'app/app/platform/feature-management/**'
       - 'app/app/platform/page.tsx'
       - 'lib/feature-availability*'
+      - 'lib/feature-navigation.ts'
+      - 'components/app/command-palette.tsx'
+      - 'components/app/guided-tour.tsx'
       - 'app/app/ai/**'
       - 'app/app/insurance/**'
       - 'components/app/weather-widget.tsx'
@@ -19,6 +22,9 @@ on:
       - 'app/app/platform/feature-management/**'
       - 'app/app/platform/page.tsx'
       - 'lib/feature-availability*'
+      - 'lib/feature-navigation.ts'
+      - 'components/app/command-palette.tsx'
+      - 'components/app/guided-tour.tsx'
       - 'app/app/ai/**'
       - 'app/app/insurance/**'
       - 'components/app/weather-widget.tsx'
@@ -44,6 +50,7 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
+      - run: node --experimental-strip-types --test tests/features/feature-navigation.test.mjs
       - run: npm run typecheck
       - run: npx eslint app/app/platform/feature-management/page.tsx lib/feature-availability.ts app/app/ai/page.tsx app/app/app-shell.tsx components/app/weather-widget.tsx app/app/insurance/page.tsx
       - run: npm run build
