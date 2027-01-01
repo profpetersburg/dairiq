@@ -72,7 +72,7 @@ Deno.serve(async (req: Request) => {
     // The buyer must own the order. Checked server-side; the order id alone is not proof.
     const { data: order, error: orderErr } = await admin
       .from("marketplace_orders")
-      .select("id, order_number, buyer_user_id, total_amount, balance_due_amount, wallet_applied_amount, currency, status, supplier_id, fulfilment_method")
+      .select("id, order_number, buyer_user_id, total_amount, balance_due_amount, wallet_applied_amount, currency, status, supplier_id, fulfilment_method, livestock_reserved_until")
       .eq("id", orderId)
       .maybeSingle();
 
@@ -82,6 +82,7 @@ Deno.serve(async (req: Request) => {
     if (order.buyer_user_id !== user.id) {
       return json({ error: "This order does not belong to you" }, 403);
     }
+    if (order.livestock_reserved_until) return json({ error: "Livestock reservations must use Paystack at collection." }, 409);
     if (order.status !== "PENDING_PAYMENT") {
       if (order.status !== "CANCELLED") return json({status:"COMPLETED",message:"Your previous payment has been confirmed. No new payment was started."});
       return json(
