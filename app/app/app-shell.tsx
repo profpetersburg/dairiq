@@ -31,6 +31,7 @@ import { Toaster } from '@/components/ui/sonner';
 import { useAuth } from '@/lib/auth-context';
 import { useAccountWorkspace } from '@/lib/use-account-workspace';
 import { useFarm, type FarmRole } from '@/lib/farm-context';
+import { isSubscriptionExemptPartnerRoute } from '@/lib/subscription-renewal';
 import { SubscriptionRestrictionScreen } from '@/components/app/subscription-restriction';
 import { useOffline } from '@/lib/offline/offline-context';
 import { usePreferences } from '@/lib/preferences-context';
@@ -148,7 +149,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const hasActualWorkspace = isFarmMember || isOrgOwner || isSupplier || isVeterinarian || hasDriverProfile || isPlatformAdmin || isMarketplaceAdmin || isSuperAdmin;
   const needsResume = needsSignupRecovery(hasActualWorkspace,intent,pathname);
   const routeIntent = needsResume ? null : intent;
-  const deliveryNotifications = useBuyerDeliveryNotifications(accountWorkspace === 'public' && isFarmMember && !loading && !farmLoading && twoFactorChecked && (!twoFactorRequired || twoFactorVerified) && (!subscriptionAccessRestricted || isPlatformAdmin || isSupplier || isDriver) ? user?.id : undefined);
+  const deliveryNotifications = useBuyerDeliveryNotifications(accountWorkspace === 'public' && isFarmMember && !loading && !farmLoading && twoFactorChecked && (!twoFactorRequired || twoFactorVerified) && (!subscriptionAccessRestricted || isPlatformAdmin) ? user?.id : undefined);
   const isDriverOnlyAccount = isDedicatedDriverWorkspace({
     activeDriver: isDriver, hasDriverProfile,
     driverIntent: routeIntent === 'driver',
@@ -383,12 +384,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // left available is the subscription renewal screen in Settings; all other
   // routes, including help/contact, are replaced by the lock screen.
   // Standalone platform, supplier, driver and veterinarian workspaces remain exempt.
-  const isSubjectToSubscription = isFarmMember && !isPlatformAdmin && !isSupplier && !isDriver;
+  const partnerRoute = isSubscriptionExemptPartnerRoute(pathname, { supplier: isSupplier, driver: isDriver || hasDriverProfile, vet: isVeterinarian });
+  const isSubjectToSubscription = isFarmMember && !isPlatformAdmin && !partnerRoute;
   if (isSubjectToSubscription && subscriptionAccessRestricted) {
     if (pathname === '/app/settings') {
       return <div className="min-h-screen bg-background p-4 sm:p-6">{children}</div>;
     }
-    return <SubscriptionRestrictionScreen subscription={subscription} />;
+    return <SubscriptionRestrictionScreen subscription={subscription} partnerLinks={{supplier:isSupplier,driver:hasDriverProfile,vet:isVeterinarian}} />;
   }
 
   // The dedicated driver workspace owns its header and four tabs. Keep the
