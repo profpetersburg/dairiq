@@ -15,22 +15,22 @@ VALUES
 INSERT INTO public.organisations (id,name,owner_user_id)
 SELECT ('72930000-0000-4000-8000-'||lpad(i::text,12,'0'))::uuid,
  'Renewal regression fixture '||i, '72910000-0000-4000-8000-000000000001'::uuid
-FROM generate_series(1,11) i;
+FROM generate_series(1,13) i;
 INSERT INTO public.org_memberships (org_id,user_id,role,status)
 SELECT id,'72910000-0000-4000-8000-000000000001'::uuid,'ORG_OWNER','ACTIVE'
 FROM public.organisations WHERE id::text LIKE '72930000-0000-4000-8000-%'
 ON CONFLICT (org_id,user_id) DO NOTHING;
 INSERT INTO public.org_subscriptions (org_id,plan_id,status,billing_cycle,paid_through_at,renews_at,access_restricted_at,trial_ends_at,payment_method)
 SELECT ('72930000-0000-4000-8000-'||lpad(i::text,12,'0'))::uuid,
- CASE WHEN i IN (1,2,6,7) THEN '72920000-0000-4000-8000-000000000001'::uuid ELSE '72920000-0000-4000-8000-000000000002'::uuid END,
+ CASE WHEN i IN (1,2,6,7,12) THEN '72920000-0000-4000-8000-000000000001'::uuid ELSE '72920000-0000-4000-8000-000000000002'::uuid END,
  CASE WHEN i=10 THEN 'CANCELLED' WHEN i IN (4,8,9) THEN 'ACTIVE' WHEN i=6 THEN 'TRIAL' WHEN i=7 THEN 'CANCELLED' ELSE 'EXPIRED' END,
  'monthly',
  CASE WHEN i IN (4,8,9,10) THEN now()+interval '1 day' ELSE now()-interval '1 day' END,
  CASE WHEN i IN (4,8,9,10) THEN now()+interval '1 day' ELSE now()-interval '1 day' END,
  CASE WHEN i IN (4,8,9,10) THEN NULL ELSE now()-interval '1 day' END,
  CASE WHEN i=6 THEN now()-interval '1 day' ELSE NULL END,
- CASE WHEN i IN (1,2,6,7) THEN 'free' ELSE 'card' END
-FROM generate_series(1,11) i
+ CASE WHEN i IN (1,2,6,7,12) THEN 'free' ELSE 'card' END
+FROM generate_series(1,13) i
 ON CONFLICT (org_id) DO UPDATE SET plan_id=excluded.plan_id,status=excluded.status,billing_cycle=excluded.billing_cycle,paid_through_at=excluded.paid_through_at,renews_at=excluded.renews_at,access_restricted_at=excluded.access_restricted_at,trial_ends_at=excluded.trial_ends_at,payment_method=excluded.payment_method;
 UPDATE public.org_subscriptions SET pending_plan_id='72920000-0000-4000-8000-000000000001',pending_billing_cycle='monthly',pending_change_requested_at=now()-interval '2 days' WHERE org_id IN ('72930000-0000-4000-8000-000000000004','72930000-0000-4000-8000-000000000005');
 
@@ -87,6 +87,12 @@ BEGIN
  IF r->'success' IS DISTINCT FROM 'true'::jsonb THEN RAISE EXCEPTION 'eligible different free tier denied after expiry: %',r; END IF;
  r := public.activate_subscription('72930000-0000-4000-8000-000000000006',free_id,'monthly','free',0,'KES');
  IF r->'success' IS DISTINCT FROM 'true'::jsonb THEN RAISE EXCEPTION 'expired Starter trial renewal failed: %',r; END IF;
+ r:=public.activate_subscription('72930000-0000-4000-8000-000000000012',free_id,'annual','free',0,'KES');
+ IF r->'success' IS DISTINCT FROM 'true'::jsonb THEN RAISE EXCEPTION 'free activation failed: %',r; END IF;
+ r:=public.activate_subscription('72930000-0000-4000-8000-000000000012',free_id,'annual','free',0,'KES');
+ IF r->>'paid_through_at' IS NULL OR (r->>'paid_through_at')::timestamptz IS DISTINCT FROM now()+interval '1 year' THEN RAISE EXCEPTION 'free renewal banked time: %',r; END IF;
+ r:=public.activate_subscription('72930000-0000-4000-8000-000000000012',free_id,'monthly','free',0,'KES');
+ IF (r->>'paid_through_at')::timestamptz IS DISTINCT FROM now()+interval '1 year' THEN RAISE EXCEPTION 'free shorter cycle removed existing time: %',r; END IF;
  r:=public.activate_subscription('72930000-0000-4000-8000-000000000011',free_id,'monthly','free',0,'KES');
  IF r->'success' IS DISTINCT FROM 'false'::jsonb OR r->>'error' NOT LIKE '%unresolved%' THEN RAISE EXCEPTION 'unresolved payment did not block free activation: %',r; END IF;
  r:=public.subscription_plan_eligibility('72930000-0000-4000-8000-000000000008',free_id,'monthly');
@@ -119,6 +125,15 @@ RESET ROLE;
 DO $payment$
 DECLARE r jsonb; before_end timestamptz;
 BEGIN
+ UPDATE public.platform_payment_provider_settings SET paystack_enabled=true,mpesa_enabled=true WHERE id;
+ INSERT INTO public.payments(id,org_id,plan_id,amount,currency,provider,payment_method,status,billing_cycle,paystack_reference) VALUES ('72950000-0000-4000-8000-000000000005','72930000-0000-4000-8000-000000000012','72920000-0000-4000-8000-000000000002',1000,'KES','paystack','card','PENDING','monthly','fixture-free-upgrade');
+ r:=public.activate_paystack_subscription('72930000-0000-4000-8000-000000000012','72920000-0000-4000-8000-000000000002','monthly','72950000-0000-4000-8000-000000000005','fixture-free-upgrade');
+ IF r->'success' IS DISTINCT FROM 'true'::jsonb OR (SELECT paid_through_at FROM public.org_subscriptions WHERE org_id='72930000-0000-4000-8000-000000000012') IS DISTINCT FROM now()+interval '1 month' THEN RAISE EXCEPTION 'free plan time carried into paid upgrade: %',r; END IF;
+ INSERT INTO public.payments(id,org_id,plan_id,amount,currency,provider,payment_method,status,billing_cycle,failure_reason) VALUES ('72950000-0000-4000-8000-000000000006','72930000-0000-4000-8000-000000000013','72920000-0000-4000-8000-000000000002',1000,'KES','mpesa','mpesa','PROCESSING','monthly','RECONCILIATION_REQUIRED: verified legacy receipt');
+ BEGIN
+  INSERT INTO public.payments(org_id,plan_id,amount,currency,provider,payment_method,status,billing_cycle,paystack_reference) VALUES ('72930000-0000-4000-8000-000000000013','72920000-0000-4000-8000-000000000002',1000,'KES','paystack','card','PENDING','monthly','fixture-blocked-new-payment');
+  RAISE EXCEPTION 'new collection permitted during M-Pesa reconciliation';
+ EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
  r:=public.activate_paystack_subscription('72930000-0000-4000-8000-000000000008','72920000-0000-4000-8000-000000000002','monthly','72950000-0000-4000-8000-000000000001','fixture-plan-eligible');
  IF r->'success' IS DISTINCT FROM 'true'::jsonb THEN RAISE EXCEPTION 'eligible paid confirmation failed: %',r; END IF;
  SELECT paid_through_at INTO before_end FROM public.org_subscriptions WHERE org_id='72930000-0000-4000-8000-000000000008';
@@ -138,7 +153,7 @@ BEGIN
  IF (SELECT count(*) FROM public.org_subscriptions WHERE org_id::text LIKE '72930000-0000-4000-8000-%' AND status='ACTIVE' AND access_restricted_at IS NULL AND paid_through_at > now() AND plan_id='72920000-0000-4000-8000-000000000001') <> 6 THEN RAISE EXCEPTION 'free subscriptions not restored'; END IF;
  IF (SELECT paid_through_at FROM public.org_subscriptions WHERE org_id='72930000-0000-4000-8000-000000000001') IS DISTINCT FROM now()+interval '1 month' THEN RAISE EXCEPTION 'monthly entitlement duration incorrect'; END IF;
  IF (SELECT paid_through_at FROM public.org_subscriptions WHERE org_id='72930000-0000-4000-8000-000000000002') IS DISTINCT FROM now()+interval '1 year' THEN RAISE EXCEPTION 'annual entitlement duration incorrect'; END IF;
- IF (SELECT count(*) FROM public.payments WHERE org_id::text LIKE '72930000-0000-4000-8000-%' AND amount=0 AND status='COMPLETED' AND provider='free') <> 7 THEN RAISE EXCEPTION 'zero-cost payment ledger mismatch'; END IF;
+ IF (SELECT count(*) FROM public.payments WHERE org_id::text LIKE '72930000-0000-4000-8000-%' AND amount=0 AND status='COMPLETED' AND provider='free') <> 10 THEN RAISE EXCEPTION 'zero-cost payment ledger mismatch'; END IF;
  IF EXISTS (SELECT 1 FROM public.payments WHERE org_id::text LIKE '72930000-0000-4000-8000-%' AND provider='free' AND amount<>0) THEN RAISE EXCEPTION 'unexpected nonzero free payment'; END IF;
  IF has_function_privilege('anon','public.subscription_plan_eligibility(uuid,uuid,text)','EXECUTE') OR has_function_privilege('authenticated','public.subscription_plan_decision(uuid,uuid,text)','EXECUTE') THEN RAISE EXCEPTION 'eligibility helper grants too broad'; END IF;
  IF has_function_privilege('anon','public.activate_subscription(uuid,uuid,text,text,numeric,text,text)','EXECUTE') THEN RAISE EXCEPTION 'anonymous role has activation access'; END IF;
