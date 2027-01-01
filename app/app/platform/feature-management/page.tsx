@@ -35,7 +35,7 @@ export default function FeatureManagementPage() {
  if(!isSuperAdmin) return <p>Super Admin access required.</p>;
  return <div className="space-y-4">
  <h1 className="text-2xl font-semibold">Feature Management</h1>
- <p className="text-sm text-muted-foreground">Manage AI Assistant, Farm Weather and new insurance applications. Existing insurance policies and applications remain accessible.</p>
+ <p className="text-sm text-muted-foreground">Manage AI Assistant, Farm Weather and new insurance applications. When insurance is restricted or disabled, its farmer navigation and search entries are hidden. Existing applications and policies remain accessible through their existing links; insurance administration is unaffected.</p>
  {error && <p role="alert" className="text-destructive">{error}</p>}
  <Button variant="outline" onClick={()=>void refresh()} disabled={loading||saving}>Refresh</Button>
  {loading ? <p>Loading features…</p> : rows.length===0 ? <p>No features registered yet.</p> : rows.map(row=><Card key={row.feature_key}><CardHeader><CardTitle className="text-base">{row.label}</CardTitle></CardHeader><CardContent className="flex flex-wrap items-center justify-between gap-2"><span>{row.availability}</span><Button variant="outline" disabled={saving} onClick={()=>{setSelected(row);setMode(row.availability);setReason('');}}>Change availability</Button></CardContent></Card>)}
