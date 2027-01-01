@@ -23,7 +23,7 @@ test('role guides do not route through old pages or anchor to old navigation',as
   const s=await src(p);assert.doesNotMatch(s,/useRouter|router\.(push|replace)|tour-nav-|href=|document.getElementById/);assert.match(s,/getOnboardingTour/);
  }
  const shell=await src('app/app/app-shell.tsx');
- assert.match(shell,/\{isPlatformAdmin && <GuidedTour \/>\}/);
+ assert.match(shell,/\{isPlatformAdmin && <GuidedTour groups=\{visibleGroups\} \/>\}/);
  assert.match(shell,/isFarmMember && !isPlatformAdmin[\s\S]*?<FarmerWelcome/);
  const partner=await src('components/app/partner-pending-guide.tsx'),driver=await src('components/driver/pending-tour.tsx');
  assert.match(partner,/pendingPartnerTour\(role,status\)/);
