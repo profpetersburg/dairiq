@@ -39,6 +39,7 @@ import { usePreferences } from '@/lib/preferences-context';
 import { SyncStatusBar } from '@/components/offline/sync-status-bar';
 import { InstallButton } from '@/components/offline/install-prompt';
 import { navGroups, isNavItemVisible } from '@/lib/app-nav';
+import { filterFeatureNavigation } from '@/lib/feature-navigation';
 import { cn } from '@/lib/utils';
 import { DriverJobRequestListener } from '@/components/driver/driver-job-request-listener';
 import { BuyerDeliveryCodeListener } from '@/components/app/buyer-delivery-code-listener';
@@ -85,6 +86,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const aiAvailable = useFeatureAvailability('ai_assistant', true);
+  const insuranceAvailable = useFeatureAvailability('insurance', true);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [platformMenuOpen, setPlatformMenuOpen] = useState(pathname.startsWith('/app/platform'));
@@ -174,7 +176,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const visibleGroups = useMemo(
     () =>
-      (isDriverOnlyAccount
+      filterFeatureNavigation(isDriverOnlyAccount
         ? navGroups.map((group) => ({
             ...group,
             items: group.items.filter((item) => item.href === '/app/driver' || item.href === '/app/settings'),
@@ -184,9 +186,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             const root=isSupplierOnlyAccount?'/app/supplier':'/app/vet';
             return (item.href===root||item.href.startsWith(root+'/')||item.href==='/app/settings')&&isNavItemVisible(item,access);
           })}))
-          : navGroups.map((group) => ({ ...group, items: group.items.filter((item) => isNavItemVisible(item, access)) }))
-      ).map(group => ({...group, items: group.items.filter(item => aiAvailable || item.href !== '/app/ai')})).filter((group) => group.items.length > 0),
-    [access, isDriverOnlyAccount, isSupplierOnlyAccount, isVeterinarianOnlyAccount, aiAvailable]
+          : navGroups.map((group) => ({ ...group, items: group.items.filter((item) => isNavItemVisible(item, access)) })),
+        { aiAvailable, insuranceAvailable }),
+    [access, isDriverOnlyAccount, isSupplierOnlyAccount, isVeterinarianOnlyAccount, aiAvailable, insuranceAvailable]
   );
 
   // A small, role-aware set of high-frequency destinations. Everything else
@@ -591,14 +593,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen bg-[hsl(var(--background))]">
       <a href="#main-content" className="sr-only z-[100] rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground focus:not-sr-only focus:fixed focus:left-4 focus:top-4">Skip to content</a>
-      {!isDriverOnlyAccount && !isSupplierOnlyAccount && !isVeterinarianOnlyAccount && <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />}
+      {!isDriverOnlyAccount && !isSupplierOnlyAccount && !isVeterinarianOnlyAccount && <CommandPalette groups={visibleGroups} open={paletteOpen} onOpenChange={setPaletteOpen} />}
       <Toaster richColors position="top-center" />
       <DriverJobRequestListener enabled={driverVerified} soundEnabled={notificationSoundEnabled} />
       {isFarmMember && <BuyerDeliveryCodeListener key={user.id} userId={user.id} notifications={deliveryNotifications.items} markRead={deliveryNotifications.markRead} />}
       <BuyerRefundActionListener enabled={isFarmMember && !isSupplier && !isDriver && !isPlatformAdmin} userId={user.id} />
       <SupplierOrderNotificationListener enabled={isSupplier} userId={user.id} soundEnabled={notificationSoundEnabled} />
       {isFarmMember && !isPlatformAdmin && !isSupplierOnlyAccount && !isVeterinarianOnlyAccount && <FarmerWelcome />}
-      {isPlatformAdmin && <GuidedTour />}
+      {isPlatformAdmin && <GuidedTour groups={visibleGroups} />}
 
       <aside className="fixed inset-y-0 left-0 hidden w-[17rem] flex-col border-r border-border/80 bg-card lg:flex">
         <div className="flex h-[4.5rem] items-center border-b border-border/80 px-6">

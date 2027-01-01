@@ -11,21 +11,20 @@ import {
   CommandItem,
   CommandList,
 } from '@/components/ui/command';
-import { navGroups, isNavItemVisible } from '@/lib/app-nav';
-import { useFarm } from '@/lib/farm-context';
+import type { NavGroup } from '@/lib/app-nav';
 import { usePreferences } from '@/lib/preferences-context';
 
 export function CommandPalette({
+  groups,
   open,
   onOpenChange,
 }: {
+  groups: NavGroup[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   const router = useRouter();
-  const { isAdmin, canAccessFinance, isPlatformAdmin, isSuperAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, isVeterinarian, farm, farms } = useFarm();
   const { t } = usePreferences();
-  const isFarmMember = farms.length > 0 || !!farm;
 
   const go = (href: string) => {
     onOpenChange(false);
@@ -37,10 +36,8 @@ export function CommandPalette({
       <CommandInput placeholder={t('shell.searchPages')} />
       <CommandList>
         <CommandEmpty>{t('shell.noResults')}</CommandEmpty>
-        {navGroups.map((group) => {
-          const items = group.items.filter((item) =>
-            isNavItemVisible(item, { isAdmin, canAccessFinance, isPlatformAdmin, isSuperAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, isDriver, isFarmMember, isVeterinarian })
-          );
+        {groups.map((group) => {
+          const items = group.items;
           if (items.length === 0) return null;
           return (
             <CommandGroup key={group.labelKey} heading={t(group.labelKey)}>

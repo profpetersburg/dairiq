@@ -23,8 +23,8 @@ test('only submitted pending driver sees the new tour; no generic shell or job t
   assert.equal(driverTourEligible('PENDING_VERIFICATION'),true);
   for(const status of [undefined,null,'REJECTED','VERIFIED','SUSPENDED','EXPIRED']) assert.equal(driverTourEligible(status),false);
   const shell=await source('app/app/app-shell.tsx'), page=await source('app/app/driver/page.tsx'), signup=await source('app/signup/page.tsx'), profile=await source('components/driver/profile-panel.tsx');
-  assert.ok(shell.indexOf('if (driverRedirect) return')<shell.indexOf('<GuidedTour />'));
-  assert.ok(shell.indexOf("if (isDriverOnlyAccount && pathname === '/app/driver')")<shell.indexOf('<GuidedTour />'));
+  assert.ok(shell.indexOf('if (driverRedirect) return')<shell.indexOf('<GuidedTour groups={visibleGroups} />'));
+  assert.ok(shell.indexOf("if (isDriverOnlyAccount && pathname === '/app/driver')")<shell.indexOf('<GuidedTour groups={visibleGroups} />'));
   assert.ok(page.indexOf('if(!driver)return')<page.indexOf('<DriverPendingTour'));
   assert.match(page,/\{verified&&<nav/);
   assert.match(profile,/\{verified&&<><section/);
