@@ -17,7 +17,7 @@ import {
 } from '@/components/ui/select';
 import { usePaymentProviders, providerEnabled, PAYMENT_METHODS_UNAVAILABLE, PAYMENT_PROVIDER_DISABLED } from '@/lib/use-payment-providers';
 import { supabase } from '@/lib/supabase';
-import { availableRenewalPlans, freeActivationError } from '@/lib/subscription-renewal';
+import { planHerdLimit, planHerdEligibility, planChangeNeedsSchedule, freeActivationError } from '@/lib/subscription-renewal';
 import { useAuth } from '@/lib/auth-context';
 import { FarmDetailsEditor } from '@/components/app/farm-details-editor';
 import { useFarm } from '@/lib/farm-context';
@@ -54,6 +54,14 @@ export default function SettingsPage() {
   const [error, setError] = useState('');
   const [subscription, setSubscription] = useState<any>(null);
   const [plans, setPlans] = useState<any[]>([]);
+  const [herdUsage, setHerdUsage] = useState<{orgId: string; count: number} | null>(null);
+  const subscriptionOrgId = organisation?.id || farm?.org_id;
+  const activeHerd = herdUsage?.orgId === subscriptionOrgId ? herdUsage?.count ?? null : null;
+  const eligiblePlan = (plan: any) => planHerdEligibility(plan, activeHerd);
+  const planAllowance = (plan: any) => {
+    const limit = planHerdLimit(plan);
+    return limit === null ? t('settings.eligibility.herdUnknown') : limit === -1 ? t('settings.eligibility.herdUnlimited') : t('settings.eligibility.herdLimit', {count:limit.toLocaleString()});
+  };
   const [selectedPlan, setSelectedPlan] = useState<string>('');
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('monthly');
   const [paymentMethod, setPaymentMethod] = useState<'mpesa' | 'card' | 'apple_pay'>('mpesa');
@@ -187,6 +195,9 @@ export default function SettingsPage() {
         setPayLoading(false);
         await fetchPaymentHistory();
       } else {
+        if (result.message?.includes('requires review')) {
+          setRecoveryChecking(true); setPayStatus('idle'); setPayMessage(result.message); setPayLoading(false); return;
+        }
         // Still pending — retry in 3 seconds
         paystackVerifyTimer.current = setTimeout(() => verifyPaystackPayment(reference, paymentId), 3000);
       }
@@ -240,21 +251,27 @@ export default function SettingsPage() {
 
   // Fetch subscription + plans
   useEffect(() => {
+    let cancelled = false;
     const fetchSubscription = async () => {
       if (isNonSubscriberAccount) return;
       const orgId = organisation?.id || farm?.org_id;
       if (!orgId) return;
-      const [subRes, plansRes] = await Promise.all([
+      const farmId = farm?.id || farms.find(f => f.org_id === orgId)?.id;
+      setHerdUsage(prev => prev?.orgId === orgId ? prev : null);
+      const [subRes, plansRes, usageRes] = await Promise.all([
         supabase.from('org_subscriptions').select('*, subscription_plans!org_subscriptions_plan_id_fkey(*)').eq('org_id', orgId).maybeSingle(),
         supabase.from('subscription_plans').select('*').eq('is_active', true).order('monthly_price', { ascending: true }),
+        farmId ? supabase.rpc('get_farm_subscription_usage', { p_farm_id: farmId }) : Promise.resolve({data:null,error:null}),
       ]);
-      if (subRes.data) setSubscription(subRes.data);
-      if (plansRes.data) {
-        setPlans(availableRenewalPlans(plansRes.data, subRes.data, subscriptionAccessRestricted));
-      }
+      if (cancelled) return;
+      if (!subRes.error) setSubscription(subRes.data || {status:'NONE'});
+      setPlans(plansRes.error ? [] : plansRes.data || []);
+      const count = usageRes.data?.active_animals;
+      setHerdUsage(!usageRes.error && typeof count === 'number' && Number.isSafeInteger(count) && count >= 0 ? {orgId, count} : null);
       await fetchPaymentHistory();
     };
     fetchSubscription();
+    return () => { cancelled = true; };
   }, [farms, farm, organisation, fetchPaymentHistory, isNonSubscriberAccount, subscriptionAccessRestricted]);
 
   // If a scheduled change has reached renewal, preselect that tier for the next confirmed payment.
@@ -297,6 +314,8 @@ export default function SettingsPage() {
         }
         await refreshFarms();
         await fetchPaymentHistory();
+      } else if (payment.failure_reason?.startsWith('RECONCILIATION_REQUIRED:')) {
+        setRecoveryChecking(true); setPayStatus('idle'); setPayMessage(t('settings.eligibility.reconciliation')); setPayLoading(false); return;
       } else if (payment.status === 'FAILED' || payment.status === 'CANCELLED') {
         setPayStatus('failed');
         setPayError(payment.failure_reason || t('settings.err.paymentNotCompleted'));
@@ -354,7 +373,7 @@ export default function SettingsPage() {
 
   const applyPreviousPaymentResult = async (result: { status?: string; message?: string }, orgId: string) => {
     if (result.status === 'PREVIOUS_PAYMENT_CHECKING') {
-      setRecoveryChecking(true); setPayStatus('idle'); setPayError(''); setPayMessage('We’re checking your previous payment');
+      setRecoveryChecking(true); setPayStatus('idle'); setPayError(''); setPayMessage(result.message || 'We’re checking your previous payment');
       return true;
     }
     if (result.status === 'COMPLETED') {
@@ -386,7 +405,7 @@ export default function SettingsPage() {
       if (response.ok && result.status === 'READY') {
         setRecoveryChecking(false); setPayStatus('idle'); setPayError(''); setActivePaymentId(null); setPaystackCheckoutUrl(null);
         if (paystackVerifyTimer.current) clearTimeout(paystackVerifyTimer.current);
-        setPayMessage('Your previous payment did not complete. You can now retry with M-Pesa.');
+        setPayMessage('Your previous payment did not complete. You can now retry with your preferred enabled payment method.');
         await fetchPaymentHistory();
       } else {
         setRecoveryChecking(true); setPayMessage('We’re checking your previous payment');
@@ -397,7 +416,7 @@ export default function SettingsPage() {
   };
   const previousPaymentNotice = (recoveryChecking || (!paystackEnabled && payStatus==='pending' && paymentMethod!=='mpesa')) && (
     <div role="status" className="rounded-lg border border-border bg-muted/50 p-3 space-y-2">
-      <p className="text-sm font-medium">We’re checking your previous payment</p>
+      <p className="text-sm font-medium">{payMessage || 'We’re checking your previous payment'}</p>
       <p className="text-xs text-muted-foreground">Please wait for confirmation before starting another payment.</p>
       <Button variant="outline" size="sm" disabled={payLoading} onClick={() => void checkPreviousPayment()}>{payLoading && <Loader2 className="mr-1 h-4 w-4 animate-spin"/>}Check status</Button>
     </div>
@@ -408,7 +427,10 @@ export default function SettingsPage() {
     const orgId = organisation?.id || farm?.org_id || farms.find((f) => f.org_id)?.org_id;
     if (!orgId) return;
     const plan = plans.find((p) => p.id === selectedPlan);
-    if (!plan) return;
+    if (!plan || !eligiblePlan(plan)) {
+      setPayError(t('settings.eligibility.requireEligible'));
+      return;
+    }
 
     setPayLoading(true);
     setPayError('');
@@ -416,7 +438,14 @@ export default function SettingsPage() {
     setPayStatus('idle');
     setPaystackCheckoutUrl(null);
 
-    const amount = billingCycle === 'annual' ? plan.annual_price : plan.monthly_price;
+    const amount = Number(billingCycle === 'annual' ? plan.annual_price : plan.monthly_price);
+    try {
+      const { data: decision, error: decisionError } = await supabase.rpc('subscription_plan_eligibility', { p_org_id: orgId, p_plan_id: selectedPlan, p_billing_cycle: billingCycle });
+      if (decisionError || decision?.eligible !== true || decision.action !== 'activate') {
+        setPayError(decisionError?.message || decision?.error || 'Schedule this downgrade for the end of your paid period.');
+        setPayLoading(false); setPayStatus('failed'); return;
+      }
+    } catch { setPayError('Could not verify plan eligibility. Please try again.'); setPayLoading(false); setPayStatus('failed'); return; }
 
     if (amount === 0) {
       // Free renewals never enter a payment-provider checkout.
@@ -433,6 +462,9 @@ export default function SettingsPage() {
         const activationError = freeActivationError(data, error, t('settings.err.freeActivationFailed'));
         if (activationError) {
           setPayError(activationError);
+          if (activationError.includes('previous payment is unresolved')) {
+            setRecoveryChecking(true); setPayMessage(activationError);
+          }
           setPayStatus('failed');
           return;
         }
@@ -981,10 +1013,10 @@ export default function SettingsPage() {
                     </p>
                     {(() => {
                       const pending = plans.find((p) => p.id === subscription.pending_plan_id);
-                      const limit = Number(pending?.entitlements?.max_animals?.limit);
-                      return Number.isFinite(limit) && limit >= 0 ? (
+                      const limit = planHerdLimit(pending);
+                      return limit !== null && limit >= 0 ? (
                         <p className="mt-1 text-xs text-muted-foreground">
-                          New herd allowance: {limit.toLocaleString()} animals. Existing records will be retained if your herd is larger.
+                          New herd allowance: {limit.toLocaleString()} animals. Your herd must still qualify when the plan activates.
                         </p>
                       ) : null;
                     })()}
@@ -1006,33 +1038,35 @@ export default function SettingsPage() {
               )}
 
 
-              {subscription.status === 'ACTIVE' && !subscriptionAccessRestricted && (
+              {['ACTIVE','CANCELLED'].includes(subscription.status) && !subscriptionAccessRestricted && (
                 <div className="space-y-3 rounded-lg border border-border p-3">
                   <div>
-                    <p className="text-sm font-semibold">Change subscription tier</p>
+                    <p className="text-sm font-semibold">{t('settings.eligibility.renewChange')}</p>
+                    <p className="text-xs text-muted-foreground">{activeHerd === null ? t('settings.eligibility.herdChecking') : t('settings.eligibility.herdCount', {count:activeHerd.toLocaleString()})}</p>
                     <p className="text-xs text-muted-foreground">Upgrades start after payment confirmation. Downgrades are scheduled for your next renewal.</p>
                   </div>
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                    {plans.filter((plan) => plan.id !== subscription.plan_id).map((plan) => (
-                      <button key={plan.id} type="button" onClick={() => { setSelectedPlan(plan.id); setPlanChangeError(''); setPlanChangeMessage(''); }}
-                        className={cn('rounded-lg border p-3 text-left transition-colors', selectedPlan === plan.id ? 'border-primary bg-primary/5' : 'border-border hover:bg-muted/50')}>
+                    {plans.map((plan) => (
+                      <button key={plan.id} type="button" disabled={!eligiblePlan(plan)} onClick={() => { setSelectedPlan(plan.id); setPlanChangeError(''); setPlanChangeMessage(''); }}
+                        className={cn('rounded-lg border p-3 text-left transition-colors disabled:opacity-50 disabled:cursor-not-allowed', selectedPlan === plan.id ? 'border-primary bg-primary/5' : 'border-border hover:bg-muted/50')}>
                         <p className="text-sm font-medium">{plan.name}</p>
                         <p className="mt-1 text-sm font-semibold">{plan.currency} {Number(plan.monthly_price).toLocaleString()}/mo</p>
                         <p className="text-xs text-muted-foreground">{Number(plan.annual_price).toLocaleString()} / year</p>
                         <p className="mt-1 text-xs text-muted-foreground">
-                          {plan.entitlements?.max_animals?.limit === -1 ? 'Unlimited herd' : `Up to ${Number(plan.entitlements?.max_animals?.limit || 0).toLocaleString()} animals`}
+                          {planAllowance(plan)}{plan.id === subscription.plan_id ? ' · Current plan' : ''}
+                          {!eligiblePlan(plan) && activeHerd !== null && <span className="block text-destructive">{t('settings.eligibility.herdIneligible')}</span>}
                         </p>
                       </button>
                     ))}
                   </div>
-                  {selectedPlan && plans.some((p) => p.id === selectedPlan) && (
+                  {selectedPlan && plans.some((p) => p.id === selectedPlan && eligiblePlan(p)) && (
                     <>
                       <div className="flex flex-wrap items-center gap-2">
                         <Label>Billing cycle</Label>
                         <Button size="sm" variant={billingCycle === 'monthly' ? 'default' : 'outline'} onClick={() => setBillingCycle('monthly')}>Monthly</Button>
                         <Button size="sm" variant={billingCycle === 'annual' ? 'default' : 'outline'} onClick={() => setBillingCycle('annual')}>Annual</Button>
                       </div>
-                      {paidPlanSelected && <div className="space-y-2">
+                      {paidPlanSelected && !planChangeNeedsSchedule(paymentPlan, subscription.subscription_plans, subscription, billingCycle) && <div className="space-y-2">
                         <Label>Payment method for paid plan changes</Label>
                         <div className="flex flex-wrap gap-2">
                           {mpesaEnabled && <Button size="sm" disabled={payLoading || payStatus === 'pending'} variant={paymentMethod === 'mpesa' ? 'default' : 'outline'} onClick={() => setPaymentMethod('mpesa')}><Smartphone className="mr-1 h-4 w-4"/>M-Pesa</Button>}
@@ -1041,34 +1075,20 @@ export default function SettingsPage() {
                         {mpesaEnabled && paymentMethod === 'mpesa' && <><Label htmlFor="upgrade-payment-phone">M-Pesa phone</Label><Input id="upgrade-payment-phone" value={phone} onChange={e => setPhone(e.target.value)} placeholder="0712345678"/></>}
                         {!paymentProviders && <p role="status" className="text-sm text-muted-foreground">{providersLoading ? 'Loading payment methods…' : PAYMENT_METHODS_UNAVAILABLE}</p>}
                       </div>}
-                      <Button className="w-full" disabled={planChangeLoading || payLoading || payStatus === 'pending' || recoveryChecking} onClick={async () => {
+                      <Button className="w-full" disabled={planChangeLoading || payLoading || payStatus === 'pending' || recoveryChecking || !eligiblePlan(paymentPlan)} onClick={async () => {
                         const orgId = organisation?.id || farm?.org_id || farms.find((f) => f.org_id)?.org_id;
                         const target = plans.find((p) => p.id === selectedPlan);
                         const current = subscription.subscription_plans;
                         if (!orgId || !target || !current) return;
-                        const targetMonthlyEquivalent = Number(billingCycle === 'annual' ? target.annual_price / 12 : target.monthly_price);
-                        const currentMonthlyEquivalent = Number(subscription.billing_cycle === 'annual' ? current.annual_price / 12 : current.monthly_price);
-                        const targetLimit = Number(target.entitlements?.max_animals?.limit ?? -1);
-                        const currentLimit = Number(current.entitlements?.max_animals?.limit ?? -1);
-                        const lowerCapacity = currentLimit === -1 ? targetLimit !== -1 : targetLimit !== -1 && targetLimit < currentLimit;
-                        const sameCapacity = targetLimit === currentLimit;
-                        const isDowngrade = lowerCapacity || (sameCapacity && targetMonthlyEquivalent < currentMonthlyEquivalent);
+                        if (!eligiblePlan(target)) return;
+                        const isDowngrade = planChangeNeedsSchedule(target, current, subscription, billingCycle);
                         setPlanChangeError(''); setPlanChangeMessage('');
-                        const pendingChangeDueAt = subscription.paid_through_at || subscription.renews_at;
-                        const pendingChangeDue = subscription.pending_plan_id === selectedPlan && !!pendingChangeDueAt && new Date(pendingChangeDueAt).getTime() <= Date.now();
-                        if (isDowngrade && !pendingChangeDue) {
+                        if (isDowngrade) {
                           setPlanChangeLoading(true);
                           const { data, error } = await supabase.rpc('schedule_plan_change', { p_org_id: orgId, p_plan_id: selectedPlan, p_billing_cycle: billingCycle });
                           if (error || data?.success === false) setPlanChangeError(error?.message || data?.error || 'Could not schedule the downgrade.');
                           else {
-                            const farmId = farm?.id || farms.find((f) => f.org_id)?.id;
-                            const { data: usage } = farmId
-                              ? await supabase.rpc('get_farm_subscription_usage', { p_farm_id: farmId })
-                              : { data: null };
-                            const herdWarning = targetLimit !== -1 && Number(usage?.active_animals || 0) > targetLimit
-                              ? ` Your current active herd is ${Number(usage.active_animals).toLocaleString()}, above the new allowance of ${targetLimit.toLocaleString()}. Existing records will be kept, but adding or reactivating animals will be blocked until the herd is within the new limit.`
-                              : '';
-                            setPlanChangeMessage((data?.message || 'Your downgrade is scheduled for the next renewal.') + herdWarning);
+                            setPlanChangeMessage(data?.message || 'Your downgrade is scheduled for the next renewal. Eligibility will be checked again then.');
                             const { data: refreshed } = await supabase.from('org_subscriptions').select('*, subscription_plans!org_subscriptions_plan_id_fkey(*)').eq('org_id', orgId).maybeSingle();
                             if (refreshed) setSubscription(refreshed);
                           }
@@ -1081,16 +1101,8 @@ export default function SettingsPage() {
                         {(() => {
                           const target = plans.find((p) => p.id === selectedPlan);
                           if (!target) return 'Continue';
-                          const targetMonthlyEquivalent = Number(billingCycle === 'annual' ? target.annual_price / 12 : target.monthly_price);
-                          const currentMonthlyEquivalent = Number(subscription.billing_cycle === 'annual' ? (subscription.subscription_plans?.annual_price || 0) / 12 : subscription.subscription_plans?.monthly_price || 0);
-                          const targetLimit = Number(target.entitlements?.max_animals?.limit ?? -1);
-                          const currentLimit = Number(subscription.subscription_plans?.entitlements?.max_animals?.limit ?? -1);
-                          const lowerCapacity = currentLimit === -1 ? targetLimit !== -1 : targetLimit !== -1 && targetLimit < currentLimit;
-                          const sameCapacity = targetLimit === currentLimit;
-                          const lower = lowerCapacity || (sameCapacity && targetMonthlyEquivalent < currentMonthlyEquivalent);
-                          const dueAt = subscription.paid_through_at || subscription.renews_at;
-                          const due = subscription.pending_plan_id === selectedPlan && !!dueAt && new Date(dueAt).getTime() <= Date.now();
-                          return due ? 'Pay and activate scheduled plan' : lower ? 'Schedule downgrade' : 'Upgrade and pay';
+                          if (target.id === subscription.plan_id) return t('settings.eligibility.renewNow');
+                          return planChangeNeedsSchedule(target, subscription.subscription_plans, subscription, billingCycle) ? t('settings.eligibility.scheduleDowngrade') : Number(billingCycle === 'annual' ? target.annual_price : target.monthly_price) === 0 ? t('settings.eligibility.activateFree') : t('settings.eligibility.upgradePay');
                         })()}
                       </Button>
                     </>
@@ -1141,9 +1153,9 @@ export default function SettingsPage() {
                         setCancelError('');
                         setCancelMessage('');
                         try {
-                          const { error } = await supabase.rpc('cancel_subscription', { p_org_id: orgId });
-                          if (error) {
-                            setCancelError(error.message);
+                          const { data, error } = await supabase.rpc('cancel_subscription', { p_org_id: orgId });
+                          if (error || data?.success !== true) {
+                            setCancelError(error?.message || data?.error || t('settings.err.cancelFailed'));
                           } else {
                             setCancelConfirmOpen(false);
                             setCancelMessage(t('settings.err.cancelSuccess'));
@@ -1172,22 +1184,26 @@ export default function SettingsPage() {
                 </div>
               )}
 
-              {(subscriptionAccessRestricted || subscription.status === 'TRIAL' || subscription.status === 'EXPIRED' || subscription.status === 'CANCELLED') && (
+              {(subscriptionAccessRestricted || subscription.status === 'TRIAL' || subscription.status === 'EXPIRED' || subscription.status === 'NONE') && (
                 <div className="space-y-3">
                   <div className="space-y-2">
                     <Label>{t('settings.sub.choosePlan')}</Label>
+                    <p className="text-xs text-muted-foreground">{activeHerd === null ? t('settings.eligibility.herdChecking') : t('settings.eligibility.herdChoose', {count:activeHerd.toLocaleString()})}</p>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                       {plans.map((plan) => (
                         <button
                           key={plan.id}
+                          disabled={!eligiblePlan(plan)}
                           onClick={() => setSelectedPlan(plan.id)}
                           className={cn(
-                            'rounded-lg border p-3 text-left transition-colors',
+                            'rounded-lg border p-3 text-left transition-colors disabled:opacity-50 disabled:cursor-not-allowed',
                             selectedPlan === plan.id ? 'border-primary bg-primary/5' : 'border-border hover:bg-muted/50',
                           )}
                         >
                           <p className="font-medium text-sm">{plan.name}</p>
                           <p className="text-xs text-muted-foreground mt-0.5">{plan.description}</p>
+                          <p className="text-xs text-muted-foreground">{planAllowance(plan)}</p>
+                          {!eligiblePlan(plan) && activeHerd !== null && <p className="text-xs text-destructive">{t('settings.eligibility.herdIneligible')}</p>}
                           <p className="text-sm font-medium mt-1">
                             {plan.currency} {plan.monthly_price.toLocaleString()}{t('settings.sub.perMo')}
                           </p>
@@ -1199,7 +1215,7 @@ export default function SettingsPage() {
                     </div>
                   </div>
 
-                  {selectedPlan && (
+                  {selectedPlan && eligiblePlan(paymentPlan) && (
                     <>
                       <div className="space-y-2">
                         <Label>{t('settings.sub.billingCycle')}</Label>
@@ -1340,7 +1356,7 @@ export default function SettingsPage() {
                       {payStatus === 'idle' && payError && <p className="text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2">{payError}</p>}
                       {payStatus === 'idle' && payMessage && <p className="text-sm text-success bg-success/10 rounded-lg px-3 py-2">{payMessage}</p>}
 
-                      <Button onClick={handlePayment} disabled={payLoading || payStatus === 'pending' || recoveryChecking || (!selectedPlan) || (paidPlanSelected && !selectedProviderEnabled)} className="w-full">
+                      <Button onClick={handlePayment} disabled={payLoading || payStatus === 'pending' || recoveryChecking || (!selectedPlan) || !eligiblePlan(paymentPlan) || (paidPlanSelected && !selectedProviderEnabled)} className="w-full">
                         {payLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : (
                           (() => {
                             const plan = plans.find((p) => p.id === selectedPlan);

@@ -114,6 +114,17 @@ Deno.serve(async (req: Request) => {
     if (checkOnly || recovery.status !== "READY") return new Response(JSON.stringify(recovery), {
       status: recovery.status === "PREVIOUS_PAYMENT_CHECKING" ? 409 : 200, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
+    // The caller's role and organisation-wide active herd must qualify before starting provider checkout.
+    if (!['monthly','annual'].includes(String(billingCycle))) {
+      return new Response(JSON.stringify({error:'Select a valid billing cycle.'}), {status:400,headers:{...corsHeaders,'Content-Type':'application/json'}});
+    }
+    const {data:eligibility,error:eligibilityError}=await userClient.rpc('subscription_plan_eligibility', {
+      p_org_id:orgId,p_plan_id:planId,p_billing_cycle:billingCycle,
+    });
+    if (eligibilityError || eligibility?.eligible !== true || eligibility?.action !== 'activate') {
+      return new Response(JSON.stringify({error:eligibilityError ? 'Could not verify plan eligibility. Please retry.' : eligibility?.error || 'Schedule this downgrade for the end of your paid period.'}), {status:eligibilityError?503:409,headers:{...corsHeaders,'Content-Type':'application/json'}});
+    }
+
     const providerBlock = await collectionProviderBlock(supabase, "mpesa");
     if (providerBlock) return new Response(JSON.stringify(providerBlock.body), {
       status: providerBlock.status, headers: { ...corsHeaders, "Content-Type": "application/json" },
