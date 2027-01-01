@@ -9,9 +9,10 @@ import { usePreferences } from '@/lib/preferences-context';
 import type { SubscriptionStatus } from '@/lib/farm-context';
 
 export function SubscriptionRestrictionScreen({
-  subscription,
+  subscription, partnerLinks,
 }: {
   subscription: SubscriptionStatus;
+  partnerLinks?: {supplier:boolean;driver:boolean;vet:boolean};
 }) {
   const { t } = usePreferences();
 
@@ -65,10 +66,13 @@ export function SubscriptionRestrictionScreen({
               <Link href="/app/settings#subscription">
                 <Button className="w-full" size="lg">
                   <CreditCard className="mr-2 h-4 w-4" aria-hidden />
-                  {t('sub.restriction.renew')}
+                  {t('settings.eligibility.chooseEligible')}
                   <ArrowRight className="ml-2 h-4 w-4" aria-hidden />
                 </Button>
               </Link>
+              {partnerLinks?.supplier && <Link href="/app/supplier"><Button variant="outline" className="w-full">{t('settings.eligibility.supplierWorkspace')}</Button></Link>}
+              {partnerLinks?.driver && <Link href="/app/driver"><Button variant="outline" className="w-full">{t('settings.eligibility.driverWorkspace')}</Button></Link>}
+              {partnerLinks?.vet && <Link href="/app/vet"><Button variant="outline" className="w-full">{t('settings.eligibility.vetWorkspace')}</Button></Link>}
             </div>
           </CardContent>
         </Card>
