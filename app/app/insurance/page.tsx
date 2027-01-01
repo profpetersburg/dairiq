@@ -35,7 +35,7 @@ type PartnerDisclosureAcknowledgement = { version: string; acceptedAt: string; u
 export default function InsurancePage() {
   const { t } = usePreferences();
   const { farm } = useFarm();
-  const newApplicationsAvailable = useFeatureAvailability('insurance');
+  const newApplicationsAvailable = useFeatureAvailability('insurance', true);
   const [view, setView] = useState<View>('list');
   const [applications, setApplications] = useState<InsuranceApplication[]>([]);
   const [loading, setLoading] = useState(true);
