@@ -19,13 +19,14 @@ test('fallback is tied to exact outstanding payment, scope, plan and cycle; no l
 test('settings uses direct hosted navigation and exposes the same existing checkout action next to amount on both paths',()=>{
  const s=readFileSync(new URL('../../app/app/settings/page.tsx',import.meta.url),'utf8');
  const component=readFileSync(new URL('../../components/account/subscription-payment-options.tsx',import.meta.url),'utf8');
+ assert.match(s,/if \(window\.self === window\.top\)/);
  assert.match(s,/window\.location\.assign\(checkoutUrl\)/);
  assert.doesNotMatch(s,/window\.open\(/);
  assert.match(s,/setPendingCheckout\(\{url:checkoutUrl,scope:recoveryScope,paymentId:result\.paymentId,planId:selectedPlan,billingCycle\}\)/);
  assert.equal((s.match(/checkoutUrl=\{checkoutLink\}/g)||[]).length,2);
  assert.equal((s.match(/\{!checkoutLink && <Button/g)||[]).length,2);
  assert.match(s,/disabled=\{paymentControlsLocked \|\| !eligiblePlan\(plan\)\}/);
- assert.match(component,/<a href=\{checkoutUrl\} target="_self"/);
+ assert.match(component,/<a href=\{checkoutUrl\} target="_top"/);
  assert.ok(component.indexOf("settings.sub.amountDue")<component.indexOf('<a href={checkoutUrl}'));
  assert.doesNotMatch(s,/href=\{paystackCheckoutUrl\}/);
 });
