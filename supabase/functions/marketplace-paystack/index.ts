@@ -85,7 +85,7 @@ Deno.serve(async (req: Request) => {
 
     // Verification must continue after a provider is disabled. Only new starts
     // are gated, including bank splits and the hosted M-Pesa withdrawal pilot.
-    if (action === "initialize" || action === "resume") {
+    if (action === "initialize") {
       const providerBlock = await collectionProviderBlock(admin, "paystack");
       if (providerBlock) return json(providerBlock.body, providerBlock.status);
     }
@@ -94,6 +94,8 @@ Deno.serve(async (req: Request) => {
     // Resume is strictly read/reconcile-only. It never calls transaction/initialize,
     // creates a payment row, or reserves a new split ledger.
     if (action === "resume") {
+      const providerBlock = await collectionProviderBlock(admin, "paystack");
+      if (providerBlock) return json(providerBlock.body, providerBlock.status);
       if (split) {
         const result = await verifySplitPayment(admin, split);
         if (result.status === "PAID" || result.status === "FAILED") return json(result);
