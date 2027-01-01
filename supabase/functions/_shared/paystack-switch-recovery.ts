@@ -94,10 +94,13 @@ export async function recoverSubscriptionSwitch(admin: SupabaseClient, orgId: st
   const {data:settings,error:settingsError}=await admin.from("platform_payment_provider_settings").select("paystack_enabled,updated_at").eq("id",true).single();
   if (settingsError || !settings) return checking();
   const {data:attempts,error}=await admin.from("payments")
-    .select("id,org_id,plan_id,billing_cycle,user_id,amount,currency,status,paystack_reference,failure_reason,updated_at")
-    .eq("org_id",orgId).eq("provider","paystack").in("status",["PENDING","PROCESSING","FAILED"]).order("created_at",{ascending:false});
+    .select("id,org_id,plan_id,billing_cycle,user_id,amount,currency,status,provider,paystack_reference,failure_reason,updated_at")
+    .eq("org_id",orgId).in("status",["PENDING","PROCESSING","FAILED"]).order("created_at",{ascending:false});
   if (error || !attempts) return checking();
+  const nonPaystackHold = attempts.find(attempt => attempt.provider !== "paystack" && unsettled.includes(attempt.status) && String(attempt.failure_reason || "").startsWith("RECONCILIATION_REQUIRED:"));
+  if (nonPaystackHold) return {...checking(nonPaystackHold.id),message:"A payment needs reconciliation. Do not pay again; contact support."};
   for (const attempt of attempts) {
+    if (attempt.provider !== "paystack" && !attempt.paystack_reference) continue;
     if (!unsettled.includes(attempt.status) && !(!settings.paystack_enabled && isTerminal(attempt.failure_reason) && Date.parse(attempt.updated_at)>=Date.parse(settings.updated_at))) continue;
     const result=await reconcileSubscriptionAttempt(admin,attempt,secret,verify);
     if(result.status!=="READY")return result;
