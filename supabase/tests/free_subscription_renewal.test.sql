@@ -124,6 +124,8 @@ BEGIN
  SELECT paid_through_at INTO before_end FROM public.org_subscriptions WHERE org_id='72930000-0000-4000-8000-000000000008';
  r:=public.activate_paystack_subscription('72930000-0000-4000-8000-000000000008','72920000-0000-4000-8000-000000000002','monthly','72950000-0000-4000-8000-000000000001','fixture-plan-eligible');
  IF r->'already_processed' IS DISTINCT FROM 'true'::jsonb OR (SELECT paid_through_at FROM public.org_subscriptions WHERE org_id='72930000-0000-4000-8000-000000000008') IS DISTINCT FROM before_end THEN RAISE EXCEPTION 'duplicate payment changed entitlement'; END IF;
+ UPDATE public.payments SET status='FAILED',failure_reason='PAYSTACK_CONFIRMED_TERMINAL: abandoned' WHERE id='72950000-0000-4000-8000-000000000002';
+ UPDATE public.platform_payment_provider_settings SET paystack_enabled=false,mpesa_enabled=true WHERE id;
  r:=public.activate_paystack_subscription('72930000-0000-4000-8000-000000000009','72920000-0000-4000-8000-000000000004','monthly','72950000-0000-4000-8000-000000000002','fixture-plan-ineligible');
  IF r->'reconciliation_required' IS DISTINCT FROM 'true'::jsonb OR (SELECT status FROM public.payments WHERE id='72950000-0000-4000-8000-000000000002') IS DISTINCT FROM 'PROCESSING' THEN RAISE EXCEPTION 'late ineligible payment not held: %',r; END IF;
  IF (SELECT status FROM public.org_subscriptions WHERE org_id='72930000-0000-4000-8000-000000000009') IS DISTINCT FROM 'EXPIRED' THEN RAISE EXCEPTION 'late ineligible plan activated'; END IF;
