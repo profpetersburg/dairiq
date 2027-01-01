@@ -24,6 +24,7 @@ function json(body: unknown, status = 200) {
 const CHANNELS: Record<string, string[]> = {
   card: ["card"],
   apple_pay: ["apple_pay"],
+  livestock: ["card", "mobile_money"],
 };
 
 Deno.serve(async (req: Request) => {
@@ -59,11 +60,17 @@ Deno.serve(async (req: Request) => {
 
     const { data: order } = await admin
       .from("marketplace_orders")
-      .select("id, order_number, buyer_user_id, total_amount, balance_due_amount, wallet_applied_amount, currency, status, supplier_id, fulfilment_method, delivery_fee, selected_driver_id")
+      .select("id, order_number, buyer_user_id, total_amount, balance_due_amount, wallet_applied_amount, currency, status, supplier_id, fulfilment_method, delivery_fee, selected_driver_id, livestock_reserved_until, livestock_arrival_at, livestock_inspected_at")
       .eq("id", orderId)
       .maybeSingle();
     if (!order) return json({ error: "Order not found" }, 404);
     if (order.buyer_user_id !== user.id) return json({ error: "This order does not belong to you" }, 403);
+
+    if (action === "initialize" && order.livestock_reserved_until && (
+      !order.livestock_arrival_at || !order.livestock_inspected_at ||
+      Date.parse(order.livestock_reserved_until) <= Date.now() || order.status !== "PENDING_PAYMENT"
+    )) return json({ error: "Confirm inspection at the supplier before paying, and check the reservation expiry." }, 409);
+    const selectedChannel = order.livestock_reserved_until ? "livestock" : channel;
 
     // Verification must continue after a provider is disabled. Only new starts
     // are gated, including bank splits and the hosted M-Pesa withdrawal pilot.
@@ -80,12 +87,12 @@ Deno.serve(async (req: Request) => {
     }
     if (action === "initialize" && (split?.route==="MPESA_TRANSFER" || (!split&&eligibleForSplit(order)&&await mpesaRouteSelected(admin,order.supplier_id)))) {
       if(order.status!=="PENDING_PAYMENT")return json({error:"Order is not awaiting payment."},409);
-      const result=await initializeMpesaCheckout(admin,order,user,channel);
+      const result=await initializeMpesaCheckout(admin,order,user,selectedChannel);
       return json(result,result.statusCode??200);
     }
     if (action === "initialize" && (split || (eligibleForSplit(order) && await splitEnabled(admin) && await supplierSplitSelected(admin,order.supplier_id)))) {
       if (order.status !== "PENDING_PAYMENT") return json({ error: "Order is not awaiting payment." }, 409);
-      const result = await initializeSplit(admin, order, user, channel);
+      const result = await initializeSplit(admin, order, user, selectedChannel);
       return json(result, result.statusCode ?? 200);
     }
     if (!paystackSecret) return json({ error: "Card payments are not configured yet." }, 503);
@@ -144,8 +151,8 @@ Deno.serve(async (req: Request) => {
 
     // Only restrict channels when a specific one is requested. For "all" or
     // unspecified, omit the field so Paystack shows every available method.
-    if (channel && CHANNELS[channel]) {
-      initBody.channels = CHANNELS[channel];
+    if (selectedChannel && CHANNELS[selectedChannel]) {
+      initBody.channels = CHANNELS[selectedChannel];
     }
 
     const initRes = await fetch("https://api.paystack.co/transaction/initialize", {
