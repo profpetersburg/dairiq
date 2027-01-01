@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.58.0";
+import { recoverSubscriptionSwitch } from "../_shared/paystack-switch-recovery.ts";
 import { collectionProviderBlock } from "../_shared/payment-provider-controls.ts";
 
 const corsHeaders = {
@@ -64,6 +65,17 @@ Deno.serve(async (req: Request) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
 
+    // The caller's role and organisation-wide active herd must qualify before starting provider checkout.
+    if (!['monthly','annual'].includes(String(billingCycle))) {
+      return new Response(JSON.stringify({error:'Select a valid billing cycle.'}), {status:400,headers:{...corsHeaders,'Content-Type':'application/json'}});
+    }
+    const {data:eligibility,error:eligibilityError}=await userClient.rpc('subscription_plan_eligibility', {
+      p_org_id:orgId,p_plan_id:planId,p_billing_cycle:billingCycle,
+    });
+    if (eligibilityError || eligibility?.eligible !== true || eligibility?.action !== 'activate') {
+      return new Response(JSON.stringify({error:eligibilityError ? 'Could not verify plan eligibility. Please retry.' : eligibility?.error || 'Schedule this downgrade for the end of your paid period.'}), {status:eligibilityError?503:409,headers:{...corsHeaders,'Content-Type':'application/json'}});
+    }
+
     const providerBlock = await collectionProviderBlock(supabase, "paystack");
     if (providerBlock) return new Response(JSON.stringify(providerBlock.body), {
       status: providerBlock.status, headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -93,6 +105,13 @@ Deno.serve(async (req: Request) => {
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
     }
+
+    // Reconcile an open previous attempt rather than creating a second charge.
+    const recovery = await recoverSubscriptionSwitch(supabase, orgId, Deno.env.get("PAYSTACK_SECRET_KEY"));
+    if (recovery.status !== "READY") return new Response(JSON.stringify(recovery), {
+      status: recovery.status === "PREVIOUS_PAYMENT_CHECKING" ? 409 : 200,
+      headers: {...corsHeaders,"Content-Type":"application/json"},
+    });
 
     const paymentId = crypto.randomUUID();
     const reference = `dairiq_${paymentId}_${Date.now()}`;

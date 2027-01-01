@@ -13,7 +13,7 @@ DECLARE
 BEGIN
  INSERT INTO auth.users(id,email) VALUES(buyer,buyer||'@example.invalid'),(seller,seller||'@example.invalid');
  INSERT INTO public.organisations(id,name,owner_user_id) VALUES(org,'QA switch farm',buyer);
- INSERT INTO public.subscription_plans(id,name,monthly_price,annual_price,currency) VALUES(plan,'QA switch plan '||plan,100,1200,'KES');
+ INSERT INTO public.subscription_plans(id,name,monthly_price,annual_price,currency,entitlements) VALUES(plan,'QA switch plan '||plan,100,1200,'KES','{"max_animals":{"enabled":true,"limit":50}}');
  INSERT INTO public.suppliers(id,user_id,legal_name,physical_address,status) VALUES(seller,seller,'QA switch seller','Synthetic address','APPROVED');
  PERFORM set_config('request.jwt.claim.sub',buyer::text,true);
  INSERT INTO public.marketplace_orders(id,order_number,buyer_user_id,supplier_id,fulfilment_method,status,currency,subtotal,total_amount,commission_amount,supplier_payable,wallet_applied_amount,balance_due_amount)
