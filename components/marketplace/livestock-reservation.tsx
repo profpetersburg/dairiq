@@ -37,12 +37,12 @@ export function LivestockBuyerPanel({ order, payments, refresh }: { order: Marke
   const inFlight = payments.some(payment => ['PENDING','PROCESSING','SUCCEEDED'].includes(payment.status));
   const canPay = Boolean(order.livestock_arrival_at && order.livestock_inspected_at) && !expired(order) && providerEnabled(settings,'paystack') && !inFlight && !checking;
 
-  const request = useCallback(async (action: 'initialize' | 'verify') => {
+  const request = useCallback(async (action: 'initialize' | 'verify' | 'resume') => {
     if (active.current) return;
     active.current = true;
     setBusy(true);
     setMessage('');
-    if (action === 'initialize') setUrl(null);
+    if (action !== 'verify') setUrl(null);
     try {
       const { data } = await supabase.auth.getSession();
       const token = data.session?.access_token;
@@ -59,7 +59,7 @@ export function LivestockBuyerPanel({ order, payments, refresh }: { order: Marke
         await refresh();
         return;
       }
-      if (action === 'verify') {
+      if (action === 'verify' || (action === 'resume' && ['FAILED','CANCELLED'].includes(result.status))) {
         const terminal = result.status === 'FAILED' || result.status === 'CANCELLED';
         setChecking(!terminal);
         setMessage(t(terminal ? 'mp.livestock.paymentNotCompleted' : 'mp.livestock.paymentUnknown'));
@@ -117,6 +117,7 @@ export function LivestockBuyerPanel({ order, payments, refresh }: { order: Marke
         </div> : <div className="space-y-3">
           <p>{t('mp.livestock.payHint')}</p>
           {!inFlight && !checking && !url && <Button className="min-h-11 w-full" disabled={!canPay || busy || loading} onClick={()=>void request('initialize')}>{t('mp.livestock.payNow')}</Button>}
+          {(inFlight || checking) && !url && <Button className="min-h-11 w-full" disabled={busy || loading || !providerEnabled(settings,'paystack')} onClick={()=>void request('resume')}>{t('mp.livestock.resumePayment')}</Button>}
           {url && <Button asChild className="min-h-11 w-full"><a href={url} target="_top" rel="noreferrer">{t('mp.checkout.openPayment')}</a></Button>}
           <Button variant="outline" className="min-h-11 w-full" disabled={busy} onClick={()=>void request('verify')}>{t('mp.livestock.checkPayment')}</Button>
           {!loading && !providerEnabled(settings,'paystack') && <p className="text-xs text-muted-foreground">{t('mp.livestock.payUnavailable')}</p>}
