@@ -27,6 +27,7 @@ import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import { AccountSecuritySettings } from '@/components/account/account-security-settings';
 import { SubscriptionPaymentOptions } from '@/components/account/subscription-payment-options';
+import { hostedSubscriptionCheckoutUrl, pendingSubscriptionCheckoutUrl, type PendingCheckout } from '@/lib/subscription-hosted-checkout';
 import { LanguageSwitcher } from '@/components/app/language-switcher';
 import { usePreferences } from '@/lib/preferences-context';
 import { KENYA_COUNTIES, townsForCounty } from '@/lib/kenya-locations';
@@ -84,7 +85,7 @@ export default function SettingsPage() {
   }, [payLoading, payStatus, selectedProviderEnabled, mpesaEnabled, paystackEnabled]);
   const paymentPlan = plans.find(p => p.id === selectedPlan);
   const paidPlanSelected = !!paymentPlan && Number(billingCycle === 'annual' ? paymentPlan.annual_price : paymentPlan.monthly_price) > 0;
-  const [paystackCheckoutUrl, setPaystackCheckoutUrl] = useState<string | null>(null);
+  const [pendingCheckout, setPendingCheckout] = useState<PendingCheckout | null>(null);
   const [activePaymentId, setActivePaymentId] = useState<string | null>(null);
   const [paymentHistory, setPaymentHistory] = useState<any[]>([]);
   const pollRef = useRef<NodeJS.Timeout | null>(null);
@@ -97,6 +98,11 @@ export default function SettingsPage() {
   const attemptRef = useRef(paystackAttempt);
   attemptRef.current = paystackAttempt;
   const gateRef = useRef<{ key: string; gate: ReturnType<typeof createSubscriptionVerificationGate> } | null>(null);
+  const paymentControlsLocked = payLoading || recoveryLookupLoading || verificationBusy || payStatus === 'pending' || recoveryChecking;
+  const checkoutLink = pendingSubscriptionCheckoutUrl(pendingCheckout, {
+    scope: recoveryScope, paymentId: paystackAttempt?.id, planId: selectedPlan, billingCycle,
+    paystackEnabled, pending: payStatus === 'pending', eligible: eligiblePlan(paymentPlan),
+  });
 
 
   const [cancelLoading, setCancelLoading] = useState(false);
@@ -162,7 +168,7 @@ export default function SettingsPage() {
     let cancelled = false;
     setRecoveryLookupLoading(true);
     setPaystackAttempt(null); setRecoveryChecking(false); setActivePaymentId(null);
-    setPaystackCheckoutUrl(null); setPayStatus('idle'); setPayLoading(false); setVerificationBusy(false);
+    setPendingCheckout(null); setPayStatus('idle'); setPayLoading(false); setVerificationBusy(false);
     gateRef.current = null;
     async function discover() {
       try {
@@ -212,7 +218,7 @@ export default function SettingsPage() {
       if (!stillCurrent()) return;
       const decision = classifySubscriptionVerification(response.ok, result);
       if (decision === 'completed' || decision === 'failed') {
-        setPaystackAttempt(null); setActivePaymentId(null); setPaystackCheckoutUrl(null);
+        setPaystackAttempt(null); setActivePaymentId(null); setPendingCheckout(null);
         setRecoveryChecking(false); setPayLoading(false);
         setPayStatus(decision === 'completed' ? 'success' : 'failed');
         if (decision === 'completed') {
@@ -305,22 +311,23 @@ export default function SettingsPage() {
 
   // If a scheduled change has reached renewal, preselect that tier for the next confirmed payment.
   useEffect(() => {
+    if (paymentControlsLocked || selectedPlan) return;
     const pendingEffectiveAt = subscription?.paid_through_at || subscription?.renews_at;
     if (!subscription?.pending_plan_id || !pendingEffectiveAt) return;
     if (new Date(pendingEffectiveAt).getTime() <= Date.now()) {
       setSelectedPlan(subscription.pending_plan_id);
       setBillingCycle(subscription.pending_billing_cycle === 'annual' ? 'annual' : 'monthly');
     }
-  }, [subscription]);
+  }, [subscription, paymentControlsLocked, selectedPlan]);
 
   // Preselect the plan chosen on the pricing page
   useEffect(() => {
     const planParam = searchParams.get('plan');
-    if (!planParam || plans.length === 0 || selectedPlan) return;
+    if (paymentControlsLocked || !planParam || plans.length === 0 || selectedPlan) return;
     if (!plans.some((p) => p.id === planParam)) return;
     setSelectedPlan(planParam);
     setBillingCycle(searchParams.get('cycle') === 'annual' ? 'annual' : 'monthly');
-  }, [searchParams, plans, selectedPlan]);
+  }, [searchParams, plans, selectedPlan, paymentControlsLocked]);
 
   // Poll for payment status
   useEffect(() => {
@@ -407,7 +414,7 @@ export default function SettingsPage() {
     }
     if (result.status === 'COMPLETED') {
       setRecoveryChecking(false); setPayStatus('success'); setPayError(''); setPayMessage(result.message || 'Your previous payment was confirmed. No new payment was started.');
-      setActivePaymentId(null); setPaystackCheckoutUrl(null);
+      setActivePaymentId(null); setPendingCheckout(null);
       setPaystackAttempt(null);
       const { data } = await supabase.from('org_subscriptions').select('*, subscription_plans!org_subscriptions_plan_id_fkey(*)').eq('org_id', orgId).maybeSingle();
       if (data) setSubscription(data);
@@ -433,7 +440,7 @@ export default function SettingsPage() {
       const result = await response.json();
       if (await applyPreviousPaymentResult(result,orgId)) return;
       if (response.ok && result.status === 'READY') {
-        setRecoveryChecking(false); setPayStatus('idle'); setPayError(''); setActivePaymentId(null); setPaystackCheckoutUrl(null);
+        setRecoveryChecking(false); setPayStatus('idle'); setPayError(''); setActivePaymentId(null); setPendingCheckout(null);
         setPaystackAttempt(null);
         setPayMessage(t('settings.sub.noUnresolvedPayment'));
         await fetchPaymentHistory();
@@ -446,9 +453,9 @@ export default function SettingsPage() {
   };
   const previousPaymentNotice = (recoveryChecking || !!paystackAttempt || (paymentMethod === 'card' && payStatus === 'pending')) && (
     <div role="status" className="rounded-lg border border-border bg-muted/50 p-3 space-y-2">
-      <p className="text-sm font-medium">{payMessage || t('settings.sub.checkingPrevious')}</p>
-      <p className="text-xs text-muted-foreground">{t('settings.sub.waitBeforeRetry')}</p>
-      <div className="flex flex-wrap items-center gap-2"><Button variant="outline" size="sm" disabled={payLoading || verificationBusy || recoveryLookupLoading} onClick={() => void checkPreviousPayment()}>{(payLoading || verificationBusy) && <Loader2 className="mr-1 h-4 w-4 animate-spin"/>}{t('settings.sub.checkStatus')}</Button>{paystackEnabled && paystackCheckoutUrl && <a href={paystackCheckoutUrl} target="_blank" rel="noopener noreferrer" className="text-sm text-primary underline">{t('settings.sub.openCheckout')}</a>}</div>
+      <p className="text-sm font-medium">{checkoutLink ? t('settings.sub.checkoutReady') : payMessage || t('settings.sub.checkingPrevious')}</p>
+      <p className="text-xs text-muted-foreground">{checkoutLink ? t('settings.sub.checkoutExistingHint') : t('settings.sub.waitBeforeRetry')}</p>
+      <div className="flex flex-wrap items-center gap-2"><Button variant="outline" size="sm" disabled={payLoading || verificationBusy || recoveryLookupLoading} onClick={() => void checkPreviousPayment()}>{(payLoading || verificationBusy) && <Loader2 className="mr-1 h-4 w-4 animate-spin"/>}{t('settings.sub.checkStatus')}</Button></div>
     </div>
   );
 
@@ -466,7 +473,7 @@ export default function SettingsPage() {
     setPayError('');
     setPayMessage('');
     setPayStatus('idle');
-    setPaystackCheckoutUrl(null);
+    setPendingCheckout(null);
 
     const amount = Number(billingCycle === 'annual' ? plan.annual_price : plan.monthly_price);
     try {
@@ -564,20 +571,21 @@ export default function SettingsPage() {
           setRecoveryChecking(true);
           setPayLoading(false);
 
-          // Keep the link available as a manual fallback if the popup is
-          // blocked by the embedding sandbox.
-          setPaystackCheckoutUrl(result.url);
-
-          // Open Paystack checkout in a new tab. The hosted checkout page
-          // sends X-Frame-Options: DENY, so it cannot load inside this
-          // iframe — a popup gives it its own top-level browsing context
-          // where the checkout and bank 3D Secure authentication work.
-          const paystackWindow = window.open(result.url, '_blank');
-          if (!paystackWindow) {
-            // Popup blocked — show a clickable link so the user can open
-            // the checkout manually.
-            setPayMessage(t('settings.sub.cardPopupBlocked'));
-            setPayLoading(false);
+          // Use a full-page redirect instead of an asynchronous window.open:
+          // Safari/PWA popup restrictions do not apply to ordinary navigation.
+          const checkoutUrl = hostedSubscriptionCheckoutUrl(result.url);
+          if (checkoutUrl) {
+            setPendingCheckout({url:checkoutUrl,scope:recoveryScope,paymentId:result.paymentId,planId:selectedPlan,billingCycle});
+            setPayMessage(t('settings.sub.checkoutReady'));
+            // A preview iframe cannot host Paystack/3DS. Its explicit link
+            // targets the top-level page using the tap's user activation.
+            if (window.self === window.top) {
+              try { window.location.assign(checkoutUrl); }
+              catch { setPayMessage(t('settings.sub.checkoutOpenHelp')); }
+            }
+          } else {
+            // An invalid/missing hosted URL is not proof that the attempt failed.
+            setPayMessage(t('settings.sub.checkingPrevious'));
           }
         } else {
           setRecoveryChecking(true); setPayStatus('pending');
@@ -1079,7 +1087,7 @@ export default function SettingsPage() {
                   </div>
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                     {plans.map((plan) => (
-                      <button key={plan.id} type="button" disabled={!eligiblePlan(plan)} onClick={() => { setSelectedPlan(plan.id); setPlanChangeError(''); setPlanChangeMessage(''); }}
+                      <button key={plan.id} type="button" disabled={paymentControlsLocked || !eligiblePlan(plan)} onClick={() => { setSelectedPlan(plan.id); setPlanChangeError(''); setPlanChangeMessage(''); }}
                         className={cn('rounded-lg border p-3 text-left transition-colors disabled:opacity-50 disabled:cursor-not-allowed', selectedPlan === plan.id ? 'border-primary bg-primary/5' : 'border-border hover:bg-muted/50')}>
                         <p className="text-sm font-medium">{plan.name}</p>
                         <p className="mt-1 text-sm font-semibold">{plan.currency} {Number(plan.monthly_price).toLocaleString()}/mo</p>
@@ -1095,19 +1103,19 @@ export default function SettingsPage() {
                     <>
                       <div className="flex flex-wrap items-center gap-2">
                         <Label>Billing cycle</Label>
-                        <Button size="sm" variant={billingCycle === 'monthly' ? 'default' : 'outline'} onClick={() => setBillingCycle('monthly')}>Monthly</Button>
-                        <Button size="sm" variant={billingCycle === 'annual' ? 'default' : 'outline'} onClick={() => setBillingCycle('annual')}>Annual</Button>
+                        <Button size="sm" variant={billingCycle === 'monthly' ? 'default' : 'outline'} disabled={paymentControlsLocked} onClick={() => setBillingCycle('monthly')}>Monthly</Button>
+                        <Button size="sm" variant={billingCycle === 'annual' ? 'default' : 'outline'} disabled={paymentControlsLocked} onClick={() => setBillingCycle('annual')}>Annual</Button>
                       </div>
                       {paidPlanSelected && !planChangeNeedsSchedule(paymentPlan, subscription.subscription_plans, subscription, billingCycle) && <SubscriptionPaymentOptions
                         method={paymentMethod} onMethodChange={setPaymentMethod}
                         mpesaEnabled={mpesaEnabled} paystackEnabled={paystackEnabled}
-                        providersLoading={providersLoading} locked={payLoading || recoveryLookupLoading || verificationBusy || payStatus === 'pending' || recoveryChecking}
+                        providersLoading={providersLoading} locked={paymentControlsLocked} checkoutUrl={checkoutLink}
                         phone={phone} onPhoneChange={setPhone} phoneId="upgrade-payment-phone"
                         planName={paymentPlan.name} currency={paymentPlan.currency || 'KES'}
                         amount={Number(billingCycle === 'annual' ? paymentPlan.annual_price : paymentPlan.monthly_price)}
                         billingCycle={billingCycle} t={t}
                       />}
-                      <Button className="min-h-12 w-full rounded-xl font-semibold" disabled={planChangeLoading || payLoading || recoveryLookupLoading || verificationBusy || payStatus === 'pending' || recoveryChecking || !eligiblePlan(paymentPlan) || (paidPlanSelected && !planChangeNeedsSchedule(paymentPlan, subscription.subscription_plans, subscription, billingCycle) && !selectedProviderEnabled)} onClick={async () => {
+                      {!checkoutLink && <Button className="min-h-12 w-full rounded-xl font-semibold" disabled={planChangeLoading || payLoading || recoveryLookupLoading || verificationBusy || payStatus === 'pending' || recoveryChecking || !eligiblePlan(paymentPlan) || (paidPlanSelected && !planChangeNeedsSchedule(paymentPlan, subscription.subscription_plans, subscription, billingCycle) && !selectedProviderEnabled)} onClick={async () => {
                         const orgId = organisation?.id || farm?.org_id || farms.find((f) => f.org_id)?.org_id;
                         const target = plans.find((p) => p.id === selectedPlan);
                         const current = subscription.subscription_plans;
@@ -1136,7 +1144,7 @@ export default function SettingsPage() {
                           if (target.id === subscription.plan_id) return t('settings.eligibility.renewNow');
                           return planChangeNeedsSchedule(target, subscription.subscription_plans, subscription, billingCycle) ? t('settings.eligibility.scheduleDowngrade') : Number(billingCycle === 'annual' ? target.annual_price : target.monthly_price) === 0 ? t('settings.eligibility.activateFree') : t('settings.eligibility.upgradePay');
                         })()}
-                      </Button>
+                      </Button>}
                     </>
                   )}
                   {payStatus === 'pending' && paymentMethod === 'mpesa' && !recoveryChecking && <div className="space-y-2 text-sm text-muted-foreground"><p>Payment is awaiting confirmation.</p></div>}
@@ -1224,7 +1232,7 @@ export default function SettingsPage() {
                       {plans.map((plan) => (
                         <button
                           key={plan.id}
-                          disabled={!eligiblePlan(plan)}
+                          disabled={paymentControlsLocked || !eligiblePlan(plan)}
                           onClick={() => setSelectedPlan(plan.id)}
                           className={cn(
                             'rounded-lg border p-3 text-left transition-colors disabled:opacity-50 disabled:cursor-not-allowed',
@@ -1254,14 +1262,14 @@ export default function SettingsPage() {
                           <Button
                             size="sm"
                             variant={billingCycle === 'monthly' ? 'default' : 'outline'}
-                            onClick={() => setBillingCycle('monthly')}
+                            disabled={paymentControlsLocked} onClick={() => setBillingCycle('monthly')}
                           >
                             {t('settings.sub.monthly')}
                           </Button>
                           <Button
                             size="sm"
                             variant={billingCycle === 'annual' ? 'default' : 'outline'}
-                            onClick={() => setBillingCycle('annual')}
+                            disabled={paymentControlsLocked} onClick={() => setBillingCycle('annual')}
                           >
                             {t('settings.sub.annual')} <span className="text-xs ml-1 opacity-70">{t('settings.sub.annualSave')}</span>
                           </Button>
@@ -1271,7 +1279,7 @@ export default function SettingsPage() {
                       {paidPlanSelected && <SubscriptionPaymentOptions
                         method={paymentMethod} onMethodChange={setPaymentMethod}
                         mpesaEnabled={mpesaEnabled} paystackEnabled={paystackEnabled}
-                        providersLoading={providersLoading} locked={payLoading || recoveryLookupLoading || verificationBusy || payStatus === 'pending' || recoveryChecking}
+                        providersLoading={providersLoading} locked={paymentControlsLocked} checkoutUrl={checkoutLink}
                         phone={phone} onPhoneChange={setPhone} phoneId="subscription-payment-phone"
                         planName={paymentPlan.name} currency={paymentPlan.currency || 'KES'}
                         amount={Number(billingCycle === 'annual' ? paymentPlan.annual_price : paymentPlan.monthly_price)}
@@ -1320,7 +1328,7 @@ export default function SettingsPage() {
                       {payStatus === 'idle' && payError && <p className="text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2">{payError}</p>}
                       {payStatus === 'idle' && payMessage && <p className="text-sm text-success bg-success/10 rounded-lg px-3 py-2">{payMessage}</p>}
 
-                      <Button onClick={handlePayment} disabled={payLoading || recoveryLookupLoading || verificationBusy || payStatus === 'pending' || recoveryChecking || (!selectedPlan) || !eligiblePlan(paymentPlan) || (paidPlanSelected && !selectedProviderEnabled)} className="min-h-12 w-full rounded-xl font-semibold">
+                      {!checkoutLink && <Button onClick={handlePayment} disabled={payLoading || recoveryLookupLoading || verificationBusy || payStatus === 'pending' || recoveryChecking || (!selectedPlan) || !eligiblePlan(paymentPlan) || (paidPlanSelected && !selectedProviderEnabled)} className="min-h-12 w-full rounded-xl font-semibold">
                         {payLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : (
                           (() => {
                             const plan = plans.find((p) => p.id === selectedPlan);
@@ -1335,7 +1343,7 @@ export default function SettingsPage() {
                           if (amount === 0) return t(plan?.id === subscription?.plan_id ? 'settings.sub.renewFree' : 'settings.sub.activateFree');
                           return paymentMethod === 'card' ? t('settings.sub.payWithCard') : t('settings.sub.payWithMpesa');
                         })()}
-                      </Button>
+                      </Button>}
                     </>
                   )}
                 </div>

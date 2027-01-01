@@ -56,3 +56,13 @@ test('direct-only and unavailable providers render only legitimate choices; Kisw
  assert.match(sw,/M-PESA au Kadi/);
  assert.match(sw,/Malipo salama/);
 });
+
+test('ready hosted checkout is a full-width same-tab action immediately after amount; no duplicate payment button',()=>{
+ const url='https://checkout.paystack.com/synthetic-session';
+ const html=render({mpesaEnabled:false,locked:true,checkoutUrl:url});
+ assert.match(html,/href="https:\/\/checkout\.paystack\.com\/synthetic-session" target="_top"/);
+ assert.match(html,/Open Secure Checkout/);
+ assert.ok(html.indexOf('KES 1,499')<html.indexOf('Open Secure Checkout'));
+ assert.doesNotMatch(render({paystackEnabled:false,method:'mpesa',checkoutUrl:url}),/Open Secure Checkout/);
+ assert.doesNotMatch(render({checkoutUrl:undefined}),/Open Secure Checkout/);
+});
