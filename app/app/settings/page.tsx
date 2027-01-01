@@ -197,6 +197,8 @@ export default function SettingsPage() {
     if (!gate.begin(mode)) return;
     const stillCurrent = () => recoveryScopeRef.current === attempt.scope && attemptRef.current?.reference === attempt.reference && attemptRef.current?.scope === attempt.scope;
     setVerificationBusy(true);
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 20000);
     try {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session || !stillCurrent()) return;
@@ -204,6 +206,7 @@ export default function SettingsPage() {
         method: 'POST',
         headers: {'Content-Type':'application/json', Authorization:`Bearer ${session.access_token}`, apikey:process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ''},
         body: JSON.stringify({reference:attempt.reference,paymentId:attempt.id || undefined}),
+        signal: controller.signal,
       });
       const result = await response.json();
       if (!stillCurrent()) return;
@@ -232,6 +235,7 @@ export default function SettingsPage() {
         setPayMessage(t('settings.sub.checkingPrevious'));
       }
     } finally {
+      window.clearTimeout(timeout);
       gate.finish();
       if (recoveryScopeRef.current === attempt.scope && gateRef.current?.gate === gate) setVerificationBusy(false);
     }
@@ -1135,9 +1139,9 @@ export default function SettingsPage() {
                       </Button>
                     </>
                   )}
-                  {payStatus === 'pending' && paymentMethod === 'mpesa' && !recoveryChecking && <div className="space-y-2 text-sm text-muted-foreground"><p>Payment is awaiting confirmation.</p>{paystackCheckoutUrl && <a className="underline" href={paystackCheckoutUrl} target="_blank" rel="noreferrer">Open existing checkout</a>}</div>}
+                  {payStatus === 'pending' && paymentMethod === 'mpesa' && !recoveryChecking && <div className="space-y-2 text-sm text-muted-foreground"><p>Payment is awaiting confirmation.</p></div>}
                   {payError && <p role="alert" className="text-sm text-destructive">{payError}</p>}
-                  {payMessage && <p role="status" className="text-sm text-muted-foreground">{payMessage}</p>}
+                  {payMessage && !previousPaymentNotice && <p role="status" className="text-sm text-muted-foreground">{payMessage}</p>}
                   {planChangeMessage && <p className="rounded-lg bg-success/10 px-3 py-2 text-sm text-success">{planChangeMessage}</p>}
                   {planChangeError && <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{planChangeError}</p>}
                 </div>
@@ -1280,26 +1284,13 @@ export default function SettingsPage() {
                             <Loader2 className="h-5 w-5 text-warning animate-spin shrink-0" />
                             <div>
                               <p className="text-sm font-medium text-warning">
-                                {paymentMethod === 'card' ? t('settings.sub.redirectingCheckout') : t('settings.sub.waitingMpesa')}
+                                {t('settings.sub.waitingMpesa')}
                               </p>
                               <p className="text-xs text-muted-foreground mt-0.5">
-                                {paymentMethod === 'card'
-                                  ? t('settings.sub.cardRedirectHint')
-                                  : t('settings.sub.mpesaPinHint')}
+                                {t('settings.sub.mpesaPinHint')}
                               </p>
                             </div>
                           </div>
-                          {paystackCheckoutUrl && (
-                            <a
-                              href={paystackCheckoutUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="mt-3 flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-                            >
-                              <CreditCard className="h-4 w-4" />
-                              {t('settings.sub.openCheckout')}
-                            </a>
-                          )}
                         </div>
                       )}
                       {payStatus === 'success' && (
