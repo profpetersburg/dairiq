@@ -279,16 +279,15 @@ Deno.serve(async (req: Request) => {
         }
       }
 
-      // Mark payment as COMPLETED
+      // Record the verified receipt, but do not report completion until activation commits.
       const transactionDateIso = transactionDate
         ? `${transactionDate.slice(0, 4)}-${transactionDate.slice(4, 6)}-${transactionDate.slice(6, 8)}T${transactionDate.slice(8, 10)}:${transactionDate.slice(10, 12)}:${transactionDate.slice(12, 14)}+00:00`
         : new Date().toISOString();
 
-      await supabase
+      const { error: receiptError } = await supabase
         .from("payments")
         .update({
-          status: "COMPLETED",
-          completed_at: new Date().toISOString(),
+          status: "PROCESSING",
           mpesa_receipt_number: mpesaReceipt,
           transaction_date: transactionDateIso,
           result_code: resultCode,
@@ -296,9 +295,12 @@ Deno.serve(async (req: Request) => {
           failure_reason: null,
           updated_at: new Date().toISOString(),
         })
-        .eq("id", payment.id);
-
-      console.log("[mpesa-callback] Payment marked COMPLETED:", payment.id);
+        .eq("id", payment.id).in("status",["PENDING","PROCESSING"]);
+      if (receiptError) {
+        console.error('[mpesa-callback] verified receipt could not be recorded',receiptError.message);
+        return new Response(JSON.stringify({error:'Payment receipt requires reconciliation'}),{status:500,headers:{...corsHeaders,'Content-Type':'application/json'}});
+      }
+      console.log("[mpesa-callback] Verified receipt awaiting subscription activation:", payment.id);
 
       // Activate or extend the subscription
       const { data: activateResult, error: activateErr } = await supabase.rpc("activate_or_extend_subscription", {
@@ -316,6 +318,15 @@ Deno.serve(async (req: Request) => {
         console.log("[mpesa-callback] Subscription activated:", JSON.stringify(activateResult));
       }
 
+      if (activateErr || activateResult?.success !== true) {
+        // The provider has collected the payment; don't report activation or start another charge.
+        await supabase.from("payments").update({status:"PROCESSING",failure_reason:"RECONCILIATION_REQUIRED: M-Pesa payment received; plan activation requires review",updated_at:new Date().toISOString()}).eq("id",payment.id).is("subscription_id",null);
+        return new Response(JSON.stringify({message:"Payment received; activation requires reconciliation"}), {headers:{...corsHeaders,"Content-Type":"application/json"}});
+      }
+
+      if (activateResult?.already_processed === true) {
+        return new Response(JSON.stringify({message:'Payment already activated'}), {headers:{...corsHeaders,'Content-Type':'application/json'}});
+      }
       // Get plan name for SMS
       const { data: plan } = await supabase
         .from("subscription_plans")
