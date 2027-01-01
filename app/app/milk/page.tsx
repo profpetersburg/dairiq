@@ -35,11 +35,13 @@ import { AddMilkDialog } from '@/components/app/add-milk-dialog';
 import { calendarDays, monthStart } from '@/lib/farm-date';
 import { useFarmToday } from '@/lib/use-farm-today';
 import { usePreferences } from '@/lib/preferences-context';
+import { MilkProductionTrend } from '@/components/app/milk-production-trend';
+import { aggregateMilkTrend, milkDailyPeriods, milkMonthlyPeriods, type MilkTrendPoint, type MilkTrendRange } from '@/lib/milk-trend';
 
 type Animal = { id: string; tag: string; name: string; today_milk: number; avg_milk: number; status: string };
 type MilkRecord = { id: string; animal_id: string | null; date: string; session: string; litres: number; notes: string; animals: { tag: string; name: string }[] | null };
 
-type TrendRange = '7d' | '30d' | 'monthly';
+type TrendRange = MilkTrendRange;
 
 function getLast6Months(today: string): { key: string; label: string }[] {
   return Array.from({ length: 6 }, (_, index) => {
@@ -98,6 +100,7 @@ export default function MilkPage() {
   }, [farm, today]);
 
   useEffect(() => { fetchAll(); }, [fetchAll]);
+  useEffect(() => { setSelectedCow('all'); }, [farm?.id]);
 
   if (!farm) {
     return (
@@ -268,163 +271,82 @@ export default function MilkPage() {
 }
 
 function CowTrendChart({ farmId, animals, selectedCow, onSelectCow, today, revision }: { today: string; revision: number; farmId: string; animals: Animal[]; selectedCow: string; onSelectCow: (v: string) => void }) {
-  const { t } = usePreferences();
+  const { t, language } = usePreferences();
   const [trendRange, setTrendRange] = useState<TrendRange>('7d');
-  const [trendData, setTrendData] = useState<{ label: string; litres: number; isToday?: boolean }[]>([]);
-  const [loadingTrend, setLoadingTrend] = useState(true);
+  const [retry, setRetry] = useState(0);
+  const scope = [farmId, selectedCow, trendRange, today, revision, language, retry].join(':');
+  const [result, setResult] = useState<{scope:string; points:MilkTrendPoint[]; error:boolean}|null>(null);
+  const loadingTrend = result?.scope !== scope;
 
   useEffect(() => {
+    let cancelled = false;
     (async () => {
-      setLoadingTrend(true);
-
-      let query = supabase.from('milk_records').select('date, litres').eq('farm_id', farmId);
-      if (selectedCow !== 'all') {
-        query = query.eq('animal_id', selectedCow);
+      try {
+        const periods = trendRange === '7d'
+          ? milkDailyPeriods(calendarDays(today, 7), today, '7d', language)
+          : trendRange === '30d'
+            ? milkDailyPeriods(calendarDays(today, 30), today, '30d', language)
+            : milkMonthlyPeriods(getLast6Months(today).map(m => m.key), today, language);
+        let query = supabase.from('milk_records').select('date, litres').eq('farm_id', farmId);
+        if (selectedCow !== 'all') query = query.eq('animal_id', selectedCow);
+        const { data, error } = await query.gte('date', periods[0].start).lte('date', today).order('date', { ascending: true });
+        if (cancelled) return;
+        setResult({scope, points:error ? [] : aggregateMilkTrend(periods, data || []), error:!!error});
+      } catch {
+        if (!cancelled) setResult({scope,points:[],error:true});
       }
-
-      if (trendRange === '7d') {
-        const days = calendarDays(today, 7);
-        query = query.gte('date', days[0]).lte('date', today);
-        const { data } = await query.order('date', { ascending: true });
-        const byDay: Record<string, number> = {};
-        for (const day of days) byDay[day] = 0;
-        for (const r of data || []) {
-          const key = r.date.slice(0, 10);
-          if (byDay[key] !== undefined) byDay[key] += Number(r.litres) || 0;
-        }
-        setTrendData(days.map((d) => ({
-          label: new Date(d + 'T00:00:00').toLocaleDateString('en', { weekday: 'short' }),
-          litres: Math.round(byDay[d] * 10) / 10,
-          isToday: d === today,
-        })));
-      } else if (trendRange === '30d') {
-        const days = calendarDays(today, 30);
-        query = query.gte('date', days[0]).lte('date', today);
-        const { data } = await query.order('date', { ascending: true });
-        const byDay: Record<string, number> = {};
-        for (const day of days) byDay[day] = 0;
-        for (const r of data || []) {
-          const key = r.date.slice(0, 10);
-          if (byDay[key] !== undefined) byDay[key] += Number(r.litres) || 0;
-        }
-        // Group into 3-day buckets for readability
-        const buckets: { label: string; litres: number; isToday?: boolean }[] = [];
-        for (let i = 0; i < days.length; i += 3) {
-          const bucketDays = days.slice(i, i + 3);
-          const sum = bucketDays.reduce((s, d) => s + byDay[d], 0);
-          const hasToday = bucketDays.includes(today);
-          const startLabel = new Date(bucketDays[0] + 'T00:00:00').toLocaleDateString('en', { day: 'numeric', month: 'short' });
-          buckets.push({ label: startLabel, litres: Math.round(sum * 10) / 10, isToday: hasToday });
-        }
-        setTrendData(buckets);
-      } else {
-        // Monthly: last 6 months
-        const months = getLast6Months(today);
-        const startMonth = months[0].key;
-        query = query.gte('date', `${startMonth}-01`).lte('date', today);
-        const { data } = await query.order('date', { ascending: true });
-        const byMonth: Record<string, number> = {};
-        for (const m of months) byMonth[m.key] = 0;
-        for (const r of data || []) {
-          const dateVal = r.date.slice(0, 10);
-          const monthKey = dateVal.slice(0, 7);
-          if (byMonth[monthKey] !== undefined) byMonth[monthKey] += Number(r.litres) || 0;
-        }
-        const currentMonth = today.slice(0, 7);
-        setTrendData(months.map((m) => ({
-          label: m.label,
-          litres: Math.round(byMonth[m.key] * 10) / 10,
-          isToday: m.key === currentMonth,
-        })));
-      }
-
-      setLoadingTrend(false);
     })();
-  }, [farmId, selectedCow, trendRange, today, revision]);
+    return () => { cancelled = true; };
+  }, [farmId, selectedCow, trendRange, today, revision, language, retry, scope]);
 
-  const max = Math.max(...trendData.map((d) => d.litres), 1);
-  const total = trendData.reduce((s, d) => s + d.litres, 0);
-  const avg = trendData.length > 0 ? total / trendData.length : 0;
   const selectedAnimal = selectedCow !== 'all' ? animals.find((a) => a.id === selectedCow) : null;
-
   const rangeLabel = trendRange === '7d' ? t('milk.range7d') : trendRange === '30d' ? t('milk.range30d') : t('milk.range6m');
-
+  const rangeChoices: {value:TrendRange;label:string}[] = [
+    {value:'7d',label:t('milk.trend7Days')},
+    {value:'30d',label:t('milk.trend30Days')},
+    {value:'monthly',label:t('milk.trend6Months')},
+  ];
   return (
-    <Card>
-      <CardHeader className="pb-3">
-        <div className="flex items-center justify-between flex-wrap gap-3">
-          <CardTitle className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
-            <BarChart3 className="h-4 w-4" />
-            {t('milk.productionTrend', { range: rangeLabel })}
-          </CardTitle>
-          <div className="flex items-center gap-2">
-            <Select value={trendRange} onValueChange={(v) => setTrendRange(v as TrendRange)}>
-              <SelectTrigger className="w-[110px] h-8 text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="7d">{t('milk.range7dOption')}</SelectItem>
-                <SelectItem value="30d">{t('common.last30Days')}</SelectItem>
-                <SelectItem value="monthly">{t('milk.rangeMonthly')}</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select value={selectedCow} onValueChange={onSelectCow}>
-              <SelectTrigger className="w-[200px] h-8 text-xs">
-                <SelectValue placeholder={t('milk.allCowsPlaceholder')} />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">{t('milk.allCows')}</SelectItem>
-                {animals.filter((a) => a.status === 'Lactating' || a.status === 'Dry' || a.status === 'Sick').map((a) => (
-                  <SelectItem key={a.id} value={a.id}>{a.tag} — {a.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+    <Card className="min-w-0 overflow-hidden rounded-2xl border-border/80 shadow-[0_1px_3px_rgba(15,61,46,0.035)]">
+      <CardHeader className="space-y-4 pb-4">
+        <div className="flex min-w-0 flex-wrap items-start justify-between gap-4">
+          <div className="flex min-w-0 items-start gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><BarChart3 className="h-5 w-5" aria-hidden="true"/></span>
+            <div className="min-w-0">
+              <CardTitle className="text-base font-semibold sm:text-lg">{t('milk.productionTrend', { range: rangeLabel })}</CardTitle>
+              <p className="mt-1 break-words text-xs text-muted-foreground sm:text-sm">{selectedCow === 'all' ? t('milk.herdTotal') : selectedAnimal ? `${selectedAnimal.tag} · ${selectedAnimal.name}` : t('milk.selectCow')}</p>
+            </div>
+          </div>
+          <div role="group" aria-label={t('milk.trendRangeLabel')} className="grid w-full grid-cols-3 gap-1 rounded-xl bg-muted/60 p-1 sm:w-auto sm:min-w-60">
+            {rangeChoices.map(choice=><button key={choice.value} type="button" aria-pressed={trendRange===choice.value} onClick={()=>setTrendRange(choice.value)} className={cn('min-h-11 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:px-3 sm:text-sm',trendRange===choice.value?'bg-card text-primary shadow-sm':'text-muted-foreground hover:text-foreground')}>{choice.label}</button>)}
           </div>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Select value={selectedCow} onValueChange={onSelectCow}>
+            <SelectTrigger className="h-11 w-full min-w-0 rounded-xl text-sm sm:w-[240px]" aria-label={t('milk.trendCowFilter')}>
+              <SelectValue placeholder={t('milk.allCowsPlaceholder')} />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">{t('milk.allCows')}</SelectItem>
+              {animals.filter((a) => a.status === 'Lactating' || a.status === 'Dry' || a.status === 'Sick').map((a) => (
+                <SelectItem key={a.id} value={a.id}>{a.tag} — {a.name}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
       </CardHeader>
-      <CardContent>
+      <CardContent className="min-w-0">
         {loadingTrend ? (
-          <div className="h-48 flex items-center justify-center">
-            <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+          <div role="status" aria-label={t('milk.trendLoading')} className="flex h-56 items-center justify-center rounded-2xl bg-muted/25">
+            <Loader2 className="h-5 w-5 animate-spin text-primary" aria-hidden="true"/>
+          </div>
+        ) : result?.error ? (
+          <div role="alert" className="space-y-3 rounded-2xl border border-border bg-muted/25 p-6 text-center">
+            <p className="text-sm text-muted-foreground">{t('milk.trendError')}</p>
+            <Button variant="outline" size="sm" onClick={()=>setRetry(v=>v+1)}>{t('common.retry')}</Button>
           </div>
         ) : (
-          <>
-            <div className="group flex items-end gap-1.5 h-40 mb-3">
-              {trendData.map((r, i) => {
-                const h = (r.litres / max) * 100;
-                return (
-                  <div key={i} className="flex-1 h-full flex flex-col min-w-0">
-                    <div className="flex-1 flex items-end">
-                      <div
-                        title={`${r.label}: ${r.litres.toFixed(1)}L`}
-                        className={cn(
-                          'w-full rounded-t-md transition-all relative cursor-help',
-                          r.isToday
-                            ? 'bg-gradient-to-t from-primary to-primary/60 hover:from-primary hover:to-primary/80'
-                            : 'bg-gradient-to-t from-primary/60 to-primary/20 hover:from-primary/80 hover:to-primary/40',
-                        )}
-                        style={{ height: `${Math.max(h, 2)}%` }}
-                      >
-                        <span className="absolute -top-6 left-1/2 -translate-x-1/2 text-[10px] font-medium opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
-                          {r.litres.toFixed(1)}L
-                        </span>
-                      </div>
-                    </div>
-                    <span className={cn('text-[10px] truncate w-full text-center pt-1 h-4 leading-4', r.isToday ? 'font-semibold text-foreground' : 'text-muted-foreground')}>{r.label}</span>
-                  </div>
-                );
-              })}
-            </div>
-            <div className="flex items-center justify-between text-xs text-muted-foreground border-t border-border pt-3">
-              <span>
-                {selectedCow === 'all' ? t('milk.herdTotal') : `${selectedAnimal?.tag || ''} · ${selectedAnimal?.name || ''}`}
-              </span>
-              <div className="flex items-center gap-4">
-                <span>{t('common.total')}: <span className="font-semibold text-foreground">{total.toFixed(1)}L</span></span>
-                <span>{t('milk.avgLabel')}: <span className="font-semibold text-foreground">{avg.toFixed(1)}L</span></span>
-              </div>
-            </div>
-          </>
+          <MilkProductionTrend points={result?.points || []} range={trendRange} locale={language} t={t}/>
         )}
       </CardContent>
     </Card>
