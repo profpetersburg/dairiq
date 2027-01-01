@@ -26,6 +26,7 @@ test('settings uses direct hosted navigation and exposes the same existing check
  assert.equal((s.match(/checkoutUrl=\{checkoutLink\}/g)||[]).length,2);
  assert.equal((s.match(/\{!checkoutLink && <Button/g)||[]).length,2);
  assert.match(s,/disabled=\{paymentControlsLocked \|\| !eligiblePlan\(plan\)\}/);
+ assert.match(s,/if \(paymentControlsLocked \|\| selectedPlan\) return;\s*const pendingEffectiveAt/);
  assert.match(component,/<a href=\{checkoutUrl\} target="_top"/);
  assert.ok(component.indexOf("settings.sub.amountDue")<component.indexOf('<a href={checkoutUrl}'));
  assert.doesNotMatch(s,/href=\{paystackCheckoutUrl\}/);
