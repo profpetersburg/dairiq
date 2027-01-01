@@ -44,7 +44,7 @@ test('HTTP success carrying a business rejection or malformed response is not ac
 test('settings exposes all plans with eligibility and checks server before checkout', () => {
   const source=readFileSync(new URL('../../app/app/settings/page.tsx',import.meta.url),'utf8');
   assert.match(source,/setPlans\(plansRes\.error \? \[\] : plansRes\.data \|\| \[\]\)/);
-  assert.match(source,/disabled=\{!eligiblePlan\(plan\)\}/);
+  assert.match(source,/disabled=\{paymentControlsLocked \|\| !eligiblePlan\(plan\)\}/);
   assert.match(source,/rpc\('subscription_plan_eligibility'/);
   assert.match(source,/const activationError = freeActivationError\(data, error,/);
   assert.match(source,/if \(activationError\) \{[\s\S]*?setPayError\(activationError\);[\s\S]*?return;[\s\S]*?setPayStatus\('success'\)/);
