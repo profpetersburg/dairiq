@@ -21,12 +21,12 @@ export default function SupplierOrdersPage() {
   const [limit, setLimit] = useState(20);
   const counts = useMemo(() => {
     const totals = { new: 0, progress: 0, handover: 0, done: 0, other: 0 };
-    for (const order of data?.orders ?? []) totals[orderTab(order.status)]++;
+    for (const order of data?.orders ?? []) totals[orderTab(order.status, Boolean(order.livestock_reserved_until))]++;
     return totals;
   }, [data]);
   const tab = selected ?? (counts.new ? 'new' : 'progress');
   const orders = (data?.orders ?? []).filter(order => {
-    if (orderTab(order.status) !== tab) return false;
+    if (orderTab(order.status, Boolean(order.livestock_reserved_until)) !== tab) return false;
     const term = query.trim().toLowerCase();
     return !term || order.order_number.toLowerCase().includes(term)
       || data?.items.some(line => line.order_id === order.id && line.product_name.toLowerCase().includes(term));
