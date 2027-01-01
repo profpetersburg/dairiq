@@ -308,6 +308,12 @@ Deno.serve(async (req: Request) => {
         console.log("[mpesa-callback] Subscription activated:", JSON.stringify(activateResult));
       }
 
+      if (activateErr || activateResult?.success !== true) {
+        // The provider has collected the payment; don't report activation or start another charge.
+        await supabase.from("payments").update({status:"PROCESSING",failure_reason:"RECONCILIATION_REQUIRED: M-Pesa payment received; plan activation requires review",updated_at:new Date().toISOString()}).eq("id",payment.id).is("subscription_id",null);
+        return new Response(JSON.stringify({message:"Payment received; activation requires reconciliation"}), {headers:{...corsHeaders,"Content-Type":"application/json"}});
+      }
+
       // Get plan name for SMS
       const { data: plan } = await supabase
         .from("subscription_plans")
