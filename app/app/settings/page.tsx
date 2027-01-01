@@ -577,8 +577,12 @@ export default function SettingsPage() {
           if (checkoutUrl) {
             setPendingCheckout({url:checkoutUrl,scope:recoveryScope,paymentId:result.paymentId,planId:selectedPlan,billingCycle});
             setPayMessage(t('settings.sub.checkoutReady'));
-            try { window.location.assign(checkoutUrl); }
-            catch { setPayMessage(t('settings.sub.checkoutOpenHelp')); }
+            // A preview iframe cannot host Paystack/3DS. Its explicit link
+            // targets the top-level page using the tap's user activation.
+            if (window.self === window.top) {
+              try { window.location.assign(checkoutUrl); }
+              catch { setPayMessage(t('settings.sub.checkoutOpenHelp')); }
+            }
           } else {
             // An invalid/missing hosted URL is not proof that the attempt failed.
             setPayMessage(t('settings.sub.checkingPrevious'));
