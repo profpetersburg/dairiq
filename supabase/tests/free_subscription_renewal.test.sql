@@ -15,7 +15,7 @@ VALUES
 INSERT INTO public.organisations (id,name,owner_user_id)
 SELECT ('72930000-0000-4000-8000-'||lpad(i::text,12,'0'))::uuid,
  'Renewal regression fixture '||i, '72910000-0000-4000-8000-000000000001'::uuid
-FROM generate_series(1,9) i;
+FROM generate_series(1,11) i;
 INSERT INTO public.org_memberships (org_id,user_id,role,status)
 SELECT id,'72910000-0000-4000-8000-000000000001'::uuid,'ORG_OWNER','ACTIVE'
 FROM public.organisations WHERE id::text LIKE '72930000-0000-4000-8000-%'
@@ -23,14 +23,14 @@ ON CONFLICT (org_id,user_id) DO NOTHING;
 INSERT INTO public.org_subscriptions (org_id,plan_id,status,billing_cycle,paid_through_at,renews_at,access_restricted_at,trial_ends_at,payment_method)
 SELECT ('72930000-0000-4000-8000-'||lpad(i::text,12,'0'))::uuid,
  CASE WHEN i IN (1,2,6,7) THEN '72920000-0000-4000-8000-000000000001'::uuid ELSE '72920000-0000-4000-8000-000000000002'::uuid END,
- CASE WHEN i IN (4,8,9) THEN 'ACTIVE' WHEN i=6 THEN 'TRIAL' WHEN i=7 THEN 'CANCELLED' ELSE 'EXPIRED' END,
+ CASE WHEN i=10 THEN 'CANCELLED' WHEN i IN (4,8,9) THEN 'ACTIVE' WHEN i=6 THEN 'TRIAL' WHEN i=7 THEN 'CANCELLED' ELSE 'EXPIRED' END,
  'monthly',
- CASE WHEN i IN (4,8,9) THEN now()+interval '1 day' ELSE now()-interval '1 day' END,
- CASE WHEN i IN (4,8,9) THEN now()+interval '1 day' ELSE now()-interval '1 day' END,
- CASE WHEN i IN (4,8,9) THEN NULL ELSE now()-interval '1 day' END,
+ CASE WHEN i IN (4,8,9,10) THEN now()+interval '1 day' ELSE now()-interval '1 day' END,
+ CASE WHEN i IN (4,8,9,10) THEN now()+interval '1 day' ELSE now()-interval '1 day' END,
+ CASE WHEN i IN (4,8,9,10) THEN NULL ELSE now()-interval '1 day' END,
  CASE WHEN i=6 THEN now()-interval '1 day' ELSE NULL END,
  CASE WHEN i IN (1,2,6,7) THEN 'free' ELSE 'card' END
-FROM generate_series(1,9) i
+FROM generate_series(1,11) i
 ON CONFLICT (org_id) DO UPDATE SET plan_id=excluded.plan_id,status=excluded.status,billing_cycle=excluded.billing_cycle,paid_through_at=excluded.paid_through_at,renews_at=excluded.renews_at,access_restricted_at=excluded.access_restricted_at,trial_ends_at=excluded.trial_ends_at,payment_method=excluded.payment_method;
 UPDATE public.org_subscriptions SET pending_plan_id='72920000-0000-4000-8000-000000000001',pending_billing_cycle='monthly',pending_change_requested_at=now()-interval '2 days' WHERE org_id IN ('72930000-0000-4000-8000-000000000004','72930000-0000-4000-8000-000000000005');
 
@@ -56,7 +56,9 @@ UPDATE public.org_subscriptions SET status='EXPIRED',paid_through_at=now()-inter
 INSERT INTO public.payments(id,org_id,plan_id,amount,currency,provider,payment_method,status,billing_cycle,paystack_reference)
 VALUES
  ('72950000-0000-4000-8000-000000000001','72930000-0000-4000-8000-000000000008','72920000-0000-4000-8000-000000000002',1000,'KES','paystack','card','PENDING','monthly','fixture-plan-eligible'),
- ('72950000-0000-4000-8000-000000000002','72930000-0000-4000-8000-000000000009','72920000-0000-4000-8000-000000000004',500,'KES','paystack','card','PENDING','monthly','fixture-plan-ineligible');
+ ('72950000-0000-4000-8000-000000000002','72930000-0000-4000-8000-000000000009','72920000-0000-4000-8000-000000000004',500,'KES','paystack','card','PENDING','monthly','fixture-plan-ineligible'),
+ ('72950000-0000-4000-8000-000000000003','72930000-0000-4000-8000-000000000010','72920000-0000-4000-8000-000000000002',1000,'KES','paystack','card','PENDING','monthly','fixture-prepaid-cancelled'),
+ ('72950000-0000-4000-8000-000000000004','72930000-0000-4000-8000-000000000011','72920000-0000-4000-8000-000000000002',1000,'KES','paystack','card','PENDING','monthly','fixture-unresolved');
 
 SELECT set_config('request.jwt.claim.sub','72910000-0000-4000-8000-000000000001',true);
 SET LOCAL ROLE authenticated;
@@ -85,6 +87,8 @@ BEGIN
  IF r->'success' IS DISTINCT FROM 'true'::jsonb THEN RAISE EXCEPTION 'eligible different free tier denied after expiry: %',r; END IF;
  r := public.activate_subscription('72930000-0000-4000-8000-000000000006',free_id,'monthly','free',0,'KES');
  IF r->'success' IS DISTINCT FROM 'true'::jsonb THEN RAISE EXCEPTION 'expired Starter trial renewal failed: %',r; END IF;
+ r:=public.activate_subscription('72930000-0000-4000-8000-000000000011',free_id,'monthly','free',0,'KES');
+ IF r->'success' IS DISTINCT FROM 'false'::jsonb OR r->>'error' NOT LIKE '%unresolved%' THEN RAISE EXCEPTION 'unresolved payment did not block free activation: %',r; END IF;
  r:=public.subscription_plan_eligibility('72930000-0000-4000-8000-000000000008',free_id,'monthly');
  IF r->'eligible' IS DISTINCT FROM 'false'::jsonb OR r->>'active_animals' <> '2' THEN RAISE EXCEPTION 'organisation herd eligibility failed: %',r; END IF;
  r:=public.activate_subscription('72930000-0000-4000-8000-000000000008',free_id,'monthly','free',0,'KES');
@@ -123,6 +127,8 @@ BEGIN
  r:=public.activate_paystack_subscription('72930000-0000-4000-8000-000000000009','72920000-0000-4000-8000-000000000004','monthly','72950000-0000-4000-8000-000000000002','fixture-plan-ineligible');
  IF r->'reconciliation_required' IS DISTINCT FROM 'true'::jsonb OR (SELECT status FROM public.payments WHERE id='72950000-0000-4000-8000-000000000002') IS DISTINCT FROM 'PROCESSING' THEN RAISE EXCEPTION 'late ineligible payment not held: %',r; END IF;
  IF (SELECT status FROM public.org_subscriptions WHERE org_id='72930000-0000-4000-8000-000000000009') IS DISTINCT FROM 'EXPIRED' THEN RAISE EXCEPTION 'late ineligible plan activated'; END IF;
+ r:=public.activate_paystack_subscription('72930000-0000-4000-8000-000000000010','72920000-0000-4000-8000-000000000002','monthly','72950000-0000-4000-8000-000000000003','fixture-prepaid-cancelled');
+ IF r->'success' IS DISTINCT FROM 'true'::jsonb OR (SELECT paid_through_at FROM public.org_subscriptions WHERE org_id='72930000-0000-4000-8000-000000000010') IS DISTINCT FROM now()+interval '1 day'+interval '1 month' THEN RAISE EXCEPTION 'cancelled prepaid renewal lost paid time: %',r; END IF;
 END;
 $payment$;
 DO $test$
