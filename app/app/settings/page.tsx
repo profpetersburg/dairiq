@@ -462,6 +462,9 @@ export default function SettingsPage() {
         const activationError = freeActivationError(data, error, t('settings.err.freeActivationFailed'));
         if (activationError) {
           setPayError(activationError);
+          if (activationError.includes('previous payment is unresolved')) {
+            setRecoveryChecking(true); setPayMessage(activationError);
+          }
           setPayStatus('failed');
           return;
         }
