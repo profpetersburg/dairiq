@@ -1,6 +1,6 @@
 'use client';
 
-import { CheckCircle2, CreditCard, ShieldCheck, Smartphone } from 'lucide-react';
+import { ArrowRight, CheckCircle2, CreditCard, ShieldCheck, Smartphone } from 'lucide-react';
 
 type Method = 'mpesa' | 'card'; // card is the existing Paystack-hosted route
 
@@ -11,6 +11,7 @@ type Props = {
   paystackEnabled: boolean;
   providersLoading: boolean;
   locked: boolean;
+  checkoutUrl?: string | null;
   phone: string;
   onPhoneChange: (phone: string) => void;
   phoneId: string;
@@ -22,7 +23,7 @@ type Props = {
 };
 
 export function SubscriptionPaymentOptions({
-  method, onMethodChange, mpesaEnabled, paystackEnabled, providersLoading, locked,
+  method, onMethodChange, mpesaEnabled, paystackEnabled, providersLoading, locked, checkoutUrl,
   phone, onPhoneChange, phoneId, planName, currency, amount, billingCycle, t,
 }: Props) {
   const options = [
@@ -92,6 +93,15 @@ export function SubscriptionPaymentOptions({
         </div>
         <p className="shrink-0 font-display text-xl font-bold tabular-nums sm:text-2xl">{currency} {amount.toLocaleString()}</p>
       </div>
+      {paystackEnabled && method === 'card' && checkoutUrl && (
+        <div className="space-y-2 rounded-xl border border-primary/25 bg-primary/5 p-3">
+          <p className="text-sm font-medium">{t('settings.sub.checkoutReady')}</p>
+          <p className="text-xs text-muted-foreground">{t('settings.sub.checkoutOpenHelp')}</p>
+          <a href={checkoutUrl} target="_self" rel="noreferrer" className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
+            <ShieldCheck className="h-4 w-4" aria-hidden="true" />{t('settings.sub.openCheckout')}<ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </a>
+        </div>
+      )}
     </section>
   );
 }
