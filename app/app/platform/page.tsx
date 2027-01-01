@@ -1,5 +1,6 @@
 'use client';
 
+import { planHerdLimit } from '@/lib/subscription-renewal';
 import { PaymentProviderSettingsCard } from './payment-provider-settings';
 
 import { useEffect, useState, useCallback } from 'react';
@@ -351,6 +352,11 @@ export default function PlatformAdminPage() {
       return;
     }
 
+    if (editPlan.is_active && planHerdLimit(editPlan) === null) {
+      setEditPlanError('An active farm subscription plan requires an enabled Active animals allowance (0 or more, or unlimited).');
+      setEditPlanLoading(false);
+      return;
+    }
     const payload = {
       name: editPlan.name.trim(),
       description: editPlan.description,
