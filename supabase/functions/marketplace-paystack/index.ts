@@ -10,6 +10,14 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client-Info, Apikey",
 };
 
+function safeCheckoutUrl(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  try {
+    const u = new URL(value);
+    return u.protocol === "https:" && u.hostname === "checkout.paystack.com" && !u.port && !u.username && !u.password ? u.href : null;
+  } catch { return null; }
+}
+
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
@@ -39,7 +47,7 @@ Deno.serve(async (req: Request) => {
     }
 
     const { action, orderId, channel, callbackOrigin } = (await req.json()) ?? {};
-    if (!orderId || (action !== "initialize" && action !== "verify")) {
+    if (!orderId || (action !== "initialize" && action !== "verify" && action !== "resume")) {
       return json({ error: "Missing or invalid fields" }, 400);
     }
 
@@ -70,16 +78,43 @@ Deno.serve(async (req: Request) => {
       !order.livestock_arrival_at || !order.livestock_inspected_at ||
       Date.parse(order.livestock_reserved_until) <= Date.now() || order.status !== "PENDING_PAYMENT"
     )) return json({ error: "Confirm inspection at the supplier before paying, and check the reservation expiry." }, 409);
+    if (action === "resume" && (!order.livestock_reserved_until || !order.livestock_arrival_at || !order.livestock_inspected_at || order.status !== "PENDING_PAYMENT")) {
+      return json({ error: "There is no eligible livestock checkout to resume." }, 409);
+    }
     const selectedChannel = order.livestock_reserved_until ? "livestock" : channel;
 
     // Verification must continue after a provider is disabled. Only new starts
     // are gated, including bank splits and the hosted M-Pesa withdrawal pilot.
-    if (action === "initialize") {
+    if (action === "initialize" || action === "resume") {
       const providerBlock = await collectionProviderBlock(admin, "paystack");
       if (providerBlock) return json(providerBlock.body, providerBlock.status);
     }
 
     const split = await lookupSplit(admin, "order_id", orderId);
+    // Resume is strictly read/reconcile-only. It never calls transaction/initialize,
+    // creates a payment row, or reserves a new split ledger.
+    if (action === "resume") {
+      if (split) {
+        const result = await verifySplitPayment(admin, split);
+        if (result.status === "PAID" || result.status === "FAILED") return json(result);
+        const latest = await lookupSplit(admin, "order_id", orderId);
+        const url = latest?.payment_state === "PENDING" ? safeCheckoutUrl(latest.authorization_url) : null;
+        if (result.status === "PENDING" && url) return json({ url, reference: latest?.reference, resumed: true });
+        return json({ status: "PREVIOUS_PAYMENT_CHECKING", error: "The existing payment needs reconciliation. Do not pay again." }, 409);
+      }
+      const prior = await recoverMarketplaceSwitch(admin, orderId, paystackSecret);
+      if (prior.status === "COMPLETED") return json({ status: "PAID" });
+      if (prior.status === "READY") return json({ status: "FAILED" });
+      const { data: attempt, error: attemptError } = await admin.from("marketplace_payments")
+        .select("id,provider_checkout_id").eq("order_id", orderId).eq("provider", "paystack")
+        .in("status", ["PENDING","PROCESSING"]).maybeSingle();
+      if (attemptError || !attempt) return json({ status: "PREVIOUS_PAYMENT_CHECKING", error: "Check the existing payment before retrying." }, 409);
+      const { data: link, error: linkError } = await admin.from("livestock_checkout_links")
+        .select("authorization_url,reference").eq("payment_id", attempt.id).eq("reference", attempt.provider_checkout_id).maybeSingle();
+      const url = !linkError ? safeCheckoutUrl(link?.authorization_url) : null;
+      if (url) return json({ url, reference: link?.reference, resumed: true });
+      return json({ status: "PREVIOUS_PAYMENT_CHECKING", error: "The original checkout link is not available. Check payment status or contact support; do not pay again." }, 409);
+    }
     if (action === "verify" && split) {
       const result = await verifySplitPayment(admin, split);
       const { data: latest } = await admin.from("marketplace_orders").select("status").eq("id", orderId).single();
@@ -165,6 +200,16 @@ Deno.serve(async (req: Request) => {
     if (!initData?.status || !initData?.data?.authorization_url) {
       console.error("[marketplace-paystack] init failed:", JSON.stringify(initData));
       return json({status:"PREVIOUS_PAYMENT_CHECKING",message:"We’re checking your previous payment"},502);
+    }
+
+    if (order.livestock_reserved_until) {
+      const url = safeCheckoutUrl(initData.data.authorization_url);
+      if (!url || initData.data.reference !== reference) {
+        return json({ status: "PREVIOUS_PAYMENT_CHECKING", message: "Checkout response requires reconciliation." }, 502);
+      }
+      const { error: saveError } = await admin.from("livestock_checkout_links")
+        .insert({ payment_id: payment.id, reference, authorization_url: url });
+      if (saveError) return json({ status: "PREVIOUS_PAYMENT_CHECKING", message: "Checkout link could not be confirmed. Check payment status." }, 502);
     }
 
     await admin
