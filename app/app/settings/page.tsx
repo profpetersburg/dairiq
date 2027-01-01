@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/select';
 import { usePaymentProviders, providerEnabled, PAYMENT_METHODS_UNAVAILABLE, PAYMENT_PROVIDER_DISABLED } from '@/lib/use-payment-providers';
 import { supabase } from '@/lib/supabase';
+import { availableRenewalPlans, freeActivationError } from '@/lib/subscription-renewal';
 import { useAuth } from '@/lib/auth-context';
 import { FarmDetailsEditor } from '@/components/app/farm-details-editor';
 import { useFarm } from '@/lib/farm-context';
@@ -249,10 +250,7 @@ export default function SettingsPage() {
       ]);
       if (subRes.data) setSubscription(subRes.data);
       if (plansRes.data) {
-        const availablePlans = subscriptionAccessRestricted
-          ? plansRes.data.filter((plan) => Number(plan.monthly_price) > 0 || Number(plan.annual_price) > 0)
-          : plansRes.data;
-        setPlans(availablePlans);
+        setPlans(availableRenewalPlans(plansRes.data, subRes.data, subscriptionAccessRestricted));
       }
       await fetchPaymentHistory();
     };
@@ -421,26 +419,41 @@ export default function SettingsPage() {
     const amount = billingCycle === 'annual' ? plan.annual_price : plan.monthly_price;
 
     if (amount === 0) {
-      // Free plan — just activate directly
-      const { error } = await supabase.rpc('activate_subscription', {
-        p_org_id: orgId,
-        p_plan_id: selectedPlan,
-        p_billing_cycle: billingCycle,
-        p_payment_method: 'free',
-        p_amount: 0,
-        p_currency: plan.currency,
-      });
-      if (error) {
-        setPayError(error.message);
-      } else {
+      // Free renewals never enter a payment-provider checkout.
+      let confirmed = false;
+      try {
+        const { data, error } = await supabase.rpc('activate_subscription', {
+          p_org_id: orgId,
+          p_plan_id: selectedPlan,
+          p_billing_cycle: billingCycle,
+          p_payment_method: 'free',
+          p_amount: 0,
+          p_currency: plan.currency,
+        });
+        const activationError = freeActivationError(data, error, t('settings.err.freeActivationFailed'));
+        if (activationError) {
+          setPayError(activationError);
+          setPayStatus('failed');
+          return;
+        }
+        confirmed = true;
         setPayMessage(t('settings.err.freePlanActive'));
         setPayStatus('success');
-        const { data } = await supabase.from('org_subscriptions').select('*, subscription_plans!org_subscriptions_plan_id_fkey(*)').eq('org_id', orgId).maybeSingle();
-        if (data) setSubscription(data);
+        const { data: refreshed } = await supabase.from('org_subscriptions').select('*, subscription_plans!org_subscriptions_plan_id_fkey(*)').eq('org_id', orgId).maybeSingle();
+        if (refreshed) setSubscription(refreshed);
         await refreshFarms();
         await fetchPaymentHistory();
+      } catch (error) {
+        if (confirmed) {
+          // A reload failure after confirmed activation is not a failed renewal.
+          setPayMessage(t('settings.err.freePlanRefresh'));
+        } else {
+          setPayError(freeActivationError(null, error, t('settings.err.freeActivationFailed')) ?? t('settings.err.freeActivationFailed'));
+          setPayStatus('failed');
+        }
+      } finally {
+        setPayLoading(false);
       }
-      setPayLoading(false);
       return;
     }
 
@@ -993,7 +1006,7 @@ export default function SettingsPage() {
               )}
 
 
-              {subscription.status === 'ACTIVE' && (
+              {subscription.status === 'ACTIVE' && !subscriptionAccessRestricted && (
                 <div className="space-y-3 rounded-lg border border-border p-3">
                   <div>
                     <p className="text-sm font-semibold">Change subscription tier</p>
@@ -1091,7 +1104,7 @@ export default function SettingsPage() {
                 </div>
               )}
 
-              {subscription.status === 'ACTIVE' && (
+              {subscription.status === 'ACTIVE' && !subscriptionAccessRestricted && (
                 <Button
                   variant="outline"
                   size="sm"
@@ -1159,7 +1172,7 @@ export default function SettingsPage() {
                 </div>
               )}
 
-              {(subscription.status === 'TRIAL' || subscription.status === 'EXPIRED' || subscription.status === 'CANCELLED') && (
+              {(subscriptionAccessRestricted || subscription.status === 'TRIAL' || subscription.status === 'EXPIRED' || subscription.status === 'CANCELLED') && (
                 <div className="space-y-3">
                   <div className="space-y-2">
                     <Label>{t('settings.sub.choosePlan')}</Label>
@@ -1304,7 +1317,7 @@ export default function SettingsPage() {
                         <div className="flex items-center gap-3 rounded-lg border border-success/20 bg-success/5 p-3">
                           <CheckCircle2 className="h-5 w-5 text-success shrink-0" />
                           <div>
-                            <p className="text-sm font-medium text-success">{t('settings.sub.paymentSuccess')}</p>
+                            <p className="text-sm font-medium text-success">{paidPlanSelected ? t('settings.sub.paymentSuccess') : payMessage || t('settings.err.freePlanActive')}</p>
                           </div>
                         </div>
                       )}
@@ -1339,7 +1352,7 @@ export default function SettingsPage() {
                         {(() => {
                           const plan = plans.find((p) => p.id === selectedPlan);
                           const amount = billingCycle === 'annual' ? plan?.annual_price : plan?.monthly_price;
-                          if (amount === 0) return t('settings.sub.activateFree');
+                          if (amount === 0) return t(plan?.id === subscription?.plan_id ? 'settings.sub.renewFree' : 'settings.sub.activateFree');
                           return paymentMethod === 'card' ? t('settings.sub.payWithCard') : paymentMethod === 'apple_pay' ? t('settings.sub.payWithApplePay') : t('settings.sub.payWithMpesa');
                         })()}
                       </Button>
