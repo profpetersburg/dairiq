@@ -39,7 +39,8 @@ export function aggregateMilkTrend(periods:MilkPeriod[], records:MilkTrendRecord
 }
 export function milkTrendSummary(points:MilkTrendPoint[]){
  const total=points.reduce((sum,p)=>sum+p.litres,0);
- const average=points.length?total/points.length:0;
+ const recorded=points.filter(p=>p.hasRecords).length;
+ const average=recorded?total/recorded:0;
  const peak=points.filter(p=>p.hasRecords).reduce<MilkTrendPoint|null>((best,p)=>!best||p.litres>best.litres?p:best,null);
  return {total,average,peak,hasRecords:points.some(p=>p.hasRecords)};
 }
@@ -49,4 +50,44 @@ export function milkTrendAxis(max:number){
  const normalized=max/power;
  const nice=[1,2,2.5,5,10].find(v=>v>=normalized)??10;
  return Math.max(max,nice*power);
+}
+
+export type MilkAttributionRecord = MilkTrendRecord & {animal_id:string|null;session:string};
+export type MilkAttributionAnimal = {id:string;status:string};
+const amount=(r:MilkAttributionRecord)=>Number(r.litres)||0;
+
+// Bulk records remain farm totals. Only infer an individual's share if there is
+// one current lactating cow, no potentially milking sick cow, no other named
+// producer that day and no overlapping named record in the same session.
+// Never persist this inference or distribute a multi-cow tank total.
+export function attributeMilk(records:MilkAttributionRecord[], animals:MilkAttributionAnimal[]){
+ const lactating=animals.filter(a=>a.status==='Lactating');
+ const sole=lactating.length===1&&!animals.some(a=>a.status==='Sick')?lactating[0].id:null;
+ const otherDays=new Set(records.filter(r=>r.animal_id&&r.animal_id!==sole).map(r=>r.date));
+ const directSessions=new Set(records.filter(r=>r.animal_id).map(r=>r.date+'|'+r.session));
+ return records.map(r=>{
+  const inferred=!r.animal_id&&sole!==null&&!otherDays.has(r.date)&&!directSessions.has(r.date+'|'+r.session);
+  return {...r,attributedAnimalId:r.animal_id??(inferred?sole:null),inferred};
+ });
+}
+export function lactatingMilkMetrics(records:MilkAttributionRecord[], animals:MilkAttributionAnimal[], today:string){
+ const lactating=animals.filter(a=>a.status==='Lactating');
+ const ids=new Set(lactating.map(a=>a.id));
+ const todayRows=records.filter(r=>r.date===today);
+ // Count the farm's saved bulk once and only individually recorded milk from
+ // lactating animals. This is a herd-level average, not a per-cow measurement.
+ const eligible=todayRows.filter(r=>!r.animal_id||ids.has(r.animal_id));
+ const attributed=attributeMilk(records,animals);
+ const totals=new Map<string,{litres:number;inferred:boolean}>();
+ for(const r of attributed){
+  if(!r.attributedAnimalId||!ids.has(r.attributedAnimalId))continue;
+  const v=totals.get(r.attributedAnimalId)??{litres:0,inferred:false};
+  totals.set(r.attributedAnimalId,{litres:v.litres+amount(r),inferred:v.inferred||r.inferred});
+ }
+ const producers=lactating.flatMap(a=>{
+  const v=totals.get(a.id);
+  return v&&v.litres>0?[{id:a.id,...v}]:[];
+ }).sort((a,b)=>b.litres-a.litres||a.id.localeCompare(b.id)).slice(0,6);
+ return {average:lactating.length&&eligible.length?eligible.reduce((s,r)=>s+amount(r),0)/lactating.length:null,
+  producers,unallocatedBulk:attributed.some(r=>!r.animal_id&&!r.inferred&&amount(r)>0)};
 }
