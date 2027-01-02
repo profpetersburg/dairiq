@@ -37,6 +37,7 @@ export type SubscriptionStatus = {
   paid_through_at: string | null;
   grace_period_ends_at: string | null;
   has_access: boolean;
+  org_id?: string;
   perpetual_starter?: boolean;
   starter_eligibility_required?: boolean;
 } | null;
@@ -366,6 +367,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
             paid_through_at: perpetualStarter ? null : sub.paid_through_at,
             grace_period_ends_at: perpetualStarter ? null : sub.grace_period_ends_at,
             has_access: hasAccess,
+            org_id: activeFarm.org_id,
             perpetual_starter: perpetualStarter,
             starter_eligibility_required: !entitlementError && entitlement?.starter_eligibility_required === true,
           });
