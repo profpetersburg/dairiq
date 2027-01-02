@@ -12,6 +12,7 @@ import { Logo } from '@/components/brand/logo';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth-context';
 import { signupIntent, signupDestination } from '@/lib/signup-journey';
+import { subscriptionReminderRequested, SUBSCRIPTION_REMINDER_PATH } from '@/lib/subscription-reminder-route';
 import { usePreferences } from '@/lib/preferences-context';
 
 type SentLoginChallenge={id:string;channel:string;sentAt:number};
@@ -36,6 +37,8 @@ export default function Verify2FAPage() {
   const authSessionId=authSession&&authSession.user.id===userId?actualSessionId(authSession.access_token):null;
   const cacheKey=authSessionId?loginCacheKey(userId,authSessionId):null;
   const method = searchParams.get('method') || 'email';
+  const intent = signupIntent(searchParams.get('intent'));
+  const reminderDestination = subscriptionReminderRequested(searchParams.get('destination'), intent);
 
   const [otp, setOtp] = useState('');
   const [challengeId, setChallengeId] = useState<string | null>(null);
@@ -145,7 +148,7 @@ export default function Verify2FAPage() {
       } else if (result.success) {
         if(cacheKey)try{sessionStorage.removeItem(cacheKey)}catch{}
         await refreshTwoFactorStatus();
-        router.push(signupDestination(signupIntent(searchParams.get('intent'))));
+        router.push(reminderDestination ? SUBSCRIPTION_REMINDER_PATH : signupDestination(intent));
       } else {
         setError(t('verify2fa.verifyFailed'));
       }
@@ -184,7 +187,7 @@ export default function Verify2FAPage() {
       } else if (result.success) {
         if(cacheKey)try{sessionStorage.removeItem(cacheKey)}catch{}
         await refreshTwoFactorStatus();
-        router.push(signupDestination(signupIntent(searchParams.get('intent'))));
+        router.push(reminderDestination ? SUBSCRIPTION_REMINDER_PATH : signupDestination(intent));
       } else {
         setRecoveryError(t('verify2fa.recoveryFailed'));
       }
