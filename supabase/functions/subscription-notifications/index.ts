@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.58.0";
+import { isFarmerReminder, isStarterReminderPlan, reminderMatchesCurrentPeriod, renderFarmerReminder, subscriptionReminderUrl, type ReminderContext, type ReminderMail, type ReminderPlan, type ReminderSubscription } from "../_shared/farmer-subscription-reminder.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -46,15 +47,69 @@ type NotificationRow = {
   body: string;
   user_id: string | null;
   org_id?: string;
+  event_type?: string;
   attempts?: number;
   claimed_at?: string | null;
   dedupe_key?: string | null;
 };
 
+type QueueDelivery = { ok: boolean; ref?: string; error?: string; skip?: boolean; stop?: boolean };
+type PreparedReminder = { mail?: ReminderMail; error?: QueueDelivery };
+const staleReminder = (): PreparedReminder => ({ error: { ok: false, skip: true, error: "Skipped: subscription reminder no longer current or missing verified period" } });
+
+async function prepareFarmerReminder(
+  supabase: ReturnType<typeof serviceClient>, row: NotificationRow,
+): Promise<PreparedReminder> {
+  // Only versioned lifecycle rows prove which period was queued. Historical
+  // rows have no exact expiry in their keys and should never be replayed.
+  if (!row.org_id || !row.user_id || !/:\d+$/.test(row.dedupe_key || "")) return staleReminder();
+  const [orgResult, subscriptionResult] = await Promise.all([
+    supabase.from("organisations").select("owner_user_id,name").eq("id", row.org_id).maybeSingle(),
+    supabase.from("org_subscriptions")
+      .select("org_id,plan_id,status,trial_ends_at,paid_through_at,grace_period_ends_at,subscription_plans!org_subscriptions_plan_id_fkey(id,name,monthly_price,annual_price)")
+      .eq("org_id", row.org_id).maybeSingle(),
+  ]);
+  if (orgResult.error || subscriptionResult.error) {
+    return { error: { ok: false, error: "Could not verify current subscription reminder context" } };
+  }
+  const org = orgResult.data, sub = subscriptionResult.data;
+  if (!org || !sub || org.owner_user_id !== row.user_id) return staleReminder();
+  // Protect against either PostgREST relation representation without guessing.
+  const relation = sub.subscription_plans;
+  const plan = (Array.isArray(relation) ? relation.length === 1 ? relation[0] : null : relation) as ReminderPlan | null;
+  if (!plan || typeof plan.name !== "string") return staleReminder();
+  const context: ReminderContext = {
+    ownerUserId: org.owner_user_id, organisationName: org.name,
+    subscription: sub as ReminderSubscription, plan, starterEligible: false,
+  };
+  if (!reminderMatchesCurrentPeriod(row, context, Date.now())) return staleReminder();
+  if (row.event_type?.startsWith("trial_") && isStarterReminderPlan(plan)) {
+    // Check actual organisation-wide herd eligibility, not a static plan name.
+    const { data: eligible, error } = await supabase.rpc("is_eligible_perpetual_starter", {
+      p_org_id: row.org_id, p_plan_id: plan.id,
+    });
+    if (error || typeof eligible !== "boolean") {
+      // A worker-first deployment can briefly precede the lifecycle migration.
+      // Missing RPC is configuration, not permission to send a misleading mail.
+      const missingRpc = error?.code === "PGRST202" || error?.code === "42883";
+      return { error: { ok: false, error: missingRpc ? "Starter eligibility service not configured" : "Could not verify Starter plan eligibility" } };
+    }
+    if (eligible) return staleReminder();
+  }
+  if (row.channel !== "EMAIL") return {};
+  const project = Deno.env.get("SUPABASE_URL");
+  if (!subscriptionReminderUrl(project)) {
+    return { error: { ok: false, error: "Subscription reminder destination not configured" } };
+  }
+  const mail = renderFarmerReminder(row, context, Date.now(), project);
+  return mail ? { mail } : staleReminder();
+}
+
 async function sendEmail(
   supabase: ReturnType<typeof serviceClient>,
   row: NotificationRow,
-): Promise<{ ok: boolean; ref?: string; error?: string }> {
+  mail?: ReminderMail,
+): Promise<QueueDelivery> {
   const apiKey = Deno.env.get("RESEND_API_KEY");
   if (!apiKey) return { ok: false, error: "Email provider not configured" };
 
@@ -63,7 +118,7 @@ async function sendEmail(
   const { data: user } = await supabase.auth.admin.getUserById(row.user_id);
   if (!user?.user?.email) return { ok: false, error: "No email address on file" };
 
-  const subject = row.subject || "DairiQ notification";
+  const subject = mail?.subject || row.subject || "DairiQ notification";
   const { data: siteSettings } = await supabase
     .from("site_settings")
     .select("from_email")
@@ -81,13 +136,19 @@ async function sendEmail(
       from: `DairiQ <${fromEmail}>`,
       to: [user.user.email],
       subject,
-      html: emailHtml(subject, row.body),
+      html: mail?.html ?? emailHtml(subject, row.body),
+      ...(mail ? { text: mail.text } : {}),
     }),
   });
 
   if (!response.ok) {
-    const text = await response.text();
-    console.error("[subscription-notifications] Resend error", response.status, text);
+    if (mail) {
+      // A provider response can echo recipient details; do not log that payload.
+      console.error("[subscription-notifications] Farmer reminder provider error", response.status);
+    } else {
+      const text = await response.text();
+      console.error("[subscription-notifications] Resend error", response.status, text);
+    }
     return { ok: false, error: "Email provider rejected the message" };
   }
 
@@ -167,11 +228,16 @@ async function processQueue(
       .eq("id", row.id).eq("status", "PENDING").select("id").maybeSingle();
     if (claimError || !claim) continue;
 
-    let result: { ok: boolean; ref?: string; error?: string };
-    if (row.channel === "IN_APP") {
+    const prepared: PreparedReminder = table === "subscription_notifications" && isFarmerReminder(row.event_type)
+      ? await prepareFarmerReminder(supabase, row)
+      : {};
+    let result: QueueDelivery;
+    if (prepared.error) {
+      result = prepared.error;
+    } else if (row.channel === "IN_APP") {
       result = { ok: true };
     } else if (row.channel === "EMAIL") {
-      result = await sendEmail(supabase, row);
+      result = await sendEmail(supabase, row, prepared.mail);
     } else if (row.channel === "SMS") {
       result = await sendSms(supabase, row);
     } else {
@@ -181,11 +247,11 @@ async function processQueue(
     const nextAttempt = (row.attempts ?? 0) + 1;
     const notConfigured = /not configured/.test(result.error ?? "");
     const missingRecipient = /No email address|No user_id/.test(result.error ?? "");
-    const retryable = !result.ok && !missingRecipient && (notConfigured || nextAttempt < 5);
+    const retryable = !result.ok && !result.skip && !missingRecipient && (notConfigured || nextAttempt < 5);
     const retryMinutes = notConfigured ? 30 : Math.min(60, 5 * (2 ** Math.max(0, nextAttempt - 1)));
     const updateData: Record<string, unknown> = {
-      status: result.ok ? "SENT" : missingRecipient ? "SKIPPED" : retryable ? "PENDING" : "FAILED",
-      attempts: notConfigured ? (row.attempts ?? 0) : nextAttempt,
+      status: result.ok ? "SENT" : (missingRecipient || result.skip) ? "SKIPPED" : retryable ? "PENDING" : "FAILED",
+      attempts: (notConfigured || result.skip) ? (row.attempts ?? 0) : nextAttempt,
       sent_at: result.ok ? new Date().toISOString() : null,
       last_error: result.ok ? null : result.error,
       // vet_email_outbox.scheduled_for is NOT NULL. Keep its existing value for
@@ -205,7 +271,7 @@ async function processQueue(
     }
 
     if (result.ok) sent++;
-    else if (missingRecipient) skipped++;
+    else if (missingRecipient || result.skip) skipped++;
     else if (notConfigured) deferred++;
     else failed++;
   }
@@ -278,7 +344,7 @@ Deno.serve(async (req: Request) => {
     const scheduledFor = new Date().toISOString();
     const [standardQueue, vetQueue, eventEmailQueue] = await Promise.all([
       supabase.from("subscription_notifications")
-        .select("id, channel, subject, body, user_id, org_id, attempts, dedupe_key")
+        .select("id, channel, event_type, subject, body, user_id, org_id, attempts, dedupe_key")
         .eq("status", "PENDING")
         .or(`scheduled_for.is.null,scheduled_for.lte.${scheduledFor}`)
         .order("created_at", { ascending: true })
