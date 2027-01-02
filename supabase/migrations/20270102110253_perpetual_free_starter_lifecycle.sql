@@ -78,6 +78,7 @@ CREATE OR REPLACE FUNCTION public.has_active_subscription(p_org_id uuid)
 AS $function$
 DECLARE
   sub public.org_subscriptions%ROWTYPE;
+  v_grace_days integer;
 BEGIN
   IF public.is_platform_admin() THEN
     RETURN true;
@@ -104,7 +105,20 @@ BEGIN
   END IF;
 
   IF sub.status IN ('ACTIVE', 'CANCELLED') THEN
-    RETURN sub.paid_through_at IS NOT NULL AND sub.paid_through_at > now();
+    IF sub.paid_through_at IS NOT NULL AND sub.paid_through_at > now() THEN RETURN true; END IF;
+    -- Respect explicitly configured paid grace, never invent grace for Starter
+    -- or cancelled subscriptions. Zero days continues to restrict immediately.
+    IF sub.status='ACTIVE' AND sub.paid_through_at IS NOT NULL AND EXISTS (
+      SELECT 1 FROM public.subscription_plans p
+      WHERE p.id=sub.plan_id AND (p.monthly_price>0 OR p.annual_price>0)
+    ) THEN
+      v_grace_days:=COALESCE((SELECT subscription_grace_period_days FROM public.site_settings WHERE id=1),0);
+      IF v_grace_days>0 THEN
+        RETURN least(coalesce(sub.grace_period_ends_at,sub.paid_through_at+make_interval(days=>v_grace_days)),
+                     sub.paid_through_at+make_interval(days=>v_grace_days))>now();
+      END IF;
+    END IF;
+    RETURN false;
   END IF;
 
   RETURN false;
@@ -459,7 +473,7 @@ sub_1d timestamptz;
 BEGIN
 grace_days := COALESCE(
 (SELECT subscription_grace_period_days FROM public.site_settings WHERE id = 1),
-7
+0
 );
 
 trial_7d := now() + interval '7 days';
@@ -476,28 +490,37 @@ FOR starter_org IN
  SELECT o.id FROM public.organisations o
  JOIN public.org_subscriptions os ON os.org_id=o.id
  WHERE o.status='ACTIVE' AND public.is_starter_free_candidate(os)
-   AND os.pending_plan_id IS NULL
    AND (os.status<>'ACTIVE' OR os.payment_method IS DISTINCT FROM 'free'
         OR os.trial_ends_at IS NOT NULL OR os.renews_at IS NOT NULL
         OR os.paid_through_at IS NOT NULL OR os.grace_period_ends_at IS NOT NULL
-        OR os.access_restricted_at IS NOT NULL)
+        OR os.access_restricted_at IS NOT NULL
+        OR EXISTS (SELECT 1 FROM public.subscription_notifications n WHERE n.org_id=os.org_id AND n.status='PENDING'
+          AND n.event_type IN ('trial_expiring_7d','trial_expiring_3d','trial_expiring_1d','trial_expired',
+           'subscription_expiring_7d','subscription_expiring_3d','subscription_expiring_1d','payment_overdue','access_restricted','subscription_expired')))
  ORDER BY o.id FOR UPDATE OF o SKIP LOCKED
 LOOP
  SELECT * INTO starter_sub FROM public.org_subscriptions
  WHERE org_id=starter_org.id FOR UPDATE SKIP LOCKED;
  IF NOT FOUND OR NOT public.is_starter_free_candidate(starter_sub)
-     OR starter_sub.pending_plan_id IS NOT NULL
      OR NOT public.is_eligible_perpetual_starter(starter_sub.org_id,starter_sub.plan_id)
+ THEN CONTINUE; END IF;
+ -- Free Starter access is already valid. Obsolete PENDING notices must not
+ -- survive a deferred conversion caused by an unresolved paid attempt.
+ PERFORM public.skip_obsolete_starter_notifications(starter_sub.org_id);
+ IF starter_sub.pending_plan_id IS NOT NULL
      OR EXISTS (SELECT 1 FROM public.payments p WHERE p.org_id=starter_sub.org_id
                 AND coalesce(p.provider,'')<>'free' AND p.status IN ('PENDING','PROCESSING'))
  THEN CONTINUE; END IF;
+ IF starter_sub.status='ACTIVE' AND starter_sub.payment_method='free'
+    AND starter_sub.trial_ends_at IS NULL AND starter_sub.renews_at IS NULL
+    AND starter_sub.paid_through_at IS NULL AND starter_sub.grace_period_ends_at IS NULL
+    AND starter_sub.access_restricted_at IS NULL THEN CONTINUE; END IF;
  UPDATE public.org_subscriptions
  SET status='ACTIVE',payment_method='free',trial_ends_at=NULL,
      renews_at=NULL,paid_through_at=NULL,grace_period_ends_at=NULL,
      access_restricted_at=NULL,last_notification_at=NULL,last_notification_type=NULL,
      updated_at=now()
  WHERE id=starter_sub.id;
- PERFORM public.skip_obsolete_starter_notifications(starter_sub.org_id);
 END LOOP;
 
 -- Process true expiry with the shared, trial-only cron function.
@@ -597,7 +620,8 @@ FROM public.organisations o WHERE o.id = sub.org_id;
 
 -- Set grace period if paid_through_at has passed but no grace period yet
 IF sub.paid_through_at IS NOT NULL AND sub.paid_through_at <= now()
-AND sub.grace_period_ends_at IS NULL AND grace_days > 0 THEN
+AND sub.grace_period_ends_at IS NULL AND grace_days > 0
+AND sub.paid_through_at+make_interval(days=>grace_days)>now() THEN
 UPDATE public.org_subscriptions
 SET grace_period_ends_at = sub.paid_through_at + (grace_days || ' days')::interval,
 updated_at = now()
@@ -622,8 +646,9 @@ CONTINUE;
 END IF;
 
 -- Grace period expired → restrict
-IF (sub.grace_period_ends_at IS NOT NULL AND sub.grace_period_ends_at <= now())
-OR (grace_days = 0 AND sub.paid_through_at IS NOT NULL AND sub.paid_through_at <= now()) THEN
+IF sub.paid_through_at IS NOT NULL AND sub.paid_through_at <= now()
+AND (grace_days <= 0 OR least(coalesce(sub.grace_period_ends_at,sub.paid_through_at+make_interval(days=>grace_days)),
+                             sub.paid_through_at+make_interval(days=>grace_days)) <= now()) THEN
 UPDATE public.org_subscriptions
 SET status = 'EXPIRED', access_restricted_at = now(), updated_at = now()
 WHERE id = sub.id AND status = 'ACTIVE';
