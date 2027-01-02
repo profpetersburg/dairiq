@@ -98,8 +98,18 @@ VALUES('73150000-0000-4000-8000-000000000001','73130000-0000-4000-8000-000000000
 
 INSERT INTO public.subscription_notifications(org_id,user_id,event_type,channel,subject,body,dedupe_key,status)
 VALUES ('73130000-0000-4000-8000-000000000002','73110000-0000-4000-8000-000000000001','trial_expiring_7d','EMAIL','Legacy fixture','Legacy fixture','starter-fixture-pending','PENDING'),
- ('73130000-0000-4000-8000-000000000002','73110000-0000-4000-8000-000000000001','trial_expiring_7d','EMAIL','Legacy history','Legacy history','starter-fixture-sent','SENT');
+ ('73130000-0000-4000-8000-000000000002','73110000-0000-4000-8000-000000000001','trial_expiring_7d','EMAIL','Legacy history','Legacy history','starter-fixture-sent','SENT'),
+ ('73130000-0000-4000-8000-000000000004','73110000-0000-4000-8000-000000000001','subscription_expiring_3d','EMAIL','Unresolved checkout obsolete free notice','Fixture','starter-fixture-pending-checkout','PENDING');
+UPDATE public.site_settings SET subscription_grace_period_days=2 WHERE id=1;
+DO $test$
+BEGIN
+ IF NOT public.has_active_subscription('73130000-0000-4000-8000-000000000008') THEN RAISE EXCEPTION 'configured paid grace denied access'; END IF;
+END $test$;
 UPDATE public.site_settings SET subscription_grace_period_days=0 WHERE id=1;
+DO $test$
+BEGIN
+ IF public.has_active_subscription('73130000-0000-4000-8000-000000000008') THEN RAISE EXCEPTION 'zero configured grace granted expired paid access'; END IF;
+END $test$;
 
 SELECT set_config('request.jwt.claim.sub','73110000-0000-4000-8000-000000000001',true);
 SET LOCAL ROLE authenticated;
@@ -138,6 +148,28 @@ END $test$;
 RESET ROLE;
 SELECT set_config('request.jwt.claim.sub','',true);
 
+-- Repricing/disabling/missing allowance must fail closed, not grant a free
+-- subscription merely because its plan is named Starter.
+UPDATE public.subscription_plans SET monthly_price=1 WHERE name='Starter';
+DO $test$
+BEGIN
+ IF public.has_active_subscription('73130000-0000-4000-8000-000000000001') THEN
+   RAISE EXCEPTION 'repriced Starter retained free access'; END IF;
+END $test$;
+UPDATE public.subscription_plans SET monthly_price=0,is_active=false WHERE name='Starter';
+DO $test$
+BEGIN
+ IF public.has_active_subscription('73130000-0000-4000-8000-000000000001') THEN
+   RAISE EXCEPTION 'inactive Starter retained access'; END IF;
+END $test$;
+UPDATE public.subscription_plans SET is_active=true,entitlements='{}'::jsonb WHERE name='Starter';
+DO $test$
+BEGIN
+ IF public.has_active_subscription('73130000-0000-4000-8000-000000000001') THEN
+   RAISE EXCEPTION 'Starter without herd allowance retained access'; END IF;
+END $test$;
+UPDATE public.subscription_plans SET entitlements='{"max_animals":{"enabled":true,"limit":10}}'::jsonb WHERE name='Starter';
+
 SELECT public.expire_trials();
 DO $test$
 BEGIN
@@ -171,7 +203,8 @@ BEGIN
  IF (SELECT count(*) FROM subscription_notifications WHERE org_id='73130000-0000-4000-8000-000000000008' AND event_type='access_restricted')<>2
  THEN RAISE EXCEPTION 'paid expiry notice missing/duplicated'; END IF;
  IF (SELECT status FROM subscription_notifications WHERE dedupe_key='starter-fixture-pending') IS DISTINCT FROM 'SKIPPED' OR
-    (SELECT status FROM subscription_notifications WHERE dedupe_key='starter-fixture-sent') IS DISTINCT FROM 'SENT'
+    (SELECT status FROM subscription_notifications WHERE dedupe_key='starter-fixture-sent') IS DISTINCT FROM 'SENT' OR
+    (SELECT status FROM subscription_notifications WHERE dedupe_key='starter-fixture-pending-checkout') IS DISTINCT FROM 'SKIPPED'
  THEN RAISE EXCEPTION 'stale queue not skipped or sent history changed'; END IF;
  IF EXISTS(SELECT 1 FROM subscription_notifications WHERE org_id IN
  ('73130000-0000-4000-8000-000000000001','73130000-0000-4000-8000-000000000002','73130000-0000-4000-8000-000000000003','73130000-0000-4000-8000-000000000004','73130000-0000-4000-8000-000000000009','73130000-0000-4000-8000-000000000010')
@@ -179,6 +212,28 @@ BEGIN
  THEN RAISE EXCEPTION 'unnecessary free Starter reminder generated'; END IF;
 END $test$;
 
+-- The paid farm was NOT downgraded by the job. Explicit selection after
+-- expiry activates Starter through the existing free payment path exactly once.
+SELECT set_config('request.jwt.claim.sub','73110000-0000-4000-8000-000000000001',true);
+SET LOCAL ROLE authenticated;
+DO $test$
+DECLARE r jsonb; v_starter uuid;
+BEGIN
+ SELECT id INTO v_starter FROM subscription_plans WHERE name='Starter' ORDER BY id LIMIT 1;
+ r := activate_subscription('73130000-0000-4000-8000-000000000008',v_starter,'monthly','free',0,'KES');
+ IF r->>'success' IS DISTINCT FROM 'true' OR r->>'perpetual_starter' IS DISTINCT FROM 'true' OR r->'paid_through_at' IS DISTINCT FROM 'null'::jsonb
+ THEN RAISE EXCEPTION 'explicit post-expiry Starter activation failed: %',r; END IF;
+ r := activate_subscription('73130000-0000-4000-8000-000000000008',v_starter,'annual','free',0,'KES');
+ IF r->>'already_processed' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'duplicate Starter activation not idempotent: %',r; END IF;
+ r := cancel_subscription('73130000-0000-4000-8000-000000000008');
+ IF r->>'success' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'perpetual Starter incorrectly treated as cancellable bill'; END IF;
+END $test$;
+RESET ROLE;
+DO $test$
+BEGIN
+ IF (SELECT count(*) FROM public.payments WHERE org_id='73130000-0000-4000-8000-000000000008' AND provider='free' AND amount=0 AND status='COMPLETED')<>1
+ THEN RAISE EXCEPTION 'explicit Starter activation generated duplicate/incorrect payment records'; END IF;
+END $test$;
 SELECT pass('ongoing Starter, legacy conversion, over-limit access, payment safety, reminders and role scoping');
 SELECT * FROM finish();
 ROLLBACK;
