@@ -85,7 +85,7 @@ async function prepareFarmerReminder(
     subscription: sub as ReminderSubscription, plan, starterEligible: false,
   };
   if (!reminderMatchesCurrentPeriod(row, context, Date.now())) return staleReminder();
-  if (isStarterReminderPlan(plan) && (row.event_type?.startsWith("trial_") || row.event_type === "access_restricted")) {
+  if (isStarterReminderPlan(plan) && row.event_type !== "subscription_expired") {
     // Check actual organisation-wide herd eligibility, not a static plan name.
     const { data: eligible, error } = await supabase.rpc("is_eligible_perpetual_starter", {
       p_org_id: row.org_id, p_plan_id: plan.id,
