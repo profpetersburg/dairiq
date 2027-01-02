@@ -26,6 +26,7 @@ import {
   browseProducts, formatMoney, formatQuantity, orderBounds, productImageUrl, stockState,
   formatRating, PRODUCT_CATEGORIES, type CatalogueProduct,
 } from '@/lib/marketplace';
+import { isLivestockCategory } from '@/lib/marketplace-livestock';
 import { QuantityPicker } from '@/components/marketplace/quantity-picker';
 import { cn } from '@/lib/utils';
 
@@ -191,7 +192,7 @@ export default function MarketplacePage() {
               <SelectContent>
                 <SelectItem value="all">{t('mp.allCategories')}</SelectItem>
                 {PRODUCT_CATEGORIES.map((c) => (
-                  <SelectItem key={c} value={c}>{c}</SelectItem>
+                  <SelectItem key={c} value={c}>{t(`mp.sui.category.${c}`, undefined, c)}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
@@ -321,6 +322,7 @@ export default function MarketplacePage() {
                   )}
                 </div>
 
+                {isLivestockCategory(p.category) && <Badge variant="outline">{t('mp.livestock.collectionOnly')}</Badge>}
                 {p.pack_size != null && (
                   <p className="text-xs text-muted-foreground">
                     {t('mp.packSize')}: {formatQuantity(p.pack_size)} {p.pack_size_unit ?? ''}
