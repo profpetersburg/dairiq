@@ -9,6 +9,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { usePreferences } from '@/lib/preferences-context';
 import { useSupplier } from '@/lib/use-supplier';
 import { fetchSupplierCatalogue, formatQuantity, type SupplierProduct } from '@/lib/marketplace';
+import { isLivestockUnit, isWholeAnimalCount } from '@/lib/marketplace-livestock';
 import { supabase } from '@/lib/supabase';
 import { timeout } from '@/components/driver/journey';
 import { toast } from 'sonner';
@@ -26,7 +27,8 @@ export function StockAdjustment({ product, online, onClose, onSaved }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const lock = useRef(false);
-  const next = adjustedQuantity(mode, Number(product.stock_on_hand), quantity, Number(product.stock_reserved));
+  const livestock = isLivestockUnit(product.unit);
+  const next = livestock && !isWholeAnimalCount(quantity) ? null : adjustedQuantity(mode, Number(product.stock_on_hand), quantity, Number(product.stock_reserved));
 
   const save = async () => {
     if (!online || lock.current || next == null || !reason.trim()) return;
@@ -63,7 +65,8 @@ export function StockAdjustment({ product, online, onClose, onSaved }: {
           {(['add', 'remove', 'set'] as const).map(value => <Button key={value} variant={mode === value ? 'default' : 'outline'} aria-pressed={mode === value} className="min-h-11 rounded-full px-2" onClick={() => { setMode(value); setMovement(value === 'add' ? 'RESTOCK' : value === 'remove' ? 'DAMAGE' : 'ADJUSTMENT'); }}>{t(`mp.sui.stock.${value}`)}</Button>)}
         </div>
         <Label htmlFor="stock-quantity">{t(mode === 'set' ? 'mp.prod.newQuantity' : 'mp.sui.stockQuantity')}</Label>
-        <Input id="stock-quantity" inputMode="decimal" className="min-h-11" value={quantity} onChange={event => setQuantity(event.target.value)} />
+        <Input id="stock-quantity" inputMode={livestock ? "numeric" : "decimal"} className="min-h-11" value={quantity} onChange={event => setQuantity(event.target.value)} />
+        {livestock && <p className="text-xs text-muted-foreground">{t('mp.livestock.wholeAnimals')}</p>}
         <p className="text-sm text-muted-foreground">{t('mp.prod.newQuantity')}: <strong>{next == null ? '—' : formatQuantity(next)}</strong></p>
         <Label htmlFor="stock-movement">{t('mp.prod.adjustType')}</Label>
         <Select value={movement} onValueChange={setMovement}><SelectTrigger id="stock-movement" className="min-h-11"><SelectValue /></SelectTrigger><SelectContent>{['RESTOCK', 'ADJUSTMENT', 'RETURN', 'DAMAGE'].map(value => <SelectItem key={value} value={value}>{t(`mp.prod.movement.${value}`)}</SelectItem>)}</SelectContent></Select>
