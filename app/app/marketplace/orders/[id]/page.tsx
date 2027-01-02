@@ -1,5 +1,6 @@
 'use client';
 import { BuyerDeliveryCodePanel } from '@/components/app/buyer-delivery-code-listener';
+import { LivestockBuyerPanel } from '@/components/marketplace/livestock-reservation';
 import { BuyerCollectionCodePanel } from '@/components/marketplace/collection-confirmation';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -329,7 +330,7 @@ export default function OrderDetailPage() {
   const settledPayment = payments.find((p) => p.status === 'SUCCEEDED') ?? payments[0] ?? null;
   const timeline = order.fulfilment_method === 'COLLECTION' ? TIMELINE.filter(step => step !== 'OUT_FOR_DELIVERY') : TIMELINE;
   const timelineIndex = timeline.indexOf(order.status);
-  const canCancel = BUYER_CANCELLABLE.includes(order.status);
+  const canCancel = BUYER_CANCELLABLE.includes(order.status) && (!order.livestock_reserved_until || !payments.some(payment => ['PENDING','PROCESSING','SUCCEEDED'].includes(payment.status)));
   const canDispute = BUYER_DISPUTABLE.includes(order.status);
 
   return (
@@ -350,7 +351,7 @@ export default function OrderDetailPage() {
           </p>
         </div>
         <Badge variant="outline" className={cn('text-sm', orderStatusTone(order.status))}>
-          {order.fulfilment_method === 'COLLECTION' && order.status === 'DISPATCHED' ? 'Ready for collection'
+          {order.status === 'PENDING_PAYMENT' && order.livestock_reserved_until ? t('mp.livestock.reservation') : order.fulfilment_method === 'COLLECTION' && order.status === 'DISPATCHED' ? 'Ready for collection'
             : order.fulfilment_method === 'COLLECTION' && order.status === 'DELIVERED' ? 'Collected'
             : order.fulfilment_method === 'DELIVERY' && order.status === 'DISPATCHED' ? 'Awaiting driver collection'
             : order.fulfilment_method === 'DELIVERY' && order.status === 'OUT_FOR_DELIVERY' ? 'Dispatched'
@@ -358,7 +359,8 @@ export default function OrderDetailPage() {
         </Badge>
       </div>
 
-      {order.status === 'PENDING_PAYMENT' && (
+      {order.status === 'PENDING_PAYMENT' && order.livestock_reserved_until && <LivestockBuyerPanel key={order.id} order={order} payments={payments} refresh={() => load(true)} />}
+      {order.status === 'PENDING_PAYMENT' && !order.livestock_reserved_until && (
         <Card className="border-gold-500/30 bg-gold-50" role="alert">
           <CardContent className="flex flex-wrap items-center gap-3 p-4">
             <AlertTriangle className="h-5 w-5 shrink-0 text-gold-700" aria-hidden />
