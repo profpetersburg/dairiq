@@ -245,6 +245,7 @@ export default function OrganisationPage() {
               subscription={subscription}
               plans={plans}
               orgId={organisation.id}
+              activeFarmCount={farmCapacity?.org_id===organisation.id && typeof farmCapacity.active_farms==='number'?farmCapacity.active_farms:null}
               onUpdate={fetchAll}
             />
           ) : (
@@ -266,11 +267,13 @@ function SubscriptionManager({
   subscription,
   plans,
   orgId,
+  activeFarmCount,
   onUpdate,
 }: {
   subscription: Subscription;
   plans: Plan[];
   orgId: string;
+  activeFarmCount: number|null;
   onUpdate: () => void;
 }) {
   const [selectedPlan, setSelectedPlan] = useState<string>('');
@@ -451,7 +454,7 @@ function SubscriptionManager({
                   <button
                     key={plan.id}
                     onClick={() => !isCurrent && setSelectedPlan(plan.id)}
-                    disabled={isCurrent || !planFarmEligibility(plan,farmCapacity?.org_id===organisation?.id && typeof farmCapacity?.active_farms==='number'?farmCapacity.active_farms:null)}
+                    disabled={isCurrent || !planFarmEligibility(plan,activeFarmCount)}
                     className={cn(
                       'relative min-h-touch rounded-tile border p-3 text-left transition-colors',
                       isCurrent && 'border-brand-300 bg-brand-50 cursor-default',
