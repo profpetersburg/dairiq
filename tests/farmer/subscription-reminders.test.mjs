@@ -58,7 +58,7 @@ test('skip stale warning after verified renewal, ownership changes, mismatched o
   assert.equal(reminderMatchesCurrentPeriod(row,{...ctx,plan:{...ctx.plan,id:'other'}},now),false);
   assert.equal(reminderMatchesCurrentPeriod(row,{...ctx,plan:{...ctx.plan,monthly_price:null}},now),false);
 });
-test('only genuine expiry events render expiry copy and obsolete free active renewals never send',()=>{
+test('only genuine expiry events render expiry copy and verified perpetual Starter renewals never send',()=>{
   const {row,ctx}=fixture('access_restricted','access_restricted',-1,'EXPIRED');
   assert.match(renderFarmerReminder(row,ctx,now,prod).html,/Your paid subscription period has ended/);
   assert.equal(reminderMatchesCurrentPeriod(row,{...ctx,subscription:{...ctx.subscription,status:'ACTIVE'}},now),false);
@@ -69,6 +69,8 @@ test('only genuine expiry events render expiry copy and obsolete free active ren
   const active=fixture();
   active.ctx.plan={id:'synthetic-plan',name:'Starter',monthly_price:0,annual_price:0};
   assert.equal(isFreeReminderPlan(active.ctx.plan),true);
+  assert.match(renderFarmerReminder(active.row,active.ctx,now,prod).html,/Choose a plan/);
+  active.ctx.starterEligible=true;
   assert.equal(reminderMatchesCurrentPeriod(active.row,active.ctx,now),false);
   const anotherFree=fixture();
   anotherFree.ctx.plan={...active.ctx.plan,name:"Special"};
