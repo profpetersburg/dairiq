@@ -53,7 +53,7 @@ export function MilkProductionTrend({points,range,locale,t}:Props) {
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 flex h-44 flex-col justify-between sm:h-56">
        <div className="border-t border-dashed border-border"/><div className="border-t border-dashed border-border"/><div className="border-t border-border"/>
       </div>
-      <div className="relative grid gap-0.5 sm:gap-2" style={{gridTemplateColumns:`repeat(${points.length}, minmax(0, 1fr))`}}>
+      <div className={`relative grid gap-0.5 sm:gap-2 ${range==='7d'?'grid-cols-7':range==='30d'?'grid-cols-10':'grid-cols-6'}`}>
        {points.map(point=>{
         const active=selected?.key===point.key;
         const value=point.hasRecords?litres(point.litres):t('milk.trendNoRecord');
@@ -62,7 +62,7 @@ export function MilkProductionTrend({points,range,locale,t}:Props) {
          onClick={()=>setSelectedKey(point.key)}
          className="group flex min-w-0 flex-col items-center rounded-lg text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
          <span className="relative flex h-44 w-full items-end justify-center sm:h-56">
-          {point.hasRecords&&point.litres>0?<span aria-hidden="true" className={`w-[72%] max-w-14 rounded-t-lg transition-colors sm:rounded-t-xl ${active?'bg-primary ring-1 ring-primary/30':point.isCurrent?'bg-primary/70':'bg-primary/35 group-hover:bg-primary/55'}`} style={{height:`${(point.litres/axis)*100}%`}}/>:
+          {point.hasRecords&&point.litres>0?<svg aria-hidden="true" className="block h-full w-full max-w-14 overflow-hidden" viewBox="0 0 100 100" preserveAspectRatio="none"><rect x="14" y={100-Math.min(100,Math.max(1,point.litres/axis*100))} width="72" height={Math.min(100,Math.max(1,point.litres/axis*100))} rx="5" className={active?'fill-primary':point.isCurrent?'fill-brand-400':'fill-brand-300 group-hover:fill-brand-500'} /></svg>:
            <span aria-hidden="true" className={`w-[70%] max-w-12 border-t-2 ${point.hasRecords?'border-primary/60':'border-dashed border-muted-foreground/40'}`}/>}
          </span>
          <span className={`mt-2 flex min-h-8 w-full flex-col items-center gap-1 break-normal text-[10px] leading-tight sm:text-xs ${active?'font-semibold text-primary':'text-muted-foreground'}`}>
