@@ -28,8 +28,11 @@ BEGIN
       farmer:=applicant;
       INSERT INTO public.farms(name,user_id,country,currency) VALUES('QA Farm',applicant,'Kenya','KES') RETURNING org_id INTO org;
       subject:=org;
+      UPDATE public.subscription_plans SET entitlements=jsonb_set(entitlements,'{max_farms}','{"enabled":true,"limit":2}'::jsonb,true) WHERE id=(SELECT plan_id FROM public.org_subscriptions WHERE org_id=org);
       INSERT INTO public.farms(name,user_id,country,currency,org_id) VALUES('QA Second Farm',applicant,'Kenya','KES',org);
+      PERFORM set_config('request.jwt.claims','{}',true);
       INSERT INTO public.farms(name,user_id,country,currency) VALUES('QA Additional Org Farm',applicant,'Kenya','KES') RETURNING org_id INTO extra_org;
+      PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',applicant::text,'role','authenticated')::text,true);
       IF EXISTS(SELECT FROM staff_acquisition.attributions WHERE subject_id=extra_org) THEN RAISE EXCEPTION 'Extra organisation double counted'; END IF;
     ELSIF kind='driver' THEN
       driver:=applicant;

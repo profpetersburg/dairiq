@@ -79,7 +79,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, loading, signOut, twoFactorRequired, twoFactorVerified, twoFactorChecked } = useAuth();
   const accountWorkspace = useAccountWorkspace(user?.id, user?.email);
   const {
-    farm, farms, setFarm, refreshFarms, loading: farmLoading, workspaceError, role, isAdmin, canAccessFinance,
+    farm, farms, farmCapacity, setFarm, refreshFarms, loading: farmLoading, workspaceError, role, isAdmin, canAccessFinance,
     isPlatformAdmin, isSuperAdmin, isMarketplaceAdmin, isInsuranceAdmin, isOrgOwner, isSupplier, supplierStatus, isDriver, hasDriverProfile, driverVerified, isVeterinarian, vetVerificationStatus, activeSupportSession, endSupportSession, subscription, subscriptionAccessRestricted,
   } = useFarm();
   const { isOnline } = useOffline();
@@ -448,11 +448,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {f.name}
           </DropdownMenuItem>
         ))}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={() => router.push('/app/settings')}>
-          <Plus className="mr-2 h-4 w-4" />
-          {t('shell.addFarm')}
-        </DropdownMenuItem>
+        {farmCapacity?.org_id===farm?.org_id && farmCapacity?.can_manage && <>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={() => router.push(farmCapacity.can_add && !subscriptionAccessRestricted ? '/app/settings?destination=add-farm#add-farm' : '/app/settings#subscription')}>
+            <Plus className="mr-2 h-4 w-4" />
+            {t(farmCapacity.can_add && !subscriptionAccessRestricted ? 'shell.addFarm' : 'settings.farms.viewPlans')}
+          </DropdownMenuItem>
+        </>}
       </DropdownMenuContent>
     </DropdownMenu>
   );

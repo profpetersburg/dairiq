@@ -49,7 +49,10 @@ export type SupportSession = {
   expires_at: string;
 } | null;
 
+export type FarmCapacity = {org_id:string; can_manage:boolean; can_add:boolean; active_farms?:number; max_farms?:number|null; plan_name?:string|null; has_access?:boolean};
+
 type FarmContextType = {
+  farmCapacity: FarmCapacity | null;
   farm: Farm | null;
   farms: Farm[];
   supportFarms: Farm[];
@@ -85,6 +88,7 @@ type FarmContextType = {
 };
 
 const FarmContext = createContext<FarmContextType>({
+  farmCapacity:null,
   farm: null,
   farms: [],
   supportFarms: [],
@@ -144,11 +148,13 @@ export function FarmProvider({ children }: { children: ReactNode }) {
   const [hasInsuranceAdmin, setHasInsuranceAdmin] = useState(false);
   const [activeSupportSession, setActiveSupportSession] = useState<SupportSession>(null);
   const [supportFarms, setSupportFarms] = useState<Farm[]>([]);
+  const [farmCapacity,setFarmCapacity]=useState<FarmCapacity|null>(null);
   const [subscription, setSubscription] = useState<SubscriptionStatus>(null);
   const [subscriptionAccessRestricted, setSubscriptionAccessRestricted] = useState(false);
 
   const loadFarms = async () => {
     const request = ++workspaceRequest.current;
+    setFarmCapacity(null);
     const checked = <T,>(result: { data: T; error: unknown }): T => {
       if (request !== workspaceRequest.current) throw new Error('Stale workspace request');
       return requireWorkspaceLookup(result);
@@ -343,7 +349,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
 
         // Fetch subscription details and entitlement independently. A missing
         // subscription must fail closed rather than silently granting access.
-        const [{ data: sub }, { data: entitlement, error: entitlementError }] = await Promise.all([
+        const [{ data: sub }, { data: entitlement, error: entitlementError }, capacity] = await Promise.all([
           supabase
             .from('org_subscriptions')
             .select('status, billing_cycle, trial_ends_at, renews_at, paid_through_at, grace_period_ends_at, subscription_plans!org_subscriptions_plan_id_fkey(name)')
@@ -352,8 +358,10 @@ export function FarmProvider({ children }: { children: ReactNode }) {
           supabase.rpc('check_subscription_entitlement', {
             p_org_id: activeFarm.org_id,
           }),
+          supabase.rpc('get_org_farm_capacity',{p_org_id:activeFarm.org_id}),
         ]);
         if (request !== workspaceRequest.current) return;
+        setFarmCapacity(!capacity.error && capacity.data?.org_id===activeFarm.org_id ? capacity.data as FarmCapacity : null);
         const hasAccess = !entitlementError && entitlement?.has_access === true;
         if (sub) {
           const perpetualStarter = hasAccess && entitlement?.perpetual_starter === true;
@@ -451,7 +459,7 @@ export function FarmProvider({ children }: { children: ReactNode }) {
 
   return (
     <FarmContext.Provider value={{
-      farm, farms, supportFarms, loading: isLoading, workspaceError, setFarm, refreshFarms,
+      farm, farms, farmCapacity, supportFarms, loading: isLoading, workspaceError, setFarm, refreshFarms,
       role, isAdmin, isOwner, canAccessFinance, canManageUsers,
       platformRole, isPlatformAdmin, isSuperAdmin, isSystemAdmin,
       isMarketplaceAdmin, isInsuranceAdmin, canManagePlatformUsers,
