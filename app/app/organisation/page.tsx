@@ -13,6 +13,7 @@ import { StatTile } from '@/components/ui/stat-tile';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { supabase } from '@/lib/supabase';
+import { planFarmLimit,planFarmEligibility } from '@/lib/subscription-renewal';
 import { useFarm } from '@/lib/farm-context';
 import { useAuth } from '@/lib/auth-context';
 import { cn } from '@/lib/utils';
@@ -66,7 +67,7 @@ function localDateStr(d: Date): string {
 }
 
 export default function OrganisationPage() {
-  const { organisation, isOrgOwner, farm, farms } = useFarm();
+  const { organisation, isOrgOwner, farm, farms, farmCapacity } = useFarm();
   const { user } = useAuth();
   const { t } = usePreferences();
   const [farmSummaries, setFarmSummaries] = useState<FarmSummary[]>([]);
@@ -450,7 +451,7 @@ function SubscriptionManager({
                   <button
                     key={plan.id}
                     onClick={() => !isCurrent && setSelectedPlan(plan.id)}
-                    disabled={isCurrent}
+                    disabled={isCurrent || !planFarmEligibility(plan,farmCapacity?.org_id===organisation?.id && typeof farmCapacity?.active_farms==='number'?farmCapacity.active_farms:null)}
                     className={cn(
                       'relative min-h-touch rounded-tile border p-3 text-left transition-colors',
                       isCurrent && 'border-brand-300 bg-brand-50 cursor-default',
@@ -484,12 +485,7 @@ function SubscriptionManager({
                             : t('organisation.aiQueries', { count: plan.entitlements.ai_assistant.limit })}
                         </p>
                       )}
-                      {plan.entitlements?.multi_farm && (
-                        <p className="text-[11px] text-muted-foreground flex items-center gap-1">
-                          <Check className="h-3 w-3 text-leaf-600" aria-hidden />
-                          {t('organisation.multiFarm')}
-                        </p>
-                      )}
+                      <p className="text-[11px] text-muted-foreground flex items-center gap-1"><Check className="h-3 w-3 text-leaf-600" aria-hidden />{planFarmLimit(plan)===-1?t('settings.farms.unlimited'):t('settings.farms.allowance',{count:planFarmLimit(plan)})}</p>
                     </div>
                   </button>
                 );
