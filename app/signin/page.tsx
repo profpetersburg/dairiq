@@ -15,6 +15,7 @@ import { useAuth } from '@/lib/auth-context';
 import { useAccountWorkspace } from '@/lib/use-account-workspace';
 
 import { signupIntent, signupDestination } from '@/lib/signup-journey';
+import { subscriptionReminderRequested, SUBSCRIPTION_REMINDER_PATH, SUBSCRIPTION_REMINDER_QUERY } from '@/lib/subscription-reminder-route';
 
 export default function SignInPage() {
   const [email, setEmail] = useState('');
@@ -30,6 +31,7 @@ export default function SignInPage() {
   const inviteToken = searchParams.get('invite');
   const selectedIntent = inviteToken ? null : signupIntent(searchParams.get('intent'));
   const driverIntent = selectedIntent === 'driver';
+  const reminderDestination = subscriptionReminderRequested(searchParams.get('destination'), selectedIntent, inviteToken);
   const workspace = useAccountWorkspace(user?.id, user?.email);
 
   useEffect(() => {
@@ -45,16 +47,16 @@ export default function SignInPage() {
     }
     if (user && twoFactorChecked && !signingOut && workspace === 'public') {
       if (twoFactorRequired) {
-        router.push(`/app/verify-2fa?uid=${user.id}${selectedIntent ? '&intent='+selectedIntent : ''}`);
+        router.push(`/app/verify-2fa?uid=${user.id}${selectedIntent ? '&intent='+selectedIntent : reminderDestination ? '&'+SUBSCRIPTION_REMINDER_QUERY : ''}`);
       } else {
         if (inviteToken) {
           acceptInvitation(inviteToken);
         } else {
-          router.push(signupDestination(selectedIntent));
+          router.push(reminderDestination ? SUBSCRIPTION_REMINDER_PATH : signupDestination(selectedIntent));
         }
       }
     }
-  }, [user, twoFactorChecked, twoFactorRequired, router, inviteToken, workspace, selectedIntent]);
+  }, [user, twoFactorChecked, twoFactorRequired, router, inviteToken, workspace, selectedIntent, reminderDestination]);
 
   const acceptInvitation = async (token: string) => {
     setInviteStatus('Accepting your invitation...');
