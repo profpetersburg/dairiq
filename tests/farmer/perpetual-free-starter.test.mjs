@@ -7,6 +7,7 @@ const load = (path) => readFileSync(new URL('../../' + path, import.meta.url), '
 test('farmer context uses the authorised ongoing Starter entitlement, never client price guesses', () => {
   const source = load('lib/farm-context.tsx');
   assert.match(source, /const perpetualStarter = hasAccess && entitlement\?\.perpetual_starter === true/);
+  assert.match(source, /org_id: activeFarm\.org_id/);
   assert.match(source, /status: perpetualStarter \? 'ACTIVE' : sub\.status/);
   for (const key of ['trial_ends_at','renews_at','paid_through_at','grace_period_ends_at']) {
     assert.ok(source.includes(key + ': perpetualStarter ? null : sub.' + key));
@@ -23,6 +24,7 @@ test('ongoing Starter hides renew and cancel controls; upgrades and plan eligibi
   assert.match(source, /!eligiblePlan\(plan\)/);
   assert.match(source, /settings\.sub\.noRenewalRequired/);
   assert.match(source, /settings\.sub\.starterNeedsPlan/);
+  assert.match(source, /entitlementSubscription\.org_id === subscriptionOrgId/);
   assert.match(source, /searchParams\.get\('destination'\) === 'subscription'/);
   assert.match(source, /document\.getElementById\('subscription'\)\?\.scrollIntoView/);
 });
