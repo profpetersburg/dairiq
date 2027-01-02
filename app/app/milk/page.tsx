@@ -62,6 +62,17 @@ async function fetchMilkRows(farmId:string, start:string, end:string):Promise<Mi
     if(!data||data.length<500)return rows;
   }
 }
+// A truncated herd can make a multi-cow farm look like a single-cow farm.
+async function fetchMilkAnimals(farmId:string):Promise<Animal[]> {
+  const rows:Animal[]=[];
+  for(let offset=0;;offset+=500){
+    const {data,error}=await supabase.from('animals').select('id,tag,name,today_milk,avg_milk,status')
+      .eq('farm_id',farmId).order('tag').order('id').range(offset,offset+499);
+    if(error)throw error;
+    rows.push(...(data||[]));
+    if(!data||data.length<500)return rows;
+  }
+}
 export default function MilkPage() {
   const { farm } = useFarm();
   return <MilkPageContent key={farm?.id ?? 'no-farm'}/>;
@@ -90,16 +101,16 @@ function MilkPageContent() {
     setLoading(true);
     setMetricsError(false);
     try {
-    const [animalsRes, milkRes, weekRows, monthRows] = await Promise.all([
-      supabase.from('animals').select('id, tag, name, today_milk, avg_milk, status').eq('farm_id', farm.id).order('tag'),
+    const [herd, milkRes, weekRows, monthRows] = await Promise.all([
+      fetchMilkAnimals(farm.id),
       supabase.from('milk_records').select('id, animal_id, date, session, litres, notes, animals(tag, name)').eq('farm_id', farm.id).order('date', { ascending: false }).limit(30),
       fetchMilkRows(farm.id, calendarDays(today, 7)[0], today),
       fetchMilkRows(farm.id, monthStart(today), today),
     ]);
 
     if(request.current!==requestId)return;
-    if(animalsRes.error || milkRes.error) throw new Error('Milk records could not load');
-    setAnimals(animalsRes.data || []);
+    if(milkRes.error) throw new Error('Milk records could not load');
+    setAnimals(herd);
     setRecords(milkRes.data || []);
 
     const sum = (arr: any[]) => arr.reduce((s, r) => s + (Number(r.litres) || 0), 0);
@@ -110,7 +121,7 @@ function MilkPageContent() {
 
     setWeekRecords(weekRows);
     setRevision((value) => value + 1);
-    } catch { if(request.current===requestId)setMetricsError(true); } finally { if(request.current===requestId)setLoading(false); }
+    } catch { if(request.current===requestId){setMetricsError(true);setAnimals([]);} } finally { if(request.current===requestId)setLoading(false); }
   }, [farm, today]);
 
   useEffect(() => { fetchAll(); return ()=>{request.current++;}; }, [fetchAll]);

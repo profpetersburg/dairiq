@@ -115,3 +115,11 @@ test('ambiguous overlapping sessions, other recorded producers, or sick cows nev
  assert.equal(attributeMilk(recent,[cow,{id:'sick',status:'Sick'}]).some(r=>r.inferred),false);
  assert.equal(lactatingMilkMetrics(recent,[dry],today).average,null);
 });
+
+test('sole-cow bulk inference requires a completed paginated herd lookup',()=>{
+ const s=readFileSync(new URL('../../app/app/milk/page.tsx',import.meta.url),'utf8');
+ assert.match(s,/async function fetchMilkAnimals/);
+ assert.match(s,/\.order\('tag'\)\.order\('id'\)\.range\(offset,offset\+499\)/);
+ assert.match(s,/fetchMilkAnimals\(farm.id\)/);
+ assert.match(s,/setAnimals\(herd\)/);
+});
