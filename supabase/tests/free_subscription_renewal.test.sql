@@ -9,7 +9,7 @@ VALUES
 INSERT INTO public.subscription_plans (id,name,monthly_price,annual_price,currency,is_active,entitlements)
 VALUES
  ('72920000-0000-4000-8000-000000000001','Renewal regression free',0,0,'KES',true,'{"max_animals":{"enabled":true,"limit":1}}'),
- ('72920000-0000-4000-8000-000000000002','Renewal regression paid',1000,10000,'KES',true,'{"max_animals":{"enabled":true,"limit":20}}'),
+ ('72920000-0000-4000-8000-000000000002','Renewal regression paid',1000,10000,'KES',true,'{"max_animals":{"enabled":true,"limit":20},"max_farms":{"enabled":true,"limit":2}}'),
  ('72920000-0000-4000-8000-000000000003','Renewal regression other free',0,0,'KES',true,'{"max_animals":{"enabled":true,"limit":1}}'),
  ('72920000-0000-4000-8000-000000000004','Renewal regression smaller paid',500,5000,'KES',true,'{"animals":{"enabled":true,"limit":1}}');
 INSERT INTO public.organisations (id,name,owner_user_id)

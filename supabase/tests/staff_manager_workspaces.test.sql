@@ -54,6 +54,7 @@ BEGIN
   -- Real evidence views, synthetic identities only. These inserts are rolled back and contact no providers.
   ref:=upper(replace(gen_random_uuid()::text,'-','')); outside_ref:=upper(replace(gen_random_uuid()::text,'-',''));
   INSERT INTO staff_acquisition.referral_codes(code,staff_id) VALUES(ref,staff_ids[5]),(outside_ref,staff_ids[6]);
+  PERFORM set_config('request.jwt.claims','{}',true);
   INSERT INTO public.organisations(id,name,owner_user_id) VALUES(qa_org,'QA team farm',buyer),(outsider_org,'QA outside farm',buyer);
   INSERT INTO staff_acquisition.attributions(acquisition_type,subject_id,staff_id,referral_code,attributed_at) VALUES
     ('farmer',qa_org,staff_ids[5],ref,now()),('farmer',outsider_org,staff_ids[6],outside_ref,now());
@@ -61,6 +62,7 @@ BEGIN
   INSERT INTO public.org_subscriptions(org_id,plan_id,status,billing_cycle) VALUES(qa_org,qa_plan,'ACTIVE','monthly') ON CONFLICT(org_id) DO UPDATE SET plan_id=excluded.plan_id,status='ACTIVE' RETURNING id INTO sub_id;
   INSERT INTO public.payments(id,org_id,subscription_id,plan_id,user_id,amount,currency,payment_method,provider,status,billing_cycle,provider_ref,paystack_reference,created_at,completed_at)
     VALUES(payment_id,qa_org,sub_id,qa_plan,buyer,1000,'KES','card','paystack','COMPLETED','monthly','qa-'||payment_id,'qa-'||payment_id,now(),now());
+  PERFORM set_config('request.jwt.claims',admin_claims::text,true);
   PERFORM public.staff_admin_set_monthly_target(staff_ids[5],period,'farmer',2,0,'QA team target');
   PERFORM public.staff_admin_set_monthly_target(staff_ids[6],period,'farmer',9,0,'QA outside target');
   -- Sales manager: exactly the direct agent, team KPI totals independent of pagination.
