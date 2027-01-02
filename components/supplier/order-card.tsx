@@ -27,10 +27,10 @@ export function OrderCard({ order }: { order: MarketplaceOrder }) {
   const lines = data?.items.filter(line => line.order_id === order.id) ?? [];
   const journey = data?.journeys.find(row => row.order_id === order.id);
   const refund = data?.refunds.find(row => row.order_id === order.id);
-  const next = nextSupplierStatus(order.status);
+  const next = order.livestock_reserved_until ? null : nextSupplierStatus(order.status);
   const blocked = acting || !online || failed;
   const href = `/app/supplier/orders/${order.id}`;
-  const statusKey = order.status === 'DISPATCHED'
+  const statusKey = order.status === 'PENDING_PAYMENT' && order.livestock_reserved_until ? 'mp.livestock.reservation' : order.status === 'DISPATCHED'
     ? collection ? 'mp.sui.readyCollection' : 'mp.sui.readyDriver'
     : collection && order.status === 'DELIVERED' ? 'mp.sui.collected'
       : `mp.status.${order.status}`;
@@ -83,7 +83,7 @@ export function OrderCard({ order }: { order: MarketplaceOrder }) {
         <div><p className="text-sm font-semibold">{t('mp.sui.refund')} · {t(`mp.status.${order.status}`)}</p><p className="text-sm">{formatMoney(refund.requested_amount, refund.currency)}</p></div>
         <Button variant="outline" asChild className="min-h-11 rounded-full"><Link href={href}>{t('mp.sui.reviewRefund')}</Link></Button>
       </div>}
-      {order.status === 'PENDING_PAYMENT' && <p className="text-sm text-muted-foreground">{t('mp.sord.awaitingPayment')}</p>}
+      {order.status === 'PENDING_PAYMENT' && <p className="text-sm text-muted-foreground">{t(order.livestock_reserved_until ? 'mp.livestock.supplierReserved' : 'mp.sord.awaitingPayment')}</p>}
       {error && <p role="alert" className="text-sm text-destructive">{t('mp.sord.actionFailed')}</p>}
       <div className="flex flex-wrap gap-2">
         {canReject(order.status) && <Button variant="outline" className="min-h-11 flex-1 rounded-full" disabled={blocked} onClick={() => setRejecting(true)}>{t('mp.sui.reject')}</Button>}
