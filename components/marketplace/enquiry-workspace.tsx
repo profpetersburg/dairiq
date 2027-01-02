@@ -32,6 +32,7 @@ function Conversation({thread,product,role,onCreated,refreshInbox}:{
   const id=thread?.id;
   const productId=product?.id;
   const [messages,setMessages]=useState<EnquiryMessage[]>([]);
+  const loadedMessages=useRef<EnquiryMessage[]>([]);loadedMessages.current=messages;
   const [loading,setLoading]=useState(Boolean(id));
   const [failed,setFailed]=useState(false);
   const [older,setOlder]=useState(false);
@@ -56,10 +57,24 @@ function Conversation({thread,product,role,onCreated,refreshInbox}:{
     if(!id || document.hidden)return;
     const g=++generation.current;
     try {
-      const latest=await getEnquiryMessages(id);
+      const known=loadedMessages.current;
+      const knownLast=known[known.length-1]?.seq??0;
+      let latest=await getEnquiryMessages(id);
+      // A reconnect may deliver more than one page. Fill the gap before
+      // merging and advancing the read receipt; never retain a hole in history.
+      for(let page=0;knownLast>0&&latest.length&&latest[0].seq>knownLast+1&&page<10;page++){
+        const earlier=await getEnquiryMessages(id,latest[0].seq);
+        if(!enabled.current||generation.current!==g)return;
+        if(!earlier.length)break;
+        latest=mergeEnquiryMessages(earlier,latest);
+      }
       if(!enabled.current || generation.current!==g)return;
-      setMessages(previous=>latest.length===0?[]:mergeEnquiryMessages(previous,latest));
-      setHasOlder(previous=>previous||latest.length===50);
+      // For very large gaps use a contiguous latest window; loadOlder can
+      // still reach the complete history, unlike merging a disconnected page.
+      const reset=knownLast>0&&latest.length>0&&latest[0].seq>knownLast+1;
+      const merged=latest.length===0?[]:reset?latest:mergeEnquiryMessages(known,latest);
+      setMessages(previous=>latest.length===0?[]:reset?latest:mergeEnquiryMessages(previous,latest));
+      setHasOlder((merged[0]?.seq??1)>1);
       setFailed(false);setLoading(false);
       if(latest.length)void acknowledge(latest[latest.length-1].seq);
     } catch {
