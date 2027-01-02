@@ -19,7 +19,7 @@ import { KENYA_COUNTIES, townsForCounty } from '@/lib/kenya-locations';
 
 const staffReferralsEnabled = ['https://qggzkwovufvxcqyuxzla.supabase.co', 'https://jnfnoaiacssshqjvzuag.supabase.co'].includes(process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, '') ?? '');
 
-import { signupDestination, type SignupIntent } from '@/lib/signup-journey';
+import { signupDestination, normalizeKenyanMobile, FARMER_CONTACT_PHONE_KEY, type SignupIntent } from '@/lib/signup-journey';
 
 export default function SignUpPage() {
   const [email, setEmail] = useState('');
@@ -27,6 +27,7 @@ export default function SignUpPage() {
   const [farmName, setFarmName] = useState('');
   const [farmCounty, setFarmCounty] = useState('');
   const [farmTown, setFarmTown] = useState('');
+  const [farmerPhone, setFarmerPhone] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [confirmEmail, setConfirmEmail] = useState(false);
@@ -124,13 +125,19 @@ export default function SignUpPage() {
       setLoading(false);
       return;
     }
+    const contactPhone = normalizeKenyanMobile(farmerPhone);
+    if (signupRole === 'farmer' && !contactPhone) {
+      setError('Enter a valid Kenyan mobile number, for example 0712345678 or +254712345678.');
+      setLoading(false);
+      return;
+    }
     // The code is an untrusted acquisition input, never an authorization claim.
     // Only the server's initial auth.users insert captures it; later metadata edits cannot.
     const code = staffReferralsEnabled ? referral.trim().toUpperCase() : '';
     let signupOptions: { data: Record<string, unknown> } = { data: {
       dairiq_signup_intent: signupRole,
-      ...(signupRole === 'farmer' ? { dairiq_farm_setup: {
-        id: crypto.randomUUID(), name: farmName.trim(), county: farmCounty, town: farmTown,
+      ...(signupRole === 'farmer' ? { [FARMER_CONTACT_PHONE_KEY]: contactPhone, dairiq_farm_setup: {
+        id: crypto.randomUUID(), name: farmName.trim(), county: farmCounty, town: farmTown, contactPhone: contactPhone!,
         ...(planId ? {plan: planId} : {}), ...(cycleParam ? {cycle: cycleParam} : {}),
       } } : {}),
     } };
@@ -305,6 +312,14 @@ export default function SignUpPage() {
                       {townsForCounty(farmCounty).map((value) => <SelectItem key={value} value={value}>{value}</SelectItem>)}
                     </SelectContent>
                   </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="farmer-contact-phone">Mobile number</Label>
+                  <Input id="farmer-contact-phone" type="tel" inputMode="tel" autoComplete="tel" maxLength={30}
+                    placeholder="0712345678 or +254712345678" value={farmerPhone}
+                    onChange={e=>setFarmerPhone(e.target.value)} disabled={loading} required
+                    aria-describedby="farmer-contact-phone-help" />
+                  <p id="farmer-contact-phone-help" className="text-xs text-muted-foreground">Your Kenyan contact number for DairiQ account communications. This is not your M-Pesa or delivery number.</p>
                 </div>
                 </>
               )}

@@ -26,7 +26,20 @@ export function pendingPartnerTour(role: 'supplier' | 'veterinarian', status: st
 export function farmerLandingRedirect(path: string, needsFarm: boolean): string | null {
   return needsFarm && path !== '/app/farm-onboarding' && path !== '/app/verify-2fa' ? '/app/farm-onboarding' : null;
 }
-export type FarmSignupDraft = { id: string; name: string; county: string; town: string; location?: string; plan?: string; cycle?: string; resumeOnly?: boolean; savedAt?: string };
+// Contact information only: never use this user-editable metadata for sign-in, MFA,
+// permissions, payment destinations, or as proof of phone ownership.
+export const FARMER_CONTACT_PHONE_KEY = 'dairiq_farmer_contact_phone';
+export function normalizeKenyanMobile(value: unknown): string | null {
+  if (typeof value !== 'string' || value.length > 30 || !/^[+\d\s()-]+$/.test(value)) return null;
+  const compact = value.replace(/[\s()-]/g, '');
+  const match = /^(?:\+?254|0)([17]\d{8})$/.exec(compact);
+  return match ? '+254' + match[1] : null;
+}
+export function farmerContactPhone(metadata: unknown): string {
+  if (!metadata || typeof metadata !== 'object') return '';
+  return normalizeKenyanMobile((metadata as Record<string, unknown>)[FARMER_CONTACT_PHONE_KEY]) ?? '';
+}
+export type FarmSignupDraft = { id: string; name: string; county: string; town: string; contactPhone?: string; location?: string; plan?: string; cycle?: string; resumeOnly?: boolean; savedAt?: string };
 const uuidV4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export function parseFarmSignupDraft(value: unknown): FarmSignupDraft | null {
   if (!value || typeof value !== 'object') return null;
@@ -35,6 +48,7 @@ export function parseFarmSignupDraft(value: unknown): FarmSignupDraft | null {
     || typeof x.name !== 'string' || x.name.length > 200 || typeof x.county !== 'string' || typeof x.town !== 'string'
     || x.county.length > 120 || x.town.length > 120) return null;
   return { id: x.id, name: x.name.trim(), county: x.county, town: x.town,
+    ...(typeof x.contactPhone === 'string' && x.contactPhone.length <= 30 ? {contactPhone:x.contactPhone}:{}),
     ...(typeof x.location === 'string' && x.location.length <= 250 ? { location:x.location.trim() } : {}),
     ...(typeof x.plan === 'string' && /^[0-9a-f-]{36}$/i.test(x.plan) ? {plan:x.plan}:{}),
     ...(x.cycle==='annual'||x.cycle==='monthly' ? {cycle:x.cycle}:{}),
@@ -64,7 +78,7 @@ export function preferFarmDraft(remote:FarmSignupDraft|null,local:FarmSignupDraf
 }
 export function farmDraftFingerprint(draft:FarmSignupDraft|null):string {
   if(!draft)return '';
-  return JSON.stringify([draft.id,draft.name,draft.county,draft.town,draft.location??'',draft.plan??'',draft.cycle??'',draft.resumeOnly===true]);
+  return JSON.stringify([draft.id,draft.name,draft.county,draft.town,draft.contactPhone??'',draft.location??'',draft.plan??'',draft.cycle??'',draft.resumeOnly===true]);
 }
 export function shouldAutoFinishFarmDraft(draft:FarmSignupDraft|null,valid:boolean):boolean {
   return Boolean(draft&&draft.resumeOnly!==true&&valid);

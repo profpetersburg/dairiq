@@ -25,6 +25,7 @@ import { useFarm } from '@/lib/farm-context';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
+import { FarmerContactSettings } from '@/components/account/farmer-contact-settings';
 import { AccountSecuritySettings } from '@/components/account/account-security-settings';
 import { SubscriptionPaymentOptions } from '@/components/account/subscription-payment-options';
 import { hostedSubscriptionCheckoutUrl, pendingSubscriptionCheckoutUrl, type PendingCheckout } from '@/lib/subscription-hosted-checkout';
@@ -694,6 +695,8 @@ export default function SettingsPage() {
           </div>}
         </CardContent>
       </Card>
+
+      {user && isFarmMember && !isPlatformAdmin && !isSupplier && !isDriver && !isVeterinarian && <FarmerContactSettings key={user.id} />}
 
       {isDriver && (
         <Card id="driver-profile" className="scroll-mt-24 overflow-hidden rounded-2xl border-primary/15 shadow-sm">
