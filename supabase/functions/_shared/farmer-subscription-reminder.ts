@@ -78,8 +78,11 @@ export function reminderMatchesCurrentPeriod(row: ReminderRow, context: Reminder
   if (event.period === "trial") {
     if (context.starterEligible || sub.paid_through_at) return false;
     if (sub.status !== (event.expired ? "EXPIRED" : "TRIAL")) return false;
-  } else if (isFreeReminderPlan(plan) && row.event_type !== "subscription_expired") {
-    // A perpetual Starter plan cannot have a paid renewal reminder.
+  } else if (isStarterReminderPlan(plan) && row.event_type !== "subscription_expired"
+    && (context.starterEligible || sub.status === "ACTIVE")) {
+    // Legacy ACTIVE Starter dates become obsolete under perpetual Starter.
+    // Ineligible expired Starter and other free-plan lifecycle events still
+    // need honest plan-selection copy; genuine cancellations still expire.
     return false;
   } else if (row.event_type === "payment_overdue") {
     if (sub.status !== "ACTIVE" || Date.parse(sub.grace_period_ends_at || "") <= now
@@ -104,28 +107,32 @@ export function renderFarmerReminder(row: ReminderRow, context: ReminderContext,
   const event = EVENTS[row.event_type!];
   const isTrial = event.period === "trial";
   const expiry = isTrial ? context.subscription.trial_ends_at : context.subscription.paid_through_at;
-  const date = new Intl.DateTimeFormat("en-KE", { dateStyle: "long", timeStyle: "short", timeZone: "Africa/Nairobi" }).format(new Date(expiry!)) + " (EAT)";
+  const formatter = new Intl.DateTimeFormat("en-KE", { dateStyle: "long", timeStyle: "short", timeZone: "Africa/Nairobi" });
+  const date = formatter.format(new Date(expiry!)) + " (EAT)";
+  const overdue = row.event_type === "payment_overdue";
+  const graceDate = overdue ? formatter.format(new Date(context.subscription.grace_period_ends_at!)) + " (EAT)" : null;
   const plan = context.plan.name.trim();
   const organisation = context.organisationName?.trim() || null;
-  const freeCancelled = !isTrial && isFreeReminderPlan(context.plan);
+  const freePlan = !isTrial && isFreeReminderPlan(context.plan);
   const subject = isTrial
     ? event.expired ? "Your DairiQ trial has ended" : "Your DairiQ trial ends soon"
-    : freeCancelled ? "Your DairiQ plan has ended"
+    : freePlan ? event.expired ? "Your DairiQ plan has ended" : "Review your DairiQ plan"
+    : overdue ? "Your DairiQ subscription renewal is overdue"
     : event.expired ? "Your DairiQ subscription has ended" : "Renew your DairiQ subscription";
   const headline = isTrial
     ? event.expired ? "Let’s get your farm back on track" : "Keep your farm running with DairiQ"
-    : event.expired ? "Restore your farm workspace" : "Keep your dairy on track";
+    : event.expired && !overdue ? "Restore your farm workspace" : "Keep your dairy on track";
   const body = isTrial
     ? (event.expired ? "Your free trial has ended." : "Your free trial is coming to an end.") + " Choose an eligible plan in DairiQ to keep access to your farm records and tools. If your herd qualifies for the free Starter plan, you can choose it without paying."
-    : freeCancelled
-      ? "Your cancelled plan has ended. Choose an eligible plan to restore access to your farm workspace."
-      : (event.expired ? "Your paid subscription period has ended." : "Your paid subscription period is coming to an end.") + " Renew or choose another eligible plan in your DairiQ workspace to keep access to your farm records and tools.";
-  const cta = isTrial ? "Subscribe now" : freeCancelled ? "Choose a plan" : "Renew now";
+    : (freePlan ? (event.expired ? "Your plan period has ended." : "Your plan period is coming to an end.") : (event.expired ? "Your paid subscription period has ended." : "Your paid subscription period is coming to an end."))
+      + (overdue ? (freePlan ? " Choose an eligible plan" : " Renew or choose another eligible plan") + " before your current grace period ends to avoid disruption to your farm workspace."
+        : (freePlan ? " Choose an eligible plan" : " Renew or choose another eligible plan") + " in your DairiQ workspace to keep access to your farm records and tools.");
+  const cta = isTrial ? "Subscribe now" : freePlan ? "Choose a plan" : "Renew now";
   const note = "Sign in to review your current plans and herd eligibility. If you manage more than one farm, select the correct farm in DairiQ. No payment is taken when you click this link.";
   const expiryLabel = isTrial ? (event.expired ? "Trial ended" : "Trial ends") : event.expired ? "Plan period ended" : "Plan period ends";
   const lines = [
     headline, body, ...(organisation ? ["Organisation: " + organisation] : []),
-    "Current plan: " + plan, expiryLabel + ": " + date, cta + ": " + url,
+    "Current plan: " + plan, expiryLabel + ": " + date, ...(graceDate ? ["Grace period ends: " + graceDate] : []), cta + ": " + url,
     note, "DairiQ | Run your dairy with data",
   ];
   return {
@@ -143,6 +150,7 @@ export function renderFarmerReminder(row: ReminderRow, context: ReminderContext,
 <tr><td style="padding:16px">${organisation ? `<p style="margin:0 0 13px;color:#4c6053;font-size:13px">Organisation<br><strong style="font-size:15px;color:#173628">${escapeHtml(organisation)}</strong></p>` : ""}
 <p style="margin:0 0 13px;color:#4c6053;font-size:13px">Current plan<br><strong style="font-size:17px;color:#173628">${escapeHtml(plan)}</strong></p>
 <p style="margin:0;color:#4c6053;font-size:13px">${escapeHtml(expiryLabel)}<br><strong style="font-size:15px;color:#173628">${escapeHtml(date)}</strong></p>
+${graceDate ? `<p style="margin:13px 0 0;color:#4c6053;font-size:13px">Grace period ends<br><strong style="font-size:15px;color:#173628">${escapeHtml(graceDate)}</strong></p>` : ""}
 </td></tr></table>
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:22px 0 12px"><tr><td align="center" bgcolor="#0d4a36" style="border-radius:9px"><a href="${escapeHtml(url)}" style="display:block;padding:16px 20px;color:#fff;font-size:16px;font-weight:700;text-decoration:none;border:1px solid #0d4a36;border-radius:9px">${escapeHtml(cta)}</a></td></tr></table>
 <p style="margin:0;font-size:13px;line-height:1.6;color:#55665c">${escapeHtml(note)}</p>
