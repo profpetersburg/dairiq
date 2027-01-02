@@ -3,7 +3,8 @@ import type { MarketplaceOrder, OrderStatus } from '@/lib/marketplace';
 export const orderTabs = ['new', 'progress', 'handover', 'done', 'other'] as const;
 export type OrderTab = typeof orderTabs[number];
 
-export function orderTab(status: OrderStatus): OrderTab {
+export function orderTab(status: OrderStatus, livestockReservation = false): OrderTab {
+  if (status === 'PENDING_PAYMENT' && livestockReservation) return 'new';
   switch (status) {
     case 'PAID': return 'new';
     case 'ACCEPTED':
@@ -72,7 +73,7 @@ export function kenyaDay(value: Date) {
 
 export type DashboardOrder = Pick<MarketplaceOrder,
   'id' | 'order_number' | 'status' | 'currency' | 'subtotal' | 'commission_amount' |
-  'supplier_payable' | 'created_at'>;
+  'supplier_payable' | 'created_at' | 'livestock_reserved_until'>;
 type SalesOrder = Pick<DashboardOrder, 'status' | 'created_at' | 'supplier_payable'>;
 
 const salesStatuses: ReadonlySet<OrderStatus> = new Set<OrderStatus>([
@@ -109,6 +110,7 @@ export function summarizeDashboard(orders: DashboardOrder[], now = new Date()) {
       if (order.status !== 'DELIVERED') pending++;
     }
     if (order.status === 'PAID') newOrders++;
+    if (order.status === 'PENDING_PAYMENT' && order.livestock_reserved_until) { newOrders++; pending++; }
     if (order.status === 'ACCEPTED' || order.status === 'PREPARING') inProgress++;
     if (order.status === 'REFUND_PENDING' || order.status === 'DISPUTED') refunds++;
   }
