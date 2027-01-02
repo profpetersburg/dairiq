@@ -40,7 +40,7 @@ const currencies = ['KES', 'USD', 'UGX', 'TZS', 'RWF', 'ZAR', 'GBP', 'EUR'];
 export default function SettingsPage() {
   const { user, signOut } = useAuth();
   const { t, startTour } = usePreferences();
-  const { farms, farm, setFarm, refreshFarms, isAdmin, isOrgOwner, isPlatformAdmin, platformRole, role, organisation, isSupplier, isDriver, isVeterinarian, subscriptionAccessRestricted } = useFarm();
+  const { farms, farm, setFarm, refreshFarms, isAdmin, isOrgOwner, isPlatformAdmin, platformRole, role, organisation, isSupplier, isDriver, isVeterinarian, subscriptionAccessRestricted, subscription: entitlementSubscription } = useFarm();
   const router = useRouter();
   const searchParams = useSearchParams();
   const [driverProfile, setDriverProfile] = useState<DeliveryDriver | null>(null);
@@ -62,6 +62,12 @@ export default function SettingsPage() {
   const subscriptionOrgId = organisation?.id || farm?.org_id;
   const activeHerd = herdUsage?.orgId === subscriptionOrgId ? herdUsage?.count ?? null : null;
   const eligiblePlan = (plan: any) => planHerdEligibility(plan, activeHerd);
+  // Server entitlement, not a client-side price assumption, determines ongoing Starter access.
+  const perpetualStarter = entitlementSubscription?.perpetual_starter === true && !subscriptionAccessRestricted &&
+    subscription?.org_id === subscriptionOrgId && subscription?.subscription_plans?.name === 'Starter';
+  const starterNeedsEligiblePlan = entitlementSubscription?.starter_eligibility_required === true && subscriptionAccessRestricted &&
+    subscription?.org_id === subscriptionOrgId && subscription?.subscription_plans?.name === 'Starter';
+  const subscriptionDisplayStatus = perpetualStarter ? 'ACTIVE' : starterNeedsEligiblePlan ? 'STARTER_INELIGIBLE' : subscription?.status;
   const planAllowance = (plan: any) => {
     const limit = planHerdLimit(plan);
     return limit === null ? t('settings.eligibility.herdUnknown') : limit === -1 ? t('settings.eligibility.herdUnlimited') : t('settings.eligibility.herdLimit', {count:limit.toLocaleString()});
@@ -146,6 +152,13 @@ export default function SettingsPage() {
   const isFarmMember = farms.length > 0 || !!farm;
   const isNonSubscriberAccount =
     (isSupplier || isDriver || isVeterinarian) && !isFarmMember && !isOrgOwner && !isPlatformAdmin;
+
+  const reminderSource = searchParams.get('destination') === 'subscription';
+  useEffect(() => {
+    if (!reminderSource || !subscriptionOrgId || isNonSubscriberAccount) return;
+    const frame = requestAnimationFrame(() => document.getElementById('subscription')?.scrollIntoView({block:'start'}));
+    return () => cancelAnimationFrame(frame);
+  }, [reminderSource, subscriptionOrgId, isNonSubscriberAccount]);
 
   const fetchPaymentHistory = useCallback(async () => {
     if (isNonSubscriberAccount) return;
@@ -959,13 +972,13 @@ export default function SettingsPage() {
             <>
               <div className="flex items-center justify-between rounded-lg border border-border p-3">
                 <div className="flex items-center gap-3">
-                  {subscription.status === 'TRIAL' ? (
+                  {subscriptionDisplayStatus === 'TRIAL' ? (
                     <Clock className="h-5 w-5 text-warning" />
-                  ) : subscription.status === 'ACTIVE' ? (
+                  ) : subscriptionDisplayStatus === 'ACTIVE' ? (
                     <CheckCircle2 className="h-5 w-5 text-success" />
-                  ) : subscription.status === 'CANCELLED' ? (
+                  ) : subscriptionDisplayStatus === 'CANCELLED' ? (
                     <Ban className="h-5 w-5 text-warning" />
-                  ) : subscription.status === 'EXPIRED' ? (
+                  ) : subscriptionDisplayStatus === 'EXPIRED' || starterNeedsEligiblePlan ? (
                     <AlertTriangle className="h-5 w-5 text-destructive" />
                   ) : (
                     <CreditCard className="h-5 w-5 text-muted-foreground" />
@@ -977,15 +990,15 @@ export default function SettingsPage() {
                     <p className="text-xs text-muted-foreground">
                       {t('settings.sub.statusLabel')} <span className={cn(
                         'font-medium',
-                        subscription.status === 'TRIAL' && 'text-warning',
-                        subscription.status === 'ACTIVE' && 'text-success',
-                        subscription.status === 'CANCELLED' && 'text-warning',
-                        subscription.status === 'EXPIRED' && 'text-destructive',
-                      )}>{subscription.status === 'CANCELLED' ? t('settings.sub.status.cancelled') : subscription.status === 'ACTIVE' ? t('settings.sub.status.active') : subscription.status === 'TRIAL' ? t('settings.sub.status.trial') : subscription.status === 'EXPIRED' ? t('settings.sub.status.expired') : subscription.status}</span>
+                        subscriptionDisplayStatus === 'TRIAL' && 'text-warning',
+                        subscriptionDisplayStatus === 'ACTIVE' && 'text-success',
+                        subscriptionDisplayStatus === 'CANCELLED' && 'text-warning',
+                        (subscriptionDisplayStatus === 'EXPIRED' || starterNeedsEligiblePlan) && 'text-destructive',
+                      )}>{starterNeedsEligiblePlan ? t('settings.sub.starterNeedsPlan') : subscriptionDisplayStatus === 'CANCELLED' ? t('settings.sub.status.cancelled') : subscriptionDisplayStatus === 'ACTIVE' ? t('settings.sub.status.active') : subscriptionDisplayStatus === 'TRIAL' ? t('settings.sub.status.trial') : subscriptionDisplayStatus === 'EXPIRED' ? t('settings.sub.status.expired') : subscriptionDisplayStatus}</span>
                     </p>
                   </div>
                 </div>
-                {subscription.status === 'TRIAL' && subscription.trial_ends_at && (
+                {subscriptionDisplayStatus === 'TRIAL' && subscription.trial_ends_at && (
                   <div className="text-right">
                     <p className="text-xs text-muted-foreground">{t('settings.sub.trialEnds')}</p>
                     <p className="text-sm font-medium">
@@ -996,7 +1009,13 @@ export default function SettingsPage() {
                     </p>
                   </div>
                 )}
-                {subscription.status === 'ACTIVE' && subscription.renews_at && (
+                {perpetualStarter && (
+                  <div className="text-right">
+                    <p className="text-sm font-medium text-success">{t('settings.sub.starterFree')}</p>
+                    <p className="text-xs text-muted-foreground">{t('settings.sub.noRenewalRequired')}</p>
+                  </div>
+                )}
+                {!perpetualStarter && subscriptionDisplayStatus === 'ACTIVE' && subscription.renews_at && (
                   <div className="text-right">
                     <p className="text-xs text-muted-foreground">{t('settings.sub.renews')}</p>
                     <p className="text-sm font-medium">
@@ -1005,7 +1024,7 @@ export default function SettingsPage() {
                     <p className="text-xs text-muted-foreground capitalize">{subscription.billing_cycle === 'annual' ? t('settings.sub.cycle.annual') : t('settings.sub.cycle.monthly')}</p>
                   </div>
                 )}
-                {subscription.status === 'CANCELLED' && subscription.renews_at && (
+                {subscriptionDisplayStatus === 'CANCELLED' && subscription.renews_at && (
                   <div className="text-right">
                     <p className="text-xs text-muted-foreground">{t('settings.sub.accessUntil')}</p>
                     <p className="text-sm font-medium">
@@ -1016,7 +1035,7 @@ export default function SettingsPage() {
                 )}
               </div>
 
-              {subscription.status === 'CANCELLED' && (
+              {subscriptionDisplayStatus === 'CANCELLED' && (
                 <div className="rounded-lg bg-warning/5 border border-warning/20 p-3">
                   <p className="text-sm font-medium text-warning">{t('settings.sub.cancelledTitle')}</p>
                   <p className="text-xs text-muted-foreground mt-1">
@@ -1025,14 +1044,21 @@ export default function SettingsPage() {
                 </div>
               )}
 
-              {subscription.status === 'EXPIRED' && (
+              {starterNeedsEligiblePlan && (
+                <div className="rounded-lg bg-warning/5 border border-warning/20 p-3">
+                  <p className="text-sm font-medium text-warning">{t('settings.sub.starterNeedsPlan')}</p>
+                  <p className="text-xs text-muted-foreground mt-1">{t('sub.restriction.starterBody')}</p>
+                </div>
+              )}
+
+              {subscriptionDisplayStatus === 'EXPIRED' && (
                 <div className="rounded-lg bg-destructive/5 border border-destructive/20 p-3">
                   <p className="text-sm font-medium text-destructive">{t('settings.sub.expiredTitle')}</p>
                   <p className="text-xs text-muted-foreground mt-1">{t('settings.sub.expiredBody')}</p>
                 </div>
               )}
 
-              {subscription.status === 'ACTIVE' && subscription.grace_period_ends_at && (
+              {!perpetualStarter && subscriptionDisplayStatus === 'ACTIVE' && subscription.grace_period_ends_at && (
                 <div className="rounded-lg bg-warning/5 border border-warning/30 p-3">
                   <p className="text-sm font-medium text-warning">{t('sub.grace.title')}</p>
                   <p className="text-xs text-muted-foreground mt-1">
@@ -1080,16 +1106,16 @@ export default function SettingsPage() {
               )}
 
 
-              {['ACTIVE','CANCELLED'].includes(subscription.status) && !subscriptionAccessRestricted && (
+              {['ACTIVE','CANCELLED'].includes(subscriptionDisplayStatus) && !subscriptionAccessRestricted && (
                 <div className="space-y-3 rounded-lg border border-border p-3">
                   <div>
-                    <p className="text-sm font-semibold">{t('settings.eligibility.renewChange')}</p>
+                    <p className="text-sm font-semibold">{t(perpetualStarter ? 'settings.sub.changePlan' : 'settings.eligibility.renewChange')}</p>
                     <p className="text-xs text-muted-foreground">{activeHerd === null ? t('settings.eligibility.herdChecking') : t('settings.eligibility.herdCount', {count:activeHerd.toLocaleString()})}</p>
-                    <p className="text-xs text-muted-foreground">Upgrades start after payment confirmation. Downgrades are scheduled for your next renewal.</p>
+                    <p className="text-xs text-muted-foreground">{perpetualStarter ? t('settings.sub.starterChangeInfo') : 'Upgrades start after payment confirmation. Downgrades are scheduled for your next renewal.'}</p>
                   </div>
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                     {plans.map((plan) => (
-                      <button key={plan.id} type="button" disabled={paymentControlsLocked || !eligiblePlan(plan)} onClick={() => { setSelectedPlan(plan.id); setPlanChangeError(''); setPlanChangeMessage(''); }}
+                      <button key={plan.id} type="button" disabled={paymentControlsLocked || !eligiblePlan(plan) || (perpetualStarter && plan.id === subscription.plan_id)} onClick={() => { setSelectedPlan(plan.id); setPlanChangeError(''); setPlanChangeMessage(''); }}
                         className={cn('rounded-lg border p-3 text-left transition-colors disabled:opacity-50 disabled:cursor-not-allowed', selectedPlan === plan.id ? 'border-primary bg-primary/5' : 'border-border hover:bg-muted/50')}>
                         <p className="text-sm font-medium">{plan.name}</p>
                         <p className="mt-1 text-sm font-semibold">{plan.currency} {Number(plan.monthly_price).toLocaleString()}/mo</p>
@@ -1101,7 +1127,7 @@ export default function SettingsPage() {
                       </button>
                     ))}
                   </div>
-                  {selectedPlan && plans.some((p) => p.id === selectedPlan && eligiblePlan(p)) && (
+                  {selectedPlan && !(perpetualStarter && selectedPlan === subscription.plan_id) && plans.some((p) => p.id === selectedPlan && eligiblePlan(p)) && (
                     <>
                       <div className="flex flex-wrap items-center gap-2">
                         <Label>Billing cycle</Label>
@@ -1157,7 +1183,7 @@ export default function SettingsPage() {
                 </div>
               )}
 
-              {subscription.status === 'ACTIVE' && !subscriptionAccessRestricted && (
+              {!perpetualStarter && subscriptionDisplayStatus === 'ACTIVE' && !subscriptionAccessRestricted && (
                 <Button
                   variant="outline"
                   size="sm"
@@ -1172,7 +1198,7 @@ export default function SettingsPage() {
               {cancelMessage && <p className="text-sm text-warning bg-warning/10 rounded-lg px-3 py-2">{cancelMessage}</p>}
               {cancelError && <p className="text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2">{cancelError}</p>}
 
-              {cancelConfirmOpen && (
+              {cancelConfirmOpen && !perpetualStarter && (
                 <div className="rounded-lg border border-destructive/20 bg-destructive/5 p-4 space-y-3">
                   <div className="flex items-start gap-2">
                     <AlertTriangle className="h-5 w-5 text-destructive shrink-0 mt-0.5" />
@@ -1225,7 +1251,7 @@ export default function SettingsPage() {
                 </div>
               )}
 
-              {(subscriptionAccessRestricted || subscription.status === 'TRIAL' || subscription.status === 'EXPIRED' || subscription.status === 'NONE') && (
+              {(subscriptionAccessRestricted || subscriptionDisplayStatus === 'TRIAL' || subscriptionDisplayStatus === 'EXPIRED' || subscriptionDisplayStatus === 'NONE') && (
                 <div className="space-y-3">
                   <div className="space-y-2">
                     <Label>{t('settings.sub.choosePlan')}</Label>
