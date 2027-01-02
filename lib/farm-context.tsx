@@ -37,6 +37,9 @@ export type SubscriptionStatus = {
   paid_through_at: string | null;
   grace_period_ends_at: string | null;
   has_access: boolean;
+  org_id?: string;
+  perpetual_starter?: boolean;
+  starter_eligibility_required?: boolean;
 } | null;
 
 export type SupportSession = {
@@ -353,15 +356,20 @@ export function FarmProvider({ children }: { children: ReactNode }) {
         if (request !== workspaceRequest.current) return;
         const hasAccess = !entitlementError && entitlement?.has_access === true;
         if (sub) {
+          const perpetualStarter = hasAccess && entitlement?.perpetual_starter === true;
           setSubscription({
-            status: sub.status,
+            // The authoritative entitlement also represents eligible legacy trials before the hourly conversion.
+            status: perpetualStarter ? 'ACTIVE' : sub.status,
             plan_name: (sub.subscription_plans as any)?.name || '—',
             billing_cycle: sub.billing_cycle,
-            trial_ends_at: sub.trial_ends_at,
-            renews_at: sub.renews_at,
-            paid_through_at: sub.paid_through_at,
-            grace_period_ends_at: sub.grace_period_ends_at,
+            trial_ends_at: perpetualStarter ? null : sub.trial_ends_at,
+            renews_at: perpetualStarter ? null : sub.renews_at,
+            paid_through_at: perpetualStarter ? null : sub.paid_through_at,
+            grace_period_ends_at: perpetualStarter ? null : sub.grace_period_ends_at,
             has_access: hasAccess,
+            org_id: activeFarm.org_id,
+            perpetual_starter: perpetualStarter,
+            starter_eligibility_required: !entitlementError && entitlement?.starter_eligibility_required === true,
           });
         } else {
           setSubscription(null);
