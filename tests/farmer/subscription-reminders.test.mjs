@@ -70,6 +70,16 @@ test('only genuine expiry events render expiry copy and obsolete free active ren
   active.ctx.plan={id:'synthetic-plan',name:'Starter',monthly_price:0,annual_price:0};
   assert.equal(isFreeReminderPlan(active.ctx.plan),true);
   assert.equal(reminderMatchesCurrentPeriod(active.row,active.ctx,now),false);
+  const anotherFree=fixture();
+  anotherFree.ctx.plan={...active.ctx.plan,name:"Special"};
+  assert.match(renderFarmerReminder(anotherFree.row,anotherFree.ctx,now,prod).html,/Choose a plan/);
+  const starterExpired=fixture("access_restricted","access_restricted",-1,"EXPIRED");
+  starterExpired.ctx.plan=active.ctx.plan;
+  const expiredMail=renderFarmerReminder(starterExpired.row,starterExpired.ctx,now,prod);
+  assert.match(expiredMail.html,/Choose a plan/);
+  assert.doesNotMatch(expiredMail.html,/paid subscription period/);
+  starterExpired.ctx.starterEligible=true;
+  assert.equal(reminderMatchesCurrentPeriod(starterExpired.row,starterExpired.ctx,now),false);
   const cancelled=fixture('subscription_expired','sub_expired_cancelled',-1,'EXPIRED');
   cancelled.ctx.plan=active.ctx.plan;
   assert.match(renderFarmerReminder(cancelled.row,cancelled.ctx,now,prod).html,/Choose a plan/);
@@ -79,6 +89,10 @@ test('payment overdue only if real active grace period remains and all event win
   assert.equal(reminderMatchesCurrentPeriod(row,ctx,now),false);
   ctx.subscription.grace_period_ends_at=period(2);
   assert.equal(reminderMatchesCurrentPeriod(row,ctx,now),true);
+  const graceMail=renderFarmerReminder(row,ctx,now,prod);
+  assert.match(graceMail.html,/Grace period ends/);
+  assert.match(graceMail.html,/before your current grace period ends/);
+  assert.doesNotMatch(graceMail.html,/Restore your farm workspace/);
   ctx.subscription.grace_period_ends_at=period(-0.5);
   assert.equal(reminderMatchesCurrentPeriod(row,ctx,now),false);
   for(const [event,key,lower,upper] of [['subscription_expiring_3d','sub_3d',1,3],['subscription_expiring_1d','sub_1d',0,1]]){
