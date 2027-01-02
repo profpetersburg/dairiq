@@ -9,6 +9,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState } from '@/components/ui/empty-state';
 import { usePreferences } from '@/lib/preferences-context';
 import { useBasket } from '@/lib/marketplace-basket';
+import { isLivestockUnit } from '@/lib/marketplace-livestock';
 import { formatMoney, formatQuantity, productImageUrl } from '@/lib/marketplace';
 
 export default function BasketPage() {
@@ -55,6 +56,7 @@ export default function BasketPage() {
             <span className="text-xs text-muted-foreground">— {t('mp.basket.singleSupplier')}</span>
           </div>
 
+          {basket.lines.some(line => isLivestockUnit(line.unit)) && <p className="rounded-tile border bg-muted p-3 text-sm">{t('mp.livestock.collectionOnly')}</p>}
           {basket.lines.map((line) => {
             const image = productImageUrl(line.imagePath);
             const min = line.minOrderQty && line.minOrderQty > 0 ? line.minOrderQty : 1;
