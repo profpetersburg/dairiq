@@ -17,7 +17,7 @@ import {
 } from '@/components/ui/select';
 import { usePaymentProviders, providerEnabled, PAYMENT_METHODS_UNAVAILABLE, PAYMENT_PROVIDER_DISABLED } from '@/lib/use-payment-providers';
 import { supabase } from '@/lib/supabase';
-import { planHerdLimit, planHerdEligibility, planChangeNeedsSchedule, freeActivationError } from '@/lib/subscription-renewal';
+import { planHerdLimit, planHerdEligibility, planFarmLimit, planFarmEligibility, planChangeNeedsSchedule, freeActivationError } from '@/lib/subscription-renewal';
 import { createSubscriptionVerificationGate, classifySubscriptionVerification, type CheckMode } from '@/lib/subscription-payment-recovery';
 import { useAuth } from '@/lib/auth-context';
 import { FarmDetailsEditor } from '@/components/app/farm-details-editor';
@@ -40,7 +40,7 @@ const currencies = ['KES', 'USD', 'UGX', 'TZS', 'RWF', 'ZAR', 'GBP', 'EUR'];
 export default function SettingsPage() {
   const { user, signOut } = useAuth();
   const { t, startTour } = usePreferences();
-  const { farms, farm, setFarm, refreshFarms, isAdmin, isOrgOwner, isPlatformAdmin, platformRole, role, organisation, isSupplier, isDriver, isVeterinarian, subscriptionAccessRestricted, subscription: entitlementSubscription } = useFarm();
+  const { farms, farm, setFarm, refreshFarms, isAdmin, isOrgOwner, isPlatformAdmin, platformRole, role, organisation, isSupplier, isDriver, isVeterinarian, subscriptionAccessRestricted, subscription: entitlementSubscription, farmCapacity } = useFarm();
   const router = useRouter();
   const searchParams = useSearchParams();
   const [driverProfile, setDriverProfile] = useState<DeliveryDriver | null>(null);
@@ -61,7 +61,11 @@ export default function SettingsPage() {
   const [herdUsage, setHerdUsage] = useState<{orgId: string; count: number} | null>(null);
   const subscriptionOrgId = organisation?.id || farm?.org_id;
   const activeHerd = herdUsage?.orgId === subscriptionOrgId ? herdUsage?.count ?? null : null;
-  const eligiblePlan = (plan: any) => planHerdEligibility(plan, activeHerd);
+  const capacity = farmCapacity?.org_id===subscriptionOrgId && farm?.org_id===subscriptionOrgId ? farmCapacity : null;
+  const activeFarms=typeof capacity?.active_farms==='number'?capacity.active_farms:null;
+  const canAddFarm=capacity?.can_add===true && !subscriptionAccessRestricted;
+  const eligiblePlan = (plan: any) => planHerdEligibility(plan, activeHerd) && planFarmEligibility(plan, activeFarms);
+  const farmAllowance=(plan:any)=>planFarmLimit(plan)===-1?t('settings.farms.unlimited'):t('settings.farms.allowance',{count:planFarmLimit(plan)});
   // Server entitlement, not a client-side price assumption, determines ongoing Starter access.
   const perpetualStarter = entitlementSubscription?.perpetual_starter === true && !subscriptionAccessRestricted &&
     entitlementSubscription.org_id === subscriptionOrgId && subscription?.org_id === subscriptionOrgId && subscription?.subscription_plans?.name === 'Starter';
@@ -380,14 +384,14 @@ export default function SettingsPage() {
 
   const handleAddFarm = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!farmName.trim() || !user) return;
+    if (!farmName.trim() || !user || !canAddFarm || !subscriptionOrgId) return;
     if (!country.trim() || !town.trim() || (country.trim().toLowerCase() === 'kenya' && (!KENYA_COUNTIES.includes(county) || !townsForCounty(county).includes(town)))) {
       setError('Please select the country and town, and county for a Kenyan farm.');
       return;
     }
     setLoading(true);
     setError('');
-    const orgId = organisation?.id || farm?.org_id;
+    const orgId = subscriptionOrgId;
     const { data, error } = await supabase
       .from('farms')
       .insert({
@@ -806,7 +810,12 @@ export default function SettingsPage() {
           )}
 
           {farm&&isAdmin&&<FarmDetailsEditor key={farm.id} farm={farm}/>}
-          <details open={farms.length===0} className="rounded-xl border p-3"><summary className="cursor-pointer text-sm font-semibold">{t('settings.farms.addFarm')}</summary>
+          {capacity?.can_manage && <div id="add-farm" className="rounded-xl border border-border p-3 space-y-2">
+            <p className="text-sm font-semibold">{capacity.max_farms===-1 ? t('settings.farms.usageUnlimited',{count:capacity.active_farms??0}) : t('settings.farms.usage',{count:capacity.active_farms??0,limit:capacity.max_farms??'—'})}</p>
+            <p className="text-xs text-muted-foreground">{capacity.plan_name || t('settings.farms.planUnavailable')}</p>
+            {!canAddFarm && <><p className="text-sm text-muted-foreground">{capacity.has_access?t('settings.farms.limitReached'):t('settings.farms.planRequired')}</p><Link href="/app/settings#subscription"><Button variant="outline" size="sm">{t('settings.farms.viewPlans')}</Button></Link></>}
+          </div>}
+          {canAddFarm && <details open={farmName.length>0 || searchParams.get('destination')==='add-farm'} className="rounded-xl border p-3"><summary className="cursor-pointer text-sm font-semibold">{t('settings.farms.addFarm')}</summary>
           <form onSubmit={handleAddFarm} className="space-y-3 pt-3">
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-2">
@@ -856,11 +865,11 @@ export default function SettingsPage() {
               </div>
             </div>
             {error && <p className="text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2">{error}</p>}
-            <Button type="submit" disabled={loading || !farmName.trim()}>
+            <Button type="submit" disabled={loading || !farmName.trim() || !canAddFarm}>
               {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4 mr-1.5" />}
               {t('settings.farms.addFarm')}
             </Button>
-          </form></details>
+          </form></details>}
         </CardContent>
       </Card>
 
@@ -1122,8 +1131,8 @@ export default function SettingsPage() {
                         <p className="mt-1 text-sm font-semibold">{plan.currency} {Number(plan.monthly_price).toLocaleString()}/mo</p>
                         <p className="text-xs text-muted-foreground">{Number(plan.annual_price).toLocaleString()} / year</p>
                         <p className="mt-1 text-xs text-muted-foreground">
-                          {planAllowance(plan)}{plan.id === subscription.plan_id ? ' · Current plan' : ''}
-                          {!eligiblePlan(plan) && activeHerd !== null && <span className="block text-destructive">{t('settings.eligibility.herdIneligible')}</span>}
+                          {planAllowance(plan)} · {farmAllowance(plan)}{plan.id === subscription.plan_id ? ' · Current plan' : ''}
+                          {!eligiblePlan(plan) && activeHerd !== null && <span className="block text-destructive">{t('settings.farms.planIneligible')}</span>}
                         </p>
                       </button>
                     ))}
@@ -1270,7 +1279,7 @@ export default function SettingsPage() {
                         >
                           <p className="font-medium text-sm">{plan.name}</p>
                           <p className="text-xs text-muted-foreground mt-0.5">{plan.description}</p>
-                          <p className="text-xs text-muted-foreground">{planAllowance(plan)}</p>
+                          <p className="text-xs text-muted-foreground">{planAllowance(plan)} · {farmAllowance(plan)}</p>
                           {!eligiblePlan(plan) && activeHerd !== null && <p className="text-xs text-destructive">{t('settings.eligibility.herdIneligible')}</p>}
                           <p className="text-sm font-medium mt-1">
                             {plan.currency} {plan.monthly_price.toLocaleString()}{t('settings.sub.perMo')}
