@@ -33,6 +33,7 @@ import { useAuth } from '@/lib/auth-context';
 import { useAccountWorkspace } from '@/lib/use-account-workspace';
 import { useFarm, type FarmRole } from '@/lib/farm-context';
 import { isSubscriptionExemptPartnerRoute } from '@/lib/subscription-renewal';
+import { isSubscriptionReminderEntry, subscriptionReminderAccessRedirect, SUBSCRIPTION_REMINDER_QUERY } from '@/lib/subscription-reminder-route';
 import { SubscriptionRestrictionScreen } from '@/components/app/subscription-restriction';
 import { useOffline } from '@/lib/offline/offline-context';
 import { usePreferences } from '@/lib/preferences-context';
@@ -85,6 +86,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { t, startTour, notificationSoundEnabled, setNotificationSoundEnabled } = usePreferences();
   const router = useRouter();
   const pathname = usePathname();
+  const reminderEntry = isSubscriptionReminderEntry(pathname, typeof window === 'undefined' ? '' : window.location.search);
   const aiAvailable = useFeatureAvailability('ai_assistant', true);
   const insuranceAvailable = useFeatureAvailability('insurance', true);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -258,15 +260,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!loading && !user) {
-      router.push(pathname.startsWith('/app/driver') ? '/signin?intent=driver' : pathname.startsWith('/app/supplier') ? '/signin?intent=supplier' : pathname.startsWith('/app/vet') ? '/signin?intent=veterinarian' : pathname === '/app/farm-onboarding' ? '/signin?intent=farmer' : '/signin');
+      router.push(reminderEntry ? '/signin?' + SUBSCRIPTION_REMINDER_QUERY : pathname.startsWith('/app/driver') ? '/signin?intent=driver' : pathname.startsWith('/app/supplier') ? '/signin?intent=supplier' : pathname.startsWith('/app/vet') ? '/signin?intent=veterinarian' : pathname === '/app/farm-onboarding' ? '/signin?intent=farmer' : '/signin');
     }
-  }, [loading, user, router, pathname]);
+  }, [loading, user, router, pathname, reminderEntry]);
 
   useEffect(() => {
-    if (!loading && user && accountWorkspace === 'public' && twoFactorRequired && !twoFactorVerified) {
-      router.push(`/app/verify-2fa?uid=${user.id}${isDriverOnlyAccount ? '&intent=driver' : isSupplierOnlyAccount ? '&intent=supplier' : isVeterinarianOnlyAccount ? '&intent=veterinarian' : needsFarmSetup ? '&intent=farmer' : ''}`);
+    if (!loading && user && accountWorkspace === 'public' && twoFactorRequired && !twoFactorVerified && pathname !== '/app/verify-2fa') {
+      router.push(`/app/verify-2fa?uid=${user.id}${isDriverOnlyAccount ? '&intent=driver' : isSupplierOnlyAccount ? '&intent=supplier' : isVeterinarianOnlyAccount ? '&intent=veterinarian' : needsFarmSetup ? '&intent=farmer' : reminderEntry ? '&'+SUBSCRIPTION_REMINDER_QUERY : ''}`);
     }
-  }, [loading, user, twoFactorRequired, twoFactorVerified, router, accountWorkspace, isDriverOnlyAccount, isSupplierOnlyAccount, isVeterinarianOnlyAccount, needsFarmSetup]);
+  }, [loading, user, twoFactorRequired, twoFactorVerified, router, accountWorkspace, isDriverOnlyAccount, isSupplierOnlyAccount, isVeterinarianOnlyAccount, needsFarmSetup, reminderEntry, pathname]);
 
   useEffect(() => {
     if (user && accountWorkspace === 'staff') router.replace('/staff/login');
@@ -304,7 +306,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const otherRedirect = accountWorkspace === 'public' && user && !loading && !farmLoading && !workspaceError && twoFactorChecked && (!twoFactorRequired || twoFactorVerified)
     ? recoveryRedirect(pathname,needsResume) || partnerLandingRedirect(pathname,'/app/supplier',isSupplierOnlyAccount,!supplierOnboardingIncomplete,typeof window==='undefined'?'':window.location.hash)
-      || farmerLandingRedirect(pathname,needsFarmSetup) : null;
+      || farmerLandingRedirect(pathname,needsFarmSetup)
+      || subscriptionReminderAccessRedirect(reminderEntry && !isDriverOnlyAccount, isFarmMember, isOrgOwner || isAdmin) : null;
   useEffect(()=>{if(otherRedirect)router.replace(otherRedirect)},[otherRedirect,router]);
 
   if (user && (accountWorkspace === 'loading' || accountWorkspace === 'staff')) {
