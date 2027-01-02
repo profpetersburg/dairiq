@@ -59,9 +59,9 @@ RESET ROLE;
 SELECT set_config('request.jwt.claim.sub','73210000-0000-4000-8000-000000000003',true);
 SET LOCAL ROLE authenticated;
 INSERT INTO public.farms(id,name,location,user_id) VALUES('73240000-0000-4000-8000-000000000004','New farmer first farm','Eldoret','73210000-0000-4000-8000-000000000003');
-DO $ BEGIN
+DO $signup$ BEGIN
  IF NOT EXISTS(SELECT 1 FROM public.farms WHERE id='73240000-0000-4000-8000-000000000004' AND org_id IS NOT NULL) THEN RAISE EXCEPTION 'signup first farm failed'; END IF;
-END $;
+END $signup$;
 RESET ROLE;
 SELECT pass('Farm capacity, null organisation bypass, cross organisation, downgrade, unlimited and expiry');
 SELECT * FROM finish();
