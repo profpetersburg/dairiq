@@ -64,9 +64,9 @@ export default function SettingsPage() {
   const eligiblePlan = (plan: any) => planHerdEligibility(plan, activeHerd);
   // Server entitlement, not a client-side price assumption, determines ongoing Starter access.
   const perpetualStarter = entitlementSubscription?.perpetual_starter === true && !subscriptionAccessRestricted &&
-    subscription?.org_id === subscriptionOrgId && subscription?.subscription_plans?.name === 'Starter';
+    entitlementSubscription.org_id === subscriptionOrgId && subscription?.org_id === subscriptionOrgId && subscription?.subscription_plans?.name === 'Starter';
   const starterNeedsEligiblePlan = entitlementSubscription?.starter_eligibility_required === true && subscriptionAccessRestricted &&
-    subscription?.org_id === subscriptionOrgId && subscription?.subscription_plans?.name === 'Starter';
+    entitlementSubscription.org_id === subscriptionOrgId && subscription?.org_id === subscriptionOrgId && subscription?.subscription_plans?.name === 'Starter';
   const subscriptionDisplayStatus = perpetualStarter ? 'ACTIVE' : starterNeedsEligiblePlan ? 'STARTER_INELIGIBLE' : subscription?.status;
   const planAllowance = (plan: any) => {
     const limit = planHerdLimit(plan);
@@ -154,11 +154,12 @@ export default function SettingsPage() {
     (isSupplier || isDriver || isVeterinarian) && !isFarmMember && !isOrgOwner && !isPlatformAdmin;
 
   const reminderSource = searchParams.get('destination') === 'subscription';
+  const reminderCardReady = subscription !== null;
   useEffect(() => {
-    if (!reminderSource || !subscriptionOrgId || isNonSubscriberAccount) return;
+    if (!reminderSource || !subscriptionOrgId || isNonSubscriberAccount || !reminderCardReady) return;
     const frame = requestAnimationFrame(() => document.getElementById('subscription')?.scrollIntoView({block:'start'}));
     return () => cancelAnimationFrame(frame);
-  }, [reminderSource, subscriptionOrgId, isNonSubscriberAccount]);
+  }, [reminderSource, subscriptionOrgId, isNonSubscriberAccount, reminderCardReady]);
 
   const fetchPaymentHistory = useCallback(async () => {
     if (isNonSubscriberAccount) return;
