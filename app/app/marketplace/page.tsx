@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   Search, SlidersHorizontal, Loader2, PackageOpen, ShoppingBasket, Wallet,
-  MapPin, Check, AlertTriangle, Scale, X, Star, Store,
+  MapPin, Check, AlertTriangle, Scale, X, Star, Store, MessageCircle,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -17,12 +17,16 @@ import {
 } from '@/components/ui/select';
 import { toast } from 'sonner';
 import { usePreferences } from '@/lib/preferences-context';
+import { useAuth } from '@/lib/auth-context';
+import { useEnquiryUnread } from '@/lib/use-enquiry-unread';
+import { ContactSupplierButton } from '@/components/marketplace/contact-supplier-button';
 import { useFarm } from '@/lib/farm-context';
 import { useBasket } from '@/lib/marketplace-basket';
 import {
   browseProducts, formatMoney, formatQuantity, orderBounds, productImageUrl, stockState,
   formatRating, PRODUCT_CATEGORIES, type CatalogueProduct,
 } from '@/lib/marketplace';
+import { isLivestockCategory } from '@/lib/marketplace-livestock';
 import { QuantityPicker } from '@/components/marketplace/quantity-picker';
 import { cn } from '@/lib/utils';
 
@@ -32,6 +36,8 @@ const COMPARE_LIMIT = 4;
 export default function MarketplacePage() {
   const { t } = usePreferences();
   const { isSupplier } = useFarm();
+  const { user } = useAuth();
+  const unreadEnquiries = useEnquiryUnread('BUYER',user?.id);
   const { addItem, basket, replaceBasket } = useBasket();
 
   const [products, setProducts] = useState<CatalogueProduct[]>([]);
@@ -130,6 +136,7 @@ export default function MarketplacePage() {
         actions={
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap">
           {!isSupplier && <Link href="/app/marketplace/wallet" className="flex-1 sm:flex-none"><Button variant="outline" className="min-h-touch w-full gap-2"><Wallet className="h-4 w-4" aria-hidden />Wallet</Button></Link>}
+          <Button asChild variant="outline" className="min-h-touch flex-1 gap-2 sm:flex-none"><Link href="/app/marketplace/messages"><MessageCircle className="h-4 w-4" aria-hidden/>{t('mp.enquiry.inbox')}{unreadEnquiries>0&&<Badge variant="secondary">{unreadEnquiries>99?'99+':unreadEnquiries}</Badge>}</Link></Button>
           <Link href="/app/marketplace/basket" className="flex-1 sm:flex-none">
             <Button variant="outline" className="min-h-touch w-full gap-2">
               <ShoppingBasket className="h-4 w-4" aria-hidden />
@@ -185,7 +192,7 @@ export default function MarketplacePage() {
               <SelectContent>
                 <SelectItem value="all">{t('mp.allCategories')}</SelectItem>
                 {PRODUCT_CATEGORIES.map((c) => (
-                  <SelectItem key={c} value={c}>{c}</SelectItem>
+                  <SelectItem key={c} value={c}>{t(`mp.sui.category.${c}`, undefined, c)}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
@@ -315,6 +322,7 @@ export default function MarketplacePage() {
                   )}
                 </div>
 
+                {isLivestockCategory(p.category) && <Badge variant="outline">{t('mp.livestock.collectionOnly')}</Badge>}
                 {p.pack_size != null && (
                   <p className="text-xs text-muted-foreground">
                     {t('mp.packSize')}: {formatQuantity(p.pack_size)} {p.pack_size_unit ?? ''}
@@ -370,6 +378,7 @@ export default function MarketplacePage() {
                     disabled={state === 'out'}
                     onConfirm={(qty) => handleAdd(p, qty)}
                   />
+                  <ContactSupplierButton productId={p.id} productName={p.name}/>
                   <Link href={`/app/marketplace/supplier/${p.supplier_id}`}>
                     <Button size="sm" variant="outline" className="w-full">{t('mp.viewSupplier')}</Button>
                   </Link>

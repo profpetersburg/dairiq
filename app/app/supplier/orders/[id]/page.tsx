@@ -16,6 +16,7 @@ import { orderStep, nextSupplierStatus, canCancelOrder } from '@/components/supp
 import { RejectOrderSheet } from '@/components/supplier/order-decision';
 import { OrderItems, BuyerDetails, PaymentDetails, OrderAmounts, detailPanel } from '@/components/supplier/order-detail-content';
 import { OrderDeliveryDetail } from '@/components/supplier/order-delivery-detail';
+import { LivestockSupplierPanel } from '@/components/marketplace/livestock-reservation';
 import { SupplierCollectionPanel } from '@/components/marketplace/collection-confirmation';
 import { OrderChat } from '@/components/order/order-chat';
 import { RefundRequestPanel } from '@/components/marketplace/refund-request-panel';
@@ -37,7 +38,7 @@ function OrderDetails({ order, refresh, stale }: { order: MarketplaceOrder; refr
   const cancellable = canCancelOrder(order.status);
   const blocked = !online || failed || acting || stale;
   const label = next === 'ACCEPTED' ? 'mp.sord.accept' : next === 'PREPARING' ? 'mp.sord.prepare' : collection ? 'mp.sui.markReadyCollection' : 'mp.sui.markReadyDriver';
-  const status = order.status === 'DISPATCHED' ? collection ? 'mp.sui.readyCollection' : 'mp.sui.readyDriver'
+  const status = order.status === 'PENDING_PAYMENT' && order.livestock_reserved_until ? 'mp.livestock.reservation' : order.status === 'DISPATCHED' ? collection ? 'mp.sui.readyCollection' : 'mp.sui.readyDriver'
     : collection && order.status === 'DELIVERED' ? 'mp.sui.collected' : `mp.status.${order.status}`;
   const advance = async () => {
     if (!next || blocked) return;
@@ -63,7 +64,8 @@ function OrderDetails({ order, refresh, stale }: { order: MarketplaceOrder; refr
           </li>)}
         </ol>
       </section>}
-      {order.status === 'PENDING_PAYMENT' && <p role="status" className="rounded-xl border border-warning/30 p-3 text-sm">{t('mp.sord.awaitingPayment')}</p>}
+      {order.livestock_reserved_until && ['PENDING_PAYMENT','PAID','ACCEPTED','PREPARING'].includes(order.status) && <LivestockSupplierPanel key={order.id} order={order} disabled={blocked} refresh={refresh} />}
+      {order.status === 'PENDING_PAYMENT' && !order.livestock_reserved_until && <p role="status" className="rounded-xl border border-warning/30 p-3 text-sm">{t('mp.sord.awaitingPayment')}</p>}
       {order.status === 'CANCELLED' && order.cancellation_reason && <p role="status" className="rounded-xl border border-destructive/30 p-3 text-sm">{t('mp.orders.cancelled')}: {order.cancellation_reason}</p>}
       <RefundRequestPanel orderId={order.id} orderStatus={order.status} totalAmount={Number(order.total_amount)} currency={order.currency} mode="supplier" />
       <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
@@ -80,7 +82,7 @@ function OrderDetails({ order, refresh, stale }: { order: MarketplaceOrder; refr
       </div>
       <OrderChat orderId={order.id} />
       {collection && order.status === 'DISPATCHED' && <SupplierCollectionPanel key={order.id} orderId={order.id} disabled={blocked} onComplete={refresh} />}
-      {next && <div className="sticky bottom-[calc(5rem+env(safe-area-inset-bottom))] z-20 rounded-[20px] border border-border bg-card/95 p-3 shadow-lg backdrop-blur sm:bottom-4">
+      {next && !order.livestock_reserved_until && <div className="sticky bottom-[calc(5rem+env(safe-area-inset-bottom))] z-20 rounded-[20px] border border-border bg-card/95 p-3 shadow-lg backdrop-blur sm:bottom-4">
         {error && <p role="alert" className="mb-2 text-sm text-destructive">{t('mp.sord.actionFailed')}</p>}
         <Button className="min-h-14 w-full rounded-full" disabled={blocked} onClick={() => next === 'DISPATCHED' ? setConfirmReady(true) : void advance()}>{acting && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}{t(label)}</Button>
       </div>}

@@ -2,7 +2,7 @@ import {
   LayoutDashboard, Beef, Droplets, Heart, Stethoscope, Calculator, Bot,
   Settings, ShieldCheck, Shield, Globe, Building2, Wheat, Bell,
   Store, ShoppingBasket, PackageSearch, Truck, Wallet,
-  BadgeCheck, SlidersHorizontal, MapPin, Bike, Tag, Star, Umbrella, FileText,
+  BadgeCheck, SlidersHorizontal, MapPin, Bike, Tag, Star, Umbrella, FileText, MessageCircle,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -94,6 +94,13 @@ export const navGroups: NavGroup[] = [
         buyerOnly: true,
       },
       {
+        href: '/app/marketplace/messages',
+        labelKey: 'nav.marketplaceMessages',
+        icon: MessageCircle,
+        descriptionKey: 'desc.marketplaceMessages',
+        buyerOnly: true,
+      },
+      {
         href: '/app/marketplace/wallet',
         labelKey: 'nav.wallet',
         icon: Wallet,
@@ -119,6 +126,13 @@ export const navGroups: NavGroup[] = [
         labelKey: 'nav.supplierOrders',
         icon: Truck,
         descriptionKey: 'desc.supplierOrders',
+        supplierOnly: true,
+      },
+      {
+        href: '/app/supplier/messages',
+        labelKey: 'nav.supplierMessages',
+        icon: MessageCircle,
+        descriptionKey: 'desc.supplierMessages',
         supplierOnly: true,
       },
       {
