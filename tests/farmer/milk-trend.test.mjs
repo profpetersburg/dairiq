@@ -6,7 +6,7 @@ import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { milkDailyPeriods, milkMonthlyPeriods, aggregateMilkTrend, milkTrendSummary, milkTrendAxis } from '../../lib/milk-trend.ts';
+import { milkDailyPeriods, milkMonthlyPeriods, aggregateMilkTrend, milkTrendSummary, milkTrendAxis, attributeMilk, lactatingMilkMetrics } from '../../lib/milk-trend.ts';
 import { calendarDays } from '../../lib/farm-date.ts';
 
 const today='2027-01-01', days=calendarDays(today,7);
@@ -23,7 +23,7 @@ test('farm-local seven days retain exact daily totals and distinguish missing ve
  assert.equal(points.at(-1).isCurrent,true);
  const sum=milkTrendSummary(points);
  assert.ok(Math.abs(sum.total-15.7)<1e-8);
- assert.ok(Math.abs(sum.average-15.7/7)<1e-8);
+ assert.ok(Math.abs(sum.average-15.7/3)<1e-8);
  assert.equal(sum.peak.key,today);
 });
 test('30-day and six-month range preserve three-day and month totals across year and leap month',()=>{
@@ -58,11 +58,13 @@ test('mobile-friendly chart gives touch/keyboard targets, today and exact values
  assert.equal((html.match(/aria-pressed="true"/g)||[]).length,1);
  assert.match(html,/8\.4 L/);
  assert.match(html,/15\.7 L/);
- assert.match(html,/2\.2 L/);
+ assert.match(html,/5\.2 L/);
  assert.match(html,/No record/);
  assert.match(html,/Tap a bar for exact litres/);
- assert.equal((html.match(/style="height:/g)||[]).length,2);
- assert.match(html,/repeat\(7, minmax\(0, 1fr\)\)/);
+ assert.equal((html.match(/<rect /g)||[]).length,2);
+ assert.match(html,/<rect x="14" y="[^"]+" width="72" height="[1-9]/);
+ assert.doesNotMatch(html,/style="height:/);
+ assert.match(html,/grid-cols-7/);
  assert.match(render(points,'sw'),/Jumla ya maziwa yaliyorekodiwa/);
 });
 test('empty range says no records rather than displaying fictitious zeros',()=>{
@@ -74,9 +76,50 @@ test('milk route retains scoped farm/cow lookup, calendar boundaries, revision u
  const s=readFileSync(new URL('../../app/app/milk/page.tsx',import.meta.url),'utf8');
  assert.match(s,/calendarDays\(today, 7\)/);
  assert.match(s,/calendarDays\(today, 30\)/);
- assert.match(s,/\.eq\('farm_id', farmId\)/);
- assert.match(s,/if \(selectedCow !== 'all'\) query = query\.eq\('animal_id', selectedCow\)/);
- assert.match(s,/\.gte\('date', periods\[0\]\.start\)\.lte\('date', today\)/);
+ assert.match(s,/\.eq\('farm_id',farmId\)/);
+ assert.match(s,/attributeMilk\(data, animals\)\.filter\(r=>r\.attributedAnimalId===selectedCow\)/);
+ assert.match(s,/\.gte\('date',start\)\.lte\('date',end\)/);
  assert.match(s,/if \(cancelled\) return;/);
  assert.match(s,/<MilkProductionTrend/);
+});
+
+const cow={id:'cow',status:'Lactating'}, dry={id:'dry',status:'Dry'}, pregnant={id:'pregnant',status:'Pregnant'};
+const row=(date,session,animal_id,litres)=>({date,session,animal_id,litres});
+const recent=[
+ row('2026-12-31','Morning',null,10),
+ row(today,'Morning','cow',10),
+ row(today,'Afternoon',null,15),
+];
+test('single lactating cow with separate bulk and named sessions: exact herd average and estimated ranking',()=>{
+ const metrics=lactatingMilkMetrics(recent,[cow,dry,pregnant],today);
+ assert.equal(metrics.average,25);
+ assert.deepEqual(metrics.producers,[{id:'cow',litres:35,inferred:true}]);
+ assert.equal(metrics.unallocatedBulk,false);
+ const named=attributeMilk(recent,[cow,dry,pregnant]).filter(r=>r.attributedAnimalId==='cow');
+ assert.equal(named.reduce((s,r)=>s+Number(r.litres),0),35);
+ assert.equal(lactatingMilkMetrics(recent,[cow], '2027-01-02').average,null);
+ assert.equal(lactatingMilkMetrics(recent,[cow], '2027-01-02').producers[0].litres,35);
+});
+test('multiple lactating cows: herd average uses the count of lactating cows, never invents individual shares',()=>{
+ const animals=[cow,{id:'second',status:'Lactating'},dry,pregnant];
+ const metrics=lactatingMilkMetrics([...recent,row(today,'Evening','second',8),row(today,'Evening','dry',3)],animals,today);
+ assert.equal(metrics.average,33/2);
+ assert.deepEqual(metrics.producers,[{id:'cow',litres:10,inferred:false},{id:'second',litres:8,inferred:false}]);
+ assert.equal(metrics.unallocatedBulk,true);
+});
+test('ambiguous overlapping sessions, other recorded producers, or sick cows never get attributed bulk',()=>{
+ const overlap=[row(today,'Morning',null,20),row(today,'Morning','cow',10)];
+ assert.equal(lactatingMilkMetrics(overlap,[cow],today).producers[0].litres,10);
+ assert.equal(lactatingMilkMetrics(overlap,[cow],today).unallocatedBulk,true);
+ assert.equal(attributeMilk([...recent,row(today,'Evening','dry',5)],[cow,dry]).at(-2).inferred,false);
+ assert.equal(attributeMilk(recent,[cow,{id:'sick',status:'Sick'}]).some(r=>r.inferred),false);
+ assert.equal(lactatingMilkMetrics(recent,[dry],today).average,null);
+});
+
+test('sole-cow bulk inference requires a completed paginated herd lookup',()=>{
+ const s=readFileSync(new URL('../../app/app/milk/page.tsx',import.meta.url),'utf8');
+ assert.match(s,/async function fetchMilkAnimals/);
+ assert.match(s,/\.order\('tag'\)\.order\('id'\)\.range\(offset,offset\+499\)/);
+ assert.match(s,/fetchMilkAnimals\(farm.id\)/);
+ assert.match(s,/setAnimals\(herd\)/);
 });

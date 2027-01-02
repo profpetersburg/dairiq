@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
-import { Plus, Droplets, Loader2, TrendingUp, TrendingDown, BarChart3, Calendar, Pencil, Trash2, Save } from 'lucide-react';
+import { useEffect, useState, useCallback, useRef } from 'react';
+import { Plus, Droplets, Loader2, BarChart3, Calendar, Pencil, Trash2, Save } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -36,7 +36,7 @@ import { calendarDays, monthStart } from '@/lib/farm-date';
 import { useFarmToday } from '@/lib/use-farm-today';
 import { usePreferences } from '@/lib/preferences-context';
 import { MilkProductionTrend } from '@/components/app/milk-production-trend';
-import { aggregateMilkTrend, milkDailyPeriods, milkMonthlyPeriods, type MilkTrendPoint, type MilkTrendRange } from '@/lib/milk-trend';
+import { aggregateMilkTrend, milkDailyPeriods, milkMonthlyPeriods, attributeMilk, lactatingMilkMetrics, type MilkAttributionRecord, type MilkTrendPoint, type MilkTrendRange } from '@/lib/milk-trend';
 
 type Animal = { id: string; tag: string; name: string; today_milk: number; avg_milk: number; status: string };
 type MilkRecord = { id: string; animal_id: string | null; date: string; session: string; litres: number; notes: string; animals: { tag: string; name: string }[] | null };
@@ -51,7 +51,33 @@ function getLast6Months(today: string): { key: string; label: string }[] {
   });
 }
 
+// REST returns a limited page by default; stable ordering avoids missing milk rows.
+async function fetchMilkRows(farmId:string, start:string, end:string):Promise<MilkAttributionRecord[]> {
+  const rows:MilkAttributionRecord[]=[];
+  for(let offset=0;;offset+=500){
+    const {data,error}=await supabase.from('milk_records').select('id,date,session,animal_id,litres')
+      .eq('farm_id',farmId).gte('date',start).lte('date',end).order('date').order('id').range(offset,offset+499);
+    if(error) throw error;
+    rows.push(...(data||[]));
+    if(!data||data.length<500)return rows;
+  }
+}
+// A truncated herd can make a multi-cow farm look like a single-cow farm.
+async function fetchMilkAnimals(farmId:string):Promise<Animal[]> {
+  const rows:Animal[]=[];
+  for(let offset=0;;offset+=500){
+    const {data,error}=await supabase.from('animals').select('id,tag,name,today_milk,avg_milk,status')
+      .eq('farm_id',farmId).order('tag').order('id').range(offset,offset+499);
+    if(error)throw error;
+    rows.push(...(data||[]));
+    if(!data||data.length<500)return rows;
+  }
+}
 export default function MilkPage() {
+  const { farm } = useFarm();
+  return <MilkPageContent key={farm?.id ?? 'no-farm'}/>;
+}
+function MilkPageContent() {
   const { t } = usePreferences();
   const { farm } = useFarm();
   const today = useFarmToday(farm?.timezone);
@@ -60,46 +86,45 @@ export default function MilkPage() {
   const [animals, setAnimals] = useState<Animal[]>([]);
   const [records, setRecords] = useState<MilkRecord[]>([]);
   const [stats, setStats] = useState({ today: 0, month: 0 });
-  const [todayByAnimal, setTodayByAnimal] = useState<Record<string, number>>({});
+  const [weekRecords, setWeekRecords] = useState<MilkAttributionRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [metricsError, setMetricsError] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [selectedCow, setSelectedCow] = useState<string>('all');
   const [editRecord, setEditRecord] = useState<MilkRecord | null>(null);
   const [deleteRecord, setDeleteRecord] = useState<MilkRecord | null>(null);
 
+  const request = useRef(0);
   const fetchAll = useCallback(async () => {
     if (!farm) return;
+    const requestId=++request.current;
     setLoading(true);
-
-
-    const [animalsRes, milkRes, todayRes, monthRes] = await Promise.all([
-      supabase.from('animals').select('id, tag, name, today_milk, avg_milk, status').eq('farm_id', farm.id).order('tag'),
+    setMetricsError(false);
+    try {
+    const [herd, milkRes, weekRows, monthRows] = await Promise.all([
+      fetchMilkAnimals(farm.id),
       supabase.from('milk_records').select('id, animal_id, date, session, litres, notes, animals(tag, name)').eq('farm_id', farm.id).order('date', { ascending: false }).limit(30),
-      supabase.from('milk_records').select('litres, animal_id').eq('farm_id', farm.id).eq('date', today),
-      supabase.from('milk_records').select('litres').eq('farm_id', farm.id).gte('date', monthStart(today)).lte('date', today),
+      fetchMilkRows(farm.id, calendarDays(today, 7)[0], today),
+      fetchMilkRows(farm.id, monthStart(today), today),
     ]);
 
-    setAnimals(animalsRes.data || []);
+    if(request.current!==requestId)return;
+    if(milkRes.error) throw new Error('Milk records could not load');
+    setAnimals(herd);
     setRecords(milkRes.data || []);
 
     const sum = (arr: any[]) => arr.reduce((s, r) => s + (Number(r.litres) || 0), 0);
     setStats({
-      today: sum(todayRes.data || []),
-      month: sum(monthRes.data || []),
+      today: sum(weekRows.filter(r=>r.date===today)),
+      month: sum(monthRows),
     });
 
-    const perCow: Record<string, number> = {};
-    for (const r of todayRes.data || []) {
-      if (r.animal_id) {
-        perCow[r.animal_id] = (perCow[r.animal_id] || 0) + (Number(r.litres) || 0);
-      }
-    }
-    setTodayByAnimal(perCow);
-    setLoading(false);
+    setWeekRecords(weekRows);
     setRevision((value) => value + 1);
+    } catch { if(request.current===requestId){setMetricsError(true);setAnimals([]);} } finally { if(request.current===requestId)setLoading(false); }
   }, [farm, today]);
 
-  useEffect(() => { fetchAll(); }, [fetchAll]);
+  useEffect(() => { fetchAll(); return ()=>{request.current++;}; }, [fetchAll]);
   useEffect(() => { setSelectedCow('all'); }, [farm?.id]);
 
   if (!farm) {
@@ -115,10 +140,8 @@ export default function MilkPage() {
   }
 
   const lactating = animals.filter((a) => a.status === 'Lactating');
-  const topProducers = [...lactating]
-    .filter((a) => (todayByAnimal[a.id] || 0) > 0)
-    .sort((a, b) => (todayByAnimal[b.id] || 0) - (todayByAnimal[a.id] || 0))
-    .slice(0, 6);
+  const metrics = lactatingMilkMetrics(weekRecords, animals, today);
+  const topProducers = (metricsError || loading ? [] : metrics.producers).flatMap(p => { const cow = animals.find(a=>a.id===p.id); return cow ? [{...cow,...p}] : []; });
 
   return (
     <div className="mx-auto max-w-[90rem] space-y-6">
@@ -138,11 +161,12 @@ export default function MilkPage() {
         }
       />
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
+      {metricsError && <div role="alert" className="flex items-center justify-between gap-2 rounded-xl border p-3"><span>{t('milk.trendError')}</span><Button variant="outline" onClick={fetchAll}>{t('common.retry')}</Button></div>}
+      {!loading && !metricsError && <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
         <StatTile label={t('common.today')} value={`${stats.today.toFixed(1)}L`} hint={t('milk.todayFrom')} icon={Droplets} tone="primary" />
         <StatTile label={t('milk.statMonth')} value={`${stats.month.toFixed(1)}L`} hint={t('milk.monthToDate')} icon={Calendar} tone="accent" />
-        <StatTile label={t('milk.statLactating')} value={lactating.length} hint={lactating.length > 0 ? t('milk.avgPerCow', { value: (stats.today / lactating.length).toFixed(1) }) : t('milk.noCows')} icon={BarChart3} tone="success" />
-      </div>
+        <StatTile label={t('milk.statLactating')} value={lactating.length} hint={metrics.average !== null ? t('milk.avgPerCowToday', { value: metrics.average.toFixed(1) }) : lactating.length ? t('milk.noTodayMilk') : t('milk.noCows')} icon={BarChart3} tone="success" />
+      </div>}
 
       {/* Production Trend with range selector and per-cow drill-down */}
       <CowTrendChart today={today} revision={revision} farmId={farm.id} animals={animals} selectedCow={selectedCow} onSelectCow={setSelectedCow} />
@@ -151,9 +175,10 @@ export default function MilkPage() {
         <Card variant="interactive" className="rounded-2xl border-border/80 shadow-[0_1px_3px_rgba(15,61,46,0.035)]">
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-medium text-muted-foreground">{t('milk.topProducers')}</CardTitle>
+            <p className="text-xs text-muted-foreground">{t('milk.topProducersWeek')}</p>
           </CardHeader>
           <CardContent>
-            {topProducers.length > 0 ? (
+            {loading ? <p className="py-6 text-center text-sm text-muted-foreground">{t('milk.trendLoading')}</p> : metricsError ? <p className="py-6 text-center text-sm text-muted-foreground">{t('milk.trendError')}</p> : topProducers.length > 0 ? (
               <div className="space-y-1">
                 {topProducers.map((cow) => (
                   <button
@@ -165,27 +190,18 @@ export default function MilkPage() {
                       <span className="font-mono font-medium">{cow.tag}</span>
                       <span className="text-muted-foreground">{cow.name}</span>
                     </div>
-                    <div className="flex items-center gap-3">
-                      <span className="font-semibold" data-numeric>{(todayByAnimal[cow.id] || 0).toFixed(1)}L</span>
-                      {Number(cow.avg_milk) > 0 && (todayByAnimal[cow.id] || 0) < Number(cow.avg_milk) && (
-                        <span className="flex items-center gap-0.5 text-xs text-danger-600" data-numeric>
-                          <TrendingDown className="h-3 w-3" aria-hidden="true" />
-                          {((1 - (todayByAnimal[cow.id] || 0) / Number(cow.avg_milk)) * 100).toFixed(0)}%
-                        </span>
-                      )}
-                      {Number(cow.avg_milk) > 0 && (todayByAnimal[cow.id] || 0) >= Number(cow.avg_milk) && (
-                        <span className="flex items-center gap-0.5 text-xs text-leaf-700" data-numeric>
-                          <TrendingUp className="h-3 w-3" aria-hidden="true" />
-                          {(((todayByAnimal[cow.id] || 0) / Number(cow.avg_milk) - 1) * 100).toFixed(0)}%
-                        </span>
-                      )}
+                    <div className="flex flex-col items-end gap-0.5">
+                      <span className="font-semibold" data-numeric>{cow.litres.toFixed(1)}L</span>
+                      {cow.inferred && <span className="text-xs text-muted-foreground">{t('milk.estimatedBulk')}</span>}
                     </div>
                   </button>
                 ))}
               </div>
             ) : (
-              <p className="py-6 text-center text-sm text-muted-foreground">{t('milk.noLactating')}</p>
+              <p className="py-6 text-center text-sm text-muted-foreground">{t(lactating.length ? 'milk.noProducerRecords' : 'milk.noLactating')}</p>
             )}
+            {!loading && !metricsError && metrics.unallocatedBulk && <p className="mt-3 text-xs text-muted-foreground">{t('milk.unallocatedBulk')}</p>}
+            {topProducers.some(cow=>cow.inferred) && <p className="mt-3 text-xs text-muted-foreground">{t('milk.bulkEstimateNote')}</p>}
           </CardContent>
         </Card>
 
@@ -274,8 +290,9 @@ function CowTrendChart({ farmId, animals, selectedCow, onSelectCow, today, revis
   const { t, language } = usePreferences();
   const [trendRange, setTrendRange] = useState<TrendRange>('7d');
   const [retry, setRetry] = useState(0);
-  const scope = [farmId, selectedCow, trendRange, today, revision, language, retry].join(':');
-  const [result, setResult] = useState<{scope:string; points:MilkTrendPoint[]; error:boolean}|null>(null);
+  const animalScope=animals.map(a=>a.id+':'+a.status).sort().join(',');
+  const scope = [farmId, selectedCow, trendRange, today, revision, language, retry, animalScope].join(':');
+  const [result, setResult] = useState<{scope:string; points:MilkTrendPoint[]; error:boolean; inferred?:boolean}|null>(null);
   const loadingTrend = result?.scope !== scope;
 
   useEffect(() => {
@@ -287,17 +304,16 @@ function CowTrendChart({ farmId, animals, selectedCow, onSelectCow, today, revis
           : trendRange === '30d'
             ? milkDailyPeriods(calendarDays(today, 30), today, '30d', language)
             : milkMonthlyPeriods(getLast6Months(today).map(m => m.key), today, language);
-        let query = supabase.from('milk_records').select('date, litres').eq('farm_id', farmId);
-        if (selectedCow !== 'all') query = query.eq('animal_id', selectedCow);
-        const { data, error } = await query.gte('date', periods[0].start).lte('date', today).order('date', { ascending: true });
+        const data = await fetchMilkRows(farmId, periods[0].start, today);
+        const attributed = selectedCow === 'all' ? [] : attributeMilk(data, animals).filter(r=>r.attributedAnimalId===selectedCow);
         if (cancelled) return;
-        setResult({scope, points:error ? [] : aggregateMilkTrend(periods, data || []), error:!!error});
+        setResult({scope, points:aggregateMilkTrend(periods, selectedCow === 'all' ? data : attributed), error:false, inferred:attributed.some(r=>r.inferred)});
       } catch {
         if (!cancelled) setResult({scope,points:[],error:true});
       }
     })();
     return () => { cancelled = true; };
-  }, [farmId, selectedCow, trendRange, today, revision, language, retry, scope]);
+  }, [farmId, selectedCow, trendRange, today, revision, language, retry, scope, animals]);
 
   const selectedAnimal = selectedCow !== 'all' ? animals.find((a) => a.id === selectedCow) : null;
   const rangeLabel = trendRange === '7d' ? t('milk.range7d') : trendRange === '30d' ? t('milk.range30d') : t('milk.range6m');
@@ -346,7 +362,7 @@ function CowTrendChart({ farmId, animals, selectedCow, onSelectCow, today, revis
             <Button variant="outline" size="sm" onClick={()=>setRetry(v=>v+1)}>{t('common.retry')}</Button>
           </div>
         ) : (
-          <MilkProductionTrend points={result?.points || []} range={trendRange} locale={language} t={t}/>
+          <><MilkProductionTrend points={result?.points || []} range={trendRange} locale={language} t={t}/>{result?.inferred && <p className="mt-3 text-xs text-muted-foreground">{t('milk.bulkEstimateNote')}</p>}</>
         )}
       </CardContent>
     </Card>
