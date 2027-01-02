@@ -78,11 +78,11 @@ export function reminderMatchesCurrentPeriod(row: ReminderRow, context: Reminder
   if (event.period === "trial") {
     if (context.starterEligible || sub.paid_through_at) return false;
     if (sub.status !== (event.expired ? "EXPIRED" : "TRIAL")) return false;
-  } else if (isStarterReminderPlan(plan) && row.event_type !== "subscription_expired"
-    && (context.starterEligible || sub.status === "ACTIVE")) {
-    // Legacy ACTIVE Starter dates become obsolete under perpetual Starter.
-    // Ineligible expired Starter and other free-plan lifecycle events still
-    // need honest plan-selection copy; genuine cancellations still expire.
+  } else if (isStarterReminderPlan(plan) && row.event_type !== "subscription_expired" && context.starterEligible) {
+    // Suppress Starter reminders only after verified eligibility. A real
+    // finite period without perpetual entitlement still needs plan-selection
+    // copy, and genuine cancellations still expire. Perpetual Starter itself
+    // has no end date, so its old keys fail the period check above.
     return false;
   } else if (row.event_type === "payment_overdue") {
     if (sub.status !== "ACTIVE" || Date.parse(sub.grace_period_ends_at || "") <= now
