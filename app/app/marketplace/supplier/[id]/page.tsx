@@ -19,6 +19,7 @@ import {
   stockState, fetchPublicRatings, formatRating, starStates,
   type CatalogueProduct, type PublicRating,
 } from '@/lib/marketplace';
+import { ContactSupplierButton } from '@/components/marketplace/contact-supplier-button';
 import { QuantityPicker } from '@/components/marketplace/quantity-picker';
 import { cn } from '@/lib/utils';
 
@@ -277,6 +278,7 @@ export default function SupplierProfilePage() {
                         disabled={state === 'out'}
                         onConfirm={(qty) => addToBasket(p, qty)}
                       />
+                      <ContactSupplierButton productId={p.id} productName={p.name}/>
                     </CardContent>
                   </Card>
                 );

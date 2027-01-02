@@ -3,12 +3,13 @@
 import Link from 'next/link';
 import {
   ArrowRight, BadgeCheck, Bell, ChevronRight, Clock, Package, ShoppingCart,
-  Star, Tag, Truck, Users, Wallet,
+  Star, Tag, Truck, Users, Wallet, MessageCircle,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { usePreferences } from '@/lib/preferences-context';
 import { useSupplier } from '@/lib/use-supplier';
+import { useEnquiryUnread } from '@/lib/use-enquiry-unread';
 import { useSupplierData } from '@/components/supplier/use-supplier-data';
 import { PortalError, PortalLoading } from '@/components/supplier/portal-state';
 import { summarizeDashboard } from '@/components/supplier/order-workflow';
@@ -35,6 +36,7 @@ function StatusPanel({ supplier }: { supplier: Supplier }) {
 function Dashboard({ supplier }: { supplier: Supplier }) {
   const { t } = usePreferences();
   const { orders: orderSection, catalogue, balance, commission } = useSupplierData(supplier.id);
+  const unreadEnquiries = useEnquiryUnread('SUPPLIER',supplier.id);
   const orders = orderSection.data;
   const failed = orderSection.failed;
   const currency = orders?.[0]?.currency ?? balance.data?.currency ?? 'KES';
@@ -71,6 +73,7 @@ function Dashboard({ supplier }: { supplier: Supplier }) {
           <h2 className="mb-3 font-display text-lg font-bold">{t('mp.sui.needsAction')}</h2>
           <div className="divide-y divide-border">
             {[
+              { label: 'mp.enquiry.unread', value: unreadEnquiries, href: 'messages', icon: MessageCircle },
               { label: 'mp.sui.newOrder', value: newOrders, href: 'orders', icon: Bell },
               { label: 'mp.sui.tabs.progress', value: inProgress, href: 'orders', icon: ShoppingCart },
               { label: 'mp.sup.lowStockItems', value: lowStock, href: 'products', icon: Package },
