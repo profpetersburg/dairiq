@@ -215,7 +215,7 @@ async function fetchCommissionConfigs() {
 async function fetchDashboardOrders(supplierId: string) {
   const rows = await readDashboardPages<DashboardOrder>(async (after, pageSize) => {
     let query = supabase.from('marketplace_orders')
-      .select('id,order_number,status,currency,subtotal,commission_amount,supplier_payable,created_at')
+      .select('id,order_number,status,currency,subtotal,commission_amount,supplier_payable,created_at,livestock_reserved_until')
       .eq('supplier_id', supplierId).order('id', { ascending: true }).limit(pageSize);
     if (after) query = query.gt('id', after);
     const { data, error } = await query;
