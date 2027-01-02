@@ -17,7 +17,8 @@ export function SubscriptionRestrictionScreen({
   const { t } = usePreferences();
 
   const planName = subscription?.plan_name ?? '—';
-  const isTrial = subscription?.status === 'TRIAL';
+  const isTrial = subscription?.status === 'TRIAL' ||
+    (subscription?.status === 'EXPIRED' && subscription.trial_ends_at != null && !subscription.paid_through_at);
   const starterNeedsEligiblePlan = subscription?.starter_eligibility_required === true;
 
   return (
@@ -67,7 +68,7 @@ export function SubscriptionRestrictionScreen({
               <Link href="/app/settings#subscription">
                 <Button className="w-full" size="lg">
                   <CreditCard className="mr-2 h-4 w-4" aria-hidden />
-                  {t('settings.eligibility.chooseEligible')}
+                  {t(starterNeedsEligiblePlan || isTrial ? 'settings.sub.choosePlan' : 'settings.eligibility.chooseEligible')}
                   <ArrowRight className="ml-2 h-4 w-4" aria-hidden />
                 </Button>
               </Link>
