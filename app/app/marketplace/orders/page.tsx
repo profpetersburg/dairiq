@@ -200,7 +200,7 @@ export default function MyOrdersPage() {
                     : order.fulfilment_method === 'COLLECTION' && order.status === 'DELIVERED' ? 'Collected'
                     : order.fulfilment_method === 'DELIVERY' && order.status === 'DISPATCHED' ? 'Awaiting driver collection'
                     : order.fulfilment_method === 'DELIVERY' && order.status === 'OUT_FOR_DELIVERY' ? 'Dispatched'
-                    : t(`mp.status.${order.status}`)}
+                    : order.status === 'PENDING_PAYMENT' && order.livestock_reserved_until ? t('mp.livestock.reservation') : t(`mp.status.${order.status}`)}
                 </Badge>
               </div>
 
