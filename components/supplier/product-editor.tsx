@@ -13,6 +13,7 @@ import { usePreferences } from '@/lib/preferences-context';
 import { useSupplier } from '@/lib/use-supplier';
 import { supabase } from '@/lib/supabase';
 import { productImageUrl, PRODUCT_CATEGORIES, type SupplierProduct } from '@/lib/marketplace';
+import { isLivestockCategory, isLivestockUnit, isWholeAnimalCount } from '@/lib/marketplace-livestock';
 import { uploadProductImage } from '@/lib/marketplace-image';
 import { toast } from 'sonner';
 
@@ -39,16 +40,23 @@ export function ProductEditor({ product, online, onClose, onSaved }: {
   const { supplier, reportError } = useSupplier();
   const { t } = usePreferences();
   const [form, setForm] = useState(() => formFor(product));
+  const livestock = isLivestockCategory(form.category);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
   const locked = useRef(false);
   const setField = (key: StringField, value: string) => setForm(previous => ({ ...previous, [key]: value }));
 
+  const setCategory = (category: string) => setForm(previous => {
+    const nextLivestock = isLivestockCategory(category);
+    if (nextLivestock) return { ...previous, category, unit: 'head', pack_size: '', pack_size_unit: '', unit_weight_kg: '', unit_volume_litres: '' };
+    return { ...previous, category, unit: isLivestockUnit(previous.unit) ? '' : previous.unit };
+  });
+
   const textField = (key: StringField, label: string, numeric = false) => (
     <div className="space-y-1.5" key={key}>
       <Label htmlFor={`product-${key}`}>{t(label)}</Label>
-      <Input id={`product-${key}`} inputMode={numeric ? 'decimal' : 'text'} value={form[key]} className="min-h-11" onChange={event => setField(key, event.target.value)} />
+      <Input id={`product-${key}`} inputMode={numeric ? (livestock && key !== 'unit_price' ? 'numeric' : 'decimal') : 'text'} value={form[key]} className="min-h-11" onChange={event => setField(key, event.target.value)} />
     </div>
   );
 
@@ -73,12 +81,13 @@ export function ProductEditor({ product, online, onClose, onSaved }: {
     if (!supplier || !online || uploading || locked.current) return;
     setError('');
     if (!form.name.trim()) { setError(t('mp.prod.validationName')); return; }
-    if (!form.unit.trim()) { setError(t('mp.prod.validationUnit')); return; }
+    if (!form.unit.trim() || (!livestock && isLivestockUnit(form.unit))) { setError(t('mp.prod.validationUnit')); return; }
+    if (livestock && ([form.stock_on_hand, form.low_stock_threshold, form.min_order_qty, form.max_order_qty].some(v => v !== '' && !isWholeAnimalCount(v)) || (product && !isWholeAnimalCount(product.stock_reserved)))) { setError(t('mp.livestock.wholeAnimals')); return; }
     const price = Number(form.unit_price);
     if (!Number.isFinite(price) || price <= 0) { setError(t('mp.prod.validationPrice')); return; }
     const positive = (value: string) => !value || (Number.isFinite(Number(value)) && Number(value) > 0);
     const nonNegative = (value: string) => !value || (Number.isFinite(Number(value)) && Number(value) >= 0);
-    if (!positive(form.unit_weight_kg) || !positive(form.unit_volume_litres) || (form.is_published && !form.unit_weight_kg && !form.unit_volume_litres)) {
+    if (!livestock && (!positive(form.unit_weight_kg) || !positive(form.unit_volume_litres) || (form.is_published && !form.unit_weight_kg && !form.unit_volume_litres))) {
       setError(t('mp.sui.dimensionsRequired')); return;
     }
     if (!positive(form.pack_size) || !positive(form.min_order_qty) || !positive(form.max_order_qty)
@@ -92,10 +101,10 @@ export function ProductEditor({ product, online, onClose, onSaved }: {
       const values = {
         name: form.name.trim(), description: form.description.trim() || null,
         category: form.category || null, brand: form.brand.trim() || null, sku: form.sku.trim() || null,
-        unit: form.unit.trim(), pack_size: form.pack_size ? Number(form.pack_size) : null,
-        pack_size_unit: form.pack_size_unit.trim() || null, unit_price: price,
-        unit_weight_kg: form.unit_weight_kg ? Number(form.unit_weight_kg) : null,
-        unit_volume_litres: form.unit_volume_litres ? Number(form.unit_volume_litres) : null,
+        unit: livestock ? 'head' : form.unit.trim(), pack_size: !livestock && form.pack_size ? Number(form.pack_size) : null,
+        pack_size_unit: livestock ? null : form.pack_size_unit.trim() || null, unit_price: price,
+        unit_weight_kg: !livestock && form.unit_weight_kg ? Number(form.unit_weight_kg) : null,
+        unit_volume_litres: !livestock && form.unit_volume_litres ? Number(form.unit_volume_litres) : null,
         low_stock_threshold: form.low_stock_threshold ? Number(form.low_stock_threshold) : null,
         min_order_qty: Number(form.min_order_qty || 1), max_order_qty: form.max_order_qty ? Number(form.max_order_qty) : null,
         is_active: form.is_active, is_published: form.is_published, image_path: form.image_path || null,
@@ -121,23 +130,25 @@ export function ProductEditor({ product, online, onClose, onSaved }: {
           <SheetDescription>{t('mp.prod.subtitle')}</SheetDescription>
         </SheetHeader>
         {textField('name', 'mp.prod.name')}
-        <div className="space-y-1.5"><Label htmlFor="product-description">{t('mp.prod.description')}</Label><Textarea id="product-description" rows={3} value={form.description} onChange={event => setField('description', event.target.value)} /></div>
+        <div className="space-y-1.5"><Label htmlFor="product-description">{t('mp.prod.description')}</Label><Textarea id="product-description" rows={3} placeholder={livestock ? t('mp.livestock.descriptionHint') : undefined} value={form.description} onChange={event => setField('description', event.target.value)} /></div>
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="product-category">{t('mp.prod.category')}</Label>
-            <Select value={form.category || 'none'} onValueChange={value => setField('category', value === 'none' ? '' : value)}>
+            <Select value={form.category || 'none'} onValueChange={value => setCategory(value === 'none' ? '' : value)}>
               <SelectTrigger id="product-category" className="min-h-11"><SelectValue /></SelectTrigger>
               <SelectContent><SelectItem value="none">{t('common.none')}</SelectItem>{PRODUCT_CATEGORIES.map(category => <SelectItem key={category} value={category}>{t(`mp.sui.category.${category}`, undefined, category)}</SelectItem>)}</SelectContent>
             </Select>
           </div>
-          {textField('brand', 'mp.prod.brand')}
-          {textField('unit', 'mp.prod.unit')}
-          {textField('unit_price', 'mp.prod.price', true)}
-          {textField('pack_size', 'mp.prod.packSize', true)}
-          {textField('pack_size_unit', 'mp.prod.packSizeUnit')}
-          {textField('unit_weight_kg', 'mp.sui.weight', true)}
-          {textField('unit_volume_litres', 'mp.sui.volume', true)}
-          <p className="rounded-xl bg-muted p-3 text-xs text-muted-foreground sm:col-span-2">{t('mp.sui.dimensionsRequired')}</p>
+          {!livestock && textField('brand', 'mp.prod.brand')}
+          {livestock ? <div className="space-y-1.5"><Label>{t('mp.prod.unit')}</Label><p className="rounded-md border p-2.5 text-sm">{t('mp.livestock.perHead')}</p></div> : textField('unit', 'mp.prod.unit')}
+          {textField('unit_price', livestock ? 'mp.livestock.price' : 'mp.prod.price', true)}
+          {livestock ? <p className="rounded-xl bg-muted p-3 text-xs text-muted-foreground sm:col-span-2">{t('mp.livestock.listingHint')}</p> : <>
+            {textField('pack_size', 'mp.prod.packSize', true)}
+            {textField('pack_size_unit', 'mp.prod.packSizeUnit')}
+            {textField('unit_weight_kg', 'mp.sui.weight', true)}
+            {textField('unit_volume_litres', 'mp.sui.volume', true)}
+            <p className="rounded-xl bg-muted p-3 text-xs text-muted-foreground sm:col-span-2">{t('mp.sui.dimensionsRequired')}</p>
+          </>}
           {textField('sku', 'mp.prod.sku')}
           {!product && textField('stock_on_hand', 'mp.prod.stock', true)}
           {textField('low_stock_threshold', 'mp.prod.lowStockThreshold', true)}
